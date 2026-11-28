@@ -489,11 +489,11 @@ class WorkoutSessionTest {
 
     @Test
     fun monthCalendarStartsOnMonday() {
-        // Октябрь 2026 начинается в четверг: три пустые клетки перед первым числом.
-        val rows = com.texasprogram.app.ui.monthRows(java.time.LocalDate.of(2026, 10, 12))
+        val date = java.time.LocalDate.of(2026, 10, 12)
+        val rows = com.texasprogram.app.ui.calendarWeeks(date)
         assertTrue(rows.all { it.size == 7 })
-        assertEquals(listOf(null, null, null), rows[0].take(3))
-        assertEquals(1, rows[0][3]?.dayOfMonth)
-        assertEquals(31, rows.flatten().filterNotNull().size)
+        assertEquals(java.time.LocalDate.of(2026, 9, 28), rows[0][0])
+        assertEquals(date.withDayOfMonth(1), rows[0][3])
+        assertEquals(31, rows.flatten().count { it.month == date.month })
     }
 }

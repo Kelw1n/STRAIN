@@ -531,13 +531,14 @@ final class SessionAndCalendarTests: XCTestCase {
 
     func testMonthRowsStartOnMondayAndCoverTheMonth() throws {
         let calendar = WorkoutScheduler.trainingCalendar(Calendar(identifier: .gregorian))
-        // 1 октября 2026 — четверг: три пустые клетки перед ним.
         let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 12)))
-        let rows = WorkoutHubView.monthRows(containing: date, calendar: calendar)
+        let first = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 1)))
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: 28)))
+        let rows = StreakCalendarSheet.weeks(of: date, calendar: calendar)
 
         XCTAssertTrue(rows.allSatisfy { $0.count == 7 })
-        XCTAssertEqual(rows.first?.prefix(3).allSatisfy { $0 == nil }, true)
-        XCTAssertNotNil(rows.first?[3] ?? nil)
-        XCTAssertEqual(rows.joined().compactMap { $0 }.count, 31)
+        XCTAssertEqual(rows.first?.first, monday)
+        XCTAssertEqual(rows.first?[3], first)
+        XCTAssertEqual(rows.joined().filter { calendar.isDate($0, equalTo: date, toGranularity: .month) }.count, 31)
     }
 }
