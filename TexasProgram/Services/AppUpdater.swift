@@ -106,6 +106,7 @@ final class AppUpdater {
 
     /// Ошибки молча пропускаем: проверка — не повод мешать тренироваться.
     func check(force: Bool = false) async {
+        guard Bundle.main.object(forInfoDictionaryKey: "STRAINPreview") as? Bool != true else { return }
         if let checking { await checking.value; return }
         if !force, let lastCheck, Date().timeIntervalSince(lastCheck) < Self.recheck { return }
         let task = Task { await self.fetchVersion() }

@@ -136,41 +136,29 @@ struct LiquidGlassTabBar: View {
     /// их от кадра к кадру и переливает одно в другое, а не рисует заново.
     @Namespace private var glassSpace
 
-    /// С чего началось касание: на какой вкладке, была ли она уже открыта и
-    /// уводил ли палец на соседние. Новое касание узнаём по точке начала.
-    @State private var press: Press?
+    @State private var didDrag = false
 
-    private struct Press {
-        let start: CGPoint
-        let tab: MainTabItem
-        let wasSelected: Bool
-        var wandered = false
-    }
-
-    /// Где палец и с какой скоростью едет. `GestureState` сбрасывается сам,
+    /// `GestureState` сбрасывается сам,
     /// даже если жест отменила система, — линза не залипнет поднятой.
     @GestureState(resetTransaction: Transaction(animation: LiquidGlassTabBar.settle))
     private var touch: Touch? = nil
 
     private struct Touch: Equatable {
         var x: CGFloat
-        var velocity: CGFloat
         var index: Int
     }
 
     /// Посадка на вкладку без отскока.
-    static let settle = Animation.spring(response: 0.3, dampingFraction: 1)
+    static let settle = Animation.spring(response: 0.32, dampingFraction: 1)
     /// Подъём линзы в момент касания.
-    private static let lift = Animation.spring(response: 0.22, dampingFraction: 0.88)
-    /// Слежение за пальцем: почти без задержки, но не рывками.
-    private static let follow = Animation.interactiveSpring(response: 0.18, dampingFraction: 0.86)
+    private static let lift = Animation.spring(response: 0.19, dampingFraction: 0.95)
 
     private let tabs = MainTabItem.allCases
     private let barHeight: CGFloat = 62
     private let restLensHeight: CGFloat = 48
     /// На сколько поднятая линза выходит за верх и низ панели.
-    private let overhang: CGFloat = 7
-    private let magnification: CGFloat = 1.28
+    private let overhang: CGFloat = 2
+    private let magnification: CGFloat = 1.1
 
     var body: some View {
         GeometryReader { proxy in
@@ -191,13 +179,13 @@ struct LiquidGlassTabBar: View {
         .frame(height: barHeight)
         .padding(.horizontal, 20)
         .padding(.bottom, 8)
-        // Лёгкий удар при касании, щелчок на каждой пересечённой вкладке и мягкая
-        // посадка, когда отпускаешь.
+        .onChange(of: touch != nil) { _, touching in
+            if !touching { didDrag = false }
+        }
         .sensoryFeedback(trigger: touch?.index) { old, new in
             switch (old, new) {
             case (nil, .some): return .impact(weight: .light)
             case let (.some(a), .some(b)) where a != b: return .selection
-            case (.some, nil): return .impact(flexibility: .soft, intensity: 0.7)
             default: return nil
             }
         }
@@ -227,7 +215,7 @@ struct LiquidGlassTabBar: View {
     }
 
     private func lens(in layout: Layout) -> Lens {
-        guard let x = touch?.x ?? liftedAt else {
+        guard let x = touch?.x ?? liftedAt, !reduceMotion else {
             return Lens(
                 midX: layout.center(of: selectedTab.index),
                 width: max(layout.item - 8, 0),
@@ -235,12 +223,8 @@ struct LiquidGlassTabBar: View {
                 lifted: false
             )
         }
-        let velocity: CGFloat = touch?.velocity ?? 0
-        // Растяжение по скорости: быстро ведёшь — капля вытягивается и сплющивается.
-        let stretch = reduceMotion ? 0 : min(abs(velocity) / 2600, 0.24)
-        // Поднятая линза шире вкладки, как у REBRN: под её краем видно соседей.
-        let width = (layout.item * 1.24) * (1 + stretch)
-        let height = (barHeight + overhang * 2) * (1 - stretch * 0.4)
+        let width = layout.item * 1.12
+        let height = barHeight + overhang * 2
         let half = width / 2
         let midX = min(max(x, half + 2), layout.width - half - 2)
         return Lens(midX: midX, width: width, height: height, lifted: true)
@@ -266,6 +250,7 @@ struct LiquidGlassTabBar: View {
             }
         }
         .frame(width: layout.width, height: barHeight)
+        .animation(reduceMotion ? nil : Self.settle, value: selectedTab)
         .contentShape(Capsule(style: .continuous))
         .gesture(drag(layout))
         .accessibilityRepresentation {
@@ -283,31 +268,24 @@ struct LiquidGlassTabBar: View {
     private func drag(_ layout: Layout) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .updating($touch) { value, state, transaction in
-                transaction.animation = state == nil ? Self.lift : Self.follow
+                transaction.animation = state == nil && !reduceMotion ? Self.lift : nil
                 state = Touch(
                     x: value.location.x,
-                    velocity: value.velocity.width,
                     index: layout.index(at: value.location.x)
                 )
             }
-            // Вкладка под пальцем открывается сразу, пока ведёшь, — не после того,
-            // как отпустишь.
             .onChanged { value in
-                let tab = tabs[layout.index(at: value.location.x)]
-                if press?.start != value.startLocation {
-                    let first = tabs[layout.index(at: value.startLocation.x)]
-                    press = Press(start: value.startLocation, tab: first, wasSelected: first == selectedTab)
-                }
-                if tab != press?.tab { press?.wandered = true }
-                if tab != selectedTab { selectedTab = tab }
+                if abs(value.translation.width) > 10 || abs(value.translation.height) > 10 { didDrag = true }
             }
             .onEnded { value in
+                defer { didDrag = false }
+                guard (-20...(barHeight + 20)).contains(value.location.y) else { return }
                 let tab = tabs[layout.index(at: value.location.x)]
-                // Нажали на открытую вкладку и никуда не уводили палец — это «к началу».
-                let reselected = press.map { $0.wasSelected && !$0.wandered && $0.tab == tab } ?? false
-                press = nil
-                if tab != selectedTab { selectedTab = tab }
-                if reselected { onReselect(tab) }
+                if tab != selectedTab {
+                    selectedTab = tab
+                } else if !didDrag && layout.index(at: value.startLocation.x) == tab.index {
+                    onReselect(tab)
+                }
             }
     }
 
@@ -385,7 +363,8 @@ struct LiquidGlassTabBar: View {
     private func lensGlass(_ lens: Lens) -> some View {
         Color.clear
             .frame(width: lens.width, height: lens.height)
-            .glassEffect(lensMaterial(lifted: lens.lifted), in: Capsule(style: .continuous))
+            .glassEffect(Glass.clear.tint(scheme == .light ? Color.black.opacity(0.07) : Color.white.opacity(0.11)),
+                         in: Capsule(style: .continuous))
             .glassEffectID(Self.lensID, in: glassSpace)
             .position(x: lens.midX, y: barHeight / 2)
     }
@@ -398,15 +377,6 @@ struct LiquidGlassTabBar: View {
         GlassPreference.glass(clear: clearGlass, dimming: Self.dockDimming, light: scheme == .light)
     }
 
-    /// В покое линза — подсветка выбранной вкладки: то же стекло, что подложка,
-    /// но светлее. Поднятая — чистое прозрачное стекло без затемнения при любой
-    /// настройке: это лупа над иконками, сквозь матовую лупу смотреть незачем.
-    @available(iOS 26.0, *)
-    private func lensMaterial(lifted: Bool) -> Glass {
-        if lifted { return Glass.clear }
-        // Эта линза рисуется только для прозрачной панели.
-        return Glass.clear.tint(scheme == .light ? Color.black.opacity(0.07) : Color.white.opacity(0.14))
-    }
     #endif
 
     /// Зазор, на котором стекло линзы и подложки сливается: чем он больше, тем

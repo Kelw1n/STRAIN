@@ -334,11 +334,14 @@ fun SocialHost(
     // Скрытая вкладка живёт в памяти, но «Назад» не перехватывает.
     BackHandler(enabled = LocalTabActive.current && navigator.stack.isNotEmpty()) { navigator.pop() }
     val covered = navigator.stack.isNotEmpty()
+    val pushDuration = 320
+    val popDuration = 280
+    val parallax = 16
     // Корень уезжает влево вместе с первым открытым экраном. Когда тот лёг
     // целиком, корень не рисуется вовсе — его всё равно не видно.
     val rootShift by animateFloatAsState(
         if (covered) 1f else 0f,
-        tween(if (covered) 360 else 300, easing = Motion.emphasized),
+        tween(if (covered) pushDuration else popDuration, easing = Motion.emphasized),
         label = "rootShift"
     )
     Box(Modifier.fillMaxSize()) {
@@ -346,20 +349,20 @@ fun SocialHost(
         Box(
             (if (covered) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize())
                 .graphicsLayer {
-                    translationX = -size.width * 0.22f * rootShift
-                    alpha = if (rootShift >= 0.999f) 0f else 1f - 0.35f * rootShift
+                    translationX = -size.width * parallax / 100 * rootShift
+                    alpha = if (rootShift >= 0.999f) 0f else 1f - 0.16f * rootShift
                 }
         ) { root() }
         AnimatedContent(
             targetState = navigator.stack.toList(),
             transitionSpec = {
-                val slide = tween<IntOffset>(360, easing = Motion.emphasized)
-                val back = tween<IntOffset>(300, easing = Motion.emphasized)
+                val slide = tween<IntOffset>(pushDuration, easing = Motion.emphasized)
+                val back = tween<IntOffset>(popDuration, easing = Motion.emphasized)
                 val transform = if (targetState.size >= initialState.size) {
                     slideInHorizontally(slide) { it } togetherWith
-                        (slideOutHorizontally(slide) { -it * 22 / 100 } + fadeOut(tween(360), targetAlpha = 0.65f))
+                        (slideOutHorizontally(slide) { -it * parallax / 100 } + fadeOut(tween(pushDuration), targetAlpha = 0.84f))
                 } else {
-                    (slideInHorizontally(back) { -it * 22 / 100 } + fadeIn(tween(300), initialAlpha = 0.65f)) togetherWith
+                    (slideInHorizontally(back) { -it * parallax / 100 } + fadeIn(tween(popDuration), initialAlpha = 0.84f)) togetherWith
                         slideOutHorizontally(back) { it }
                 }
                 // Верхним рисуется экран, что глубже в стеке: при «Назад» уходящий — над прежним.

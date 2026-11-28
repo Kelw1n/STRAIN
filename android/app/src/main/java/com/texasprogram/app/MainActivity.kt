@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1025,7 +1024,8 @@ private fun KeepAliveTabs(
     content: @Composable (MainTabItem) -> Unit
 ) {
     val selected = selectedTab()
-    val visited = remember { mutableStateListOf(selected) }
+    val initialTab = remember { selected }
+    val visited = remember { mutableStateListOf(initialTab) }
     if (selected !in visited) visited.add(selected)
     // Остальные вкладки собираются заранее, по одной: когда ведёшь пальцем
     // по панели, они открываются мгновенно, без сборки на лету. Собираем только
@@ -1048,15 +1048,15 @@ private fun KeepAliveTabs(
             if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(onDraw)
         }
     }
-    val shift = with(LocalDensity.current) { 24.dp.toPx() }
+    val shift = with(LocalDensity.current) { 14.dp.toPx() }
     Box(Modifier.fillMaxSize()) {
         for (item in MainTabItem.entries) {
             if (item !in visited) continue
             key(item) {
                 val active = item == selected
-                val progress = remember { Animatable(if (active) 1f else 0f) }
+                val progress = remember { Animatable(if (item == initialTab && active) 1f else 0f) }
                 LaunchedEffect(active) {
-                    progress.animateTo(if (active) 1f else 0f, tween(if (active) 220 else 160, easing = FastOutSlowInEasing))
+                    progress.animateTo(if (active) 1f else 0f, tween(250, easing = Motion.emphasized))
                 }
                 val side = if (item.ordinal > selected.ordinal) 1f else -1f
                 // Новый экран берём, только пока вкладку видно и её ничто не закрывает.

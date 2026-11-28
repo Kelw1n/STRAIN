@@ -21,16 +21,11 @@ struct PostCardView: View {
     private var isMine: Bool { social.me?.id == post.author.id }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 9) {
             PostHeader(post: post, onOpenAuthor: onOpenAuthor) {
                 if isMine {
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Label(L("Удалить пост"), systemImage: "trash")
-                    }
-                }
-                if social.isSignedIn {
-                    Button { sharing = true } label: {
-                        Label(L("Отправить другу"), systemImage: "paperplane")
                     }
                 }
                 ShareLink(item: shareText) {
@@ -58,7 +53,9 @@ struct PostCardView: View {
                 }
             }
 
-            PostActions(post: post, onComments: onOpen, onChange: { onChange($0) })
+            PostActions(post: post, onComments: onOpen,
+                        onShare: social.isSignedIn ? { sharing = true } : nil,
+                        onChange: { onChange($0) })
 
             if let error {
                 Text(error)
@@ -66,7 +63,7 @@ struct PostCardView: View {
                     .foregroundStyle(Theme.warning)
             }
         }
-        .padding(.vertical, 18)
+        .padding(.vertical, 12)
         .sheet(isPresented: $sharing) {
             ChatTargetSheet(title: "Отправить другу") { friend in
                 social.send(SocialChatWorkout(post: post), to: friend.username)
@@ -268,26 +265,29 @@ struct PostWorkoutSummary: View {
 struct PostActions: View {
     let post: SocialPost
     var onComments: () -> Void
+    var onShare: (() -> Void)? = nil
     var onChange: (SocialPost) -> Void
     @State private var busy = false
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 10) {
             Button {
                 toggleLike()
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: post.liked ? "heart.fill" : "heart")
-                        .font(.system(size: 24, weight: .medium))
+                        .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(post.liked ? Theme.record : .ink)
-                        .symbolEffect(.bounce, value: post.liked)
+                        .contentTransition(.symbolEffect(.replace))
                     if post.likes > 0 {
                         Text("\(post.likes)")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                     }
                 }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .accessibilityLabel(post.liked ? L("Убрать лайк") : L("Лайк"))
@@ -295,18 +295,31 @@ struct PostActions: View {
             Button(action: onComments) {
                 HStack(spacing: 6) {
                     Image(systemName: "bubble.right")
-                        .font(.system(size: 23, weight: .medium))
+                        .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(.ink)
                     if post.comments > 0 {
                         Text("\(post.comments)")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                     }
                 }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .accessibilityLabel(L("Комментарии"))
+            if let onShare {
+                Button(action: onShare) {
+                    Image(systemName: "paperplane")
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(.ink)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(L("Отправить другу"))
+            }
             Spacer()
         }
     }

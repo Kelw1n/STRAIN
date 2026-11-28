@@ -150,7 +150,7 @@ enum Motion {
     /// Перестановка и отклик на палец.
     static let reorder = Animation.spring(response: 0.26, dampingFraction: 0.86)
     /// Переключение вкладок.
-    static let tab = Animation.easeOut(duration: 0.2)
+    static let tab = Animation.timingCurve(0.18, 0, 0.18, 1, duration: 0.25)
     /// Сообщение в переписке: вылетает с лёгким отскоком, переписка едет следом.
     static let chat = Animation.spring(response: 0.4, dampingFraction: 0.74)
     /// Нажатие: кнопка прижимается сразу, без задержки.

@@ -47,26 +47,43 @@ struct LiveBadge: View {
 struct LiveFriendsStrip: View {
     let friends: [SocialLiveFriend]
     var onOpen: (String) -> Void
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                LivePulse(size: 7)
-                Text(L("СЕЙЧАС ТРЕНИРУЮТСЯ"))
-                    .font(.system(size: 12, weight: .bold))
-                    .tracking(1.2)
-                    .foregroundStyle(Color.ink.opacity(0.5))
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 7) {
+                    LivePulse(size: 7)
+                    Text(L("Сейчас тренируются"))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(verbatim: "\(friends.count)")
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    Spacer()
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(Color.ink.opacity(0.65))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    ForEach(friends) { friend in
-                        Button { onOpen(friend.user.username) } label: { card(friend) }
-                            .buttonStyle(.pressable)
+            .buttonStyle(.pressable)
+            .accessibilityValue(expanded ? L("Развёрнуто") : L("Свёрнуто"))
+
+            if expanded {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        ForEach(friends) { friend in
+                            Button { onOpen(friend.user.username) } label: { card(friend) }
+                                .buttonStyle(.pressable)
+                        }
                     }
                 }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
         }
     }
 

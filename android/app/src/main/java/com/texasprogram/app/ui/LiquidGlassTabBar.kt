@@ -1,6 +1,7 @@
 package com.texasprogram.app.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,10 +35,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -60,7 +63,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,9 +71,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import kotlin.math.PI
-import kotlin.math.abs
 
 /// Вкладки. Залитая иконка видна сквозь линзу, контурная — вне её, как в iOS-версии.
 enum class MainTabItem(val title: String, val icon: ImageVector, val outlinedIcon: ImageVector) {
@@ -119,23 +119,19 @@ suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToTop() {
 private val BAR_HEIGHT = 62.dp
 private val REST_LENS_HEIGHT = 48.dp
 /// На сколько поднятая линза выходит за верх и низ панели.
-private val OVERHANG = 7.dp
-private const val MAGNIFICATION = 1.28f
+private val OVERHANG = 2.dp
+private const val MAGNIFICATION = 1.1f
 
 /// Пружины с параметрами iOS-версии: stiffness = (2π / response)².
 private fun stiffness(response: Double): Float = ((2 * PI / response) * (2 * PI / response)).toFloat()
 /// Посадка на вкладку: быстро и мягко, с едва заметной каплей в конце.
-private val settleSpring = spring<Float>(dampingRatio = 0.82f, stiffness = stiffness(0.34))
+private val settleSpring = spring<Float>(dampingRatio = 1f, stiffness = stiffness(0.32))
 /// Подъём линзы в момент касания.
-private val liftSpring = spring<Float>(dampingRatio = 0.88f, stiffness = stiffness(0.22))
-/// Слежение за пальцем: почти без задержки, но не рывками.
-private val followSpring = spring<Float>(dampingRatio = 0.86f, stiffness = stiffness(0.18))
+private val liftSpring = spring<Float>(dampingRatio = 0.95f, stiffness = stiffness(0.19))
 
 /// Плавающая панель вкладок с линзой из жидкого стекла.
 ///
-/// Палец можно поставить и вести: линза поднимается над панелью, едет за ним,
-/// тянется по скорости и увеличивает иконки под собой. Вкладка под пальцем
-/// открывается сразу, пока ведёшь; отпустил — линза садится на неё.
+/// Линза следует за пальцем. Выбранный экран меняется при отпускании.
 ///
 /// Иконки нарисованы дважды: нижний слой контурный, в линзе в нём дырка;
 /// верхний залитый, виден только сквозь линзу и увеличен вокруг её центра.
@@ -153,7 +149,6 @@ fun LiquidGlassTabBar(
     onReselect: (MainTabItem) -> Unit = {}
 ) {
     val haptics = rememberHapticEngine()
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val tabs = remember { MainTabItem.entries.toList() }
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -161,10 +156,8 @@ fun LiquidGlassTabBar(
     val currentOnSelect by rememberUpdatedState(onTabSelected)
     val currentOnReselect by rememberUpdatedState(onReselect)
 
-    val lensX = remember { Animatable(Float.NaN) }
-    val lift = remember { Animatable(0f) }
-    val stretch = remember { Animatable(0f) }
-    val touching = remember { BooleanArray(1) }
+    var touching by remember { mutableStateOf(false) }
+    val lift = animateFloatAsState(if (touching) 1f else 0f, if (touching) liftSpring else settleSpring, label = "glassLift")
     val clip = remember { Path() }
 
     BoxWithConstraints(
@@ -180,28 +173,32 @@ fun LiquidGlassTabBar(
         val liftedLensH = with(density) { (BAR_HEIGHT + OVERHANG * 2).toPx() }
         val inset = with(density) { 8.dp.toPx() }
         val px = density.density
+        val lensX = remember(widthPx) { Animatable(itemPx * (selectedIndex + 0.5f)) }
+        var fingerX by remember(widthPx) { mutableFloatStateOf(Float.NaN) }
 
         fun center(index: Int) = itemPx * (index + 0.5f)
         fun indexAt(x: Float) = (x / itemPx).toInt().coerceIn(0, tabs.lastIndex)
 
         fun lensRect(heightPx: Float): Rect {
-            val l = lift.value.coerceIn(0f, 1.2f)
-            val s = stretch.value
-            // Поднятая линза шире вкладки, как у REBRN: под её краем видно соседей.
-            val w = (lerp(itemPx - inset, itemPx * 1.24f, l)) * (1 + s)
-            val h = lerp(restLensH, liftedLensH, l) * (1 - s * 0.4f)
+            val l = lift.value.coerceIn(0f, 1f)
+            val w = lerp((itemPx - inset).coerceAtLeast(0f), itemPx * 1.12f, l)
+            val h = lerp(restLensH, liftedLensH, l)
             val half = w / 2
-            val raw = lensX.value.takeUnless { it.isNaN() } ?: center(currentSelected)
+            val raw = if (fingerX.isNaN()) lensX.value else fingerX
             val mid = if (widthPx > w + 4) raw.coerceIn(half + 2, widthPx - half - 2) else widthPx / 2
             val cy = heightPx / 2
             return Rect(mid - half, cy - h / 2, mid + half, cy + h / 2)
         }
 
-        // Вкладку сменили не пальцем (кнопкой «Закрыть», ссылкой) — линза едет следом.
-        LaunchedEffect(selectedIndex, widthPx) {
-            if (touching[0]) return@LaunchedEffect
-            if (lensX.value.isNaN()) lensX.snapTo(center(selectedIndex))
-            else lensX.animateTo(center(selectedIndex), settleSpring)
+        LaunchedEffect(selectedIndex, widthPx, touching) {
+            if (!touching) {
+                if (!fingerX.isNaN()) {
+                    lensX.snapTo(fingerX)
+                    if (touching) return@LaunchedEffect
+                    fingerX = Float.NaN
+                }
+                lensX.animateTo(center(selectedIndex), settleSpring)
+            }
         }
 
         // Подложка панели. Тень отдельным слоем: модификатор тени обрезает
@@ -209,8 +206,8 @@ fun LiquidGlassTabBar(
         Spacer(
             Modifier
                 .matchParentSize()
-                .shadow(if (Theme.isLight) 14.dp else 22.dp, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
-                .background(Theme.tone(0xF0141417), CircleShape)
+                .shadow(if (Theme.isLight) 8.dp else 14.dp, CircleShape, clip = false)
+                .background(Theme.tone(0xE8141417), CircleShape)
                 .border(
                     1.dp,
                     Brush.verticalGradient(
@@ -226,69 +223,41 @@ fun LiquidGlassTabBar(
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(tabs.size, widthPx) {
+                .pointerInput(tabs.size, widthPx, px) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        touching[0] = true
-                        val tracker = VelocityTracker()
-                        tracker.addPosition(down.uptimeMillis, down.position)
+                        touching = true
+                        fingerX = down.position.x
                         var index = indexAt(down.position.x)
-                        // Нажали на открытую вкладку и не уводили палец — это «к началу».
                         val startIndex = index
-                        val startedOnSelected = startIndex == currentSelected
+                        val touchSlop = viewConfiguration.touchSlop
                         var wandered = false
-                        var released = false
-                        var lastX = down.position.x
-                        // Какую вкладку уже открыли этим жестом: ведёшь пальцем —
-                        // вкладки листаются сразу, а не после того, как отпустишь.
-                        var shown = currentSelected
                         haptics.light()
-                        scope.launch {
-                            if (lensX.value.isNaN()) lensX.snapTo(center(currentSelected))
-                            lensX.animateTo(lastX, liftSpring)
-                        }
-                        scope.launch { lift.animateTo(1f, liftSpring) }
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
+                                val position = change.position
+                                val next = indexAt(position.x)
+                                wandered = wandered || (position - down.position).getDistance() > touchSlop
                                 if (!change.pressed) {
-                                    lastX = change.position.x
-                                    released = true
+                                    change.consume()
+                                    if (position.y in (-20 * px)..(size.height + 20 * px)) {
+                                        if (next != currentSelected) currentOnSelect(tabs[next])
+                                        else if (!wandered && next == startIndex) currentOnReselect(tabs[next])
+                                    }
                                     break
                                 }
                                 change.consume()
-                                tracker.addPosition(change.uptimeMillis, change.position)
-                                lastX = change.position.x
-                                val target = lastX
-                                scope.launch { lensX.animateTo(target, followSpring) }
-                                // Растяжение по скорости: быстро ведёшь — капля вытягивается.
-                                val velocity = abs(tracker.calculateVelocity().x) / px
-                                scope.launch { stretch.animateTo(minOf(velocity / 2600f, 0.24f), followSpring) }
-                                val next = indexAt(lastX)
+                                fingerX = position.x
                                 if (next != index) {
                                     index = next
-                                    wandered = true
                                     haptics.selection()
-                                    if (next != shown) {
-                                        shown = next
-                                        currentOnSelect(tabs[next])
-                                    }
                                 }
                             }
                         } finally {
-                            touching[0] = false
-                            val target = indexAt(lastX)
-                            if (target != shown) {
-                                haptics.medium()
-                                currentOnSelect(tabs[target])
-                            }
-                            scope.launch { lensX.animateTo(center(target), settleSpring) }
-                            scope.launch { lift.animateTo(0f, settleSpring) }
-                            scope.launch { stretch.animateTo(0f, settleSpring) }
-                            if (released && startedOnSelected && !wandered && target == startIndex) {
-                                currentOnReselect(tabs[target])
-                            }
+                            touching = false
                         }
                     }
                 }

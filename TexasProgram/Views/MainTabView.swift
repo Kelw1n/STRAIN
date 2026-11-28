@@ -65,7 +65,7 @@ struct MainTabView: View {
     /// Поэтому новая въезжает оттуда, куда ушла линза, а старая уходит в свою сторону.
     private func tabOffset(_ tab: MainTabItem) -> CGFloat {
         guard tab != selectedTab, !reduceMotion else { return 0 }
-        return tab.index > selectedTab.index ? 28 : -28
+        return tab.index > selectedTab.index ? 14 : -14
     }
 
     /// Точки: новые сообщения — на «Друзьях», новая активность — на «Главном».
@@ -148,7 +148,8 @@ struct MainTabView: View {
                         TabScreen(tab: tab, profileID: ObjectIdentifier(profile), programKind: profile.programKind) {
                             screen(for: tab)
                         }
-                        .equatable()
+                            .equatable()
+                            .transition(reduceMotion ? .identity : .opacity)
                             .opacity(active ? 1 : 0)
                             .offset(x: tabOffset(tab))
                             .allowsHitTesting(active)
