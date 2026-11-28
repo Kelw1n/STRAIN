@@ -117,8 +117,8 @@ private struct TabScrollFinder: UIViewRepresentable {
 /// Поэтому иконка, наполовину заехавшая под линзу, наполовину и меняется,
 /// как у системной панели iOS 26.
 ///
-/// На iOS 26 подложка, подсветка выбранной вкладки и поднятая линза — одно
-/// системное стекло: линза вытекает из панели каплей и стекает обратно.
+/// Прозрачный режим объединяет подложку и линзу в системном стекле.
+/// В матовом режиме стекло остаётся под неподвижной панелью, линза движется над ним.
 struct LiquidGlassTabBar: View {
     @Binding var selectedTab: MainTabItem
     /// Вкладки с красной точкой: например, «Друзья» с непрочитанными сообщениями.
@@ -158,8 +158,8 @@ struct LiquidGlassTabBar: View {
         var index: Int
     }
 
-    /// Посадка на вкладку: быстро и мягко, с едва заметной каплей в конце.
-    static let settle = Animation.spring(response: 0.34, dampingFraction: 0.82)
+    /// Посадка на вкладку без отскока.
+    static let settle = Animation.spring(response: 0.3, dampingFraction: 1)
     /// Подъём линзы в момент касания.
     private static let lift = Animation.spring(response: 0.22, dampingFraction: 0.88)
     /// Слежение за пальцем: почти без задержки, но не рывками.
@@ -306,18 +306,14 @@ struct LiquidGlassTabBar: View {
                 // Нажали на открытую вкладку и никуда не уводили палец — это «к началу».
                 let reselected = press.map { $0.wasSelected && !$0.wandered && $0.tab == tab } ?? false
                 press = nil
-                withAnimation(reduceMotion ? nil : Self.settle) { selectedTab = tab }
+                if tab != selectedTab { selectedTab = tab }
                 if reselected { onReselect(tab) }
             }
     }
 
     // MARK: - Слои
 
-    /// iOS 26: подложка, подсветка выбранной вкладки и поднятая линза — системное
-    /// стекло в одном `GlassEffectContainer`, иконки — поверх него. Иконки в линзе
-    /// увеличивает тот же приём, что и до iOS 26: залитый ряд под маской линзы.
-    /// Иконки над стеклом, а не под ним: сквозь матовое стекло (настройка
-    /// выключена) их было бы не разглядеть.
+    /// Иконки лежат поверх стекла, выбранные видны в маске линзы.
     @ViewBuilder
     private func systemGlassLayers(_ lens: Lens, layout: Layout) -> some View {
         glassBody(lens, width: layout.width)
@@ -331,31 +327,49 @@ struct LiquidGlassTabBar: View {
         magnifiedIcons(lens, layout: layout)
     }
 
-    /// Подложка и линза в одном контейнере стекла. Стекло не умеет смотреть
-    /// сквозь другое стекло: отдельная линза поверх подложки вырезала бы в ней
-    /// дырку. В общем контейнере у них один фон, и где линза выходит за панель,
-    /// стекло вытягивается из подложки каплей — как у системной панели iOS 26.
-    ///
-    /// Касаний стекло не ловит, жест — у всей панели. `.interactive()` здесь нет:
-    /// такое стекло само ловит касания и могло бы забрать у панели ведение пальцем,
-    /// а на касание и так отвечает линза. Контейнер больше панели на `glassMargin`
-    /// со всех сторон: поднятая линза выходит за панель и не должна обрезаться.
+    /// In the opaque style the dock has one persistent system glass surface.
+    /// The moving highlight is paint, so lowering it cannot rebuild the glass.
     @ViewBuilder
     private func glassBody(_ lens: Lens, width: CGFloat) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: Self.glassSpacing) {
+            if clearGlass {
+                GlassEffectContainer(spacing: Self.glassSpacing) {
+                    ZStack {
+                        dockGlass(width: width)
+                        lensGlass(lens)
+                    }
+                    .frame(width: width, height: barHeight)
+                    .padding(Self.glassMargin)
+                }
+                .padding(-Self.glassMargin)
+                .allowsHitTesting(false)
+            } else {
                 ZStack {
                     dockGlass(width: width)
-                    lensGlass(lens)
+                    matteLens(lens)
                 }
                 .frame(width: width, height: barHeight)
-                .padding(Self.glassMargin)
+                .allowsHitTesting(false)
             }
-            .padding(-Self.glassMargin)
-            .allowsHitTesting(false)
         }
         #endif
+    }
+
+    private func matteLens(_ lens: Lens) -> some View {
+        let ink = scheme == .light ? Color.black : Color.white
+        return Capsule(style: .continuous)
+            .fill(ink.opacity(scheme == .light ? 0.09 : 0.16))
+            .overlay {
+                Capsule(style: .continuous)
+                    .fill(.linearGradient(
+                        colors: [ink.opacity(0.14), ink.opacity(0.03)],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+                    .opacity(lens.lifted ? 1 : 0)
+            }
+            .frame(width: lens.width, height: lens.height)
+            .position(x: lens.midX, y: barHeight / 2)
     }
 
     #if compiler(>=6.2)
@@ -390,9 +404,8 @@ struct LiquidGlassTabBar: View {
     @available(iOS 26.0, *)
     private func lensMaterial(lifted: Bool) -> Glass {
         if lifted { return Glass.clear }
-        let base = clearGlass ? Glass.clear : Glass.regular
-        // В светлой теме подсветка — лёгкая тень на стекле, а не белёсость.
-        return base.tint(scheme == .light ? Color.black.opacity(0.07) : Color.white.opacity(0.14))
+        // Эта линза рисуется только для прозрачной панели.
+        return Glass.clear.tint(scheme == .light ? Color.black.opacity(0.07) : Color.white.opacity(0.14))
     }
     #endif
 
