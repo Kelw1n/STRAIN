@@ -70,9 +70,9 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     private weak var destination: UINavigationController?
     private weak var topAtStart: UIViewController?
     private var fromEdge = false
-    private weak var movingView: UIView?
-    private var restingTransform = CGAffineTransform.identity
+    private var sheetTransition: SheetSwipeTransition?
     private var finishing = false
+    private var dismissing = false
     private lazy var pan: UIPanGestureRecognizer = {
         let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         recognizer.maximumNumberOfTouches = 1
@@ -85,6 +85,7 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         uninstall()
         guard window != nil else { return }
         finishing = false
+        dismissing = false
         // The SwiftUI host is in the responder chain after the view is mounted.
         DispatchQueue.main.async { [weak self] in
             guard let self, let window = self.window else { return }
@@ -102,8 +103,9 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     }
 
     func uninstall() {
-        if !finishing || movingView?.window == nil { movingView?.transform = restingTransform }
-        movingView = nil
+        // On completion the window-owned copy outlives this hosting view.
+        if !dismissing { sheetTransition?.remove(restoreSurface: true) }
+        sheetTransition = nil
         pan.view?.removeGestureRecognizer(pan)
         owner = nil
     }
@@ -134,8 +136,13 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         destination = nil
         topAtStart = nil
         if let navigation, navigation.viewControllers.count > 1 {
-            // Leave the left edge to UIKit's interactive navigation transition.
+            // UIKit can drive the navigation transition with the finger on newer iOS.
             if fromEdge, navigation.interactivePopGestureRecognizer?.isEnabled == true { return false }
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *), navigation.interactiveContentPopGestureRecognizer?.isEnabled == true {
+                return false
+            }
+            #endif
             guard navigation.transitionCoordinator == nil else { return false }
             destination = navigation
             topAtStart = navigation.topViewController
@@ -171,47 +178,28 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         return pan.view
     }
 
-    private func moveSheet(by distance: CGFloat) {
-        movingView?.transform = restingTransform.concatenating(
-            CGAffineTransform(translationX: max(0, distance), y: 0)
-        )
-    }
-
-    private func resetSheet() {
-        guard let surface = movingView else { return }
-        movingView = nil
-        let original = restingTransform
-        UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
-            surface.transform = original
-        }
-    }
-
-    private func finishSheet() {
-        guard let onBack else { resetSheet(); return }
+    private func endSheet(finish: Bool, velocity: CGFloat) {
+        guard !finishing else { return }
         finishing = true
-        let closeWithoutVerticalAnimation = {
-            UIView.performWithoutAnimation {
+        if finish, let onBack {
+            dismissing = true
+            if let sheetTransition {
+                // UIKit can fade its own backdrop during dismissal. The original sheet
+                // is hidden and only the independently animated copy is visible.
+                sheetTransition.settle(finish: true, velocity: velocity)
+                onBack()
+            } else {
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
-                withTransaction(transaction, onBack)
+                withTransaction(transaction) { onBack() }
             }
-        }
-        guard let surface = movingView else {
-            closeWithoutVerticalAnimation()
-            return
-        }
-        let original = restingTransform
-        let travel = surface.window?.bounds.width ?? surface.bounds.width
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-            surface.transform = original.concatenating(CGAffineTransform(translationX: travel, y: 0))
-        } completion: { [weak self] finished in
-            guard let self, self.window != nil else { return }
-            if finished {
-                closeWithoutVerticalAnimation()
-            } else {
-                self.finishing = false
-                self.resetSheet()
+        } else if let sheetTransition {
+            sheetTransition.settle(finish: false, velocity: velocity) { [weak self] in
+                self?.sheetTransition = nil
+                self?.finishing = false
             }
+        } else {
+            finishing = false
         }
     }
 
@@ -220,29 +208,100 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         switch recognizer.state {
         case .began, .changed:
             guard destination == nil, !navigationOnly, !UIAccessibility.isReduceMotionEnabled else { return }
-            if recognizer.state == .began {
-                movingView = presentedSurface()
-                restingTransform = movingView?.transform ?? .identity
+            if recognizer.state == .began, let surface = presentedSurface() {
+                sheetTransition = SheetSwipeTransition(surface: surface)
             }
-            moveSheet(by: distance.x)
+            sheetTransition?.update(distance.x)
+
         case .ended:
-            let speed = recognizer.velocity(in: window)
+            let speed = recognizer.velocity(in: window).x
             let minimum: CGFloat = fromEdge ? 65 : 90
-            guard distance.x > abs(distance.y) * 1.5,
-                  distance.x >= minimum || (distance.x >= minimum / 2 && speed.x >= 500) else {
-                resetSheet()
-                return
-            }
+            let shouldFinish = distance.x > abs(distance.y) * 1.5
+                && (distance.x >= minimum || (distance.x >= minimum / 2 && speed >= 500))
             if let destination {
-                guard destination.topViewController === topAtStart, destination.transitionCoordinator == nil else { return }
+                guard shouldFinish, destination.topViewController === topAtStart,
+                      destination.transitionCoordinator == nil else { return }
                 destination.popViewController(animated: true)
             } else if !navigationOnly {
-                finishSheet()
+                sheetTransition?.update(distance.x)
+                endSheet(finish: shouldFinish, velocity: speed)
             }
+
         case .cancelled, .failed:
-            resetSheet()
+            if sheetTransition != nil { endSheet(finish: false, velocity: 0) }
         default:
             break
+        }
+    }
+}
+
+/// UIKit owns the real presentation. An independent visual copy moves during
+/// the gesture, so the system's sheet layout cannot pull it down or snap it back.
+@MainActor
+private final class SheetSwipeTransition {
+    private weak var surface: UIView?
+    private let snapshot: UIView
+    private let originalAlpha: CGFloat
+    private let travel: CGFloat
+    private let animator: UIViewPropertyAnimator
+    private var progress: CGFloat = 0
+
+    init?(surface: UIView) {
+        guard let window = surface.window,
+              let snapshot = surface.snapshotView(afterScreenUpdates: false) else { return nil }
+        let frame = surface.convert(surface.bounds, to: window)
+        let travel = window.bounds.maxX - frame.minX
+        guard travel > 0, !frame.isEmpty else { return nil }
+
+        self.surface = surface
+        self.snapshot = snapshot
+        originalAlpha = surface.alpha
+        self.travel = travel
+        animator = UIViewPropertyAnimator(duration: 0.34, curve: .linear) {
+            snapshot.transform = CGAffineTransform(translationX: travel, y: 0)
+        }
+        snapshot.frame = frame
+        snapshot.isUserInteractionEnabled = false
+        snapshot.accessibilityElementsHidden = true
+        UIView.performWithoutAnimation {
+            window.addSubview(snapshot)
+            surface.alpha = 0
+        }
+        animator.startAnimation()
+        animator.pauseAnimation()
+    }
+
+    func update(_ distance: CGFloat) {
+        progress = min(1, max(0, distance / travel))
+        animator.fractionComplete = progress
+    }
+
+    func settle(finish: Bool, velocity: CGFloat, completion: (() -> Void)? = nil) {
+        if (finish && progress == 1) || (!finish && progress == 0) {
+            remove(restoreSurface: !finish)
+            completion?()
+            return
+        }
+        animator.isReversed = !finish
+        let remaining = max(abs((finish ? 1 : 0) - progress) * travel, 44)
+        let directionalSpeed = finish ? velocity : -velocity
+        let spring = UISpringTimingParameters(
+            dampingRatio: 1,
+            initialVelocity: CGVector(dx: min(3, max(0, directionalSpeed / remaining)), dy: 0)
+        )
+        // Keep the visual copy alive even when SwiftUI removes the original immediately.
+        animator.addCompletion { [self] _ in
+            remove(restoreSurface: !finish)
+            completion?()
+        }
+        animator.continueAnimation(withTimingParameters: spring, durationFactor: 1)
+    }
+
+    func remove(restoreSurface: Bool) {
+        if animator.state == .active { animator.stopAnimation(true) }
+        UIView.performWithoutAnimation {
+            snapshot.removeFromSuperview()
+            if restoreSurface || surface?.window == nil { surface?.alpha = originalAlpha }
         }
     }
 }
