@@ -337,10 +337,11 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         backupMessage = try {
-            requireNotNull(context.contentResolver.openOutputStream(uri)).use {
-                val nutrition = NutritionStore.directory(context)
-                it.write(BackupService.export(store.profiles, SocialService.token, store.active?.id) { id -> NutritionStore.read(nutrition, id) }.toByteArray())
-            }
+            val nutrition = NutritionStore.directory(context)
+            val bytes = BackupService.export(store.profiles, SocialService.token, store.active?.id) { id ->
+                NutritionStore.readDiary(nutrition, id)
+            }.toByteArray()
+            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             "Копия сохранена"
         } catch (e: Exception) {
             "Не удалось сохранить копию"

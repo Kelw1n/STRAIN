@@ -74,6 +74,8 @@ enum WeightFormat {
     /// До двух знаков без хвостовых нулей: 52,5 и 56,25 — оба реальные веса
     /// (шаг 1,25 на тренажёрах), а «56,2» такого веса не существует.
     static func decimal(_ value: Double) -> String {
+        guard value.isFinite else { return "—" }
+        if abs(value) >= Double(Int.max) / 100 { return String(format: "%.0f", value) }
         let hundredths = (value * 100).rounded()
         if hundredths.truncatingRemainder(dividingBy: 100) == 0 { return String(Int(hundredths / 100)) }
         let format = hundredths.truncatingRemainder(dividingBy: 10) == 0 ? "%.1f" : "%.2f"

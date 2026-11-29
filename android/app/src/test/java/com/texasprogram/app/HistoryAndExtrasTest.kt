@@ -324,6 +324,18 @@ class HistoryAndExtrasTest {
     }
 
     @Test
+    fun csvKeepsExtraSetsQuarterPlatesAndClosedCycles() {
+        var profile = texas().copy(name = "A\rB")
+        profile = profile.recordSet(1, 1, squat(profile), 109, 3, 56.25)
+        val expected = ";110;3;56,25;168,75"
+        assertTrue(CSVExport.text(listOf(profile)).contains(expected))
+        profile = profile.startNewCycle(100.0, 80.0, 120.0)
+        val text = CSVExport.text(listOf(profile))
+        assertTrue(text.contains("\"A\rB\";;1;1;1;"))
+        assertTrue(text.contains(expected))
+    }
+
+    @Test
     fun csvQuotesNamesWithTheSeparator() {
         var profile = texas().copy(name = "Профиль; основной")
         profile = profile.recordSet(1, 1, squat(profile), 0, 5, 80.0)

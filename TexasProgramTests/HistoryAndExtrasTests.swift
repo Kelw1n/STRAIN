@@ -331,6 +331,19 @@ final class HistoryAndExtrasTests: XCTestCase {
         XCTAssertTrue(rows[2].contains(";82,5;"), String(rows[2]))
     }
 
+    func testCSVKeepsExtraSetsQuarterPlatesAndClosedCycles() throws {
+        let profile = texas()
+        let exercise = try squat(profile)
+        profile.name = "A\rB"
+        profile.recordSet(week: 1, day: 1, exercise: exercise, index: 109, reps: 3, weight: 56.25)
+        let expected = ";110;3;56,25;168,75"
+        XCTAssertTrue(CSVExport.text(for: [profile]).contains(expected))
+        profile.startNewCycle(squat: 100, bench: 80, deadlift: 120)
+        let text = CSVExport.text(for: [profile])
+        XCTAssertTrue(text.contains("\"A\rB\";;1;1;1;"))
+        XCTAssertTrue(text.contains(expected))
+    }
+
     func testCSVQuotesNamesWithTheSeparator() throws {
         let profile = texas()
         profile.name = "Профиль; основной"

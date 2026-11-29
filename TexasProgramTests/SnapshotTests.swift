@@ -360,7 +360,7 @@ final class SnapshotTests: XCTestCase {
         for daysAgo in 1...3 {
             profile.recordBodyWeight(82.4 + Double(daysAgo) * 0.1, on: calendar.date(byAdding: .day, value: -daysAgo, to: today)!)
         }
-        NutritionStore.write(diary, for: profile.profileID)
+        try NutritionStore.write(diary, for: profile.profileID)
         defer { NutritionStore.delete(profile.profileID) }
         try snap("20-nutrition-observe", height: 2000) { NutritionView(profile: profile) }
     }
@@ -379,7 +379,7 @@ final class SnapshotTests: XCTestCase {
         for daysAgo in 1...14 {
             profile.recordBodyWeight(82 + (daysAgo % 2 == 0 ? 0.1 : 0), on: calendar.date(byAdding: .day, value: -daysAgo, to: today)!)
         }
-        NutritionStore.write(NutritionData(entries: dayOfMeals(0), plan: plan, supplements: sampleSupplements()), for: profile.profileID)
+        try NutritionStore.write(NutritionData(entries: dayOfMeals(0), plan: plan, supplements: sampleSupplements()), for: profile.profileID)
         defer { NutritionStore.delete(profile.profileID) }
         try snap("21-nutrition-goal", height: 2600) { NutritionView(profile: profile) }
     }

@@ -3,11 +3,11 @@ import SwiftUI
 // MARK: - Формат
 
 enum NutritionFormat {
-    static func kcal(_ value: Double) -> String { String(Int(value.rounded())) }
+    static func kcal(_ value: Double) -> String { String(format: "%.0f", value.rounded()) }
 
     /// Граммы: от десяти — целыми, меньше — с десятыми.
     static func grams(_ value: Double) -> String {
-        value >= 10 ? String(Int(value.rounded())) : WeightFormat.decimal((value * 10).rounded() / 10)
+        value >= 10 ? String(format: "%.0f", value.rounded()) : WeightFormat.decimal((value * 10).rounded() / 10)
     }
 
     static func macros(_ value: Nutrients) -> String {
@@ -24,7 +24,7 @@ enum NutritionFormat {
     /// Момент записи для выбранного дня: сегодня — сейчас, прошлый день — полдень.
     static func moment(on day: Date, calendar: Calendar = .current) -> Date {
         if calendar.isDateInToday(day) { return Date() }
-        return calendar.date(byAdding: .hour, value: 12, to: calendar.startOfDay(for: day)) ?? day
+        return calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
     }
 
     /// «14:05» — по-русски и в 24 часа, даже если на телефоне английский регион.
@@ -113,7 +113,12 @@ struct AmountField: View {
                 .tracking(0.8)
                 .foregroundStyle(Color.ink.opacity(0.45))
             HStack(spacing: 3) {
-                TextField(L(placeholder), text: $text)
+                TextField(L(placeholder), text: Binding(get: { text }, set: { input in
+                    let digits = input.replacingOccurrences(of: ",", with: ".")
+                    guard digits.count <= 8, digits.allSatisfy({ $0.isNumber || $0 == "." }),
+                          digits.filter({ $0 == "." }).count <= 1 else { return }
+                    text = input
+                }))
                     .keyboardType(.decimalPad)
                     .focused($focused)
                     .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
@@ -129,7 +134,7 @@ struct AmountField: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent.opacity(focused ? 1 : 0), lineWidth: 1.5))
             .animation(.easeOut(duration: 0.15), value: focused)
         }
-        .onAppear { text = Self.format(value) }
+        .onAppear { syncing = !Self.format(value).isEmpty; text = Self.format(value) }
         .onChange(of: text) { _, newText in
             if syncing {
                 syncing = false
@@ -149,10 +154,10 @@ struct AmountField: View {
 
     static func parse(_ text: String) -> Double {
         let value = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0
-        return value.isFinite ? max(0, value) : 0
+        return (0...99_999_999).contains(value) ? value : 0
     }
 
     static func format(_ value: Double) -> String {
-        value == 0 ? "" : WeightFormat.decimal((value * 10).rounded() / 10)
+        value == 0 ? "" : (value >= 99_999_999 ? NutritionFormat.kcal(value) : WeightFormat.decimal((value * 10).rounded() / 10))
     }
 }

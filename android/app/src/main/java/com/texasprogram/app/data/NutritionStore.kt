@@ -30,6 +30,9 @@ class NutritionStore(private val directory: File) {
     /// У тестового дневника его нет.
     var onSupplementsChanged: ((SupplementData) -> Unit)? = null
 
+    var storageError by mutableStateOf<String?>(null)
+    private var readFailed = false
+
     var profileId by mutableStateOf<String?>(null)
         private set
     var data by mutableStateOf(NutritionData())
@@ -37,16 +40,23 @@ class NutritionStore(private val directory: File) {
 
     /// Профиль сменился — читаем его файл. Тот же профиль второй раз не перечитываем.
     fun open(profileId: String) {
-        if (this.profileId == profileId) return
+        if (this.profileId == profileId && !readFailed) return
+        if (this.profileId != profileId) data = NutritionData()
         this.profileId = profileId
-        data = read(directory, profileId) ?: NutritionData()
-        rescheduleReminders()
+        reload()
     }
 
     /// После восстановления из копии файл мог смениться под открытым профилем.
     fun reload() {
         val id = profileId ?: return
-        data = read(directory, id) ?: NutritionData()
+        try {
+            data = readDiary(directory, id) ?: NutritionData()
+            readFailed = false
+            storageError = null
+        } catch (error: Exception) {
+            readFailed = true
+            storageError = "Не удалось прочитать дневник питания"
+        }
         rescheduleReminders()
     }
 
@@ -68,6 +78,7 @@ class NutritionStore(private val directory: File) {
 
     /// Недавние продукты без повторов по названию — добавить ещё раз в одно касание.
     fun recentFoods(limit: Int = 12): List<FoodEntry> {
+        if (limit <= 0) return emptyList()
         val seen = mutableSetOf<String>()
         val result = mutableListOf<FoodEntry>()
         for (entry in data.entries.sortedByDescending { it.date }) {
@@ -138,8 +149,9 @@ class NutritionStore(private val directory: File) {
     }
 
     private fun setSupplements(next: SupplementData) {
-        save(data.copy(supplements = if (next.items.isEmpty() && next.taken.isEmpty()) null else next))
-        rescheduleReminders()
+        if (save(data.copy(supplements = if (next.items.isEmpty() && next.taken.isEmpty()) null else next))) {
+            rescheduleReminders()
+        }
     }
 
     /// Напоминания — по добавкам открытого профиля. Выпил всё до времени
@@ -150,10 +162,21 @@ class NutritionStore(private val directory: File) {
 
     // MARK: Файлы
 
-    private fun save(next: NutritionData) {
-        data = next
-        val id = profileId ?: return
-        write(directory, id, next)
+    private fun save(next: NutritionData): Boolean {
+        val id = profileId
+        if (readFailed || id == null) {
+            storageError = "Не удалось прочитать дневник питания"
+            return false
+        }
+        return try {
+            write(directory, id, next)
+            storageError = null
+            data = next
+            true
+        } catch (error: Exception) {
+            storageError = "Не удалось сохранить дневник питания"
+            false
+        }
     }
 
     companion object {
@@ -179,22 +202,24 @@ class NutritionStore(private val directory: File) {
         fun file(directory: File, profileId: String): File = File(directory, "$profileId.json")
 
         fun read(directory: File, profileId: String): NutritionData? = runCatching {
-            val file = file(directory, profileId)
-            if (!file.exists()) return null
-            json.decodeFromString<NutritionData>(file.readText())
+            readDiary(directory, profileId)
         }.getOrNull()
 
-        /// Через временный файл: оборванная запись не портит прошлый дневник.
+        fun readDiary(directory: File, profileId: String): NutritionData? = try {
+            json.decodeFromString<NutritionData>(java.nio.file.Files.readAllBytes(file(directory, profileId).toPath()).toString(Charsets.UTF_8))
+        } catch (missing: java.nio.file.NoSuchFileException) {
+            null
+        }
+
         fun write(directory: File, profileId: String, data: NutritionData) {
-            runCatching {
-                directory.mkdirs()
-                val target = file(directory, profileId)
-                val temporary = File(directory, "$profileId.json.tmp")
+            directory.mkdirs()
+            val temporary = File.createTempFile("diary-", ".tmp", directory)
+            try {
                 temporary.writeText(json.encodeToString(NutritionData.serializer(), data))
-                if (!temporary.renameTo(target)) {
-                    target.delete()
-                    temporary.renameTo(target)
-                }
+                java.nio.file.Files.move(temporary.toPath(), file(directory, profileId).toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                temporary.delete()
             }
         }
 

@@ -201,6 +201,43 @@ final class NutritionTests: XCTestCase {
 
     // MARK: Хранение
 
+    func testFailedDiaryWriteAndUnreadableFileCanRecover() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID()
+        let store = NutritionStore(directory: root)
+        store.open(id)
+        try Data().write(to: root)
+        store.add(meals([100]))
+        XCTAssertTrue(store.data.entries.isEmpty)
+        XCTAssertNotNil(store.storageError)
+        try FileManager.default.removeItem(at: root)
+        store.add(meals([200]))
+        XCTAssertEqual(store.data.entries.count, 1)
+        XCTAssertTrue(store.recentFoods(limit: 0).isEmpty)
+        let url = NutritionStore.fileURL(id, in: root)
+        let valid = try Data(contentsOf: url)
+        let damaged = Data("{".utf8)
+        try damaged.write(to: url)
+        store.reload()
+        store.add(meals([300]))
+        XCTAssertEqual(try Data(contentsOf: url), damaged)
+        XCTAssertThrowsError(try NutritionStore.readDiary(id, in: root))
+        try valid.write(to: url)
+        store.open(id)
+        XCTAssertNil(store.storageError)
+        XCTAssertEqual(store.data.entries.count, 1)
+    }
+
+    func testDiaryFormattingAndClockChange() throws {
+        XCTAssertEqual(NutritionFormat.kcal(1e20), "100000000000000000000")
+        XCTAssertEqual(AmountField.parse("1e300"), 0)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let transition = try XCTUnwrap(cal.date(from: DateComponents(year: 2025, month: 3, day: 9)))
+        XCTAssertEqual(cal.component(.hour, from: NutritionFormat.moment(on: transition, calendar: cal)), 12)
+    }
+
     func testStoreKeepsDiaryPerProfile() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -229,7 +266,7 @@ final class NutritionTests: XCTestCase {
         defer { NutritionStore.delete(id) }
         var diary = NutritionData(entries: meals([2100, 2200]))
         diary.plan = NutritionPlan(observationStart: start)
-        NutritionStore.write(diary, for: id)
+        try NutritionStore.write(diary, for: id)
 
         let archive = try BackupService.archive(from: try BackupService.export([profile], socialToken: nil))
         XCTAssertEqual(archive.profiles.first?.nutrition?.entries.count, 2)

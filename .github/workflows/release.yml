@@ -26,17 +26,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          gh release download android-latest --repo "$GITHUB_REPOSITORY" -p STRAIN.apk -p version.json -D dist
-          gh release download ios-latest --repo "$GITHUB_REPOSITORY" -p STRAIN.ipa -D dist
-          NAME="$(jq -r .versionName dist/version.json)"
-          TAG="v$NAME"
-
-          # Тег — на коммите, из которого собран APK.
-          SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/android-latest" -q .sha)"
-          IOS_SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/ios-latest" -q .sha)"
-          if [ "$SHA" != "$IOS_SHA" ]; then
-            echo "::warning::APK и IPA собраны из разных коммитов: ${SHA::7} и ${IOS_SHA::7}"
+          for platform in android ios; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$platform-latest" > "dist/$platform.json"
+          done
+          SHA="$(jq -er .target_commitish dist/android.json)"
+          IOS_SHA="$(jq -er .target_commitish dist/ios.json)"
+          if [[ "$SHA" != "$IOS_SHA" || "$SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Дождись публикации обеих сборок текущего коммита."
+            exit 1
           fi
+          download() {
+            local platform="$1" name="$2" digest
+            digest="$(jq -er --arg name "$name" '.assets[] | select(.name == $name) | .digest | select(startswith("sha256:"))' "dist/$platform.json")"
+            gh release download "$platform-latest" --repo "$GITHUB_REPOSITORY" -p "$name" -D dist
+            echo "${digest#sha256:}  dist/$name" | sha256sum --check
+          }
+          download android STRAIN.apk
+          download android version.json
+          download ios STRAIN.ipa
+          NAME="$(jq -er .versionName dist/version.json)"
+          TAG="v$NAME"
 
           mv dist/STRAIN.apk "dist/STRAIN-$NAME.apk"
           mv dist/STRAIN.ipa "dist/STRAIN-$NAME.ipa"

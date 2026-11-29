@@ -14,6 +14,8 @@ final class NutritionStore {
 
     private(set) var profileID: UUID?
     private(set) var data = NutritionData()
+    var storageError: String?
+    private var readFailed = false
     private let directory: URL
 
     /// Записи по дням. Экран спрашивает день по многу раз за перерисовку —
@@ -37,17 +39,23 @@ final class NutritionStore {
 
     /// Профиль сменился — читаем его файл. Тот же профиль второй раз не перечитываем.
     func open(_ profileID: UUID) {
-        guard self.profileID != profileID else { return }
+        guard self.profileID != profileID || readFailed else { return }
+        if self.profileID != profileID { data = NutritionData() }
         self.profileID = profileID
-        data = Self.read(profileID, in: directory) ?? NutritionData()
-        indexStale = true
-        rescheduleReminders()
+        reload()
     }
 
     /// После восстановления из копии файл мог смениться под открытым профилем.
     func reload() {
         guard let profileID else { return }
-        data = Self.read(profileID, in: directory) ?? NutritionData()
+        do {
+            data = try Self.readDiary(profileID, in: directory) ?? NutritionData()
+            readFailed = false
+            storageError = nil
+        } catch {
+            readFailed = true
+            storageError = "Не удалось прочитать дневник питания"
+        }
         indexStale = true
         rescheduleReminders()
     }
@@ -70,23 +78,21 @@ final class NutritionStore {
 
     func add(_ entries: [FoodEntry]) {
         guard !entries.isEmpty else { return }
-        data.entries.append(contentsOf: entries)
-        save()
+        save { $0.entries.append(contentsOf: entries) }
     }
 
     func update(_ entry: FoodEntry) {
         guard let index = data.entries.firstIndex(where: { $0.id == entry.id }) else { return }
-        data.entries[index] = entry
-        save()
+        save { $0.entries[index] = entry }
     }
 
     func remove(_ entry: FoodEntry) {
-        data.entries.removeAll { $0.id == entry.id }
-        save()
+        save { $0.entries.removeAll { $0.id == entry.id } }
     }
 
     /// Недавние продукты без повторов по названию — добавить ещё раз в одно касание.
     func recentFoods(limit: Int = 12) -> [FoodEntry] {
+        guard limit > 0 else { return [] }
         var seen = Set<String>()
         var result: [FoodEntry] = []
         for entry in data.entries.sorted(by: { $0.date > $1.date }) {
@@ -102,8 +108,7 @@ final class NutritionStore {
 
     /// Новая неделя наблюдения с сегодняшнего дня. Записи еды остаются.
     func startObservation(on day: Date = Date(), calendar: Calendar = .current) {
-        data.plan = NutritionPlan(observationStart: calendar.startOfDay(for: day))
-        save()
+        save { $0.plan = NutritionPlan(observationStart: calendar.startOfDay(for: day)) }
     }
 
     func choose(_ goal: NutritionGoal, maintenance: Nutrients, today: Date = Date(), calendar: Calendar = .current) {
@@ -115,8 +120,7 @@ final class NutritionStore {
         plan.target = norm
         plan.stepStart = start
         plan.history.append(NormChange(date: start, norm: norm, note: goal.title))
-        data.plan = plan
-        save()
+        save { $0.plan = plan }
     }
 
     /// Новая норма после недельной проверки — или прежняя ещё на неделю.
@@ -126,13 +130,11 @@ final class NutritionStore {
         plan.target = norm
         plan.stepStart = start
         plan.history.append(NormChange(date: start, norm: norm, note: note))
-        data.plan = plan
-        save()
+        save { $0.plan = plan }
     }
 
     func resetPlan() {
-        data.plan = nil
-        save()
+        save { $0.plan = nil }
     }
 
     // MARK: Добавки
@@ -166,8 +168,7 @@ final class NutritionStore {
     }
 
     private func setSupplements(_ next: SupplementData) {
-        data.supplements = next.items.isEmpty && next.taken.isEmpty ? nil : next
-        save()
+        guard save({ $0.supplements = next.items.isEmpty && next.taken.isEmpty ? nil : next }) else { return }
         rescheduleReminders()
     }
 
@@ -180,10 +181,24 @@ final class NutritionStore {
 
     // MARK: Файлы
 
-    private func save() {
-        indexStale = true
-        guard let profileID else { return }
-        Self.write(data, for: profileID, in: directory)
+    @discardableResult
+    private func save(_ change: (inout NutritionData) -> Void) -> Bool {
+        guard let profileID, !readFailed else {
+            storageError = "Не удалось прочитать дневник питания"
+            return false
+        }
+        var next = data
+        change(&next)
+        do {
+            try Self.write(next, for: profileID, in: directory)
+            storageError = nil
+            data = next
+            indexStale = true
+            return true
+        } catch {
+            storageError = "Не удалось сохранить дневник питания"
+            return false
+        }
     }
 
     nonisolated static func fileURL(_ profileID: UUID, in directory: URL) -> URL {
@@ -191,14 +206,22 @@ final class NutritionStore {
     }
 
     nonisolated static func read(_ profileID: UUID, in directory: URL = defaultDirectory) -> NutritionData? {
-        guard let bytes = try? Data(contentsOf: fileURL(profileID, in: directory)) else { return nil }
-        return try? JSONDecoder().decode(NutritionData.self, from: bytes)
+        try? readDiary(profileID, in: directory)
     }
 
-    nonisolated static func write(_ data: NutritionData, for profileID: UUID, in directory: URL = defaultDirectory) {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let bytes = try? JSONEncoder().encode(data) else { return }
-        try? bytes.write(to: fileURL(profileID, in: directory), options: .atomic)
+    nonisolated static func readDiary(_ profileID: UUID, in directory: URL = defaultDirectory) throws -> NutritionData? {
+        do {
+            let bytes = try Data(contentsOf: fileURL(profileID, in: directory))
+            return try JSONDecoder().decode(NutritionData.self, from: bytes)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        }
+    }
+
+    nonisolated static func write(_ data: NutritionData, for profileID: UUID, in directory: URL = defaultDirectory) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let bytes = try JSONEncoder().encode(data)
+        try bytes.write(to: fileURL(profileID, in: directory), options: .atomic)
     }
 
     nonisolated static func delete(_ profileID: UUID, in directory: URL = defaultDirectory) {

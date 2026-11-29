@@ -26,6 +26,22 @@ final class StreakAndGoalTests: XCTestCase {
         }
     }
 
+    func testStreakAndRankingCountOnlyThroughToday() {
+        let profile = texas()
+        complete(profile, on: [day(-7), day(4)])
+        XCTAssertEqual(profile.calendarStreak(now: day(1)).workouts, 1)
+        let stats = WeeklyStatsBuilder.stats(for: profile, now: day(1))
+        XCTAssertEqual(stats.workouts, 0)
+        XCTAssertEqual(stats.streakWeeks, 1)
+    }
+
+    func testMonthTitleSupportsThirteenthMonth() throws {
+        let cal = Calendar(identifier: .hebrew)
+        let date = try XCTUnwrap(cal.date(from: DateComponents(year: 5784, month: 13, day: 1)))
+        XCTAssertEqual(cal.component(.month, from: date), 13)
+        XCTAssertFalse(StreakCalendarSheet.monthTitle(date, calendar: cal).isEmpty)
+    }
+
     func testNoWorkoutsNoStreak() {
         let streak = texas().calendarStreak(now: day(2))
         XCTAssertEqual(streak.weeks, 0)

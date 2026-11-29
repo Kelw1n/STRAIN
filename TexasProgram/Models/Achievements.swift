@@ -321,7 +321,7 @@ enum WeeklyStatsBuilder {
         guard let week = calendar.dateInterval(of: .weekOfYear, for: now) else {
             return SocialWeekStats(week: weekKey(for: now, calendar: calendar), workouts: 0, volumeKg: 0, records: 0, streakWeeks: 0)
         }
-        let log = profile.completionLog
+        let log = profile.completionLog.filter { calendar.compare($0.date, to: now, toGranularity: .day) != .orderedDescending }
         let thisWeek = log.filter { week.contains($0.date) }
         let volume = thisWeek.reduce(0.0) { $0 + profile.tonnage(forDayKey: $1.key) }
 
@@ -358,7 +358,8 @@ enum WeeklyStatsBuilder {
     /// Недели подряд с тренировкой, считая эту. Эта ещё пустая — серия
     /// не прервана, пока не кончилась: считаем с прошлой.
     static func currentStreak(_ dates: [Date], now: Date = Date(), calendar: Calendar = WeeklyStatsBuilder.calendar) -> Int {
-        let weeks = Set(dates.compactMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start })
+        let weeks = Set(dates.filter { calendar.compare($0, to: now, toGranularity: .day) != .orderedDescending }
+            .compactMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start })
         guard var cursor = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return 0 }
         if !weeks.contains(cursor) {
             guard let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) else { return 0 }

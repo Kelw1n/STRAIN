@@ -536,7 +536,7 @@ data class ProgramProfile(
     fun loggedSets(week: Int, day: Int, exercise: ExercisePrescription): Set<Int> =
         (0 until maxOf(exercise.sets, 0)).filter { setEntry(week, day, exercise, it) != null }.toSet()
 
-    private val setsByExercise by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    internal val setsByExercise: Map<String, Map<Int, SetEntry>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val groups = mutableMapOf<String, MutableMap<Int, SetEntry>>()
         for ((key, entry) in setLog) {
             val split = key.lastIndexOf('|')
@@ -920,7 +920,7 @@ data class ProgramProfile(
     /// тренировка. Начатая неделя серию не обрывает — до воскресенья есть время,
     /// поэтому пустую текущую неделю пропускаем и считаем от прошлой.
     fun calendarStreak(today: LocalDate = LocalDate.now()): CalendarStreak {
-        val perWeek = completionLog.groupingBy { RuDate.mondayOf(LocalDate.ofEpochDay(it.epochDay)) }.eachCount()
+        val perWeek = completionLog.filter { it.epochDay <= today.toEpochDay() }.groupingBy { RuDate.mondayOf(LocalDate.ofEpochDay(it.epochDay)) }.eachCount()
         var cursor = RuDate.mondayOf(today)
         if (perWeek[cursor] == null) cursor = cursor.minusWeeks(1)
         var weeks = 0

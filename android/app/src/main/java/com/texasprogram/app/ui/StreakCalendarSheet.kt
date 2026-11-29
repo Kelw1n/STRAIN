@@ -200,7 +200,7 @@ private fun ArrowButton(icon: androidx.compose.ui.graphics.vector.ImageVector, d
             .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = description, tint = Theme.ink.copy(alpha = if (enabled) 1f else 0.25f), modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = L(description), tint = Theme.ink.copy(alpha = if (enabled) 1f else 0.25f), modifier = Modifier.size(22.dp))
     }
 }
 

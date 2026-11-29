@@ -40,6 +40,15 @@ class StreakAndGoalTest {
     }
 
     @Test
+    fun streakAndRankingCountOnlyThroughToday() {
+        val profile = complete(texas(), listOf(day(-7), day(4)))
+        assertEquals(1, profile.calendarStreak(day(1)).workouts)
+        val stats = com.texasprogram.app.model.WeeklyStatsBuilder.stats(profile, day(1))
+        assertEquals(0, stats.workouts)
+        assertEquals(1, stats.streakWeeks)
+    }
+
+    @Test
     fun noWorkoutsNoStreak() {
         val streak = texas().calendarStreak(day(2))
         assertEquals(0, streak.weeks)
