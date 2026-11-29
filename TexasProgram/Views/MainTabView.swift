@@ -29,6 +29,7 @@ struct MainTabView: View {
     @Bindable var profile: ProgramProfile
     @State private var selectedTab: MainTabItem = .today
     @State private var showingSettings = false
+    @State private var lastPrimaryTab: MainTabItem = .today
     @State private var benchFocus: Int?
     @State private var showingBench = false
     @Bindable var sessionManager = WorkoutSessionManager.shared
@@ -53,6 +54,7 @@ struct MainTabView: View {
     @State private var visitedTabs: Set<MainTabItem> = [.today]
 
     private func select(_ tab: MainTabItem) {
+        if tab != .profile { lastPrimaryTab = tab }
         visitedTabs.insert(tab)
         selectedTab = tab
     }
@@ -131,7 +133,86 @@ struct MainTabView: View {
         sessionManager.isRunning && !sessionManager.isPresented && !AppChrome.shared.hidesTabBar
     }
 
-    var body: some View {
+    @ViewBuilder
+    private var tabRoot: some View {
+        if #available(iOS 26.0, *) {
+            systemTabs
+        } else {
+            legacyTabs
+        }
+    }
+
+    private var primaryTabs: [MainTabItem] { MainTabItem.allCases.filter { $0 != .profile } }
+
+    private var systemSelection: Binding<MainTabItem> {
+        Binding(get: { selectedTab == .profile ? lastPrimaryTab : selectedTab }, set: { tab in
+            if tab == selectedTab { TabReselection.shared.fire(tab) }
+            else { select(tab) }
+        })
+    }
+
+    private var profileAccess: some View {
+        HStack {
+            if selectedTab == .profile {
+                Button { select(lastPrimaryTab) } label: {
+                    Label(L("Назад"), systemImage: "chevron.left")
+                }
+                .buttonStyle(.plain)
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            Spacer()
+            Button { select(.profile) } label: {
+                AvatarView(imageId: SocialService.shared.me?.avatar,
+                           username: SocialService.shared.me?.username ?? profile.name,
+                           size: 32)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("Профиль"))
+            .accessibilityAddTraits(selectedTab == .profile ? .isSelected : [])
+        }
+        .padding(.horizontal, 16)
+        .background(Color.canvas)
+    }
+
+    private var workoutAccessories: some View {
+        VStack(spacing: 8) {
+            if showsMinimizedWorkout { MinimizedWorkoutBar(profile: profile) }
+            if restTimer.isRunning && !AppChrome.shared.hidesTabBar { RebrnRestTimerCard() }
+        }
+    }
+
+    private var systemTabs: some View {
+        ZStack {
+            TabView(selection: systemSelection) {
+                ForEach(primaryTabs) { tab in
+                    TabScreen(tab: tab, profileID: ObjectIdentifier(profile), programKind: profile.programKind) {
+                        screen(for: tab)
+                    }
+                    .equatable()
+                    .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories }
+                    .tabItem { Label(L(tab.rawValue), systemImage: tab.icon) }
+                    .tag(tab)
+                    .badge(tabBadges.contains(tab) ? "" : nil as String?)
+                    .toolbar(AppChrome.shared.hidesTabBar ? .hidden : .visible, for: .tabBar)
+                }
+            }
+            .opacity(selectedTab == .profile ? 0 : 1)
+            .allowsHitTesting(selectedTab != .profile)
+            .accessibilityHidden(selectedTab == .profile)
+
+            if selectedTab == .profile {
+                screen(for: .profile)
+                    .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !AppChrome.shared.hidesTabBar { profileAccess }
+        }
+    }
+
+    private var legacyTabs: some View {
         ZStack(alignment: .bottom) {
             // Экраны контента
             ZStack {
@@ -175,6 +256,10 @@ struct MainTabView: View {
             .animation(Motion.maybe(Motion.smooth, reduce: reduceMotion), value: showsMinimizedWorkout)
             .animation(Motion.maybe(Motion.smooth, reduce: reduceMotion), value: restTimer.isRunning)
         }
+    }
+
+    var body: some View {
+        tabRoot
         // Друг зовёт тренироваться вместе и вышла новая версия — плашки сверху
         // поверх любой вкладки.
         .overlay(alignment: .top) {
