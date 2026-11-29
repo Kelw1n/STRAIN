@@ -116,6 +116,77 @@ struct LiquidGlassTabBar: View {
     /// Только для снимков экрана: линза поднята в этой точке, будто под пальцем.
     /// В приложении всегда `nil`.
     var liftedAt: CGFloat? = nil
+    var body: some View {
+        TabGlassHost(selectedTab: $selectedTab, badges: badges, onReselect: onReselect, liftedAt: liftedAt)
+            .frame(height: 56)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
+    }
+}
+
+// A separate transparent host gives the sampler one known layer to exclude.
+// Only the narrow strip behind the bar is retained, for the current interaction.
+@MainActor
+private final class TabBackdrop {
+    weak var host: UIView?
+    static let margin: CGFloat = 12
+
+    func capture() -> UIImage? {
+        guard let host, let window = host.window, !host.bounds.isEmpty else { return nil }
+        let region = host.convert(host.bounds.insetBy(dx: -Self.margin, dy: -Self.margin), to: window)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = window.screen.scale
+        return UIGraphicsImageRenderer(size: region.size, format: format).image { renderer in
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let wasHidden = host.layer.isHidden
+            host.layer.isHidden = true
+            defer {
+                host.layer.isHidden = wasHidden
+                CATransaction.commit()
+            }
+            let context = renderer.cgContext
+            context.translateBy(x: -region.minX, y: -region.minY)
+            window.layer.render(in: context)
+        }
+    }
+}
+
+private struct TabGlassHost: UIViewControllerRepresentable {
+    @Binding var selectedTab: MainTabItem
+    let badges: Set<MainTabItem>
+    let onReselect: (MainTabItem) -> Void
+    let liftedAt: CGFloat?
+
+    func makeCoordinator() -> TabBackdrop { TabBackdrop() }
+
+    private func bar(_ source: TabBackdrop) -> TabGlassContent {
+        TabGlassContent(selectedTab: $selectedTab, badges: badges, onReselect: onReselect,
+                        liftedAt: liftedAt, backdrop: source)
+    }
+
+    func makeUIViewController(context: Context) -> UIHostingController<TabGlassContent> {
+        let host = UIHostingController(rootView: bar(context.coordinator))
+        host.safeAreaRegions = []
+        host.view.backgroundColor = .clear
+        host.view.isOpaque = false
+        host.view.clipsToBounds = false
+        context.coordinator.host = host.view
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<TabGlassContent>, context: Context) {
+        host.rootView = bar(context.coordinator)
+    }
+}
+
+private struct TabGlassContent: View {
+    @Binding var selectedTab: MainTabItem
+    let badges: Set<MainTabItem>
+    let onReselect: (MainTabItem) -> Void
+    let liftedAt: CGFloat?
+    let backdrop: TabBackdrop
+    @State private var backdropImage: UIImage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Прозрачное стекло, как в iOS 26, или матовое системное — по настройке.
     @AppStorage(GlassPreference.storageKey) private var clearGlass = true
@@ -134,7 +205,7 @@ struct LiquidGlassTabBar: View {
 
     /// Где палец и с какой скоростью едет. `GestureState` сбрасывается сам,
     /// даже если жест отменила система, — линза не залипнет поднятой.
-    @GestureState(resetTransaction: Transaction(animation: LiquidGlassTabBar.settle))
+    @GestureState(resetTransaction: Transaction(animation: TabGlassContent.settle))
     private var touch: Touch? = nil
 
     private struct Touch: Equatable {
@@ -155,17 +226,13 @@ struct LiquidGlassTabBar: View {
     private let restLensHeight: CGFloat = 50
     /// На сколько поднятая линза выходит за верх и низ панели.
     private let overhang: CGFloat = 4
-    private let magnification: CGFloat = 1.16
 
     var body: some View {
         GeometryReader { proxy in
             let layout = Layout(width: proxy.size.width, count: tabs.count)
             bar(layout)
-
         }
         .frame(height: barHeight)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
         // Лёгкий удар при касании, щелчок на каждой пересечённой вкладке и мягкая
         // посадка, когда отпускаешь.
         .sensoryFeedback(trigger: touch?.index) { old, new in
@@ -228,15 +295,15 @@ struct LiquidGlassTabBar: View {
         let focus = lens.lifted ? layout.index(at: lens.midX) : selectedTab.index
         return ZStack {
             dock
-            opticalSurface(lens)
+            opticalSurface(lens, layout: layout)
 
             TabIconRow(focus: nil, badges: badges, height: barHeight)
                 .equatable()
                 .mask { hole(for: lens) }
             TabIconRow(focus: focus, badges: badges, height: barHeight)
                 .equatable()
-                .scaleEffect(lens.lifted && !reduceMotion ? magnification : 1,
-                             anchor: UnitPoint(x: lens.midX / max(1, layout.width), y: 0.5))
+                .modifier(TabLensOptics(midX: lens.midX, width: lens.width, height: lens.height,
+                                        midY: barHeight / 2, rim: false, enabled: lens.lifted && !reduceTransparency))
                 .mask { lensShape(lens) }
         }
         .frame(width: layout.width, height: barHeight)
@@ -267,7 +334,8 @@ struct LiquidGlassTabBar: View {
             }
             .onChanged { value in
                 let first = tabs[layout.index(at: value.startLocation.x)]
-                if touch == nil || press?.start != value.startLocation {
+                if press?.start != value.startLocation {
+                    if !reduceTransparency { backdropImage = backdrop.capture() }
                     press = Press(start: value.startLocation, tab: first, wasSelected: first == selectedTab)
                 }
                 if layout.index(at: value.location.x) != first.index { press?.wandered = true }
@@ -282,52 +350,39 @@ struct LiquidGlassTabBar: View {
             }
     }
 
-    // The dock is deliberately separate from the moving optical surface. A glass
-    // container would fuse their overlapping silhouettes into a single material.
     private var dock: some View {
         let shape = Capsule(style: .continuous)
-        return ZStack {
-            if !clearGlass && !reduceTransparency { shape.fill(.thinMaterial) }
-            shape.fill(reduceTransparency ? Color(white: 0.18) : Color(white: 0.25).opacity(clearGlass ? 0.38 : 0.62))
-            shape.strokeBorder(.white.opacity(0.10), lineWidth: 0.7)
-        }
+        return shape
+            .fill(reduceTransparency ? Color(white: 0.18) : Color(white: 0.38).opacity(clearGlass ? 0.19 : 0.25))
+            .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.65) }
     }
 
-    private func opticalSurface(_ lens: Lens) -> some View {
-        let shape = Capsule(style: .continuous)
+    private func opticalSurface(_ lens: Lens, layout: Layout) -> some View {
+        let margin = TabBackdrop.margin
         return ZStack {
-            shape.fill(.black.opacity(reduceTransparency ? 0.68 : 0.45))
+            Capsule(style: .continuous)
+                .fill(.black.opacity(reduceTransparency ? 0.68 : 0.44))
+                .frame(width: lens.width, height: lens.height)
+                .position(x: lens.midX, y: barHeight / 2)
                 .opacity(lens.lifted && !reduceTransparency ? 0 : 1)
-            if !reduceTransparency {
-                liftedGlass
+            if !reduceTransparency, let backdropImage {
+                Image(uiImage: backdropImage)
+                    .resizable()
+                    .frame(width: layout.width + 2 * margin, height: barHeight + 2 * margin)
+                    .modifier(TabLensOptics(midX: lens.midX + margin, width: lens.width, height: lens.height,
+                                            midY: barHeight / 2 + margin, rim: true, enabled: true))
+                    .position(x: layout.width / 2, y: barHeight / 2)
                     .opacity(lens.lifted ? 1 : 0)
+            } else if lens.lifted && !reduceTransparency {
+                lensShape(lens).foregroundStyle(.clear)
+                    .overlay {
+                        Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.8)
+                            .frame(width: lens.width, height: lens.height)
+                            .position(x: lens.midX, y: barHeight / 2)
+                    }
             }
         }
-        .frame(width: lens.width, height: lens.height)
-        .position(x: lens.midX, y: barHeight / 2)
         .allowsHitTesting(false)
-    }
-
-    @ViewBuilder private var liftedGlass: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            Color.clear.glassEffect(.clear, in: Capsule(style: .continuous))
-        } else {
-            fallbackGlass
-        }
-        #else
-        fallbackGlass
-        #endif
-    }
-
-    private var fallbackGlass: some View {
-        Capsule(style: .continuous)
-            .fill(.ultraThinMaterial)
-            .overlay {
-                Capsule(style: .continuous).strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.55), .black.opacity(0.09), .white.opacity(0.24)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
-            }
     }
 
     private func lensShape(_ lens: Lens) -> some View {
@@ -343,6 +398,30 @@ struct LiquidGlassTabBar: View {
             .compositingGroup()
     }
 
+}
+
+// Animate the optical center and the outline with the same spring.
+private struct TabLensOptics: AnimatableModifier {
+    var midX: CGFloat
+    var width: CGFloat
+    var height: CGFloat
+    let midY: CGFloat
+    let rim: Bool
+    let enabled: Bool
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(midX, .init(width, height)) }
+        set { midX = newValue.first; width = newValue.second.first; height = newValue.second.second }
+    }
+
+    func body(content: Content) -> some View {
+        content.layerEffect(
+            ShaderLibrary.tabRefraction(.float2(Float(midX), Float(midY)),
+                                        .float2(Float(width / 2), Float(height / 2)), .float(rim ? 1 : 0)),
+            maxSampleOffset: CGSize(width: width * 0.05 + 11, height: height * 0.05 + 11),
+            isEnabled: enabled
+        )
+    }
 }
 
 private struct TabIconRow: View, Equatable {

@@ -2,13 +2,14 @@ name: STRAIN Interface Preview
 
 on:
   push:
-    branches: ["codex/interface-preview"]
+    branches: ["codex/interface-preview", "codex/interface-preview-iphone"]
 
 permissions:
   contents: read
 
 jobs:
   android:
+    if: github.ref_name != 'codex/interface-preview-iphone'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
