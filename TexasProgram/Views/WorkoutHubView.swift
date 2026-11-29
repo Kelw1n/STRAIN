@@ -34,9 +34,11 @@ struct WorkoutHubView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                        VStack(spacing: 4) {
+                        VStack(spacing: 0) {
                             if editing {
                                 editorControls(card, at: index, cards: cards, compact: compact)
+                                    .padding(.horizontal, 8)
+                                Divider().padding(.horizontal, 16)
                             }
                             if card == .todayPlan {
                                 if let focus = schedule.focus {
@@ -51,13 +53,18 @@ struct WorkoutHubView: View {
                                 Button { open(card) } label: {
                                     WorkoutHubWidget(
                                         card: card, profile: profile, schedule: schedule,
-                                        compact: compact.contains(card.rawValue)
+                                        compact: compact.contains(card.rawValue),
+                                        editing: editing
                                     )
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.99))
                                 .disabled(editing)
                             }
                         }
+                        .background(
+                            editing ? Theme.surface(scheme) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 22)
+                        )
                     }
 
                     Spacer(minLength: 120)
@@ -221,6 +228,10 @@ struct WorkoutHubView: View {
                         .frame(minHeight: 44)
                 }
                 .accessibilityHint(L("Изменить размер карточки"))
+            } else {
+                Text(L("План на сегодня"))
+                    .font(.caption.weight(.semibold))
+                    .padding(.leading, 8)
             }
             Spacer(minLength: 0)
             ForEach([-1, 1], id: \.self) { direction in
@@ -282,7 +293,7 @@ struct WorkoutHubView: View {
                 }
             }
 
-            if !editing && !WorkoutSessionManager.shared.isRunning {
+            if !WorkoutSessionManager.shared.isRunning {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     onStartWorkout(workout)
@@ -294,6 +305,7 @@ struct WorkoutHubView: View {
                         .background(Color.ink, in: Capsule())
                 }
                 .buttonStyle(PressableStyle(scale: 0.99))
+                .disabled(editing)
             }
         }
         .padding(18)
@@ -354,6 +366,7 @@ private struct WorkoutHubWidget: View {
     let profile: ProgramProfile
     let schedule: WorkoutSchedule
     let compact: Bool
+    let editing: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 12) {
@@ -368,10 +381,12 @@ private struct WorkoutHubWidget: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.ink)
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.ink.opacity(0.42))
-                    .accessibilityHidden(true)
+                if !editing {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.ink.opacity(0.42))
+                        .accessibilityHidden(true)
+                }
             }
 
             switch card {
