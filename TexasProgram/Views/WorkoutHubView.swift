@@ -9,7 +9,7 @@ struct WorkoutHubView: View {
 
     @AppStorage("workout_hub_cards") private var storedCards = ""
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
-    @State private var editing = false
+    @State private var editing = UserDefaults.standard.bool(forKey: "strain_snapshot_editor")
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
     @State private var showingProgramCatalog = false

@@ -164,6 +164,16 @@ final class SnapshotTests: XCTestCase {
                 LiquidGlassTabBar(selectedTab: .constant(.workout))
             }
         }
+        UserDefaults.standard.set(true, forKey: "strain_snapshot_editor")
+        defer { UserDefaults.standard.removeObject(forKey: "strain_snapshot_editor") }
+        defaults.removeObject(forKey: "workout_hub_compact_cards")
+        try snap("workout-editor") {
+            ZStack(alignment: .bottom) {
+                WorkoutHubView(profile: profile, onStartWorkout: { _ in })
+                    .defaultAppStorage(defaults)
+                LiquidGlassTabBar(selectedTab: .constant(.workout))
+            }
+        }
     }
 
     @MainActor func testProgress() throws {
