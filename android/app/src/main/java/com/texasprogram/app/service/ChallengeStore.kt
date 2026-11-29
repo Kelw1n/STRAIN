@@ -89,6 +89,7 @@ object ChallengeStore {
         save = onAwards
         if (!SocialService.isSignedIn) return@withLock
         refresh()
+        if (SocialService.isPreviewBuild) return@withLock
         val now = System.currentTimeMillis()
         val updates = challenges.mapNotNull { challenge ->
             if (challenge.myStatus != "joined" || now < challenge.startsAt || now >= challenge.endsAt + ChallengeScoring.GRACE_MS) return@mapNotNull null

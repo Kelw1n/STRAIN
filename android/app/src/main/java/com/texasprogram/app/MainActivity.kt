@@ -376,6 +376,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     LaunchedEffect(Unit) {
         SocialService.flushOutbox()
         SocialService.refreshMe()
+        SocialService.scheduleSync(store.active ?: profile)
         // Непрочитанные сообщения и активность — сразу и потом раз в минуту.
         // Идущая тренировка заодно напоминает о себе, чтобы статус у друзей не протух.
         while (true) {

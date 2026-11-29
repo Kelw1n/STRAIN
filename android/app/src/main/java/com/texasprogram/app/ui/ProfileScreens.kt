@@ -96,6 +96,7 @@ import com.texasprogram.app.model.AchievementGroup
 import com.texasprogram.app.model.AchievementKind
 import com.texasprogram.app.model.AchievementProgress
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.Progression
 import com.texasprogram.app.model.SocialBadge
 import com.texasprogram.app.model.SocialFormat
 import com.texasprogram.app.model.SocialPost
@@ -400,6 +401,12 @@ fun ProfileContent(
     var showingLevel by remember { mutableStateOf(false) }
     var showingRecords by remember { mutableStateOf(false) }
     val shownRecords = records ?: user.records
+    val progressionProfile = levelProfile?.takeIf {
+        !SocialService.isPreviewBuild && (it.completionLog.isNotEmpty() || it.challengeAwards.isNotEmpty())
+    }
+    val localLevel = progressionProfile?.let {
+        remember(it.completionLog, it.setLog, it.programKind, it.challengeAwards) { Progression.level(it).level }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
@@ -407,7 +414,8 @@ fun ProfileContent(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item(key = "header") {
-            ProfileHeader(user, contentPadding, onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true })
+            ProfileHeader(user, localLevel ?: user.level, contentPadding,
+                onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true })
         }
         item(key = "stats") {
             Row(Modifier.fillMaxWidth()) {
@@ -498,8 +506,8 @@ fun ProfileContent(
     if (viewingAvatar && avatar != null) AvatarViewer(avatar, user.username) { viewingAvatar = false }
     if (showingRecords) RecordsSheet(user.username, shownRecords, user.weightKg, levelProfile) { showingRecords = false }
     if (showingLevel) {
-        if (levelProfile != null) {
-            LevelSheet(levelProfile) { showingLevel = false }
+        if (progressionProfile != null) {
+            LevelSheet(progressionProfile) { showingLevel = false }
         } else {
             UserLevelSheet(user, SocialService.me?.level) { showingLevel = false }
         }
@@ -507,7 +515,7 @@ fun ProfileContent(
 }
 
 @Composable
-private fun ProfileHeader(user: SocialUser, contentPadding: PaddingValues, onAvatar: () -> Unit, onLevel: () -> Unit) {
+private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: PaddingValues, onAvatar: () -> Unit, onLevel: () -> Unit) {
     val haptics = rememberHapticEngine()
     fun openAvatar() {
         if (user.avatar == null) return
@@ -536,7 +544,7 @@ private fun ProfileHeader(user: SocialUser, contentPadding: PaddingValues, onAva
         }
         Text("@${user.username}", color = Theme.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
         LevelChip(
-            user.level,
+            level,
             large = true,
             opens = true,
             modifier = Modifier
@@ -544,7 +552,7 @@ private fun ProfileHeader(user: SocialUser, contentPadding: PaddingValues, onAva
                     haptics.light()
                     onLevel()
                 }
-                .semantics { contentDescription = "Уровень ${user.level ?: ""}, открыть" }
+                .semantics { contentDescription = "Уровень ${level ?: ""}, открыть" }
         )
         if (user.challengeWins > 0) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
