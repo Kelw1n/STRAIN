@@ -200,19 +200,30 @@ struct LiquidGlassTabBar: View {
         if reduceTransparency {
             Capsule().fill(Theme.surface(scheme))
         } else {
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                Color.clear.glassEffect(
-                    GlassPreference.glass(clear: clearGlass, dimming: 0.37, light: scheme == .light),
-                    in: Capsule()
-                )
-            } else {
-                Capsule().fill(.regularMaterial)
-            }
-            #else
-            Capsule().fill(.regularMaterial)
-            #endif
+            glassMaterial
+                .overlay {
+                    Capsule().fill(Color.canvas.opacity(clearGlass ? 0.56 : 0.18))
+                }
+                .overlay {
+                    Capsule().strokeBorder(Color.ink.opacity(scheme == .light ? 0.10 : 0.13), lineWidth: 1)
+                }
         }
+    }
+
+    @ViewBuilder
+    private var glassMaterial: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(
+                GlassPreference.glass(clear: clearGlass, dimming: 0.25, light: scheme == .light),
+                in: Capsule()
+            )
+        } else {
+            Capsule().fill(.regularMaterial)
+        }
+        #else
+        Capsule().fill(.regularMaterial)
+        #endif
     }
 
     private func scrub(itemWidth: CGFloat) -> some Gesture {
