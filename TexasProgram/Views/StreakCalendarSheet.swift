@@ -75,6 +75,9 @@ struct StreakCalendarSheet: View {
         .background(Color.tone(0.07).ignoresSafeArea())
         .presentationDetents([.fraction(0.82), .large])
         .presentationDragIndicator(.visible)
+        // The calendar already draws its background. A separate system material
+        // can stay in place while the calendar slides out horizontally.
+        .presentationBackground(.clear)
         .presentationCornerRadius(32)
     }
 
