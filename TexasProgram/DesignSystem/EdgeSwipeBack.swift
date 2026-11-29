@@ -103,8 +103,7 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     }
 
     func uninstall() {
-        // On completion the window-owned copy outlives this hosting view.
-        if !dismissing { sheetTransition?.remove(restoreSurface: true) }
+        if !dismissing { sheetTransition?.restore() }
         sheetTransition = nil
         pan.view?.removeGestureRecognizer(pan)
         owner = nil
@@ -166,32 +165,69 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         return false
     }
 
-    private func presentedSurface() -> UIView? {
+    private func activePresentation() -> UIPresentationController? {
+        func containingPresentation(_ controller: UIViewController) -> UIPresentationController? {
+            guard controller.presentingViewController != nil,
+                  let presentation = controller.presentationController,
+                  presentation.presentedViewController === controller,
+                  let surface = presentation.presentedView, isDescendant(of: surface)
+            else { return nil }
+            return presentation
+        }
+
         var controller = owner
         while let current = controller {
-            if let presentation = current.presentationController,
-               presentation.presentedViewController === current, let surface = presentation.presentedView {
-                return surface
-            }
+            if let presentation = containingPresentation(current) { return presentation }
             controller = current.parent
         }
-        return pan.view
+
+        // A SwiftUI sheet can host the gesture in a controller whose parent chain
+        // ends before the presented controller. Find the surface by view ancestry.
+        guard let root = window?.rootViewController else { return nil }
+        var pending = [root]
+        var visited: Set<ObjectIdentifier> = []
+        while let current = pending.popLast() {
+            guard visited.insert(ObjectIdentifier(current)).inserted else { continue }
+            if let presentation = containingPresentation(current) { return presentation }
+            pending.append(contentsOf: current.children)
+            if let presented = current.presentedViewController { pending.append(presented) }
+        }
+        return nil
+    }
+
+    private func beginSheet() {
+        guard let presentation = activePresentation() else { return }
+        sheetTransition = SheetSwipeTransition(presentation: presentation)
+    }
+
+    private func dismissSheet(onBack: @escaping () -> Void, transition: SheetSwipeTransition? = nil) {
+        let controller = transition?.controller ?? activePresentation()?.presentedViewController
+        dismissing = true
+        let complete = {
+            transition?.restore()
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { onBack() }
+        }
+        if let controller, controller.presentingViewController != nil {
+            // The sheet has already moved offscreen. Skip UIKit's downward animation.
+            controller.dismiss(animated: false, completion: complete)
+        } else {
+            complete()
+        }
     }
 
     private func endSheet(finish: Bool, velocity: CGFloat) {
         guard !finishing else { return }
         finishing = true
         if finish, let onBack {
-            dismissing = true
             if let sheetTransition {
-                // UIKit can fade its own backdrop during dismissal. The original sheet
-                // is hidden and only the independently animated copy is visible.
-                sheetTransition.settle(finish: true, velocity: velocity)
-                onBack()
+                sheetTransition.settle(finish: true, velocity: velocity) { [weak self, weak sheetTransition] in
+                    guard let self else { return }
+                    dismissSheet(onBack: onBack, transition: sheetTransition)
+                }
             } else {
-                var transaction = Transaction(animation: nil)
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { onBack() }
+                dismissSheet(onBack: onBack)
             }
         } else if let sheetTransition {
             sheetTransition.settle(finish: false, velocity: velocity) { [weak self] in
@@ -208,9 +244,7 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         switch recognizer.state {
         case .began, .changed:
             guard destination == nil, !navigationOnly, !UIAccessibility.isReduceMotionEnabled else { return }
-            if recognizer.state == .began, let surface = presentedSurface() {
-                sheetTransition = SheetSwipeTransition(surface: surface)
-            }
+            if recognizer.state == .began { beginSheet() }
             sheetTransition?.update(distance.x)
 
         case .ended:
@@ -235,73 +269,59 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     }
 }
 
-/// UIKit owns the real presentation. An independent visual copy moves during
-/// the gesture, so the system's sheet layout cannot pull it down or snap it back.
+/// Moves the presented view itself, including the sheet chrome, for the whole gesture.
 @MainActor
 private final class SheetSwipeTransition {
+    private(set) weak var controller: UIViewController?
     private weak var surface: UIView?
-    private let snapshot: UIView
-    private let originalAlpha: CGFloat
+    private let originalTransform: CGAffineTransform
     private let travel: CGFloat
-    private let animator: UIViewPropertyAnimator
-    private var progress: CGFloat = 0
+    private var distance: CGFloat = 0
+    private var animator: UIViewPropertyAnimator?
 
-    init?(surface: UIView) {
-        guard let window = surface.window,
-              let snapshot = surface.snapshotView(afterScreenUpdates: false) else { return nil }
+    init?(presentation: UIPresentationController) {
+        guard let surface = presentation.presentedView, let window = surface.window else { return nil }
         let frame = surface.convert(surface.bounds, to: window)
         let travel = window.bounds.maxX - frame.minX
         guard travel > 0, !frame.isEmpty else { return nil }
-
+        controller = presentation.presentedViewController
         self.surface = surface
-        self.snapshot = snapshot
-        originalAlpha = surface.alpha
+        originalTransform = surface.transform
         self.travel = travel
-        animator = UIViewPropertyAnimator(duration: 0.34, curve: .linear) {
-            snapshot.transform = CGAffineTransform(translationX: travel, y: 0)
-        }
-        snapshot.frame = frame
-        snapshot.isUserInteractionEnabled = false
-        snapshot.accessibilityElementsHidden = true
-        UIView.performWithoutAnimation {
-            window.addSubview(snapshot)
-            surface.alpha = 0
-        }
-        animator.startAnimation()
-        animator.pauseAnimation()
     }
 
     func update(_ distance: CGFloat) {
-        progress = min(1, max(0, distance / travel))
-        animator.fractionComplete = progress
+        self.distance = min(travel, max(0, distance))
+        let target = originalTransform.concatenating(CGAffineTransform(translationX: self.distance, y: 0))
+        UIView.performWithoutAnimation { surface?.transform = target }
     }
 
-    func settle(finish: Bool, velocity: CGFloat, completion: (() -> Void)? = nil) {
-        if (finish && progress == 1) || (!finish && progress == 0) {
-            remove(restoreSurface: !finish)
-            completion?()
+    func settle(finish: Bool, velocity: CGFloat, completion: @escaping () -> Void) {
+        let targetDistance = finish ? travel : 0
+        guard let surface, distance != targetDistance else {
+            completion()
             return
         }
-        animator.isReversed = !finish
-        let remaining = max(abs((finish ? 1 : 0) - progress) * travel, 44)
-        let directionalSpeed = finish ? velocity : -velocity
+        let remaining = max(abs(targetDistance - distance), 44)
+        let speed = finish ? velocity : -velocity
         let spring = UISpringTimingParameters(
             dampingRatio: 1,
-            initialVelocity: CGVector(dx: min(3, max(0, directionalSpeed / remaining)), dy: 0)
+            initialVelocity: CGVector(dx: min(3, max(0, speed / remaining)), dy: 0)
         )
-        // Keep the visual copy alive even when SwiftUI removes the original immediately.
-        animator.addCompletion { [self] _ in
-            remove(restoreSurface: !finish)
-            completion?()
+        let target = originalTransform.concatenating(CGAffineTransform(translationX: targetDistance, y: 0))
+        let animator = UIViewPropertyAnimator(duration: 0.30, timingParameters: spring)
+        self.animator = animator
+        animator.addAnimations { [weak surface] in surface?.transform = target }
+        animator.addCompletion { [weak self] _ in
+            self?.animator = nil
+            completion()
         }
-        animator.continueAnimation(withTimingParameters: spring, durationFactor: 1)
+        animator.startAnimation()
     }
 
-    func remove(restoreSurface: Bool) {
-        if animator.state == .active { animator.stopAnimation(true) }
-        UIView.performWithoutAnimation {
-            snapshot.removeFromSuperview()
-            if restoreSurface || surface?.window == nil { surface?.alpha = originalAlpha }
-        }
+    func restore() {
+        if animator?.state == .active { animator?.stopAnimation(true) }
+        animator = nil
+        UIView.performWithoutAnimation { surface?.transform = originalTransform }
     }
 }
