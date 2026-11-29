@@ -17,7 +17,7 @@ extension View {
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            content().edgeSwipeBack { isPresented.wrappedValue = false }
+            content().environment(\.isPushedScreen, false).edgeSwipeBack { isPresented.wrappedValue = false }
         }
     }
 
@@ -27,7 +27,7 @@ extension View {
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
         sheet(item: item, onDismiss: onDismiss) { value in
-            content(value).edgeSwipeBack { item.wrappedValue = nil }
+            content(value).environment(\.isPushedScreen, false).edgeSwipeBack { item.wrappedValue = nil }
         }
     }
 }

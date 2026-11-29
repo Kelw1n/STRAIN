@@ -458,7 +458,7 @@ struct CustomExerciseSheet: View {
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        ScreenNavigationStack {
+        NavigationStack {
             Form {
                 Section(L("Название")) {
                     TextField(L("Например, жим Ларсена"), text: $name)
