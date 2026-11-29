@@ -57,8 +57,9 @@ struct LiveFriendsStrip: View {
             } label: {
                 HStack(spacing: 7) {
                     LivePulse(size: 7)
-                    Text(L("Сейчас тренируются"))
-                        .font(.system(size: 13, weight: .semibold))
+                    Text(L("СЕЙЧАС ТРЕНИРУЮТСЯ"))
+                        .font(.system(size: 12, weight: .bold))
+                        .tracking(1.2)
                     Text(verbatim: "\(friends.count)")
                         .font(.system(size: 13, weight: .medium).monospacedDigit())
                     Spacer()

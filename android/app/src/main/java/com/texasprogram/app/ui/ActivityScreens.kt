@@ -145,7 +145,7 @@ fun LiveFriendsStrip(friends: List<SocialLiveFriend>, onOpen: (String) -> Unit) 
         ) {
             LivePulse(7.dp)
             Spacer(Modifier.width(7.dp))
-            Text("Сейчас тренируются", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Theme.textSecondary)
+            SectionCaption("СЕЙЧАС ТРЕНИРУЮТСЯ")
             Spacer(Modifier.width(6.dp))
             Text(friends.size.toString(), fontSize = 13.sp, color = Theme.textSecondary)
             Spacer(Modifier.weight(1f))

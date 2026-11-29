@@ -298,8 +298,9 @@ struct WorkoutHubView: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     onStartWorkout(workout)
                 } label: {
-                    Text(L("Начать тренировку"))
-                        .font(.subheadline.weight(.semibold))
+                    Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
+                        .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
+                        .tracking(1.2)
                         .foregroundStyle(.canvas)
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .background(Color.ink, in: Capsule())
@@ -362,6 +363,9 @@ private enum WorkoutHubCard: String, CaseIterable, Identifiable {
 private struct WorkoutHubWidget: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize = 15.0
+    @ScaledMetric(relativeTo: .title3) private var streakSize = 20.0
+    @ScaledMetric(relativeTo: .footnote) private var detailSize = 12.0
     let card: WorkoutHubCard
     let profile: ProgramProfile
     let schedule: WorkoutSchedule
@@ -378,7 +382,7 @@ private struct WorkoutHubWidget: View {
                     .background(Theme.accent.opacity(0.11), in: Circle())
                     .accessibilityHidden(true)
                 Text(L(card.title))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: titleSize, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                 Spacer(minLength: 4)
                 if !editing {
@@ -484,12 +488,16 @@ private struct WorkoutHubWidget: View {
     private func metric(_ value: String, detail: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .font(compact ? .footnote.weight(.medium) : .title3.weight(.semibold))
+                .font(.system(
+                    size: compact ? detailSize : (card == .streak ? streakSize : titleSize),
+                    weight: compact ? .regular : (card == .streak ? .black : .bold),
+                    design: Theme.fontDesign
+                ))
                 .foregroundStyle(compact ? Color.ink.opacity(0.68) : .ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(detail)
-                    .font(.footnote)
+                    .font(.system(size: detailSize, design: Theme.fontDesign))
                     .foregroundStyle(Color.ink.opacity(0.58))
                     .fixedSize(horizontal: false, vertical: true)
             }

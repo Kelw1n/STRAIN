@@ -364,7 +364,7 @@ private fun WorkoutHubWidget(
             Box(Modifier.size(28.dp).background(Theme.accent.copy(alpha = 0.11f), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(card.icon, null, Modifier.size(16.dp), tint = Theme.accent)
             }
-            Text(card.title, Modifier.weight(1f), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(card.title, Modifier.weight(1f), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             if (!editing) Icon(Icons.Filled.ChevronRight, null, Modifier.size(15.dp), tint = Theme.textSecondary)
         }
 
@@ -376,11 +376,11 @@ private fun WorkoutHubWidget(
                 if (compact) {
                     WorkoutWidgetMetric(value, compact = true)
                 } else if (LocalDensity.current.fontScale >= 1.5f) {
-                    WorkoutWidgetMetric(value, detail = "Этот месяц")
+                    WorkoutWidgetMetric(value, detail = "Этот месяц", streak = true)
                     WorkoutMonthCalendar(profile, today)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f)) { WorkoutWidgetMetric(value, detail = "Этот месяц") }
+                        Column(Modifier.weight(1f)) { WorkoutWidgetMetric(value, detail = "Этот месяц", streak = true) }
                         WorkoutMonthCalendar(profile, today)
                     }
                 }
@@ -417,11 +417,12 @@ private fun WorkoutHubWidget(
 }
 
 @Composable
-private fun WorkoutWidgetMetric(value: String, detail: String? = null, compact: Boolean = false) {
+private fun WorkoutWidgetMetric(value: String, detail: String? = null, compact: Boolean = false, streak: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(value, color = if (compact) Theme.textSecondary else Theme.ink,
-            fontSize = if (compact) 13.sp else 19.sp, fontWeight = FontWeight.SemiBold)
-        if (!compact && detail != null) Text(detail, color = Theme.textSecondary, fontSize = 13.sp)
+            fontSize = if (compact) 12.sp else if (streak) 20.sp else 15.sp,
+            fontWeight = if (compact) FontWeight.Normal else if (streak) FontWeight.Black else FontWeight.Bold)
+        if (!compact && detail != null) Text(detail, color = Theme.textSecondary, fontSize = 12.sp)
     }
 }
 
@@ -536,7 +537,7 @@ private fun TodaysWorkoutPreviewCard(
                     .background(Theme.ink).clickable(enabled = canStart, onClick = onStart).padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Начать тренировку", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("НАЧАТЬ ТРЕНИРОВКУ", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
         }
     }

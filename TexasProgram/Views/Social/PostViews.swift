@@ -281,7 +281,7 @@ struct PostActions: View {
                         .contentTransition(.symbolEffect(.replace))
                     if post.likes > 0 {
                         Text("\(post.likes)")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                     }
@@ -299,7 +299,7 @@ struct PostActions: View {
                         .foregroundStyle(.ink)
                     if post.comments > 0 {
                         Text("\(post.comments)")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                     }

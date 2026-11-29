@@ -152,7 +152,11 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let velocity = pan.velocity(in: pan.view)
-        return velocity.x > 0 && velocity.x > abs(velocity.y) * 1.5
+        guard velocity.x > 0, velocity.x > abs(velocity.y) * 1.5 else { return false }
+        if destination == nil, let controller = activePresentation()?.presentedViewController {
+            return !controller.isBeingPresented && !controller.isBeingDismissed
+        }
+        return true
     }
 
     func gestureRecognizer(
@@ -162,7 +166,13 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         if let scroll = otherGestureRecognizer.view as? UIScrollView {
             return otherGestureRecognizer === scroll.panGestureRecognizer
         }
-        return false
+        // Let the horizontal recognizer decide first when a sheet also has a drag handle.
+        // Vertical touches fail our direction check and go to UIKit normally.
+        guard !navigationOnly, otherGestureRecognizer is UIPanGestureRecognizer,
+              !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer),
+              let container = activePresentation()?.containerView, let view = otherGestureRecognizer.view
+        else { return false }
+        return view === container || view.isDescendant(of: container)
     }
 
     private func activePresentation() -> UIPresentationController? {
@@ -230,7 +240,8 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
                 dismissSheet(onBack: onBack)
             }
         } else if let sheetTransition {
-            sheetTransition.settle(finish: false, velocity: velocity) { [weak self] in
+            sheetTransition.settle(finish: false, velocity: velocity) { [weak self, weak sheetTransition] in
+                sheetTransition?.restore()
                 self?.sheetTransition = nil
                 self?.finishing = false
             }
@@ -269,36 +280,63 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     }
 }
 
-/// Moves the presented view itself, including the sheet chrome, for the whole gesture.
+/// UIKit owns the sheet's geometry. The copy follows the gesture while an
+/// empty layer mask hides the original without changing its layout or hit testing.
 @MainActor
 private final class SheetSwipeTransition {
     private(set) weak var controller: UIViewController?
     private weak var surface: UIView?
-    private let originalTransform: CGAffineTransform
+    private let copy: UIView
+    private let hiddenMask = CALayer()
+    private let originalMask: CALayer?
     private let travel: CGFloat
     private var distance: CGFloat = 0
     private var animator: UIViewPropertyAnimator?
 
     init?(presentation: UIPresentationController) {
-        guard let surface = presentation.presentedView, let window = surface.window else { return nil }
-        let frame = surface.convert(surface.bounds, to: window)
+        guard let presented = presentation.presentedView,
+              let container = presentation.containerView,
+              let window = presented.window, presented !== container, presented.isDescendant(of: container)
+        else { return nil }
+
+        // The direct child of the presentation container also contains the
+        // system corners and drag handle. The dimming view is a sibling.
+        var surface = presented
+        while let parent = surface.superview, parent !== container {
+            surface = parent
+        }
+        let frame = surface.convert(surface.bounds, to: window).intersection(window.bounds)
         let travel = window.bounds.maxX - frame.minX
-        guard travel > 0, !frame.isEmpty else { return nil }
+        guard !frame.isNull, !frame.isEmpty, travel > 0,
+              let copy = surface.snapshotView(afterScreenUpdates: false)
+        else { return nil }
+
         controller = presentation.presentedViewController
         self.surface = surface
-        originalTransform = surface.transform
+        self.copy = copy
+        originalMask = surface.layer.mask
         self.travel = travel
+        copy.frame = surface.convert(surface.bounds, to: window)
+        copy.isUserInteractionEnabled = false
+        copy.accessibilityElementsHidden = true
+        hiddenMask.frame = surface.bounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        window.addSubview(copy)
+        surface.layer.mask = hiddenMask
+        CATransaction.commit()
     }
 
     func update(_ distance: CGFloat) {
         self.distance = min(travel, max(0, distance))
-        let target = originalTransform.concatenating(CGAffineTransform(translationX: self.distance, y: 0))
-        UIView.performWithoutAnimation { surface?.transform = target }
+        UIView.performWithoutAnimation {
+            copy.transform = CGAffineTransform(translationX: self.distance, y: 0)
+        }
     }
 
     func settle(finish: Bool, velocity: CGFloat, completion: @escaping () -> Void) {
         let targetDistance = finish ? travel : 0
-        guard let surface, distance != targetDistance else {
+        guard distance != targetDistance else {
             completion()
             return
         }
@@ -308,10 +346,11 @@ private final class SheetSwipeTransition {
             dampingRatio: 1,
             initialVelocity: CGVector(dx: min(3, max(0, speed / remaining)), dy: 0)
         )
-        let target = originalTransform.concatenating(CGAffineTransform(translationX: targetDistance, y: 0))
-        let animator = UIViewPropertyAnimator(duration: 0.30, timingParameters: spring)
+        let animator = UIViewPropertyAnimator(duration: 0.27, timingParameters: spring)
         self.animator = animator
-        animator.addAnimations { [weak surface] in surface?.transform = target }
+        animator.addAnimations { [copy] in
+            copy.transform = CGAffineTransform(translationX: targetDistance, y: 0)
+        }
         animator.addCompletion { [weak self] _ in
             self?.animator = nil
             completion()
@@ -322,6 +361,10 @@ private final class SheetSwipeTransition {
     func restore() {
         if animator?.state == .active { animator?.stopAnimation(true) }
         animator = nil
-        UIView.performWithoutAnimation { surface?.transform = originalTransform }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        copy.removeFromSuperview()
+        if let surface, surface.layer.mask === hiddenMask { surface.layer.mask = originalMask }
+        CATransaction.commit()
     }
 }

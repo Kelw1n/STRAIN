@@ -409,7 +409,7 @@ private fun PostActions(
                 tint = if (post.liked) Theme.record else Theme.ink,
                 modifier = Modifier.size(22.dp).graphicsLayer { scaleX = heart.value; scaleY = heart.value }
             )
-            if (post.likes > 0) RollingNumber(post.likes, color = Theme.ink, fontSize = 14.sp)
+            if (post.likes > 0) RollingNumber(post.likes, color = Theme.ink, fontSize = 16.sp)
         }
         Row(
             Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).pressable(onClick = onComments),
@@ -417,7 +417,7 @@ private fun PostActions(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
             Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Комментарии", tint = Theme.ink, modifier = Modifier.size(22.dp))
-            if (post.comments > 0) RollingNumber(post.comments, color = Theme.ink, fontSize = 14.sp)
+            if (post.comments > 0) RollingNumber(post.comments, color = Theme.ink, fontSize = 16.sp)
         }
         if (onShare != null) {
             Box(
