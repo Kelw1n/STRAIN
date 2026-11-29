@@ -1,0 +1,46 @@
+name: STRAIN Preview Visual Check
+
+on:
+  push:
+    branches: ["codex/interface-visual-check"]
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render workout and dock on iOS 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          udid="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          iphones = [d for runtime, items in sorted(devices.items()) if "iOS-26" in runtime
+                     for d in items if d["name"].startswith("iPhone")]
+          assert iphones, "No iOS 26 simulator"
+          print(next((d for d in reversed(iphones) if d["name"] == "iPhone 17"), iphones[-1])["udid"])
+          ')"
+          for theme in dark light; do
+            subcommand=test
+            [ "$theme" != light ] || subcommand=test-without-building
+            export TEST_RUNNER_SNAPSHOTS=1 TEST_RUNNER_THEME="$theme" TEST_RUNNER_LANGUAGE=en
+            export TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/strain-snapshots/$theme"
+            xcodebuild "$subcommand" -project TexasProgram.xcodeproj -scheme TexasProgram \
+              -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+              -parallel-testing-enabled NO \
+              -only-testing:TexasProgramTests/SnapshotTests/testGlassTabBar \
+              -only-testing:TexasProgramTests/SnapshotTests/testWorkoutHub
+            test -s "$TEST_RUNNER_SNAPSHOT_DIR/workout-widgets.jpg"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STRAIN-iOS-interface-snapshots
+          path: ${{ runner.temp }}/strain-snapshots
+          if-no-files-found: error

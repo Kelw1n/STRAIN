@@ -145,9 +145,24 @@ final class SnapshotTests: XCTestCase {
     }
 
     @MainActor func testWorkoutHub() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "WorkoutPreviewSnapshots"))
         let profile = ProgramProfile(input: .demo)
-        try snap("12-workout-hub") {
-            WorkoutHubView(profile: profile, onStartWorkout: { _ in })
+        profile.toggleCompleted(week: 1, day: 1, now: Date())
+        defaults.set("streak,goal,todayPlan,program,templates,exercises", forKey: "workout_hub_cards")
+        try snap("workout-widgets") {
+            ZStack(alignment: .bottom) {
+                WorkoutHubView(profile: profile, onStartWorkout: { _ in })
+                    .defaultAppStorage(defaults)
+                LiquidGlassTabBar(selectedTab: .constant(.workout))
+            }
+        }
+        defaults.set("streak,goal", forKey: "workout_hub_compact_cards")
+        try snap("workout-compact") {
+            ZStack(alignment: .bottom) {
+                WorkoutHubView(profile: profile, onStartWorkout: { _ in })
+                    .defaultAppStorage(defaults)
+                LiquidGlassTabBar(selectedTab: .constant(.workout))
+            }
         }
     }
 
