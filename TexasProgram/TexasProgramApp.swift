@@ -11,7 +11,13 @@ struct TexasProgramApp: App {
     /// Язык интерфейса: смена пересобирает экраны, чтобы все подписи перевелись разом.
     @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system.rawValue
 
+    private let verifiesSwipe = ProcessInfo.processInfo.arguments.contains("--verify-swipe")
+
     init() {
+        if verifiesSwipe {
+            UserDefaults.standard.set("streak,exercises,goal,program,todayPlan", forKey: "workout_hub_cards")
+            AppLanguage.save(.ru)
+        }
         // Крупные заголовки экранов плотные и тяжёлые, как у REBRN.
         let bar = UINavigationBar.appearance()
         bar.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 34, weight: .heavy)]
@@ -29,8 +35,13 @@ struct TexasProgramApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
-                RootView()
+            if verifiesSwipe {
+                SwipeCheckFixture()
+                    .environment(restTimer)
+                    .preferredColorScheme(.dark)
+            } else {
+                ZStack {
+                    RootView()
                     .id(language)
                     .navigationSwipeBack()
                     .environment(\.locale, (AppLanguage(rawValue: language) ?? .system).locale)
@@ -38,9 +49,10 @@ struct TexasProgramApp: App {
                     .onOpenURL { url in
                         handleDeepLink(url)
                     }
-                if showsLaunchReveal {
-                    LaunchReveal { showsLaunchReveal = false }
-                        .zIndex(10)
+                    if showsLaunchReveal {
+                        LaunchReveal { showsLaunchReveal = false }
+                            .zIndex(10)
+                    }
                 }
             }
         }
@@ -84,5 +96,17 @@ struct TexasProgramApp: App {
         default:
             break
         }
+    }
+}
+
+private struct SwipeCheckFixture: View {
+    @State private var profile = ProgramProfile(input: .demo)
+
+    var body: some View {
+        WorkoutHubView(profile: profile, onStartWorkout: { _ in })
+            .navigationSwipeBack()
+            .overlay(alignment: .bottom) {
+                LiquidGlassTabBar(selectedTab: .constant(.workout))
+            }
     }
 }

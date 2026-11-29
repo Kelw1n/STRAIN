@@ -4,12 +4,12 @@
 	classes = {};
 	objectVersion = 77;
 	objects = {
-		A001 = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = {A010 = {CreatedOnToolsVersion = 16.0;}; A020 = {CreatedOnToolsVersion = 16.0; TestTargetID = A010;}; B040 = {CreatedOnToolsVersion = 16.0;};};}; buildConfigurationList = A005; compatibilityVersion = "Xcode 14.0"; developmentRegion = ru; hasScannedForEncodings = 0; knownRegions = (ru, en, Base); mainGroup = A002; productRefGroup = A004; projectDirPath = ""; projectRoot = ""; targets = (A010, A020, B040);};
-		A002 = {isa = PBXGroup; children = (A003, B010, A013, A023, A004); sourceTree = "<group>";};
+		A001 = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = {A010 = {CreatedOnToolsVersion = 16.0;}; A020 = {CreatedOnToolsVersion = 16.0; TestTargetID = A010;}; C010 = {CreatedOnToolsVersion = 26.0; TestTargetID = A010;}; B040 = {CreatedOnToolsVersion = 16.0;};};}; buildConfigurationList = A005; compatibilityVersion = "Xcode 14.0"; developmentRegion = ru; hasScannedForEncodings = 0; knownRegions = (ru, en, Base); mainGroup = A002; productRefGroup = A004; projectDirPath = ""; projectRoot = ""; targets = (A010, A020, B040, C010);};
+		A002 = {isa = PBXGroup; children = (A003, B010, A013, A023, C003, A004); sourceTree = "<group>";};
 		A003 = {isa = PBXFileSystemSynchronizedRootGroup; path = TexasProgram; sourceTree = "<group>";};
 		A013 = {isa = PBXGroup; children = (); name = Frameworks; sourceTree = "<group>";};
 		A023 = {isa = PBXFileSystemSynchronizedRootGroup; path = TexasProgramTests; sourceTree = "<group>";};
-		A004 = {isa = PBXGroup; children = (A011, A021, B005); name = Products; sourceTree = "<group>";};
+		A004 = {isa = PBXGroup; children = (A011, A021, B005, C011); name = Products; sourceTree = "<group>";};
 		A011 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TexasProgram.app; sourceTree = BUILT_PRODUCTS_DIR;};
 		A021 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TexasProgramTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
 		A010 = {isa = PBXNativeTarget; buildConfigurationList = A015; buildPhases = (A012, A014, A016, B033); buildRules = (); dependencies = (B041); fileSystemSynchronizedGroups = (A003); name = TexasProgram; productName = TexasProgram; productReference = A011; productType = "com.apple.product-type.application";};
@@ -57,6 +57,17 @@
 		A030 = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_NSPrincipalClass = TestLanguage; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.texasprogram.app.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TexasProgram.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TexasProgram";}; name = Release;};
 		B051 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = StrainWidgets.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = StrainWidgets/Info.plist; INFOPLIST_KEY_CFBundleDisplayName = STRAIN; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 1.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.texasprogram.app.widgets; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1;}; name = Debug;};
 		B052 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = StrainWidgets.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = StrainWidgets/Info.plist; INFOPLIST_KEY_CFBundleDisplayName = STRAIN; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 1.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.texasprogram.app.widgets; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_EMIT_LOC_STRINGS = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1;}; name = Release;};
+        C003 = {isa = PBXFileSystemSynchronizedRootGroup; path = TexasProgramUITests; sourceTree = "<group>";};
+        C010 = {isa = PBXNativeTarget; buildConfigurationList = C015; buildPhases = (C012, C014, C016); buildRules = (); dependencies = (C027); fileSystemSynchronizedGroups = (C003); name = TexasProgramUITests; productName = TexasProgramUITests; productReference = C011; productType = "com.apple.product-type.bundle.ui-testing";};
+        C011 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TexasProgramUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+        C012 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        C014 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        C016 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        C027 = {isa = PBXTargetDependency; target = A010; targetProxy = C030;};
+        C030 = {isa = PBXContainerItemProxy; containerPortal = A001; proxyType = 1; remoteGlobalIDString = A010; remoteInfo = TexasProgram;};
+        C015 = {isa = XCConfigurationList; buildConfigurations = (C028, C029); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+        C028 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.texasprogram.app.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = TexasProgram;}; name = Debug;};
+        C029 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; PRODUCT_BUNDLE_IDENTIFIER = com.texasprogram.app.uitests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = TexasProgram;}; name = Release;};
 	};
 	rootObject = A001;
 }
