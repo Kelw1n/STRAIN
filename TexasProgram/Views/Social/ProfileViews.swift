@@ -470,7 +470,7 @@ struct ProfileContent<Action: View>: View {
             .accessibilityLabel(user.avatar == nil ? "" : L("Аватарка @\(user.username)"))
             .accessibilityHint(user.avatar == nil ? "" : L("Открыть на весь экран"))
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
-            .edgeBackSheet(isPresented: $showingLevel) {
+            .navigationScreen(isPresented: $showingLevel) {
                 if localLevel != nil, let levelProfile {
                     LevelSheet(profile: levelProfile)
                 } else {
@@ -493,7 +493,7 @@ struct ProfileContent<Action: View>: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 showingRecords = true
             }
-            .edgeBackSheet(isPresented: $showingRecords) {
+            .navigationScreen(isPresented: $showingRecords) {
                 RecordsSheet(username: user.username, records: shown, bodyWeight: user.weightKg, profile: levelProfile)
             }
         }

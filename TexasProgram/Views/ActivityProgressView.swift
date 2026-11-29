@@ -87,16 +87,16 @@ struct ActivityProgressView: View {
                     }
                 }
             }
-            .edgeBackSheet(isPresented: $restoringHistory) {
+            .navigationScreen(isPresented: $restoringHistory) {
                 RestoreWorkoutDatesSheet(workouts: profile.undatedWorkouts) { profile.restoreWorkoutDates($0) }
             }
-            .edgeBackSheet(item: $editingWorkoutDate) { workout in
+            .navigationScreen(item: $editingWorkoutDate) { workout in
                 WorkoutDateEditSheet(record: workout) { profile.correctWorkoutDate(workout, to: $0) }
             }
-            .edgeBackSheet(isPresented: $showingWeightSheet) {
+            .navigationScreen(isPresented: $showingWeightSheet) {
                 BodyWeightScreen(profile: profile)
             }
-            .edgeBackSheet(isPresented: $showingMuscleSheet) {
+            .navigationScreen(isPresented: $showingMuscleSheet) {
                 MuscleGroupsDetailSheet(profile: profile)
             }
             .navigationDestination(for: Route.self) { route in
@@ -493,7 +493,7 @@ struct MuscleGroupsDetailSheet: View {
     var body: some View {
         let data = MuscleGroupAnalytics.calculate(for: profile)
 
-        return NavigationStack {
+        return ScreenNavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     // Большая радарная диаграмма

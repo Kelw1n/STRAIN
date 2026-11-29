@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GoalSettingsSheet: View {
+    @Environment(\.isPushedScreen) private var isPushed
     @Environment(\.dismiss) private var dismiss
     @Bindable var profile: ProgramProfile
 
@@ -24,7 +25,7 @@ struct GoalSettingsSheet: View {
     private var isReady: Bool { selectedDays.count == need }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     // Дни тренировок
@@ -209,6 +210,7 @@ struct GoalSettingsSheet: View {
             .navigationTitle(L("Цель"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if !isPushed {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         dismiss()
@@ -220,6 +222,8 @@ struct GoalSettingsSheet: View {
                             .background(Color.ink.opacity(0.12), in: Circle())
                     }
                     .accessibilityLabel(L("Назад"))
+                }
+
                 }
             }
         }

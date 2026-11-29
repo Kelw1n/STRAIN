@@ -71,7 +71,7 @@ struct WorkoutDateEditSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             Form {
                 Section(L("Неделя \(record.week) · день \(record.day)")) {
                     DatePicker(L("Дата"), selection: $date, in: ...Date(), displayedComponents: .date)

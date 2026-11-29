@@ -172,7 +172,7 @@ struct MainTabView: View {
                 .toolbar(AppChrome.shared.hidesTabBar ? .hidden : .visible, for: .tabBar)
             }
         }
-        .environment(\.accountNavigation, AccountNavigationContext(profile: profile, onSettings: { showingSettings = true }))
+        .environment(\.accountNavigation, AccountNavigationContext(profile: profile, settings: { AnyView(SettingsView(profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile)) }))
     }
 
     private var legacyTabs: some View {
@@ -369,7 +369,7 @@ struct TodayView: View {
         // Расписание считается один раз за проход body.
         let schedule = profile.schedule
         let focus = schedule.focus
-        return NavigationStack {
+        return ScreenNavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if let focus {
@@ -819,7 +819,7 @@ struct PlanView: View {
         let dates = Dictionary(
             profile.schedule.allPending.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
-        return NavigationStack {
+        return ScreenNavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1536,7 +1536,7 @@ private struct AccountNavigationKey: EnvironmentKey {
 
 struct AccountNavigationContext {
     let profile: ProgramProfile
-    let onSettings: () -> Void
+    let settings: () -> AnyView
 }
 
 extension EnvironmentValues {
@@ -1546,7 +1546,7 @@ extension EnvironmentValues {
     }
 }
 
-enum AccountRoute: Hashable { case profile }
+enum AccountRoute: Hashable { case profile, settings }
 
 private struct AccountNavigation: ViewModifier {
     @Environment(\.accountNavigation) private var account
@@ -1568,8 +1568,13 @@ private struct AccountNavigation: ViewModifier {
                         }
                     }
                 }
-                .navigationDestination(for: AccountRoute.self) { _ in
-                    ProfileTabView(profile: account.profile, onSettings: account.onSettings, navigationPath: $path)
+                .navigationDestination(for: AccountRoute.self) { route in
+                    switch route {
+                    case .profile:
+                        ProfileTabView(profile: account.profile, onSettings: { path.append(AccountRoute.settings) }, navigationPath: $path)
+                    case .settings:
+                        account.settings().environment(\.isPushedScreen, true)
+                    }
                 }
         } else {
             content

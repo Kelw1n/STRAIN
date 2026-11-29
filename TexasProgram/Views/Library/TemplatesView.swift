@@ -50,7 +50,7 @@ struct TemplatesView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
                     tabs
@@ -88,6 +88,21 @@ struct TemplatesView: View {
                 guard tab == .community else { return }
                 Task { await loadCommunity() }
             }
+            .navigationScreen(item: $preview) { target in
+                TemplatePreviewView(
+                    profile: profile,
+                    template: target.template,
+                    author: target.author,
+                    isOwn: target.isOwn,
+                    onStart: { start(target.template) },
+                    onCopy: {
+                        profile.saveTemplate(target.template.copy())
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        tab = .mine
+                    },
+                    onEdit: { editing = EditorTarget(template: target.template, isNew: false) }
+                )
+            }
         }
         .sheet(item: $editing) { target in
             TemplateEditorView(profile: profile, original: target.template, isNew: target.isNew) { saved in
@@ -95,21 +110,7 @@ struct TemplatesView: View {
                 tab = .mine
             }
         }
-        .edgeBackSheet(item: $preview) { target in
-            TemplatePreviewView(
-                profile: profile,
-                template: target.template,
-                author: target.author,
-                isOwn: target.isOwn,
-                onStart: { start(target.template) },
-                onCopy: {
-                    profile.saveTemplate(target.template.copy())
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    tab = .mine
-                },
-                onEdit: { editing = EditorTarget(template: target.template, isNew: false) }
-            )
-        }
+
         .confirmationDialog(L("Удалить «\(deleting?.name ?? "")»?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button(L("Удалить"), role: .destructive) {
                 if let deleting { withAnimation(Motion.snappy) { profile.deleteTemplate(deleting.id) } }
@@ -356,7 +357,7 @@ struct TemplatePreviewView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {

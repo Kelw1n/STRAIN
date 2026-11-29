@@ -134,31 +134,31 @@ struct WorkoutHubView: View {
                 }
             }
             .tint(.ink)
-            .edgeBackSheet(isPresented: $showingGoalSheet) {
+            .navigationScreen(isPresented: $showingGoalSheet) {
                 GoalSettingsSheet(profile: profile)
             }
-            .edgeBackSheet(isPresented: $showingStreak) {
+            .navigationScreen(isPresented: $showingStreak) {
                 StreakCalendarSheet(profile: profile)
             }
-            .edgeBackSheet(isPresented: $showingToday, onDismiss: {
+            .navigationScreen(isPresented: $showingToday, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
             }) {
                 TodayView(profile: profile, onSettings: {}, onOpenBench: onOpenBench, onStartWorkout: onStartWorkout)
             }
-            .edgeBackSheet(isPresented: $showingTemplates, onDismiss: {
+            .navigationScreen(isPresented: $showingTemplates, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
             }) {
                 TemplatesView(profile: profile) { template in
                     WorkoutSessionManager.shared.startTemplate(template, profile: profile)
                 }
             }
-            .edgeBackSheet(isPresented: $showingCycleFinish) {
+            .navigationScreen(isPresented: $showingCycleFinish) {
                 CycleFinishView(profile: profile)
             }
-            .edgeBackSheet(isPresented: $showingLibrary) {
+            .navigationScreen(isPresented: $showingLibrary) {
                 ExerciseLibraryView(profile: profile)
             }
-            .edgeBackSheet(isPresented: $showingProgramCatalog, onDismiss: {
+            .navigationScreen(isPresented: $showingProgramCatalog, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
             }) {
                 PlanView(profile: profile, onOpenBench: onOpenBench)

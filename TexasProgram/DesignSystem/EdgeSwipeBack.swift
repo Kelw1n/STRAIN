@@ -387,3 +387,80 @@ private final class SheetSwipeTransition {
         CATransaction.commit()
     }
 }
+
+
+private struct PushedScreenKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var isPushedScreen: Bool {
+        get { self[PushedScreenKey.self] }
+        set { self[PushedScreenKey.self] = newValue }
+    }
+}
+
+/// A screen can be presented by itself or pushed into an existing stack.
+/// A pushed screen must not install a second UINavigationController.
+struct ScreenNavigationStack<Content: View>: View {
+    @Environment(\.isPushedScreen) private var isPushed
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    @ViewBuilder
+    var body: some View {
+        if isPushed {
+            content.environment(\.isPushedScreen, false)
+        } else {
+            NavigationStack { content.environment(\.isPushedScreen, false) }
+        }
+    }
+}
+
+extension View {
+    /// UIKit owns the interactive back transition, including gesture cancellation.
+    func navigationScreen<Destination: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Destination
+    ) -> some View {
+        navigationDestination(isPresented: isPresented) {
+            content().environment(\.isPushedScreen, true)
+        }
+        .onChange(of: isPresented.wrappedValue) { wasPresented, presented in
+            if wasPresented && !presented { onDismiss?() }
+        }
+    }
+
+    func navigationScreen<Item: Identifiable, Destination: View>(
+        item: Binding<Item?>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Item) -> Destination
+    ) -> some View {
+        modifier(ItemNavigationScreen(item: item, onDismiss: onDismiss, destination: content))
+    }
+}
+
+
+private struct ItemNavigationScreen<Item: Identifiable, Destination: View>: ViewModifier {
+    @Binding var item: Item?
+    let onDismiss: (() -> Void)?
+    let destination: (Item) -> Destination
+    @State private var retained: Item?
+
+    func body(content: Content) -> some View {
+        content.navigationDestination(isPresented: Binding(
+            get: { item != nil },
+            set: { if !$0 { item = nil } }
+        )) {
+            if let value = item ?? retained {
+                destination(value).environment(\.isPushedScreen, true)
+            }
+        }
+        .onChange(of: item?.id, initial: true) { previous, current in
+            if let item { retained = item }
+            if previous != nil && current == nil { onDismiss?() }
+        }
+    }
+}

@@ -193,7 +193,7 @@ struct LevelCard: View {
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(L("Уровень \(level.level), \(level.title). \(ProgressionText.toNext(level))"))
-        .edgeBackSheet(isPresented: $showing) { LevelSheet(profile: profile) }
+        .navigationScreen(isPresented: $showing) { LevelSheet(profile: profile) }
     }
 }
 
@@ -208,7 +208,7 @@ struct LevelSheet: View {
         let level = Progression.level(for: profile)
         let month = Progression.currentMonth(log: profile.completionLog)
         let awards = Progression.monthAwards(log: profile.completionLog)
-        NavigationStack {
+        ScreenScreenNavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     LevelHeroCard(level: level.level, progress: level)
@@ -304,7 +304,7 @@ struct UserLevelSheet: View {
 
     var body: some View {
         let level = user.level ?? 1
-        NavigationStack {
+        ScreenScreenNavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     LevelHeroCard(level: level, progress: Progression.progress(level: level, xp: user.xp), caption: "@\(user.username)")

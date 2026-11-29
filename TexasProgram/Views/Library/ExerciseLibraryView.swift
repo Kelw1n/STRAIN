@@ -27,7 +27,7 @@ struct ExerciseLibraryView: View {
     var body: some View {
         let items = ExerciseLibrary.filter(profile.exerciseLibrary, query: query, group: group, equipment: equipment)
         let sections = ExerciseLibrary.sections(items, group: group)
-        NavigationStack {
+        ScreenNavigationStack {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
@@ -107,10 +107,11 @@ struct ExerciseLibraryView: View {
                     .accessibilityLabel(L("Создать упражнение"))
                 }
             }
+            .navigationScreen(item: $detail) { item in
+                ExerciseDetailView(profile: profile, exercise: item)
+            }
         }
-        .edgeBackSheet(item: $detail) { item in
-            ExerciseDetailView(profile: profile, exercise: item)
-        }
+
         .sheet(isPresented: $scanning) { EquipmentScannerSheet() }
         .sheet(isPresented: $creating) {
             CustomExerciseSheet { exercise in
@@ -281,7 +282,7 @@ struct ExerciseDetailView: View {
     @State private var tab = 0
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Picker("", selection: $tab) {
@@ -457,7 +458,7 @@ struct CustomExerciseSheet: View {
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             Form {
                 Section(L("Название")) {
                     TextField(L("Например, жим Ларсена"), text: $name)

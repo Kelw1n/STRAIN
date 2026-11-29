@@ -62,7 +62,7 @@ struct InstructionsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 LazyVStack(spacing: 14) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -178,7 +178,7 @@ struct SettingsView: View {
     @AppStorage(WarmUp.settingKey) private var warmUpEnabled = true
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             Form {
                 Section {
                     ForEach(profiles) { item in
@@ -686,7 +686,7 @@ struct PeakingView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     ScreenHeader(

@@ -21,7 +21,7 @@ struct RestoreWorkoutDatesSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             List {
                 Section {
                     Text(L("Укажи, когда ты действительно сделал последнюю тренировку из списка. STRAIN предложит даты остальных по расписанию."))

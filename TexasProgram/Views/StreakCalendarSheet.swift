@@ -73,6 +73,8 @@ struct StreakCalendarSheet: View {
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.tone(0.07).ignoresSafeArea())
+        .navigationTitle(L("Серия активности"))
+        .navigationBarTitleDisplayMode(.inline)
         .presentationDetents([.fraction(0.82), .large])
         .presentationDragIndicator(.visible)
         // The calendar already draws its background. A separate system material

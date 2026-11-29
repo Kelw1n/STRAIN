@@ -16,7 +16,7 @@ struct BodyWeightScreen: View {
     private var series: [BodyWeightEntry] { profile.bodyWeightSeries }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     hero

@@ -131,7 +131,7 @@ struct RecordsSheet: View {
     private static let dateFormatter = LocalizedDateFormat(ru: "d MMM yyyy", en: "MMM d, yyyy")
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let total = PersonalRecords.total(records) {

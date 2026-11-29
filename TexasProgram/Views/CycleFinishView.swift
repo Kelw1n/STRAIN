@@ -91,7 +91,7 @@ struct CycleFinishView: View {
     private var nextNumber: Int { profile.cycleNumber + 1 }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
