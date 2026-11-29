@@ -7,6 +7,7 @@ import UIKit
 struct NutritionView: View {
     @Bindable var profile: ProgramProfile
 
+    @State private var path = NavigationPath()
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var showingCamera = false
     @State private var showingLibrary = false
@@ -36,7 +37,7 @@ struct NutritionView: View {
     private var dayWeight: BodyWeightEntry? { profile.bodyWeightLog.first { calendar.isDate($0.date, inSameDayAs: day) } }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 14) {
                     stageCard
@@ -58,6 +59,7 @@ struct NutritionView: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(Color.canvas.ignoresSafeArea())
+            .accountNavigation(path: $path)
             .navigationTitle(L("Питание"))
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

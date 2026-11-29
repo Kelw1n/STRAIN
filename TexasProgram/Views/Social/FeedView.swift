@@ -5,6 +5,7 @@ struct FeedView: View {
     var onFindPeople: () -> Void
     var onCreateProfile: () -> Void
 
+    @Environment(\.accountNavigation) private var account
     @State private var scope: SocialService.FeedScope = .all
     @State private var posts: [SocialPost] = []
     @State private var next: String?
@@ -106,6 +107,7 @@ struct FeedView: View {
                     }
                 }
             }
+            .accountNavigation(path: $path)
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: FeedRoute.self) { route in
                 route.destination(path: $path) { id, value in replace(id, with: value) }
@@ -221,7 +223,9 @@ struct FeedView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .fixedSize(horizontal: false, vertical: true)
-            Button(action: onCreateProfile) {
+            Button {
+                if account != nil { path.append(AccountRoute.profile) } else { onCreateProfile() }
+            } label: {
                 Text(L("Создать профиль"))
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.canvas)

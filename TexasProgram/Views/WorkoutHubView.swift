@@ -9,6 +9,7 @@ struct WorkoutHubView: View {
 
     @AppStorage("workout_hub_cards") private var storedCards = ""
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
+    @State private var path = NavigationPath()
     @State private var editing = false
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
@@ -30,7 +31,7 @@ struct WorkoutHubView: View {
         let schedule = profile.schedule
         let cards = layout
         let compact = Set(compactCards.split(separator: ",").map(String.init))
-        return NavigationStack {
+        return NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 12) {
                     ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
@@ -75,6 +76,7 @@ struct WorkoutHubView: View {
             }
             .scrollIndicators(.hidden)
             .screenBackground()
+            .accountNavigation(path: $path)
             .navigationTitle(L("Тренировка"))
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

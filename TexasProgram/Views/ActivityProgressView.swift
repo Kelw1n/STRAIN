@@ -63,6 +63,7 @@ struct ActivityProgressView: View {
             }
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
+            .accountNavigation(path: $path)
             .navigationTitle(L("Активность"))
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

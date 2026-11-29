@@ -7,6 +7,7 @@ struct CommunityView: View {
 
     private enum Part: Hashable { case people, rating, messages }
 
+    @Environment(\.accountNavigation) private var account
     @State private var section: Part = .people
     @State private var query = ""
     @State private var people: [SocialUserShort] = []
@@ -51,6 +52,7 @@ struct CommunityView: View {
                 if section == .rating { ratingVersion += 1 }
             }
             .background(Color.canvas.ignoresSafeArea())
+            .accountNavigation(path: $path)
             .navigationTitle(L("Друзья"))
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: FeedRoute.self) { route in
@@ -72,7 +74,9 @@ struct CommunityView: View {
     private var peopleSection: some View {
         searchField
         if !social.isSignedIn {
-            Button(action: onCreateProfile) {
+            Button {
+                if account != nil { path.append(AccountRoute.profile) } else { onCreateProfile() }
+            } label: {
                 HStack {
                     Image(systemName: "person.crop.circle.badge.plus")
                         .font(.system(size: 20, weight: .semibold))

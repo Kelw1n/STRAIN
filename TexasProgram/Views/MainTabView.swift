@@ -151,31 +151,6 @@ struct MainTabView: View {
         })
     }
 
-    private var profileAccess: some View {
-        HStack {
-            if selectedTab == .profile {
-                Button { select(lastPrimaryTab) } label: {
-                    Label(L("Назад"), systemImage: "chevron.left")
-                }
-                .buttonStyle(.plain)
-                .frame(minWidth: 44, minHeight: 44)
-            }
-            Spacer()
-            Button { select(.profile) } label: {
-                AvatarView(imageId: SocialService.shared.me?.avatar,
-                           username: SocialService.shared.me?.username ?? profile.name,
-                           size: 32)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("Профиль"))
-            .accessibilityAddTraits(selectedTab == .profile ? .isSelected : [])
-        }
-        .padding(.horizontal, 16)
-        .background(Color.canvas)
-    }
-
     private var workoutAccessories: some View {
         VStack(spacing: 8) {
             if showsMinimizedWorkout { MinimizedWorkoutBar(profile: profile) }
@@ -184,32 +159,20 @@ struct MainTabView: View {
     }
 
     private var systemTabs: some View {
-        ZStack {
-            TabView(selection: systemSelection) {
-                ForEach(primaryTabs) { tab in
-                    TabScreen(tab: tab, profileID: ObjectIdentifier(profile), programKind: profile.programKind) {
-                        screen(for: tab)
-                    }
-                    .equatable()
-                    .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories }
-                    .tabItem { Label(L(tab.rawValue), systemImage: tab.icon) }
-                    .tag(tab)
-                    .badge(tabBadges.contains(tab) ? "" : nil as String?)
-                    .toolbar(AppChrome.shared.hidesTabBar ? .hidden : .visible, for: .tabBar)
+        TabView(selection: systemSelection) {
+            ForEach(primaryTabs) { tab in
+                TabScreen(tab: tab, profileID: ObjectIdentifier(profile), programKind: profile.programKind) {
+                    screen(for: tab)
                 }
-            }
-            .opacity(selectedTab == .profile ? 0 : 1)
-            .allowsHitTesting(selectedTab != .profile)
-            .accessibilityHidden(selectedTab == .profile)
-
-            if selectedTab == .profile {
-                screen(for: .profile)
-                    .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories }
+                .equatable()
+                .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories }
+                .tabItem { Label(L(tab.rawValue), systemImage: tab.icon) }
+                .tag(tab)
+                .badge(tabBadges.contains(tab) ? "" : nil as String?)
+                .toolbar(AppChrome.shared.hidesTabBar ? .hidden : .visible, for: .tabBar)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !AppChrome.shared.hidesTabBar { profileAccess }
-        }
+        .environment(\.accountNavigation, AccountNavigationContext(profile: profile, onSettings: { showingSettings = true }))
     }
 
     private var legacyTabs: some View {
@@ -1562,5 +1525,60 @@ struct SkipButton: View {
         } message: {
             Text(L("Тренировка останется в расписании, её можно закрыть позже. С задержкой следующие недели повторят текущие веса — вернёшься к той же штанге, а не к более тяжёлой."))
         }
+    }
+}
+
+
+// The avatar belongs to each navigation bar, not an overlay above its buttons.
+private struct AccountNavigationKey: EnvironmentKey {
+    static let defaultValue: AccountNavigationContext? = nil
+}
+
+struct AccountNavigationContext {
+    let profile: ProgramProfile
+    let onSettings: () -> Void
+}
+
+extension EnvironmentValues {
+    var accountNavigation: AccountNavigationContext? {
+        get { self[AccountNavigationKey.self] }
+        set { self[AccountNavigationKey.self] = newValue }
+    }
+}
+
+enum AccountRoute: Hashable { case profile }
+
+private struct AccountNavigation: ViewModifier {
+    @Environment(\.accountNavigation) private var account
+    @Binding var path: NavigationPath
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let account {
+            content
+                .toolbar {
+                    if path.isEmpty {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { path.append(AccountRoute.profile) } label: {
+                                AvatarView(imageId: SocialService.shared.me?.avatar,
+                                           username: SocialService.shared.me?.username ?? account.profile.name,
+                                           size: 30)
+                            }
+                            .accessibilityLabel(L("Профиль"))
+                        }
+                    }
+                }
+                .navigationDestination(for: AccountRoute.self) { _ in
+                    ProfileTabView(profile: account.profile, onSettings: account.onSettings, navigationPath: $path)
+                }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func accountNavigation(path: Binding<NavigationPath>) -> some View {
+        modifier(AccountNavigation(path: path))
     }
 }

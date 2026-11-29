@@ -9,7 +9,14 @@ struct ProfileTabView: View {
     @Bindable var profile: ProgramProfile
     var onSettings: () -> Void
 
-    @State private var path = NavigationPath()
+    var navigationPath: Binding<NavigationPath>? = nil
+    @State private var localPath = NavigationPath()
+
+    private var pathBinding: Binding<NavigationPath> { navigationPath ?? $localPath }
+    private var path: NavigationPath {
+        get { pathBinding.wrappedValue }
+        nonmutating set { pathBinding.wrappedValue = newValue }
+    }
     @State private var posts: [SocialPost] = []
     @State private var next: String?
     @State private var loadingPosts = false
@@ -19,8 +26,17 @@ struct ProfileTabView: View {
 
     private var social: SocialService { .shared }
 
+    @ViewBuilder
     var body: some View {
-        NavigationStack(path: $path) {
+        if navigationPath != nil {
+            profileContent
+        } else {
+            NavigationStack(path: pathBinding) { profileContent }
+        }
+    }
+
+    private var profileContent: some View {
+        Group {
             Group {
                 if let me = social.me {
                     ScrollView {
@@ -33,7 +49,7 @@ struct ProfileTabView: View {
                             posts: posts,
                             loadingPosts: loadingPosts,
                             postsError: postsError,
-                            path: $path,
+                            path: pathBinding,
                             primaryAction: {
                                 Button { showingEdit = true } label: {
                                     Text(L("Редактировать"))
@@ -90,9 +106,10 @@ struct ProfileTabView: View {
                     .accessibilityLabel(L("Настройки"))
                 }
             }
+            .navigationTitle(L("Профиль"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: FeedRoute.self) { route in
-                route.destination(path: $path) { id, value in replace(id, value) }
+                route.destination(path: pathBinding) { id, value in replace(id, value) }
             }
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
