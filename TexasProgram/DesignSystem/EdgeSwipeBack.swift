@@ -285,8 +285,9 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
 @MainActor
 private final class SheetSwipeTransition {
     private(set) weak var controller: UIViewController?
-    private weak var surface: UIView?
+    private weak var maskedView: UIView?
     private let copy: UIView
+    private let dimmingView: UIView?
     private let hiddenMask = CALayer()
     private let originalMask: CALayer?
     private let travel: CGFloat
@@ -305,25 +306,40 @@ private final class SheetSwipeTransition {
         while let parent = surface.superview, parent !== container {
             surface = parent
         }
-        let frame = surface.convert(surface.bounds, to: window).intersection(window.bounds)
+        let frame = surface.convert(surface.bounds, to: window)
         let travel = window.bounds.maxX - frame.minX
-        guard !frame.isNull, !frame.isEmpty, travel > 0,
+        guard frame.intersects(window.bounds), !frame.isEmpty, travel > 0,
               let copy = surface.snapshotView(afterScreenUpdates: false)
         else { return nil }
 
+        // Partial sheets have a separate material backdrop in the container.
+        // Mask the whole presentation only if the presenting content lives outside it.
+        let presenting = presentation.presentingViewController.viewIfLoaded
+        let partialSheet = presentation is UISheetPresentationController
+            && frame.minY > window.safeAreaInsets.top + 1
+        let maskContainer = partialSheet && presenting?.isDescendant(of: container) == false
+        let maskedView = maskContainer ? container : surface
+
+        let dimmingView: UIView? = maskContainer ? UIView(frame: window.bounds) : nil
+        dimmingView?.backgroundColor = UIColor.black.withAlphaComponent(0.26)
+        dimmingView?.isUserInteractionEnabled = false
+        dimmingView?.accessibilityElementsHidden = true
+
         controller = presentation.presentedViewController
-        self.surface = surface
+        self.maskedView = maskedView
         self.copy = copy
-        originalMask = surface.layer.mask
+        self.dimmingView = dimmingView
+        originalMask = maskedView.layer.mask
         self.travel = travel
-        copy.frame = surface.convert(surface.bounds, to: window)
+        copy.frame = frame
         copy.isUserInteractionEnabled = false
         copy.accessibilityElementsHidden = true
-        hiddenMask.frame = surface.bounds
+        hiddenMask.frame = maskedView.bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if let dimmingView { window.addSubview(dimmingView) }
         window.addSubview(copy)
-        surface.layer.mask = hiddenMask
+        maskedView.layer.mask = hiddenMask
         CATransaction.commit()
     }
 
@@ -331,6 +347,7 @@ private final class SheetSwipeTransition {
         self.distance = min(travel, max(0, distance))
         UIView.performWithoutAnimation {
             copy.transform = CGAffineTransform(translationX: self.distance, y: 0)
+            dimmingView?.alpha = 1 - self.distance / travel
         }
     }
 
@@ -348,8 +365,9 @@ private final class SheetSwipeTransition {
         )
         let animator = UIViewPropertyAnimator(duration: 0.27, timingParameters: spring)
         self.animator = animator
-        animator.addAnimations { [copy] in
+        animator.addAnimations { [copy, dimmingView] in
             copy.transform = CGAffineTransform(translationX: targetDistance, y: 0)
+            dimmingView?.alpha = finish ? 0 : 1
         }
         animator.addCompletion { [weak self] _ in
             self?.animator = nil
@@ -364,7 +382,8 @@ private final class SheetSwipeTransition {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         copy.removeFromSuperview()
-        if let surface, surface.layer.mask === hiddenMask { surface.layer.mask = originalMask }
+        dimmingView?.removeFromSuperview()
+        if let maskedView, maskedView.layer.mask === hiddenMask { maskedView.layer.mask = originalMask }
         CATransaction.commit()
     }
 }
