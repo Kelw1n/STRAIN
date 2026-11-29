@@ -132,15 +132,15 @@ suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToTop() {
 private val BAR_HEIGHT = 56.dp
 private val REST_LENS_HEIGHT = 50.dp
 /// На сколько поднятая линза выходит за верх и низ панели.
-private val OVERHANG = 4.dp
-private const val MAGNIFICATION = 1.105f
+private val OVERHANG = 6.dp
+private const val MAGNIFICATION = 1.136f
 
 /// Пружины с параметрами iOS-версии: stiffness = (2π / response)².
 private fun stiffness(response: Double): Float = ((2 * PI / response) * (2 * PI / response)).toFloat()
 /// Посадка на вкладку: быстро и мягко, с едва заметной каплей в конце.
-private val settleSpring = spring<Float>(dampingRatio = 0.96f, stiffness = stiffness(0.25))
+private val settleSpring = spring<Float>(dampingRatio = 0.86f, stiffness = stiffness(0.32))
 /// Подъём линзы в момент касания.
-private val liftSpring = spring<Float>(dampingRatio = 0.88f, stiffness = stiffness(0.22))
+private val liftSpring = spring<Float>(dampingRatio = 0.82f, stiffness = stiffness(0.24))
 /// Слежение за пальцем: почти без задержки, но не рывками.
 private val followSpring = spring<Float>(dampingRatio = 0.96f, stiffness = stiffness(0.095))
 
@@ -193,7 +193,7 @@ internal fun LiquidGlassTabBar(
             val l = lift.value.coerceIn(0f, 1.2f)
             val s = stretch.value
             // Поднятая линза шире вкладки, как у REBRN: под её краем видно соседей.
-            val w = (lerp(itemPx - inset, itemPx * 1.25f, l)) * (1 + s)
+            val w = (lerp(itemPx - inset, itemPx * 1.42f, l)) * (1 + s)
             val h = lerp(restLensH, liftedLensH, l) * (1 - s * 0.4f)
             val half = w / 2
             val raw = lensX.value.takeUnless { it.isNaN() } ?: center(currentSelected)
@@ -214,7 +214,7 @@ internal fun LiquidGlassTabBar(
         Spacer(
             Modifier
                 .matchParentSize()
-                .background(Color(0x30616161), CircleShape)
+                .background(Color(0x387A7A7A), CircleShape)
                 .border(0.7.dp, Color.White.copy(alpha = 0.1f), CircleShape)
         )
 
@@ -236,9 +236,10 @@ internal fun LiquidGlassTabBar(
                         var lastX = down.position.x
                         hovered = index
                         haptics.light()
+                        val downX = down.position.x
                         scope.launch {
                             if (lensX.value.isNaN()) lensX.snapTo(center(currentSelected))
-                            lensX.animateTo(lastX, liftSpring)
+                            lensX.animateTo(downX, liftSpring)
                         }
                         scope.launch { lift.animateTo(1f, liftSpring) }
                         try {
@@ -257,7 +258,7 @@ internal fun LiquidGlassTabBar(
                                 scope.launch { lensX.animateTo(target, followSpring) }
                                 // Растяжение по скорости: быстро ведёшь — капля вытягивается.
                                 val velocity = abs(tracker.calculateVelocity().x) / px
-                                scope.launch { stretch.animateTo(minOf(velocity / 3600f, 0.14f), followSpring) }
+                                scope.launch { stretch.animateTo(minOf(velocity / 4200f, 0.12f), followSpring) }
                                 val next = indexAt(lastX)
                                 if (next != index) {
                                     index = next
@@ -408,8 +409,8 @@ private fun DrawScope.drawLens(r: Rect, l: Float) {
     if (l <= 0f) return
     val stroke = 0.8.dp.toPx()
     drawRoundRect(
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f * l),
-            Color.Black.copy(alpha = 0.10f * l), Color.White.copy(alpha = 0.23f * l)), r.top, r.bottom),
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f * l),
+            Color.Black.copy(alpha = 0.10f * l), Color.White.copy(alpha = 0.30f * l)), r.top, r.bottom),
         Offset(r.left + stroke / 2, r.top + stroke / 2),
         Size((r.width - stroke).coerceAtLeast(0f), (r.height - stroke).coerceAtLeast(0f)),
         radius, style = Stroke(stroke)
@@ -481,10 +482,10 @@ private class TabLensShader {
             float distance = length(normal);
             float inside = radius - distance;
             if (inside <= 0.0) return half4(0);
-            float edge = 1.0 - smoothstep(0.0, 9.0 * pixelScale, inside);
+            float edge = 1.0 - smoothstep(0.0, 12.0 * pixelScale, inside);
             float2 bend = normal / max(distance, 1.0);
-            float2 sampleAt = xy - p * 0.095 - bend * edge * 7.2 * pixelScale;
-            float2 dispersion = bend * edge * 2.0 * pixelScale;
+            float2 sampleAt = xy - p * 0.12 - bend * edge * 8.5 * pixelScale;
+            float2 dispersion = bend * edge * 3.0 * pixelScale;
             half4 base = scene.eval(sampleAt);
             base.r = scene.eval(sampleAt - dispersion).r;
             base.b = scene.eval(sampleAt + dispersion).b;

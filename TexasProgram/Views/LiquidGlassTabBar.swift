@@ -214,10 +214,10 @@ private struct TabGlassContent: View {
         var index: Int
     }
 
-    /// Посадка на вкладку без отскока.
-    static let settle = Animation.spring(response: 0.25, dampingFraction: 0.96)
+    /// Мягкая посадка линзы с коротким упругим доводом.
+    static let settle = Animation.spring(response: 0.32, dampingFraction: 0.86)
     /// Подъём линзы в момент касания.
-    private static let lift = Animation.spring(response: 0.22, dampingFraction: 0.88)
+    private static let lift = Animation.spring(response: 0.24, dampingFraction: 0.82)
     /// Слежение за пальцем: почти без задержки, но не рывками.
     private static let follow = Animation.interactiveSpring(response: 0.095, dampingFraction: 0.96)
 
@@ -225,7 +225,7 @@ private struct TabGlassContent: View {
     private let barHeight: CGFloat = 56
     private let restLensHeight: CGFloat = 50
     /// На сколько поднятая линза выходит за верх и низ панели.
-    private let overhang: CGFloat = 4
+    private let overhang: CGFloat = 6
 
     var body: some View {
         GeometryReader { proxy in
@@ -279,9 +279,9 @@ private struct TabGlassContent: View {
         }
         let velocity: CGFloat = touch?.velocity ?? 0
         // Растяжение по скорости: быстро ведёшь — капля вытягивается и сплющивается.
-        let stretch = reduceMotion ? 0 : min(abs(velocity) / 3600, 0.14)
+        let stretch = reduceMotion ? 0 : min(abs(velocity) / 4200, 0.12)
         // Поднятая линза шире вкладки, как у REBRN: под её краем видно соседей.
-        let width = (layout.item * 1.25) * (1 + stretch)
+        let width = (layout.item * 1.42) * (1 + stretch)
         let height = (barHeight + overhang * 2) * (1 - stretch * 0.4)
         let half = width / 2
         let midX = min(max(x, half - 3), layout.width - half + 3)
@@ -309,6 +309,8 @@ private struct TabGlassContent: View {
         .frame(width: layout.width, height: barHeight)
         .contentShape(Capsule(style: .continuous))
         .gesture(drag(layout))
+        .animation(reduceMotion ? nil : Self.settle, value: selectedTab)
+        .transaction { if reduceMotion { $0.animation = nil } }
         .onChange(of: touch != nil) { _, touching in if !touching { press = nil } }
         .accessibilityRepresentation {
             HStack {
@@ -353,13 +355,16 @@ private struct TabGlassContent: View {
     private var dock: some View {
         let shape = Capsule(style: .continuous)
         return shape
-            .fill(reduceTransparency ? Color(white: 0.18) : Color(white: 0.38).opacity(clearGlass ? 0.19 : 0.25))
+            .fill(reduceTransparency ? Color(white: 0.18) : Color(white: 0.48).opacity(clearGlass ? 0.22 : 0.36))
             .overlay { shape.strokeBorder(.white.opacity(0.12), lineWidth: 0.65) }
     }
 
     private func opticalSurface(_ lens: Lens, layout: Layout) -> some View {
         let margin = TabBackdrop.margin
         return ZStack {
+            lensShape(lens)
+                .foregroundStyle(.black.opacity(lens.lifted ? 0.08 : 0))
+                .shadow(color: .black.opacity(lens.lifted ? 0.24 : 0), radius: 8, y: 4)
             Capsule(style: .continuous)
                 .fill(.black.opacity(reduceTransparency ? 0.68 : 0.44))
                 .frame(width: lens.width, height: lens.height)
@@ -373,14 +378,16 @@ private struct TabGlassContent: View {
                                             midY: barHeight / 2 + margin, rim: true, enabled: true))
                     .position(x: layout.width / 2, y: barHeight / 2)
                     .opacity(lens.lifted ? 1 : 0)
-            } else if lens.lifted && !reduceTransparency {
-                lensShape(lens).foregroundStyle(.clear)
-                    .overlay {
-                        Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.8)
-                            .frame(width: lens.width, height: lens.height)
-                            .position(x: lens.midX, y: barHeight / 2)
-                    }
             }
+            Capsule(style: .continuous)
+                .strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.65), .black.opacity(0.12), .white.opacity(0.3)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.85
+                )
+                .frame(width: lens.width, height: lens.height)
+                .position(x: lens.midX, y: barHeight / 2)
+                .opacity(lens.lifted && !reduceTransparency ? 1 : 0)
         }
         .allowsHitTesting(false)
     }
@@ -418,7 +425,7 @@ private struct TabLensOptics: AnimatableModifier {
         content.layerEffect(
             ShaderLibrary.tabRefraction(.float2(Float(midX), Float(midY)),
                                         .float2(Float(width / 2), Float(height / 2)), .float(rim ? 1 : 0)),
-            maxSampleOffset: CGSize(width: width * 0.05 + 11, height: height * 0.05 + 11),
+            maxSampleOffset: CGSize(width: width * 0.06 + 12, height: height * 0.06 + 12),
             isEnabled: enabled
         )
     }

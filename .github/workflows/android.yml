@@ -33,13 +33,14 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Unit tests
+        if: github.event_name == 'pull_request'
         working-directory: android
         run: gradle testDebugUnitTest --stacktrace
 
       # Эталонная распечатка планов всех программ: та же есть в тестах iOS,
       # их сверяют построчно — одни максимумы должны давать одни веса.
       - name: Golden plans
-        if: always()
+        if: always() && github.event_name == 'pull_request'
         run: sed 's/^/GOLDEN|/' android/app/build/golden/plans.txt || true
 
       # Android Lint: вызовы API новее minSdk, утечки, ошибки разрешений.

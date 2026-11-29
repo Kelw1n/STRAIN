@@ -6,32 +6,51 @@ name: Release
 # что приложение предлагает обновлением.
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/possible-improvements-b00203"]
-    paths:
-      - ".github/workflows/release.yml"
-      - ".github/release-notes.md"
+  workflow_run:
+    workflows: ["Android build", "iOS build"]
+    types: [completed]
+    branches: [main]
+
+# Обе сборки могут завершиться одновременно: публикации идут последовательно.
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          AUTOMATIC: ${{ github.event_name == 'workflow_run' }}
         run: |
           set -euo pipefail
           mkdir -p dist
           for platform in android ios; do
-            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$platform-latest" > "dist/$platform.json"
+            if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$platform-latest" > "dist/$platform.json"; then
+              if [[ "$AUTOMATIC" == "true" ]]; then
+                echo "Ожидаем публикации обеих платформ." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              exit 1
+            fi
           done
           SHA="$(jq -er .target_commitish dist/android.json)"
           IOS_SHA="$(jq -er .target_commitish dist/ios.json)"
-          if [[ "$SHA" != "$IOS_SHA" || "$SHA" != "$GITHUB_SHA" ]]; then
+          if [[ "$SHA" != "$IOS_SHA" || "$SHA" != "$RELEASE_SHA" ]]; then
+            if [[ "$AUTOMATIC" == "true" ]]; then
+              echo "Сборки одного коммита ещё не готовы. Релиз проверится после завершения второй сборки." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             echo "::error::Дождись публикации обеих сборок текущего коммита."
             exit 1
           fi
