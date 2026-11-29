@@ -61,13 +61,6 @@ struct MainTabView: View {
         Binding(get: { selectedTab }, set: { select($0) })
     }
 
-    /// Скрытая вкладка стоит чуть в стороне — со своей стороны от выбранной.
-    /// Поэтому новая въезжает оттуда, куда ушла линза, а старая уходит в свою сторону.
-    private func tabOffset(_ tab: MainTabItem) -> CGFloat {
-        guard tab != selectedTab, !reduceMotion else { return 0 }
-        return tab.index > selectedTab.index ? 14 : -14
-    }
-
     /// Точки: новые сообщения — на «Друзьях», новая активность — на «Главном».
     private var tabBadges: Set<MainTabItem> {
         var badges: Set<MainTabItem> = []
@@ -83,8 +76,8 @@ struct MainTabView: View {
             // «Главное» — лента тренировок, как в REBRN. Прежний экран дня
             // открывается кнопкой в «Тренировке».
             FeedView(
-                onFindPeople: { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { select(.community) } },
-                onCreateProfile: { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { select(.profile) } }
+                onFindPeople: { select(.community) },
+                onCreateProfile: { select(.profile) }
             )
         case .workout:
             WorkoutHubView(
@@ -107,7 +100,7 @@ struct MainTabView: View {
         case .nutrition:
             NutritionView(profile: profile)
         case .community:
-            CommunityView(onCreateProfile: { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { select(.profile) } })
+            CommunityView(onCreateProfile: { select(.profile) })
         case .profile:
             ProfileTabView(profile: profile, onSettings: { showingSettings = true })
         }
@@ -149,9 +142,8 @@ struct MainTabView: View {
                             screen(for: tab)
                         }
                             .equatable()
-                            .transition(reduceMotion ? .identity : .opacity)
+                            .transition(.identity)
                             .opacity(active ? 1 : 0)
-                            .offset(x: tabOffset(tab))
                             .allowsHitTesting(active)
                             .accessibilityHidden(!active)
                             .zIndex(active ? 1 : 0)
@@ -159,34 +151,29 @@ struct MainTabView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Короткий плавный переход без пружины: только прозрачность и сдвиг,
-            // экраны при этом не пересобираются.
-            .animation(Motion.maybe(Motion.tab, reduce: reduceMotion), value: selectedTab)
 
-            // Нижняя панель: свернутая тренировка + плашка отдыха + Liquid Glass Dock.
-            // В переписке внизу поле ввода — вся панель уезжает вниз, чтобы его не
-            // закрывать. Отдых при этом идёт дальше и виден на Dynamic Island.
+            // Панель скрывается в переписке, чтобы освободить место для ввода.
             VStack(spacing: 8) {
                 if showsMinimizedWorkout {
                     MinimizedWorkoutBar(profile: profile)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(.opacity)
                 }
 
                 if restTimer.isRunning && !AppChrome.shared.hidesTabBar {
                     RebrnRestTimerCard()
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(.opacity)
                 }
 
                 if !AppChrome.shared.hidesTabBar {
                     LiquidGlassTabBar(selectedTab: tabSelection, badges: tabBadges) { tab in
                         TabReselection.shared.fire(tab)
                     }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.opacity)
                 }
             }
-            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: AppChrome.shared.hidesTabBar)
-            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: showsMinimizedWorkout)
-            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: restTimer.isRunning)
+            .animation(Motion.maybe(Motion.smooth, reduce: reduceMotion), value: AppChrome.shared.hidesTabBar)
+            .animation(Motion.maybe(Motion.smooth, reduce: reduceMotion), value: showsMinimizedWorkout)
+            .animation(Motion.maybe(Motion.smooth, reduce: reduceMotion), value: restTimer.isRunning)
         }
         // Друг зовёт тренироваться вместе и вышла новая версия — плашки сверху
         // поверх любой вкладки.
