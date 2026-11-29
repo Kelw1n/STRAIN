@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Render workout and dock on iOS 26
+      - name: Verify calendar dismissal and render the dock on iOS 26
         shell: bash
         run: |
           set -euo pipefail
@@ -34,9 +34,8 @@ jobs:
             -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
             -parallel-testing-enabled NO \
             -only-testing:TexasProgramTests/SnapshotTests/testRefinedGlassTabBar \
-            -only-testing:TexasProgramTests/SnapshotTests/testWorkoutHub
+            -only-testing:TexasProgramTests/SnapshotTests/testCalendarHorizontalDismissal
           test -s "$TEST_RUNNER_SNAPSHOT_DIR/dock-light-clear.jpg"
-          test -s "$TEST_RUNNER_SNAPSHOT_DIR/workout-editor.jpg"
       - uses: actions/upload-artifact@v4
         with:
           name: STRAIN-iOS-interface-snapshots

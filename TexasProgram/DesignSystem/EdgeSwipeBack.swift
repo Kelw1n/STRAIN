@@ -325,3 +325,27 @@ private final class SheetSwipeTransition {
         UIView.performWithoutAnimation { surface?.transform = originalTransform }
     }
 }
+
+@MainActor
+func probeCalendarSwipe(in window: UIWindow, distance: CGFloat? = nil, finish: Bool? = nil) -> CGRect? {
+    var views: [UIView] = [window]
+    while let view = views.popLast() {
+        if let marker = view as? EdgePanView {
+            return marker.probeCalendarSwipe(in: window, distance: distance, finish: finish)
+        }
+        views.append(contentsOf: view.subviews)
+    }
+    return nil
+}
+
+extension EdgePanView {
+    func probeCalendarSwipe(in window: UIWindow, distance: CGFloat?, finish: Bool?) -> CGRect? {
+        guard let surface = activePresentation()?.presentedView else { return nil }
+        if let distance {
+            beginSheet()
+            sheetTransition?.update(distance)
+        }
+        if let finish { endSheet(finish: finish, velocity: 450) }
+        return surface.convert(surface.bounds, to: window)
+    }
+}

@@ -144,6 +144,50 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    @MainActor func testCalendarHorizontalDismissal() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let probe = CalendarSwipeProbe()
+        let profile = ProgramProfile(input: .demo)
+        window.rootViewController = UIHostingController(rootView: CalendarSwipeStage(probe: probe, profile: profile))
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        probe.isPresented = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.9))
+
+        let origin = try XCTUnwrap(probeCalendarSwipe(in: window))
+        let topLevelViews = window.subviews.count
+        let partial = try XCTUnwrap(probeCalendarSwipe(in: window, distance: 55))
+        XCTAssertEqual(partial.minX - origin.minX, 55, accuracy: 1)
+        XCTAssertEqual(partial.minY, origin.minY, accuracy: 1)
+        XCTAssertEqual(window.subviews.count, topLevelViews)
+        _ = probeCalendarSwipe(in: window, finish: false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.75))
+        XCTAssertEqual(try XCTUnwrap(probeCalendarSwipe(in: window)).minX, origin.minX, accuracy: 1)
+        XCTAssertTrue(probe.isPresented)
+        XCTAssertEqual(probe.dismissals, 0)
+
+        let swipe = try XCTUnwrap(probeCalendarSwipe(in: window, distance: 120))
+        XCTAssertEqual(swipe.minX - origin.minX, 120, accuracy: 1)
+        XCTAssertEqual(swipe.minY, origin.minY, accuracy: 1)
+        XCTAssertEqual(window.subviews.count, topLevelViews)
+        _ = probeCalendarSwipe(in: window, finish: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.9))
+        XCTAssertFalse(probe.isPresented)
+        XCTAssertEqual(probe.dismissals, 1)
+        XCTAssertNil(probeCalendarSwipe(in: window))
+
+        probe.isPresented = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.9))
+        let reopened = try XCTUnwrap(probeCalendarSwipe(in: window))
+        XCTAssertEqual(reopened.minX, origin.minX, accuracy: 1)
+        XCTAssertEqual(reopened.minY, origin.minY, accuracy: 1)
+    }
+
     @MainActor func testWorkoutHub() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "WorkoutPreviewSnapshots"))
         let profile = ProgramProfile(input: .demo)
@@ -726,6 +770,24 @@ final class SnapshotTests: XCTestCase {
         try data.write(to: directory.appendingPathComponent("\(name).jpg"))
         window.isHidden = true
         window.rootViewController = nil
+    }
+}
+
+@Observable
+private final class CalendarSwipeProbe {
+    var isPresented = false
+    var dismissals = 0
+}
+
+private struct CalendarSwipeStage: View {
+    @Bindable var probe: CalendarSwipeProbe
+    let profile: ProgramProfile
+
+    var body: some View {
+        Color.canvas.ignoresSafeArea()
+            .edgeBackSheet(isPresented: $probe.isPresented, onDismiss: { probe.dismissals += 1 }) {
+                StreakCalendarSheet(profile: profile)
+            }
     }
 }
 
