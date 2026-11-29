@@ -34,6 +34,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.translate
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -117,37 +129,28 @@ suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToTop() {
     animateScrollToItem(0)
 }
 
-private val BAR_HEIGHT = 62.dp
-private val REST_LENS_HEIGHT = 48.dp
+private val BAR_HEIGHT = 56.dp
+private val REST_LENS_HEIGHT = 50.dp
 /// На сколько поднятая линза выходит за верх и низ панели.
-private val OVERHANG = 7.dp
-private const val MAGNIFICATION = 1.28f
+private val OVERHANG = 4.dp
+private const val MAGNIFICATION = 1.16f
 
 /// Пружины с параметрами iOS-версии: stiffness = (2π / response)².
 private fun stiffness(response: Double): Float = ((2 * PI / response) * (2 * PI / response)).toFloat()
 /// Посадка на вкладку: быстро и мягко, с едва заметной каплей в конце.
-private val settleSpring = spring<Float>(dampingRatio = 0.82f, stiffness = stiffness(0.34))
+private val settleSpring = spring<Float>(dampingRatio = 0.96f, stiffness = stiffness(0.25))
 /// Подъём линзы в момент касания.
 private val liftSpring = spring<Float>(dampingRatio = 0.88f, stiffness = stiffness(0.22))
 /// Слежение за пальцем: почти без задержки, но не рывками.
-private val followSpring = spring<Float>(dampingRatio = 0.86f, stiffness = stiffness(0.18))
+private val followSpring = spring<Float>(dampingRatio = 0.96f, stiffness = stiffness(0.095))
 
-/// Плавающая панель вкладок с линзой из жидкого стекла.
-///
-/// Палец можно поставить и вести: линза поднимается над панелью, едет за ним,
-/// тянется по скорости и увеличивает иконки под собой. Вкладка под пальцем
-/// открывается сразу, пока ведёшь; отпустил — линза садится на неё.
-///
-/// Иконки нарисованы дважды: нижний слой контурный, в линзе в нём дырка;
-/// верхний залитый, виден только сквозь линзу и увеличен вокруг её центра.
-///
-/// Вся анимация — в фазе отрисовки: положение линзы читается только в
-/// `draw`-лямбдах, поэтому ведение пальцем не перекомпоновывает ничего.
+/// The lens tracks the finger; only a completed gesture switches screens.
 @Composable
-fun LiquidGlassTabBar(
+internal fun LiquidGlassTabBar(
     selectedTab: MainTabItem,
     onTabSelected: (MainTabItem) -> Unit,
     modifier: Modifier = Modifier,
+    backdrop: TabBackdrop? = null,
     /// Вкладки с красной точкой: например, «Друзья» с непрочитанными сообщениями.
     badges: Set<MainTabItem> = emptySet(),
     /// Нажали на уже открытую вкладку — вернуть её к началу.
@@ -167,11 +170,12 @@ fun LiquidGlassTabBar(
     val stretch = remember { Animatable(0f) }
     val touching = remember { BooleanArray(1) }
     val clip = remember { Path() }
+    var hovered by remember { mutableIntStateOf(-1) }
 
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 14.dp)
             .padding(bottom = 8.dp)
             .height(BAR_HEIGHT)
     ) {
@@ -179,7 +183,7 @@ fun LiquidGlassTabBar(
         val itemPx = widthPx / tabs.size
         val restLensH = with(density) { REST_LENS_HEIGHT.toPx() }
         val liftedLensH = with(density) { (BAR_HEIGHT + OVERHANG * 2).toPx() }
-        val inset = with(density) { 8.dp.toPx() }
+        val inset = with(density) { 2.dp.toPx() }
         val px = density.density
 
         fun center(index: Int) = itemPx * (index + 0.5f)
@@ -189,11 +193,11 @@ fun LiquidGlassTabBar(
             val l = lift.value.coerceIn(0f, 1.2f)
             val s = stretch.value
             // Поднятая линза шире вкладки, как у REBRN: под её краем видно соседей.
-            val w = (lerp(itemPx - inset, itemPx * 1.24f, l)) * (1 + s)
+            val w = (lerp(itemPx - inset, itemPx * 1.25f, l)) * (1 + s)
             val h = lerp(restLensH, liftedLensH, l) * (1 - s * 0.4f)
             val half = w / 2
             val raw = lensX.value.takeUnless { it.isNaN() } ?: center(currentSelected)
-            val mid = if (widthPx > w + 4) raw.coerceIn(half + 2, widthPx - half - 2) else widthPx / 2
+            val mid = if (widthPx > w + 4) raw.coerceIn(half - 3 * px, widthPx - half + 3 * px) else widthPx / 2
             val cy = heightPx / 2
             return Rect(mid - half, cy - h / 2, mid + half, cy + h / 2)
         }
@@ -210,18 +214,8 @@ fun LiquidGlassTabBar(
         Spacer(
             Modifier
                 .matchParentSize()
-                .shadow(if (Theme.isLight) 14.dp else 22.dp, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
-                .background(Theme.tone(0xF0141417), CircleShape)
-                .border(
-                    1.dp,
-                    Brush.verticalGradient(
-                        0f to glassEdge(0.28f),
-                        0.35f to glassEdge(0.06f),
-                        0.65f to Color.Transparent,
-                        1f to glassEdge(0.14f)
-                    ),
-                    CircleShape
-                )
+                .background(Color(0x61404040), CircleShape)
+                .border(0.7.dp, Color.White.copy(alpha = 0.1f), CircleShape)
         )
 
         Box(
@@ -240,9 +234,7 @@ fun LiquidGlassTabBar(
                         var wandered = false
                         var released = false
                         var lastX = down.position.x
-                        // Какую вкладку уже открыли этим жестом: ведёшь пальцем —
-                        // вкладки листаются сразу, а не после того, как отпустишь.
-                        var shown = currentSelected
+                        hovered = index
                         haptics.light()
                         scope.launch {
                             if (lensX.value.isNaN()) lensX.snapTo(center(currentSelected))
@@ -265,22 +257,20 @@ fun LiquidGlassTabBar(
                                 scope.launch { lensX.animateTo(target, followSpring) }
                                 // Растяжение по скорости: быстро ведёшь — капля вытягивается.
                                 val velocity = abs(tracker.calculateVelocity().x) / px
-                                scope.launch { stretch.animateTo(minOf(velocity / 2600f, 0.24f), followSpring) }
+                                scope.launch { stretch.animateTo(minOf(velocity / 3600f, 0.14f), followSpring) }
                                 val next = indexAt(lastX)
                                 if (next != index) {
                                     index = next
                                     wandered = true
                                     haptics.selection()
-                                    if (next != shown) {
-                                        shown = next
-                                        currentOnSelect(tabs[next])
-                                    }
+                                    hovered = next
                                 }
                             }
                         } finally {
                             touching[0] = false
-                            val target = indexAt(lastX)
-                            if (target != shown) {
+                            val target = if (released) indexAt(lastX) else currentSelected
+                            hovered = -1
+                            if (released && target != currentSelected) {
                                 haptics.medium()
                                 currentOnSelect(tabs[target])
                             }
@@ -294,6 +284,11 @@ fun LiquidGlassTabBar(
                     }
                 }
         ) {
+            if (backdrop != null) {
+                RefractedBackdrop(backdrop, ::lensRect, { lift.value },
+                    Modifier.align(Alignment.Center).fillMaxWidth().requiredHeight(BAR_HEIGHT + OVERHANG * 2))
+            }
+
             // Нижний слой: контурные иконки с дыркой там, где линза.
             IconRow(
                 tabs = tabs,
@@ -327,7 +322,7 @@ fun LiquidGlassTabBar(
             IconRow(
                 tabs = tabs,
                 filled = true,
-                selectedIndex = selectedIndex,
+                selectedIndex = hovered.takeIf { it >= 0 } ?: selectedIndex,
                 onSelect = null,
                 modifier = Modifier
                     .matchParentSize()
@@ -353,8 +348,7 @@ fun LiquidGlassTabBar(
                             tabs.forEachIndexed { index, tab ->
                                 if (tab !in badges) return@forEachIndexed
                                 val dot = Offset(center(index) + 14 * px, size.height / 2 - 12 * px)
-                                drawCircle(Theme.canvas, radius = 7 * px, center = dot)
-                                drawCircle(Theme.record, radius = 5 * px, center = dot)
+                                drawCircle(Theme.record, radius = 3 * px, center = dot)
                             }
                         }
                 )
@@ -391,20 +385,15 @@ private fun IconRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (filled) tab.icon else tab.outlinedIcon,
+                    imageVector = if (filled && index == selectedIndex) tab.icon else tab.outlinedIcon,
                     contentDescription = null,
-                    tint = if (filled) Theme.ink else Theme.ink.copy(alpha = 0.5f),
-                    modifier = Modifier.size(24.dp)
+                    tint = Color.White.copy(alpha = if (filled) 1f else 0.94f),
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
     }
 }
-
-private val rimColors = listOf(
-    Color(0xFFFF7A7A), Color(0xFFFFD27A), Color(0xFF7AFFC0),
-    Color(0xFF7AC8FF), Color(0xFFC77AFF), Color(0xFFFF7A7A)
-)
 
 /// Кромка стекла: белый блик на тёмной теме, тонкая тень на светлой —
 /// белое на светлом не видно.
@@ -415,45 +404,96 @@ internal fun glassEdge(alpha: Float): Color =
 /// стекло с бликом сверху и радужной каймой по краю, как стекло iOS 26.
 private fun DrawScope.drawLens(r: Rect, l: Float) {
     val radius = CornerRadius(r.height / 2)
-    if (l < 1f) {
-        drawRoundRect(Color.Black.copy(alpha = (if (Theme.isLight) 0.07f else 0.55f) * (1f - l)), r.topLeft, r.size, radius)
-    }
-    if (l > 0f) {
-        drawRoundRect(Theme.ink.copy(alpha = 0.07f * l), r.topLeft, r.size, radius)
-        val pad = 2.dp.toPx()
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.24f * l), Color.Transparent),
-                startY = r.top,
-                endY = r.center.y
-            ),
-            topLeft = Offset(r.left + pad, r.top + pad),
-            size = Size(r.width - pad * 2, r.height - pad * 2),
-            cornerRadius = CornerRadius((r.height - pad * 2) / 2)
-        )
-        val rim = 2.dp.toPx()
-        drawRoundRect(
-            brush = Brush.sweepGradient(rimColors.map { it.copy(alpha = 0.32f * l) }, center = r.center),
-            topLeft = Offset(r.left + rim / 2, r.top + rim / 2),
-            size = Size(r.width - rim, r.height - rim),
-            cornerRadius = CornerRadius((r.height - rim) / 2),
-            style = Stroke(rim)
-        )
-    }
-    val stroke = lerp(1.dp.toPx(), 1.2.dp.toPx(), l)
+    drawRoundRect(Color.Black.copy(alpha = 0.45f * (1f - l)), r.topLeft, r.size, radius)
+    if (l <= 0f) return
+    val stroke = 0.8.dp.toPx()
     drawRoundRect(
-        brush = Brush.verticalGradient(
-            0f to glassEdge(lerp(0.12f, 0.75f, l)),
-            0.45f to glassEdge(lerp(0.04f, 0.12f, l)),
-            1f to glassEdge(lerp(0.06f, 0.35f, l)),
-            startY = r.top,
-            endY = r.bottom
-        ),
-        topLeft = Offset(r.left + stroke / 2, r.top + stroke / 2),
-        size = Size(r.width - stroke, r.height - stroke),
-        cornerRadius = CornerRadius((r.height - stroke) / 2),
-        style = Stroke(stroke)
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f * l),
+            Color.Black.copy(alpha = 0.10f * l), Color.White.copy(alpha = 0.23f * l)), r.top, r.bottom),
+        Offset(r.left + stroke / 2, r.top + stroke / 2),
+        Size((r.width - stroke).coerceAtLeast(0f), (r.height - stroke).coerceAtLeast(0f)),
+        radius, style = Stroke(stroke)
     )
 }
 
 private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+// Record the content before the dock is drawn, so the lens cannot sample itself.
+internal class TabBackdrop(val layer: GraphicsLayer) {
+    var origin by mutableStateOf(Offset.Zero)
+        private set
+
+    fun source(): Modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }
+        .drawWithContent {
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+        }
+}
+
+@Composable
+internal fun rememberTabBackdrop(): TabBackdrop {
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { TabBackdrop(layer) }
+}
+
+@Composable
+private fun RefractedBackdrop(backdrop: TabBackdrop, rect: (Float) -> Rect, lift: () -> Float, modifier: Modifier) {
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val path = remember { Path() }
+    val optics = if (Build.VERSION.SDK_INT >= 33) remember { TabLensShader() } else null
+    Spacer(modifier.onGloballyPositioned { origin = it.positionInRoot() }
+        .graphicsLayer {
+            val height = size.height
+            val amount = lift().coerceIn(0f, 1f)
+            alpha = amount
+            if (Build.VERSION.SDK_INT >= 33 && optics != null) {
+                renderEffect = if (amount > 0f) optics.effect(rect(height)) else null
+            }
+        }
+        .drawBehind {
+            if (lift() <= 0f) return@drawBehind
+            val delta = backdrop.origin - origin
+            val r = rect(size.height)
+            if (optics == null) {
+                path.reset()
+                path.addRoundRect(RoundRect(r, CornerRadius(r.height / 2)))
+                clipPath(path) {
+                    scale(1.12f, r.center) { translate(delta.x, delta.y) { drawLayer(backdrop.layer) } }
+                }
+            } else {
+                translate(delta.x, delta.y) { drawLayer(backdrop.layer) }
+            }
+        })
+}
+
+@RequiresApi(33)
+private class TabLensShader {
+    private val shader = android.graphics.RuntimeShader("""
+        uniform shader scene;
+        uniform float2 center;
+        uniform float2 extent;
+        half4 main(float2 xy) {
+            float2 p = xy - center;
+            float radius = min(extent.x, extent.y);
+            float2 axis = sign(p) * min(abs(p), extent - radius);
+            float2 normal = p - axis;
+            float distance = length(normal);
+            float inside = radius - distance;
+            if (inside <= 0.0) return half4(0);
+            float edge = 1.0 - smoothstep(0.0, radius * 0.42, inside);
+            float2 bend = normal / max(distance, 1.0);
+            float2 sampleAt = xy - p * 0.07 - bend * edge * radius * 0.26;
+            float2 dispersion = bend * edge * radius * 0.085;
+            half4 base = scene.eval(sampleAt);
+            base.r = scene.eval(sampleAt - dispersion).r;
+            base.b = scene.eval(sampleAt + dispersion).b;
+            return base * half(smoothstep(0.0, 1.25, inside));
+        }
+    """.trimIndent())
+
+    fun effect(r: Rect): androidx.compose.ui.graphics.RenderEffect {
+        shader.setFloatUniform("center", r.center.x, r.center.y)
+        shader.setFloatUniform("extent", r.width / 2f, r.height / 2f)
+        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "scene").asComposeRenderEffect()
+    }
+}

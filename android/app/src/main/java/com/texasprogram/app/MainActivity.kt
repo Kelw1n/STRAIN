@@ -121,6 +121,7 @@ import com.texasprogram.app.ui.RebrnRestTimerCard
 import com.texasprogram.app.ui.pressable
 import com.texasprogram.app.service.WorkoutSessionManager
 import com.texasprogram.app.ui.ActiveWorkoutSessionScreen
+import com.texasprogram.app.ui.rememberTabBackdrop
 import com.texasprogram.app.ui.LiquidGlassTabBar
 import com.texasprogram.app.ui.MainTabItem
 import com.texasprogram.app.ui.MinimizedWorkoutBar
@@ -480,6 +481,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
 
     // Телефон лежит на лавке между подходами — гасить экран тут незачем.
     KeepScreenOn(profile.keepScreenOn)
+    val tabBackdrop = rememberTabBackdrop()
 
     Box(Modifier.fillMaxSize().then(rememberEdgeSwipeBack())) {
         // Открытые вкладки живут дальше: при возврате экран не собирается заново —
@@ -488,7 +490,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         // не пересчитываем — её не видно, а отметки подходов идут часто.
         // Вкладка передаётся лямбдой: её смена перестраивает только KeepAliveTabs,
         // а не весь этот экран — и открываемая вкладка не пересобирается заново.
-        KeepAliveTabs(selectedTab = { tab }, frozen = covered) { current ->
+        KeepAliveTabs(selectedTab = { tab }, frozen = covered, modifier = tabBackdrop.source()) { current ->
             when (current) {
                 MainTabItem.TODAY -> FeedScreen(
                     profile = profile,
@@ -571,6 +573,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                 exit = fadeOut(tween(120))
             ) {
                 LiquidGlassTabBar(
+                    backdrop = tabBackdrop,
                     selectedTab = tab,
                     onTabSelected = { tab = it },
                     // Повторное нажатие: из вложенного экрана — к началу вкладки, на нём — наверх.
@@ -1032,6 +1035,7 @@ private fun screenPadding(bottomExtra: androidx.compose.ui.unit.Dp): PaddingValu
 private fun KeepAliveTabs(
     selectedTab: () -> MainTabItem,
     frozen: Boolean,
+    modifier: Modifier,
     content: @Composable (MainTabItem) -> Unit
 ) {
     val selected = selectedTab()
@@ -1058,7 +1062,7 @@ private fun KeepAliveTabs(
             if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(onDraw)
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         for (item in MainTabItem.entries) {
             if (item !in visited) continue
             key(item) {
