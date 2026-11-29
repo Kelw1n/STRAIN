@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.abs
 
 /// Вкладки. Залитая иконка видна сквозь линзу, контурная — вне её, как в iOS-версии.
 enum class MainTabItem(val title: String, val icon: ImageVector, val outlinedIcon: ImageVector) {
@@ -117,10 +118,10 @@ suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToTop() {
 }
 
 private val BAR_HEIGHT = 62.dp
-private val REST_LENS_HEIGHT = 48.dp
+private val REST_LENS_HEIGHT = 51.dp
 /// На сколько поднятая линза выходит за верх и низ панели.
 private val OVERHANG = 2.dp
-private const val MAGNIFICATION = 1.1f
+private const val MAGNIFICATION = 1.13f
 
 /// Пружины с параметрами iOS-версии: stiffness = (2π / response)².
 private fun stiffness(response: Double): Float = ((2 * PI / response) * (2 * PI / response)).toFloat()
@@ -156,8 +157,8 @@ fun LiquidGlassTabBar(
     val currentOnSelect by rememberUpdatedState(onTabSelected)
     val currentOnReselect by rememberUpdatedState(onReselect)
 
-    var touching by remember { mutableStateOf(false) }
-    val lift = animateFloatAsState(if (touching) 1f else 0f, if (touching) liftSpring else settleSpring, label = "glassLift")
+    var dragging by remember { mutableStateOf(false) }
+    val lift = animateFloatAsState(if (dragging) 1f else 0f, if (dragging) liftSpring else settleSpring, label = "glassLift")
     val clip = remember { Path() }
 
     BoxWithConstraints(
@@ -171,7 +172,7 @@ fun LiquidGlassTabBar(
         val itemPx = widthPx / tabs.size
         val restLensH = with(density) { REST_LENS_HEIGHT.toPx() }
         val liftedLensH = with(density) { (BAR_HEIGHT + OVERHANG * 2).toPx() }
-        val inset = with(density) { 8.dp.toPx() }
+        val inset = with(density) { 4.dp.toPx() }
         val px = density.density
         val lensX = remember(widthPx) { Animatable(itemPx * (selectedIndex + 0.5f)) }
         var fingerX by remember(widthPx) { mutableFloatStateOf(Float.NaN) }
@@ -181,7 +182,7 @@ fun LiquidGlassTabBar(
 
         fun lensRect(heightPx: Float): Rect {
             val l = lift.value.coerceIn(0f, 1f)
-            val w = lerp((itemPx - inset).coerceAtLeast(0f), itemPx * 1.12f, l)
+            val w = lerp((itemPx - inset).coerceAtLeast(0f), itemPx * 1.16f, l)
             val h = lerp(restLensH, liftedLensH, l)
             val half = w / 2
             val raw = if (fingerX.isNaN()) lensX.value else fingerX
@@ -190,11 +191,11 @@ fun LiquidGlassTabBar(
             return Rect(mid - half, cy - h / 2, mid + half, cy + h / 2)
         }
 
-        LaunchedEffect(selectedIndex, widthPx, touching) {
-            if (!touching) {
+        LaunchedEffect(selectedIndex, widthPx, dragging) {
+            if (!dragging) {
                 if (!fingerX.isNaN()) {
                     lensX.snapTo(fingerX)
-                    if (touching) return@LaunchedEffect
+                    if (dragging) return@LaunchedEffect
                     fingerX = Float.NaN
                 }
                 lensX.animateTo(center(selectedIndex), settleSpring)
@@ -207,7 +208,7 @@ fun LiquidGlassTabBar(
             Modifier
                 .matchParentSize()
                 .shadow(if (Theme.isLight) 8.dp else 14.dp, CircleShape, clip = false)
-                .background(Theme.tone(0xE8141417), CircleShape)
+                .background(Theme.tone(0xD21C1C20), CircleShape)
                 .border(
                     1.dp,
                     Brush.verticalGradient(
@@ -226,12 +227,9 @@ fun LiquidGlassTabBar(
                 .pointerInput(tabs.size, widthPx, px) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        touching = true
-                        fingerX = down.position.x
                         var index = indexAt(down.position.x)
                         val startIndex = index
                         val touchSlop = viewConfiguration.touchSlop
-                        var wandered = false
                         haptics.light()
                         try {
                             while (true) {
@@ -240,24 +238,31 @@ fun LiquidGlassTabBar(
                                 if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
                                 val position = change.position
                                 val next = indexAt(position.x)
-                                wandered = wandered || (position - down.position).getDistance() > touchSlop
+                                val travel = position - down.position
+                                if (!dragging && maxOf(abs(travel.x), abs(travel.y)) > touchSlop) {
+                                    if (abs(travel.x) <= abs(travel.y)) break
+                                    dragging = true
+                                }
                                 if (!change.pressed) {
                                     change.consume()
                                     if (position.y in (-20 * px)..(size.height + 20 * px)) {
-                                        if (next != currentSelected) currentOnSelect(tabs[next])
-                                        else if (!wandered && next == startIndex) currentOnReselect(tabs[next])
+                                        val target = if (dragging) next else startIndex
+                                        if (target != currentSelected) currentOnSelect(tabs[target])
+                                        else if (!dragging) currentOnReselect(tabs[target])
                                     }
                                     break
                                 }
-                                change.consume()
-                                fingerX = position.x
-                                if (next != index) {
-                                    index = next
-                                    haptics.selection()
+                                if (dragging) {
+                                    change.consume()
+                                    fingerX = position.x
+                                    if (next != index) {
+                                        index = next
+                                        haptics.selection()
+                                    }
                                 }
                             }
                         } finally {
-                            touching = false
+                            dragging = false
                         }
                     }
                 }
@@ -361,7 +366,7 @@ private fun IconRow(
                 Icon(
                     imageVector = if (filled) tab.icon else tab.outlinedIcon,
                     contentDescription = null,
-                    tint = if (filled) Theme.ink else Theme.ink.copy(alpha = 0.5f),
+                    tint = if (filled) Theme.ink else Theme.ink.copy(alpha = 0.76f),
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -384,7 +389,7 @@ internal fun glassEdge(alpha: Float): Color =
 private fun DrawScope.drawLens(r: Rect, l: Float) {
     val radius = CornerRadius(r.height / 2)
     if (l < 1f) {
-        drawRoundRect(Color.Black.copy(alpha = (if (Theme.isLight) 0.07f else 0.55f) * (1f - l)), r.topLeft, r.size, radius)
+        drawRoundRect(Color.Black.copy(alpha = (if (Theme.isLight) 0.11f else 0.48f) * (1f - l)), r.topLeft, r.size, radius)
     }
     if (l > 0f) {
         drawRoundRect(Theme.ink.copy(alpha = 0.07f * l), r.topLeft, r.size, radius)
@@ -401,7 +406,7 @@ private fun DrawScope.drawLens(r: Rect, l: Float) {
         )
         val rim = 2.dp.toPx()
         drawRoundRect(
-            brush = Brush.sweepGradient(rimColors.map { it.copy(alpha = 0.32f * l) }, center = r.center),
+            brush = Brush.sweepGradient(rimColors.map { it.copy(alpha = 0.16f * l) }, center = r.center),
             topLeft = Offset(r.left + rim / 2, r.top + rim / 2),
             size = Size(r.width - rim, r.height - rim),
             cornerRadius = CornerRadius((r.height - rim) / 2),
@@ -411,7 +416,7 @@ private fun DrawScope.drawLens(r: Rect, l: Float) {
     val stroke = lerp(1.dp.toPx(), 1.2.dp.toPx(), l)
     drawRoundRect(
         brush = Brush.verticalGradient(
-            0f to glassEdge(lerp(0.12f, 0.75f, l)),
+            0f to glassEdge(lerp(0.14f, 0.52f, l)),
             0.45f to glassEdge(lerp(0.04f, 0.12f, l)),
             1f to glassEdge(lerp(0.06f, 0.35f, l)),
             startY = r.top,

@@ -136,7 +136,7 @@ struct LiquidGlassTabBar: View {
     /// их от кадра к кадру и переливает одно в другое, а не рисует заново.
     @Namespace private var glassSpace
 
-    @State private var didDrag = false
+    @State private var gestureAxis: Axis?
 
     /// `GestureState` сбрасывается сам,
     /// даже если жест отменила система, — линза не залипнет поднятой.
@@ -146,6 +146,7 @@ struct LiquidGlassTabBar: View {
     private struct Touch: Equatable {
         var x: CGFloat
         var index: Int
+        var axis: Axis?
     }
 
     /// Посадка на вкладку без отскока.
@@ -155,10 +156,10 @@ struct LiquidGlassTabBar: View {
 
     private let tabs = MainTabItem.allCases
     private let barHeight: CGFloat = 62
-    private let restLensHeight: CGFloat = 48
+    private let restLensHeight: CGFloat = 51
     /// На сколько поднятая линза выходит за верх и низ панели.
     private let overhang: CGFloat = 2
-    private let magnification: CGFloat = 1.1
+    private let magnification: CGFloat = 1.13
 
     var body: some View {
         GeometryReader { proxy in
@@ -180,7 +181,7 @@ struct LiquidGlassTabBar: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 8)
         .onChange(of: touch != nil) { _, touching in
-            if !touching { didDrag = false }
+            if !touching { gestureAxis = nil }
         }
         .sensoryFeedback(trigger: touch?.index) { old, new in
             switch (old, new) {
@@ -215,15 +216,16 @@ struct LiquidGlassTabBar: View {
     }
 
     private func lens(in layout: Layout) -> Lens {
-        guard let x = touch?.x ?? liftedAt, !reduceMotion else {
+        let dragX = touch.flatMap { $0.axis == .horizontal ? $0.x : nil }
+        guard let x = dragX ?? liftedAt, !reduceMotion else {
             return Lens(
                 midX: layout.center(of: selectedTab.index),
-                width: max(layout.item - 8, 0),
+                width: max(layout.item - 4, 0),
                 height: restLensHeight,
                 lifted: false
             )
         }
-        let width = layout.item * 1.12
+        let width = layout.item * 1.16
         let height = barHeight + overhang * 2
         let half = width / 2
         let midX = min(max(x, half + 2), layout.width - half - 2)
@@ -268,25 +270,37 @@ struct LiquidGlassTabBar: View {
     private func drag(_ layout: Layout) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .updating($touch) { value, state, transaction in
-                transaction.animation = state == nil && !reduceMotion ? Self.lift : nil
+                let axis = state?.axis ?? Self.dragAxis(value.translation)
+                let startsDrag = state?.axis == nil && axis == .horizontal
+                transaction.animation = startsDrag && !reduceMotion ? Self.lift : nil
                 state = Touch(
                     x: value.location.x,
-                    index: layout.index(at: value.location.x)
+                    index: layout.index(at: axis == .horizontal ? value.location.x : value.startLocation.x),
+                    axis: axis
                 )
             }
             .onChanged { value in
-                if abs(value.translation.width) > 10 || abs(value.translation.height) > 10 { didDrag = true }
+                if gestureAxis == nil { gestureAxis = Self.dragAxis(value.translation) }
             }
             .onEnded { value in
-                defer { didDrag = false }
-                guard (-20...(barHeight + 20)).contains(value.location.y) else { return }
-                let tab = tabs[layout.index(at: value.location.x)]
+                defer { gestureAxis = nil }
+                let axis = gestureAxis ?? Self.dragAxis(value.translation)
+                guard axis != .vertical, (-20...(barHeight + 20)).contains(value.location.y) else { return }
+                let target = axis == .horizontal ? value.location.x : value.startLocation.x
+                let tab = tabs[layout.index(at: target)]
                 if tab != selectedTab {
                     selectedTab = tab
-                } else if !didDrag && layout.index(at: value.startLocation.x) == tab.index {
+                } else if axis == nil {
                     onReselect(tab)
                 }
             }
+    }
+
+    private static func dragAxis(_ translation: CGSize) -> Axis? {
+        let x = abs(translation.width)
+        let y = abs(translation.height)
+        guard max(x, y) > 8 else { return nil }
+        return x > y ? .horizontal : .vertical
     }
 
     // MARK: - Слои
@@ -296,9 +310,12 @@ struct LiquidGlassTabBar: View {
     private func systemGlassLayers(_ lens: Lens, layout: Layout) -> some View {
         glassBody(lens, width: layout.width)
 
+        lensShape(lens)
+            .foregroundStyle(Color.black.opacity(scheme == .light ? 0.11 : 0.48))
+            .opacity(lens.lifted ? 0 : 1)
         lensRim(lens)
 
-        TabIconRow(filled: false, outlineOpacity: 0.6, height: barHeight)
+        TabIconRow(filled: false, outlineOpacity: 0.76, height: barHeight)
             .equatable()
             .mask { hole(for: lens) }
 
@@ -348,6 +365,7 @@ struct LiquidGlassTabBar: View {
             }
             .frame(width: lens.width, height: lens.height)
             .position(x: lens.midX, y: barHeight / 2)
+            .opacity(lens.lifted ? 1 : 0)
     }
 
     #if compiler(>=6.2)
@@ -363,8 +381,7 @@ struct LiquidGlassTabBar: View {
     private func lensGlass(_ lens: Lens) -> some View {
         Color.clear
             .frame(width: lens.width, height: lens.height)
-            .glassEffect(Glass.clear.tint(scheme == .light ? Color.black.opacity(0.07) : Color.white.opacity(0.11)),
-                         in: Capsule(style: .continuous))
+            .glassEffect(Glass.clear, in: Capsule(style: .continuous))
             .glassEffectID(Self.lensID, in: glassSpace)
             .position(x: lens.midX, y: barHeight / 2)
     }
@@ -383,7 +400,7 @@ struct LiquidGlassTabBar: View {
     /// плавнее перешеек между ними, когда линза выходит за панель.
     private static let glassSpacing: CGFloat = 14
     private static let glassMargin: CGFloat = 16
-    private static let dockDimming: Double = 0.34
+    private static let dockDimming: Double = 0.26
     private static let dockID = "dock"
     private static let lensID = "lens"
 
@@ -399,9 +416,9 @@ struct LiquidGlassTabBar: View {
     }
 
     private func rimGradient(lifted: Bool) -> LinearGradient {
-        let top: Double = lifted ? 0.34 : 0.24
-        let middle: Double = lifted ? 0.06 : 0.04
-        let bottom: Double = lifted ? 0.18 : 0.1
+        let top: Double = lifted ? 0.52 : 0.14
+        let middle: Double = lifted ? 0.07 : 0.02
+        let bottom: Double = lifted ? 0.23 : 0.05
         return LinearGradient(
             stops: [
                 .init(color: edge(top), location: 0),
@@ -418,7 +435,7 @@ struct LiquidGlassTabBar: View {
     private func drawnLayers(_ lens: Lens, layout: Layout) -> some View {
         materialDock
 
-        TabIconRow(filled: false, outlineOpacity: 0.5, height: barHeight)
+        TabIconRow(filled: false, outlineOpacity: 0.72, height: barHeight)
             .equatable()
             .mask { hole(for: lens) }
 

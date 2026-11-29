@@ -6,6 +6,8 @@ struct WorkoutHubView: View {
     let onStartWorkout: (ScheduledWorkout) -> Void
     var onOpenBench: ((Int) -> Void)?
 
+    @AppStorage("workout_hub_cards") private var storedCards = ""
+    @State private var showingCards = false
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
     @State private var showingProgramCatalog = false
@@ -13,6 +15,12 @@ struct WorkoutHubView: View {
     @State private var showingTemplates = false
     @State private var showingLibrary = false
     @State private var showingCycleFinish = false
+
+    private var pinnedCards: [WorkoutHubCard] {
+        var seen: Set<WorkoutHubCard> = []
+        return storedCards.split(separator: ",").compactMap { WorkoutHubCard(rawValue: String($0)) }
+            .filter { seen.insert($0).inserted }
+    }
 
     var body: some View {
         // Расписание — один раз за проход: каждое обращение к profile.schedule
@@ -30,6 +38,8 @@ struct WorkoutHubView: View {
                         } else {
                             restDayCard
                         }
+
+                        if !pinnedCards.isEmpty { pinnedCardList }
 
                         Spacer(minLength: 130) // Место под кнопку «НАЧАТЬ ТРЕНИРОВКУ» и Liquid Glass Dock
                     }
@@ -77,20 +87,14 @@ struct WorkoutHubView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button { showingCards = true } label: {
+                            Label(L("Настроить экран тренировки"), systemImage: "slider.horizontal.3")
+                        }
                         Button { showingToday = true } label: {
                             Label(L("План на сегодня"), systemImage: "list.bullet.rectangle")
                         }
-                        Button { showingTemplates = true } label: {
-                            Label(L("Мои тренировки"), systemImage: "list.bullet.rectangle.fill")
-                        }
-                        Button { showingLibrary = true } label: {
-                            Label(L("Упражнения"), systemImage: "dumbbell")
-                        }
-                        Button { showingStreak = true } label: {
-                            Label(L("Серия активностей"), systemImage: "calendar")
-                        }
-                        Button { showingGoalSheet = true } label: {
-                            Label(L("Цель"), systemImage: "target")
+                        ForEach(WorkoutHubCard.allCases.filter { $0 != .program && !pinnedCards.contains($0) }) { card in
+                            Button { open(card) } label: { Label(L(card.title), systemImage: card.icon) }
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -99,6 +103,11 @@ struct WorkoutHubView: View {
                     }
                     .accessibilityLabel(L("Ещё"))
                 }
+            }
+            .edgeBackSheet(isPresented: $showingCards) {
+                WorkoutHubCardSettings(cards: Binding(get: { pinnedCards }, set: { cards in
+                    storedCards = cards.map(\.rawValue).joined(separator: ",")
+                }))
             }
             .edgeBackSheet(isPresented: $showingGoalSheet) {
                 GoalSettingsSheet(profile: profile)
@@ -145,6 +154,64 @@ struct WorkoutHubView: View {
                     showingTemplates = false
                 }
             }
+        }
+    }
+
+    private func open(_ card: WorkoutHubCard) {
+        switch card {
+        case .streak: showingStreak = true
+        case .goal: showingGoalSheet = true
+        case .program: showingProgramCatalog = true
+        case .templates: showingTemplates = true
+        case .exercises: showingLibrary = true
+        }
+    }
+
+    private var pinnedCardList: some View {
+        VStack(spacing: 0) {
+            ForEach(pinnedCards) { card in
+                if card != pinnedCards.first {
+                    Divider().padding(.leading, 58)
+                }
+                Button { open(card) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: card.icon)
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 30)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L(card.title))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.ink)
+                            Text(cardDetail(card))
+                                .font(.footnote)
+                                .foregroundStyle(Color.ink.opacity(0.58))
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.ink.opacity(0.42))
+                    }
+                    .padding(14)
+                    .frame(minHeight: 56)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+            }
+        }
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func cardDetail(_ card: WorkoutHubCard) -> String {
+        switch card {
+        case .streak:
+            let weeks = profile.calendarStreak().weeks
+            return L("\(weeks) \(RuPlural.word(weeks, "неделя", "недели", "недель"))")
+        case .goal:
+            let goal = profile.weekGoal()
+            return L("\(goal.done) из \(goal.target) \(RuPlural.word(goal.target, "тренировки", "тренировок", "тренировок"))")
+        case .program: return L(profile.programKind.rawValue)
+        case .templates: return L("Свои и каталог")
+        case .exercises: return L("Техника и мышцы")
         }
     }
 
@@ -209,6 +276,74 @@ struct WorkoutHubView: View {
         .padding(24)
         .frame(maxWidth: .infinity)
         .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+private enum WorkoutHubCard: String, CaseIterable, Identifiable {
+    case streak, goal, program, templates, exercises
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .streak: return "Серия активностей"
+        case .goal: return "Цель"
+        case .program: return "Программы"
+        case .templates: return "Мои тренировки"
+        case .exercises: return "Упражнения"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .streak: return "flame"
+        case .goal: return "target"
+        case .program: return "calendar"
+        case .templates: return "list.bullet.rectangle"
+        case .exercises: return "dumbbell"
+        }
+    }
+}
+
+private struct WorkoutHubCardSettings: View {
+    @Binding var cards: [WorkoutHubCard]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !cards.isEmpty {
+                    Section(L("На экране")) {
+                        ForEach(cards) { card in
+                            Label(L(card.title), systemImage: card.icon)
+                        }
+                        .onMove { cards.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { cards.remove(atOffsets: $0) }
+                    }
+                }
+                let available = WorkoutHubCard.allCases.filter { !cards.contains($0) }
+                if !available.isEmpty {
+                    Section(L("Доступные карточки")) {
+                        ForEach(available) { card in
+                            Button { cards.append(card) } label: {
+                                HStack {
+                                    Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent)
+                                    Text(L(card.title)).foregroundStyle(.ink)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                        }
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle(L("Карточки тренировки"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } }
+            }
+        }
     }
 }
 

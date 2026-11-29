@@ -19,11 +19,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Restore Android signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/strain-preview.jks"
+            echo "STRAIN_KEYSTORE_PATH=$RUNNER_TEMP/strain-preview.jks" >> "$GITHUB_ENV"
+          fi
       - name: Build the preview APK
         working-directory: android
         env:
           STRAIN_VERSION_CODE: ${{ github.run_number }}
           STRAIN_VERSION_NAME: 3.1-preview.${{ github.run_number }}
+          STRAIN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle -PstrainPreview=true assembleRelease
       - name: Verify and name the APK
         working-directory: android
