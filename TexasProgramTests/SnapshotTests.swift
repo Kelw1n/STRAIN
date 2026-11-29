@@ -638,6 +638,25 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    @MainActor func testRefinedGlassTabBar() throws {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: GlassPreference.storageKey)
+        defer { defaults.set(saved, forKey: GlassPreference.storageKey) }
+        let themes: [(String, UIUserInterfaceStyle)] = [("dark", .dark), ("light", .light)]
+        for (name, theme) in themes {
+            for clear in [true, false] {
+                defaults.set(clear, forKey: GlassPreference.storageKey)
+                let material = clear ? "clear" : "matte"
+                try snap("dock-\(name)-\(material)", height: 420, theme: theme) {
+                    GlassTabBarStage(liftedAt: nil)
+                }
+                try snap("dock-\(name)-\(material)-drag", height: 420, theme: theme) {
+                    GlassTabBarStage(liftedAt: 150)
+                }
+            }
+        }
+    }
+
     /// Плашка обновления: свёрнутая и с раскрытым «Что нового», и «STRAIN обновлён».
     @MainActor func testUpdateBanner() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "SnapshotUpdater"))
@@ -676,6 +695,7 @@ final class SnapshotTests: XCTestCase {
         _ name: String,
         height: CGFloat? = nil,
         wait: TimeInterval = 1.5,
+        theme: UIUserInterfaceStyle? = nil,
         @ViewBuilder _ content: () -> Content
     ) throws {
         let scene = try XCTUnwrap(
@@ -687,7 +707,7 @@ final class SnapshotTests: XCTestCase {
             window.frame = CGRect(x: 0, y: 0, width: scene.screen.bounds.width, height: height)
         }
         // Тема — из прогона: снимки делаются и в тёмной, и в светлой.
-        window.overrideUserInterfaceStyle = ProcessInfo.processInfo.environment["THEME"] == "light" ? .light : .dark
+        window.overrideUserInterfaceStyle = theme ?? (ProcessInfo.processInfo.environment["THEME"] == "light" ? .light : .dark)
         // Цвет кнопок — как в приложении: его задаёт RootView.
         window.rootViewController = UIHostingController(
             rootView: content().tint(Theme.accent).environment(RestTimer()).environment(\.locale, L10n.locale)

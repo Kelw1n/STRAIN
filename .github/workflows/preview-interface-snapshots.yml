@@ -27,18 +27,16 @@ jobs:
           assert iphones, "No iOS 26 simulator"
           print(next((d for d in reversed(iphones) if d["name"] == "iPhone 17"), iphones[-1])["udid"])
           ')"
-          for theme in dark light; do
-            subcommand=test
-            [ "$theme" != light ] || subcommand=test-without-building
-            export TEST_RUNNER_SNAPSHOTS=1 TEST_RUNNER_THEME="$theme" TEST_RUNNER_LANGUAGE=en
-            export TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/strain-snapshots/$theme"
-            xcodebuild "$subcommand" -project TexasProgram.xcodeproj -scheme TexasProgram \
-              -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-              -parallel-testing-enabled NO \
-              -only-testing:TexasProgramTests/SnapshotTests/testGlassTabBar \
-              -only-testing:TexasProgramTests/SnapshotTests/testWorkoutHub
-            test -s "$TEST_RUNNER_SNAPSHOT_DIR/workout-widgets.jpg"
-          done
+          xcrun simctl boot "$udid"
+          export TEST_RUNNER_SNAPSHOTS=1 TEST_RUNNER_LANGUAGE=en
+          export TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/strain-snapshots"
+          xcodebuild test -project TexasProgram.xcodeproj -scheme TexasProgram \
+            -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            -parallel-testing-enabled NO \
+            -only-testing:TexasProgramTests/SnapshotTests/testRefinedGlassTabBar \
+            -only-testing:TexasProgramTests/SnapshotTests/testWorkoutHub
+          test -s "$TEST_RUNNER_SNAPSHOT_DIR/dock-light-clear.jpg"
+          test -s "$TEST_RUNNER_SNAPSHOT_DIR/workout-editor.jpg"
       - uses: actions/upload-artifact@v4
         with:
           name: STRAIN-iOS-interface-snapshots
