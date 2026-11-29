@@ -1,0 +1,35 @@
+name: STRAIN iPhone profile fix
+
+on:
+  push:
+    branches: ["codex/profile-level-iphone-build"]
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the iPhone profile fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild build -project TexasProgram.xcodeproj -scheme TexasProgram \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CURRENT_PROJECT_VERSION=1328 MARKETING_VERSION=3.1.328
+          app=build/Build/Products/Release-iphoneos/TexasProgram.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.texasprogram.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 1328
+          mkdir Payload
+          cp -R "$app" Payload/
+          ditto -c -k --keepParent Payload STRAIN-profile-fix.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STRAIN-profile-fix-iPhone
+          path: STRAIN-profile-fix.ipa
+          if-no-files-found: error
