@@ -97,7 +97,10 @@ fun NutritionScreen(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { store.storageError = null },
             title = { Text(message) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { store.storageError = null }) { Text("Готово") } }
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { store.storageError = null }) { Text("Закрыть") } },
+            dismissButton = {
+                if (store.readFailed) androidx.compose.material3.TextButton(onClick = store::reload) { Text("Повторить") }
+            }
         )
     }
     NutritionContent(

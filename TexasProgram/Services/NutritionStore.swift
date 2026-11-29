@@ -15,7 +15,7 @@ final class NutritionStore {
     private(set) var profileID: UUID?
     private(set) var data = NutritionData()
     var storageError: String?
-    private var readFailed = false
+    private(set) var readFailed = false
     private let directory: URL
 
     /// Записи по дням. Экран спрашивает день по многу раз за перерисовку —

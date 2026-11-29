@@ -19,6 +19,19 @@ class AppStore private constructor(val context: Context) {
     /// Один поток записи: сохранения идут строго по порядку, последнее побеждает.
     private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var revision = 0L
+    private val pendingDeletes = mutableSetOf<String>()
+    var saveFailed by mutableStateOf(false)
+        private set
+
+    fun retrySave() {
+        saveFailed = false
+        persist()
+    }
+
+    fun dismissSaveError() { saveFailed = false }
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -73,8 +86,9 @@ class AppStore private constructor(val context: Context) {
     private fun persist() {
         val snapshot = profiles
         val active = activeId
+        val version = ++revision
         writer.execute {
-            runCatching {
+            val saved = runCatching {
                 val serialized = json.encodeToString<List<ProgramProfile>>(snapshot)
                 val previous = lastSavedProfiles
                 val editor = prefs.edit()
@@ -82,7 +96,20 @@ class AppStore private constructor(val context: Context) {
                     .putString(KEY_ACTIVE, active)
                 // Выбор активного профиля не должен затирать предыдущий снимок.
                 if (previous != serialized) editor.putString(KEY_PROFILES_BACKUP, previous ?: serialized)
-                if (editor.commit()) lastSavedProfiles = serialized
+                editor.commit().also { success -> if (success) lastSavedProfiles = serialized }
+            }.getOrDefault(false)
+            main.post {
+                if (version != revision) return@post
+                saveFailed = !saved
+                if (saved && pendingDeletes.isNotEmpty()) {
+                    for (id in pendingDeletes) {
+                        if (profiles.none { it.id == id }) {
+                            NutritionStore.delete(NutritionStore.directory(context), id)
+                            com.texasprogram.app.model.CoachHistory.delete(com.texasprogram.app.model.CoachHistory.directory(context.filesDir), id)
+                        }
+                    }
+                    pendingDeletes.clear()
+                }
             }
         }
     }
@@ -108,10 +135,8 @@ class AppStore private constructor(val context: Context) {
     fun delete(id: String) {
         profiles = profiles.filterNot { it.id == id }
         if (activeId == id) activeId = profiles.firstOrNull()?.id.orEmpty()
+        pendingDeletes.add(id)
         persist()
-        // Дневник питания удалённого профиля больше никому не нужен.
-        NutritionStore.delete(NutritionStore.directory(context), id)
-        com.texasprogram.app.model.CoachHistory.delete(com.texasprogram.app.model.CoachHistory.directory(context.filesDir), id)
         // Профилей не осталось: раньше будильник удалённого профиля звенел и дальше.
         if (profiles.isEmpty()) {
             com.texasprogram.app.service.ReminderScheduler.cancel(context)

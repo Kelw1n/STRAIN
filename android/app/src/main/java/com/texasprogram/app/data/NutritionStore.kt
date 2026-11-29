@@ -31,7 +31,8 @@ class NutritionStore(private val directory: File) {
     var onSupplementsChanged: ((SupplementData) -> Unit)? = null
 
     var storageError by mutableStateOf<String?>(null)
-    private var readFailed = false
+    var readFailed by mutableStateOf(false)
+        private set
 
     var profileId by mutableStateOf<String?>(null)
         private set

@@ -263,6 +263,19 @@ private fun rememberBackupImport(store: AppStore, onResult: (String) -> Unit) =
 
 @Composable
 private fun AppRoot(store: AppStore, timer: RestTimer) {
+    if (store.saveFailed) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = store::dismissSaveError,
+            title = { Text("Не удалось сохранить профили") },
+            text = { Text("Проверь свободное место на телефоне и повтори сохранение.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = store::retrySave) { Text("Повторить") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { store.dismissSaveError() }) { Text("Закрыть") }
+            }
+        )
+    }
     val active = store.active
     var addingProfile by remember { mutableStateOf(false) }
     var restoreMessage by remember { mutableStateOf<String?>(null) }
