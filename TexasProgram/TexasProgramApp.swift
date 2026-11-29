@@ -11,7 +11,13 @@ struct TexasProgramApp: App {
     /// Язык интерфейса: смена пересобирает экраны, чтобы все подписи перевелись разом.
     @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system.rawValue
 
+    private let verifiesSwipe = ProcessInfo.processInfo.arguments.contains("--verify-swipe")
+
     init() {
+        if verifiesSwipe {
+            UserDefaults.standard.set("streak,exercises,goal,program,todayPlan", forKey: "workout_hub_cards")
+            AppLanguage.save(.ru)
+        }
         // Крупные заголовки экранов плотные и тяжёлые, как у REBRN.
         let bar = UINavigationBar.appearance()
         bar.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 34, weight: .heavy)]
@@ -29,8 +35,13 @@ struct TexasProgramApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
-                RootView()
+            if verifiesSwipe {
+                SwipeCheckFixture()
+                    .environment(restTimer)
+                    .preferredColorScheme(.dark)
+            } else {
+                ZStack {
+                    RootView()
                     .id(language)
                     .navigationSwipeBack()
                     .environment(\.locale, (AppLanguage(rawValue: language) ?? .system).locale)
@@ -38,9 +49,10 @@ struct TexasProgramApp: App {
                     .onOpenURL { url in
                         handleDeepLink(url)
                     }
-                if showsLaunchReveal {
-                    LaunchReveal { showsLaunchReveal = false }
-                        .zIndex(10)
+                    if showsLaunchReveal {
+                        LaunchReveal { showsLaunchReveal = false }
+                            .zIndex(10)
+                    }
                 }
             }
         }
@@ -84,5 +96,30 @@ struct TexasProgramApp: App {
         default:
             break
         }
+    }
+}
+
+private struct SwipeCheckFixture: View {
+    @State private var tab = MainTabItem.today
+    @State private var selections = 0
+    @State private var repeats = 0
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Canvas { context, size in
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
+                let pale = CGRect(x: size.width * 0.2, y: 0, width: size.width * 0.58, height: size.height)
+                context.fill(Path(pale), with: .color(Color(white: 0.8)))
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: size.height - 48))
+                line.addLine(to: CGPoint(x: size.width, y: size.height - 100))
+                context.stroke(line, with: .color(.gray), lineWidth: 2)
+            }.ignoresSafeArea()
+            Text("\(tab.index) / \(selections) / \(repeats)")
+                .accessibilityIdentifier("selection")
+                .frame(maxHeight: .infinity)
+            LiquidGlassTabBar(selectedTab: $tab, badges: [.community], onReselect: { _ in repeats += 1 })
+        }
+        .onChange(of: tab) { _, _ in selections += 1 }
     }
 }

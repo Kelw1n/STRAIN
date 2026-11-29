@@ -319,6 +319,7 @@ private final class SheetSwipeTransition {
             && frame.minY > window.safeAreaInsets.top + 1
         let maskContainer = partialSheet && presenting?.isDescendant(of: container) == false
         let maskedView = maskContainer ? container : surface
+        print("SWIPE_SURFACE partial=\(partialSheet) container=\(maskContainer) frame=\(frame) controller=\(type(of: presentation))")
 
         let dimmingView: UIView? = maskContainer ? UIView(frame: window.bounds) : nil
         dimmingView?.backgroundColor = UIColor.black.withAlphaComponent(0.26)
