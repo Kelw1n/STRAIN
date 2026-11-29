@@ -137,6 +137,7 @@ struct ChatRow: View {
 /// открыт; панель вкладок на это время прячется. Своё сообщение сначала
 /// ложится в очередь на телефоне: без связи оно ждёт с часиками и уходит само.
 struct ChatView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let username: String
     @Binding var path: NavigationPath
 
@@ -237,7 +238,7 @@ struct ChatView: View {
                             onReact: { react(message, $0) },
                             onOpenQuote: { id in
                                 guard let target = messages.first(where: { $0.id == id }) else { return }
-                                withAnimation(Motion.snappy) { proxy.scrollTo(target.key, anchor: .center) }
+                                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo(target.key, anchor: .center) }
                                 flash(id)
                             },
                             onEdit: { startEditing(message) },
@@ -272,10 +273,10 @@ struct ChatView: View {
             // Подтверждение сервера ключ не меняет — второй прокрутки нет.
             .onChange(of: messages.last?.key) { _, key in
                 guard let key else { return }
-                withAnimation(Motion.chat) { proxy.scrollTo(key, anchor: .bottom) }
+                withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { proxy.scrollTo(key, anchor: .bottom) }
             }
             .onChange(of: otherTyping) { _, value in
-                if value { withAnimation(Motion.snappy) { proxy.scrollTo("typing", anchor: .bottom) } }
+                if value { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo("typing", anchor: .bottom) } }
             }
         }
         // Панель ввода плавает поверх переписки: сообщения видны сквозь стекло.
@@ -453,7 +454,7 @@ struct ChatView: View {
                         .scaledToFill()
                         .frame(width: 76, height: 76)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    Button { withAnimation(Motion.snappy) { self.attachment = nil } } label: {
+                    Button { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { self.attachment = nil } } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 20))
                             .foregroundStyle(.white, .black.opacity(0.6))
@@ -547,7 +548,7 @@ struct ChatView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button { withAnimation(Motion.snappy) { onClose() } } label: {
+            Button { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { onClose() } } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.6))
@@ -603,12 +604,12 @@ struct ChatView: View {
                             micCancelled = true
                             recorder.cancel()
                             UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                            withAnimation(Motion.snappy) { micDrag = 0 }
+                            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { micDrag = 0 }
                         }
                     }
                     .onEnded { _ in
                         micHeld = false
-                        withAnimation(Motion.snappy) { micDrag = 0 }
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { micDrag = 0 }
                         if micCancelled {
                             micCancelled = false
                             return
@@ -649,10 +650,10 @@ struct ChatView: View {
     }
 
     private func showHint(_ text: String) {
-        withAnimation(Motion.snappy) { hint = text }
+        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { hint = text }
         Task {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
-            if hint == text { withAnimation(Motion.snappy) { hint = nil } }
+            if hint == text { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { hint = nil } }
         }
     }
 
@@ -667,7 +668,7 @@ struct ChatView: View {
             replyTo: replyingTo.map { SocialMessageQuote($0) },
             voice: SocialVoice(id: "local-" + clientId, durationMs: recording.durationMs, waveform: recording.waveform)
         )
-        withAnimation(Motion.chat) {
+        withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
             replyingTo = nil
             messages.append(item.message)
         }
@@ -707,7 +708,7 @@ struct ChatView: View {
         let updated = SocialMessage.merged(messages, with: incoming)
         guard updated != messages else { return }
         if animated {
-            withAnimation(Motion.chat) { messages = updated }
+            withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages = updated }
         } else {
             var quiet = Transaction()
             quiet.disablesAnimations = true
@@ -797,7 +798,7 @@ struct ChatView: View {
     private func reply(to message: SocialMessage) {
         guard !message.isLocal else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(Motion.snappy) {
+        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
             // Правку бросили ради ответа — её текст не должен уйти новым сообщением.
             if editing != nil { cancelEditing() }
             replyingTo = message
@@ -849,7 +850,7 @@ struct ChatView: View {
         if let photo { localImages[local.key] = photo }
         // Поле пустеет, пузырь вылетает, переписка едет вверх — одной пружиной,
         // а не тремя анимациями наперегонки.
-        withAnimation(Motion.chat) {
+        withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
             draft = ""
             attachment = nil
             replyingTo = nil
@@ -864,7 +865,7 @@ struct ChatView: View {
     private func startEditing(_ message: SocialMessage) {
         guard message.canEdit else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(Motion.snappy) {
+        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
             replyingTo = nil
             attachment = nil
             editing = message
@@ -886,13 +887,13 @@ struct ChatView: View {
         }
         let text = trimmedDraft
         guard text != original.text else {
-            withAnimation(Motion.snappy) { cancelEditing() }
+            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { cancelEditing() }
             return
         }
         var optimistic = messages[index]
         optimistic.text = text
         optimistic.edited = true
-        withAnimation(Motion.chat) {
+        withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
             messages[index] = optimistic
             cancelEditing()
         }
@@ -921,7 +922,7 @@ struct ChatView: View {
         social.queue(item)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if target.username == username {
-            withAnimation(Motion.chat) { messages.append(item.message) }
+            withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages.append(item.message) }
         } else {
             showHint("Переслано @\(target.username)")
         }
@@ -931,7 +932,7 @@ struct ChatView: View {
         // Не ушедшее — просто убираем из очереди.
         if message.isLocal {
             if let clientId = message.clientId { social.discardPending(clientId) }
-            withAnimation(Motion.chat) { messages.removeAll { $0.id == message.id } }
+            withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages.removeAll { $0.id == message.id } }
             localImages[message.key] = nil
             return
         }
@@ -939,7 +940,7 @@ struct ChatView: View {
             do {
                 try await social.deleteMessage(message.id)
                 UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                withAnimation(Motion.chat) { messages.removeAll { $0.id == message.id } }
+                withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages.removeAll { $0.id == message.id } }
             } catch {
                 self.error = error.socialMessage
             }

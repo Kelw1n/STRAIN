@@ -63,7 +63,7 @@ struct PressableStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .brightness(configuration.isPressed ? -0.04 : 0)
-            .animation(configuration.isPressed ? Motion.press : Motion.release, value: configuration.isPressed)
+            .animation(Motion.maybe(configuration.isPressed ? Motion.press : Motion.release, reduce: reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -72,6 +72,7 @@ extension ButtonStyle where Self == PressableStyle {
 }
 
 struct GradientButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var gradient: LinearGradient = Theme.accentGradient
     var glow: Color = Theme.accent
 
@@ -82,9 +83,9 @@ struct GradientButtonStyle: ButtonStyle {
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity)
             .background(gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: glow.opacity(configuration.isPressed ? 0.15 : 0.35), radius: configuration.isPressed ? 6 : 16, y: 8)
-            .scaleEffect(configuration.isPressed ? 0.975 : 1)
-            .animation(configuration.isPressed ? Motion.press : Motion.release, value: configuration.isPressed)
+            .shadow(color: glow.opacity(configuration.isPressed ? 0.15 : 0.35), radius: 16, y: 8)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
+            .animation(Motion.maybe(configuration.isPressed ? Motion.press : Motion.release, reduce: reduceMotion), value: configuration.isPressed)
     }
 }
 
@@ -113,14 +114,14 @@ struct RingProgress<Label: View>: View {
         ZStack {
             Circle().stroke(Color.primary.opacity(0.09), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             Circle()
-                .trim(from: 0, to: animated)
+                .trim(from: 0, to: min(max(animated, 0), 1))
                 .stroke(gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             label
         }
         .onAppear {
             if reduceMotion { animated = value } else {
-                withAnimation(.easeOut(duration: 1.0).delay(0.15)) { animated = value }
+                withAnimation(.easeOut(duration: 0.55)) { animated = value }
             }
         }
         .onChange(of: value) { _, newValue in
@@ -138,6 +139,8 @@ struct LineMeter: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animated: Double = 0
 
+    private var target: Double { value.isFinite ? min(max(value, 0), 1) : 0 }
+
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
@@ -149,11 +152,11 @@ struct LineMeter: View {
         }
         .frame(height: height)
         .onAppear {
-            if reduceMotion { animated = value } else {
-                withAnimation(.easeOut(duration: 0.8).delay(0.1)) { animated = value }
+            if reduceMotion { animated = target } else {
+                withAnimation(.easeOut(duration: 0.45)) { animated = target }
             }
         }
-        .onChange(of: value) { _, newValue in
+        .onChange(of: target) { _, newValue in
             withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { animated = newValue }
         }
     }

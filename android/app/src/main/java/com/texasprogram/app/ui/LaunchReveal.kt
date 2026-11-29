@@ -51,6 +51,10 @@ fun LaunchReveal(onFinish: () -> Unit) {
     val finish by rememberUpdatedState(onFinish)
 
     LaunchedEffect(Unit) {
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            finish()
+            return@LaunchedEffect
+        }
         // Пока знак стоит, под ним успевает собраться первый экран.
         delay(380)
         launch { fill.animateTo(0f, tween(180, easing = FastOutLinearInEasing)) }

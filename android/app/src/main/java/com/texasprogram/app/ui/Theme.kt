@@ -178,11 +178,11 @@ object Motion {
 
     // Пружины почти без перелёта: экран не качается и не «дёргается»
     // после движения, а быстро встаёт на место.
-    fun <T> card(): SpringSpec<T> = spring(dampingRatio = 0.92f, stiffness = stiffnessFor(0.36))
-    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = stiffnessFor(0.28))
+    fun <T> card(): SpringSpec<T> = spring(dampingRatio = 0.94f, stiffness = stiffnessFor(0.34))
+    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.92f, stiffness = stiffnessFor(0.26))
     /// Чуть живее — для отметок и наград, но без заметного качания.
     fun <T> bouncy(): SpringSpec<T> = spring(dampingRatio = 0.78f, stiffness = stiffnessFor(0.34))
-    fun <T> sheet(): SpringSpec<T> = spring(dampingRatio = 0.92f, stiffness = stiffnessFor(0.36))
+    fun <T> sheet(): SpringSpec<T> = spring(dampingRatio = 0.94f, stiffness = stiffnessFor(0.34))
     fun <T> reorder(): SpringSpec<T> = spring(dampingRatio = 0.86f, stiffness = stiffnessFor(0.26))
     fun <T> press() = tween<T>(90, easing = LinearOutSlowInEasing)
     fun <T> release() = tween<T>(160, easing = LinearOutSlowInEasing)
@@ -203,9 +203,9 @@ object Motion {
 
     /// Лист снизу: выезжает и уезжает по вертикали.
     fun sheetEnter(): EnterTransition =
-        slideInVertically(tween(400, easing = emphasized)) { it } + fadeIn(tween(160))
+        slideInVertically(tween(340, easing = emphasized)) { it } + fadeIn(tween(160))
     fun sheetExit(): ExitTransition =
-        slideOutVertically(tween(300, easing = emphasized)) { it } + fadeOut(tween(220, delayMillis = 80))
+        slideOutVertically(tween(300, easing = emphasized)) { it } + fadeOut(tween(200, delayMillis = 100))
     fun <T> fade(duration: Int = 280) = tween<T>(durationMillis = duration, easing = smooth)
 }
 

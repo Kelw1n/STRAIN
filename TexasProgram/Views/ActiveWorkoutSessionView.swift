@@ -985,6 +985,7 @@ private struct SetRowView: View {
 /// Секундомер тренировки. Тикает сам по себе через `TimelineView` — остальной
 /// экран раз в секунду не перерисовывается.
 struct SessionClock: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var size: CGFloat = 26
     var color: Color = .ink
 
@@ -996,7 +997,7 @@ struct SessionClock: View {
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .contentTransition(.numericText(countsDown: false))
-                .animation(.snappy(duration: 0.25), value: seconds)
+                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: seconds)
                 .accessibilityLabel(L("Время тренировки \(Self.format(seconds))"))
         }
     }
@@ -1012,7 +1013,6 @@ struct SessionClock: View {
 struct MinimizedWorkoutBar: View {
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @Bindable var profile: ProgramProfile
-    @State private var pulse = false
 
     var body: some View {
         if let workout = sessionManager.activeWorkout {
@@ -1021,20 +1021,8 @@ struct MinimizedWorkoutBar: View {
                 sessionManager.expand()
             } label: {
                 HStack(spacing: 12) {
-                    // Пульсирующая точка «идёт»
-                    ZStack {
-                        Circle()
-                            .fill(Color.green.opacity(0.35))
-                            .frame(width: 22, height: 22)
-                            .scaleEffect(pulse ? 1.15 : 0.8)
-                            .opacity(pulse ? 0.2 : 0.8)
-                        Circle()
-                            .fill(Color.green)
-                            .frame(width: 8, height: 8)
-                    }
-                    .onAppear {
-                        withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
-                    }
+                    LivePulse(size: 8)
+                        .frame(width: 22, height: 22)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(workout.fullTitle)

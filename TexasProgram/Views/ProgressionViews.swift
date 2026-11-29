@@ -526,6 +526,7 @@ struct LevelUpOverlay: View {
 
     @State private var barLevel: Int
     @State private var barFraction: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shownXP = 0
     @State private var reachedLevel: Int?
     @State private var shareImage: ShareImage?
@@ -612,7 +613,14 @@ struct LevelUpOverlay: View {
     }
 
     private func play() async {
-        try? await Task.sleep(for: .milliseconds(250))
+        guard !reduceMotion else {
+            shownXP = gain.after - gain.before
+            barLevel = end.level
+            barFraction = end.fraction
+            if end.level > Progression.level(forXP: gain.before).level { reachedLevel = end.level }
+            return
+        }
+        do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
         withAnimation(.easeOut(duration: 0.8)) { shownXP = gain.after - gain.before }
         let start = Progression.level(forXP: gain.before)
         guard end.level > start.level else {
@@ -621,7 +629,7 @@ struct LevelUpOverlay: View {
         }
         // Сначала шкала доходит до конца, потом — новый уровень и остаток опыта.
         withAnimation(.easeIn(duration: 0.6)) { barFraction = 1 }
-        try? await Task.sleep(for: .milliseconds(650))
+        do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) {
@@ -636,6 +644,7 @@ struct LevelUpOverlay: View {
 
 /// Вспышка конфетти из-за кольца: разлетается и гаснет.
 private struct ConfettiBurst: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var fired = false
     private let colors: [Color] = [Theme.accent, Theme.success, Theme.warning, .ink, Color(red: 0.36, green: 0.22, blue: 0.95)]
 
@@ -649,12 +658,13 @@ private struct ConfettiBurst: View {
                     .frame(width: 7, height: index.isMultiple(of: 2) ? 12 : 8)
                     .rotationEffect(.degrees(Double(index) * 37 + (fired ? 220 : 0)))
                     .offset(x: fired ? cos(angle) * distance : 0, y: fired ? sin(angle) * distance : 0)
-                    .opacity(fired ? 0 : 1)
+                    .opacity(fired || reduceMotion ? 0 : 1)
             }
         }
         .allowsHitTesting(false)
         .onAppear {
-            withAnimation(.easeOut(duration: 1.2)) { fired = true }
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.9)) { fired = true }
         }
     }
 }

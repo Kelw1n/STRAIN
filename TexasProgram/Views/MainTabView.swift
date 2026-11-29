@@ -195,12 +195,12 @@ struct MainTabView: View {
         .overlay {
             if let gain = ProgressionEvents.shared.pending, !sessionManager.isPresented {
                 LevelUpOverlay(gain: gain) {
-                    withAnimation(Motion.snappy) { ProgressionEvents.shared.pending = nil }
+                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { ProgressionEvents.shared.pending = nil }
                 }
                 .transition(.opacity)
             }
         }
-        .animation(Motion.snappy, value: ProgressionEvents.shared.pending)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: ProgressionEvents.shared.pending)
         .confirmationDialog(
             sessionManager.replaceTitle,
             isPresented: $sessionManager.showingReplaceConfirm,
@@ -619,7 +619,7 @@ struct TodayWorkoutPreviewCard: View {
                               systemImage: workout.isCompleted ? "arrow.uturn.backward" : "checkmark.circle")
                     }
                     Button(role: .destructive) {
-                        withAnimation(Motion.snappy) {
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
                             profile.markSkipped(week: workout.week, day: workout.day.number, holdsProgression: false)
                         }
                     } label: {

@@ -455,8 +455,7 @@ private fun RecapSummary(recap: TrainingRecap, restart: () -> Unit) {
 private fun CountUp(value: Double, size: Int, format: (Double) -> String) {
     val shown = remember { Animatable(0f) }
     LaunchedEffect(value) {
-        delay(150)
-        shown.animateTo(value.toFloat(), tween(1300, easing = FastOutSlowInEasing))
+        shown.animateTo(value.toFloat(), tween(650, easing = FastOutSlowInEasing))
     }
     Text(
         format(shown.value.toDouble()),
@@ -470,7 +469,7 @@ private fun CountUp(value: Double, size: Int, format: (Double) -> String) {
 private fun RecapBars(values: List<Int>, labels: List<String>) {
     val top = maxOf(values.maxOrNull() ?: 0, 1)
     val grow = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { grow.animateTo(1f, Motion.bouncy()) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, Motion.card()) }
     Row(
         Modifier.fillMaxWidth().height(150.dp).padding(top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if (values.size > 6) 6.dp else 12.dp),

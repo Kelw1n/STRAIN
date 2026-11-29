@@ -56,17 +56,18 @@ struct LaunchReveal: View {
     }
 
     private func run() async {
-        // Пока знак стоит, под ним успевает собраться первый экран.
-        try? await Task.sleep(for: .milliseconds(380))
+        // При уменьшении движения не задерживаем доступ к первому экрану.
+        if reduceMotion { onFinish(); return }
+        do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
         if reduceMotion {
             withAnimation(.easeOut(duration: 0.25)) { fade = 0 }
         } else {
             withAnimation(.easeIn(duration: 0.18)) { fill = 0 }
             withAnimation(.timingCurve(0.6, 0, 0.9, 0.5, duration: 0.55)) { scale = 24 }
-            try? await Task.sleep(for: .milliseconds(400))
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
             withAnimation(.easeOut(duration: 0.18)) { fade = 0 }
         }
-        try? await Task.sleep(for: .milliseconds(260))
+        do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
         onFinish()
     }
 }

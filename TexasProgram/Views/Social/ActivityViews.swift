@@ -6,7 +6,9 @@ import SwiftUI
 struct LivePulse: View {
     var size: CGFloat = 8
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var expanded = false
+    private var animates: Bool { !reduceMotion && scenePhase == .active }
 
     var body: some View {
         Circle()
@@ -18,8 +20,13 @@ struct LivePulse: View {
                     .scaleEffect(expanded ? 2.4 : 1)
                     .opacity(expanded ? 0 : 1)
             )
-            .onAppear {
-                guard !reduceMotion else { return }
+            .task(id: animates) {
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { expanded = false }
+                guard animates else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 1.3).repeatForever(autoreverses: false)) { expanded = true }
             }
     }

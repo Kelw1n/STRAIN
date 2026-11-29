@@ -149,9 +149,9 @@ fun RollingNumber(
         targetState = value,
         transitionSpec = {
             val up = targetState > initialState
-            val enter = slideInVertically(Motion.snappy()) { if (up) it else -it } + fadeIn(tween(160))
-            val exit = slideOutVertically(Motion.snappy()) { if (up) -it else it } + fadeOut(tween(120))
-            (enter togetherWith exit).using(SizeTransform(clip = false))
+            val enter = slideInVertically(Motion.snappy()) { if (up) it / 3 else -it / 3 } + fadeIn(tween(160))
+            val exit = slideOutVertically(Motion.snappy()) { if (up) -it / 3 else it / 3 } + fadeOut(tween(120))
+            (enter togetherWith exit).using(SizeTransform(clip = true))
         },
         label = "rollingNumber"
     ) { number ->
@@ -275,9 +275,10 @@ fun RingProgress(
     gradient: Brush = Theme.accentGradient,
     content: @Composable () -> Unit
 ) {
+    val target = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
     val animated = remember { Animatable(0f) }
-    LaunchedEffect(value) {
-        animated.animateTo(value.coerceIn(0f, 1f), Motion.card())
+    LaunchedEffect(target) {
+        animated.animateTo(target, Motion.card())
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
@@ -297,7 +298,7 @@ fun RingProgress(
                 drawArc(
                     brush = gradient,
                     startAngle = -90f,
-                    sweepAngle = 360f * animated.value,
+                    sweepAngle = 360f * animated.value.coerceIn(0f, 1f),
                     useCenter = false,
                     topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
                     size = arcSize,
@@ -316,8 +317,9 @@ fun LineMeter(
     gradient: Brush = Theme.accentGradient,
     height: Dp = 8.dp
 ) {
+    val target = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
     val animated = remember { Animatable(0f) }
-    LaunchedEffect(value) { animated.animateTo(value.coerceIn(0f, 1f), Motion.card()) }
+    LaunchedEffect(target) { animated.animateTo(target, Motion.card()) }
     Box(
         modifier
             .fillMaxWidth()
@@ -325,13 +327,9 @@ fun LineMeter(
             .clip(CircleShape)
             .background(Theme.surfaceSoft)
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth(animated.value)
-                .height(height)
-                .clip(CircleShape)
-                .background(gradient)
-        )
+        Canvas(Modifier.fillMaxWidth().height(height)) {
+            drawRoundRect(brush = gradient, size = Size(size.width * animated.value.coerceIn(0f, 1f), size.height), cornerRadius = CornerRadius(size.height / 2))
+        }
     }
 }
 

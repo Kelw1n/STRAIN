@@ -3,6 +3,7 @@ import SwiftData
 import UniformTypeIdentifiers
 
 struct RootView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.modelContext) private var modelContext
     @Query(sort: [SortDescriptor(\ProgramProfile.createdAt)]) private var profiles: [ProgramProfile]
     @AppStorage("activeProfileID") private var activeProfileID = ""
@@ -38,8 +39,8 @@ struct RootView: View {
                 .transition(.opacity)
             }
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.9), value: activeProfile?.profileID)
-        .animation(.spring(response: 0.5, dampingFraction: 0.9), value: isAddingProfile)
+        .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: activeProfile?.profileID)
+        .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: isAddingProfile)
         .tint(Theme.accent)
         .preferredColorScheme(appearance.colorScheme)
         .onAppear { AppAppearance.apply(appearance) }
@@ -82,6 +83,7 @@ struct RootView: View {
 }
 
 struct ProgramOnboardingView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var canCancel: Bool = false
     var onCancel: () -> Void = {}
     var onRestore: ((BackupArchive) throws -> Void)? = nil
@@ -129,11 +131,13 @@ struct ProgramOnboardingView: View {
                     ))
             }
         }
-        .animation(.spring(response: 0.48, dampingFraction: 0.88), value: selectedProgram)
+        .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: selectedProgram)
     }
 }
 
 struct ProgramSelectionView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    private var animates: Bool { !reduceMotion && scenePhase == .active }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: TrainingProgramKind?
     var canCancel: Bool = false
@@ -209,8 +213,13 @@ struct ProgramSelectionView: View {
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
                 importBackup(result)
             }
-            .onAppear {
-                guard !reduceMotion, !breathe else { return }
+            .task(id: animates) {
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { breathe = false }
+                guard animates else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { breathe = true }
             }
         }

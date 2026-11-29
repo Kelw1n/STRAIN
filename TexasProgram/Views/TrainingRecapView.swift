@@ -529,12 +529,8 @@ struct CountUpText: View {
         Text(format(shown))
             .contentTransition(.numericText(value: shown))
             .monospacedDigit()
-            .onAppear {
-                if reduceMotion {
-                    shown = value
-                } else {
-                    withAnimation(.spring(duration: 1.3, bounce: 0.15).delay(0.15)) { shown = value }
-                }
+            .onChange(of: value, initial: true) { _, target in
+                withAnimation(Motion.maybe(.easeOut(duration: 0.65), reduce: reduceMotion)) { shown = target }
             }
             .accessibilityLabel(format(value))
     }
@@ -542,6 +538,7 @@ struct CountUpText: View {
 
 /// Столбики по неделям месяца или месяцам года: вырастают снизу по очереди.
 struct RecapBars: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let values: [Int]
     let labels: [String]
     @State private var grown = false
@@ -570,7 +567,7 @@ struct RecapBars: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                .animation(.spring(duration: 0.7, bounce: 0.25).delay(0.2 + Double(index) * 0.05), value: grown)
+                .animation(Motion.maybe(Motion.card.delay(Double(min(index, 8)) * 0.025), reduce: reduceMotion), value: grown)
             }
         }
         .onAppear { grown = true }
