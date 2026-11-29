@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -187,7 +190,10 @@ fun WorkoutHubScreen(
         items(layout, key = { it.key }) { card ->
             val index = layout.indexOf(card)
             val compact = card.key in compactCards
-            Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(if (editing) Theme.tone(0xFF161616) else Color.Transparent)
+            ) {
                 if (editing) {
                     WorkoutWidgetControls(
                         card = card,
@@ -205,6 +211,7 @@ fun WorkoutHubScreen(
                             }
                         }
                     )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Theme.hairline)
                 }
 
                 if (card == WorkoutHubCard.TODAY_PLAN) {
@@ -213,7 +220,8 @@ fun WorkoutHubScreen(
                             profile = profile,
                             workout = focus,
                             subtitle = schedule.relativeTitle(focus),
-                            onStart = if (editing || isRunning) null else {
+                            canStart = !editing,
+                            onStart = if (isRunning) null else {
                                 {
                                     haptics.light()
                                     onStartWorkout(focus)
@@ -274,15 +282,18 @@ private fun WorkoutWidgetControls(
     onRemove: () -> Unit,
     onMove: (Int) -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val title = L10n.tr(card.title)
         if (card != WorkoutHubCard.TODAY_PLAN) {
             IconButton(onClick = onRemove) {
                 Icon(Icons.Filled.RemoveCircleOutline, "$title, ${L10n.tr("Убрать карточку")}", tint = Theme.record)
             }
-            TextButton(onClick = onToggleSize) {
+            TextButton(onClick = onToggleSize, contentPadding = PaddingValues(horizontal = 6.dp)) {
                 Text(if (compact) "Компактная" else "Подробная", color = Theme.ink, fontSize = 13.sp)
+                Icon(Icons.Filled.UnfoldMore, null, Modifier.padding(start = 3.dp).size(15.dp), tint = Theme.textSecondary)
             }
+        } else {
+            Text("План на сегодня", Modifier.padding(start = 10.dp), color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
@@ -354,7 +365,7 @@ private fun WorkoutHubWidget(
                 Icon(card.icon, null, Modifier.size(16.dp), tint = Theme.accent)
             }
             Text(card.title, Modifier.weight(1f), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Filled.ChevronRight, null, Modifier.size(15.dp), tint = Theme.textSecondary)
+            if (!editing) Icon(Icons.Filled.ChevronRight, null, Modifier.size(15.dp), tint = Theme.textSecondary)
         }
 
         when (card) {
@@ -454,6 +465,7 @@ private fun TodaysWorkoutPreviewCard(
     profile: ProgramProfile,
     workout: ScheduledWorkout,
     subtitle: String,
+    canStart: Boolean,
     onStart: (() -> Unit)?
 ) {
     val exercises = remember(profile, workout) { profile.exercises(workout) }
@@ -521,7 +533,7 @@ private fun TodaysWorkoutPreviewCard(
         if (onStart != null) {
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
-                    .background(Theme.ink).clickable(onClick = onStart).padding(vertical = 8.dp),
+                    .background(Theme.ink).clickable(enabled = canStart, onClick = onStart).padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text("Начать тренировку", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
