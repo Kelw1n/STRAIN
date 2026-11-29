@@ -821,7 +821,7 @@ object WeeklyStatsBuilder {
 
     fun stats(profile: ProgramProfile, today: LocalDate = LocalDate.now()): SocialWeekStats {
         val monday = RuDate.mondayOf(today)
-        val inWeek = { epochDay: Long -> epochDay >= monday.toEpochDay() && epochDay < monday.plusDays(7).toEpochDay() }
+        val inWeek = { epochDay: Long -> epochDay >= monday.toEpochDay() && epochDay <= today.toEpochDay() }
         val log = profile.completionLog
         val thisWeek = log.filter { inWeek(it.epochDay) }
         val volume = thisWeek.sumOf { profile.tonnage(it.key) }
@@ -857,7 +857,7 @@ object WeeklyStatsBuilder {
     /// Недели подряд с тренировкой, считая эту. Эта ещё пустая — серия
     /// не прервана, пока не кончилась: считаем с прошлой.
     fun currentStreak(dates: List<LocalDate>, today: LocalDate = LocalDate.now()): Int {
-        val weeks = dates.map { RuDate.mondayOf(it) }.toSet()
+        val weeks = dates.filter { it <= today }.map { RuDate.mondayOf(it) }.toSet()
         var cursor = RuDate.mondayOf(today)
         if (cursor !in weeks) cursor = cursor.minusWeeks(1)
         var count = 0

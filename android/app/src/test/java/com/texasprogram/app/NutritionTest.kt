@@ -310,6 +310,37 @@ class NutritionTest {
     }
 
     @Test
+    fun failedDiaryWriteAndUnreadableFileCanRecover() {
+        val root = temporaryDirectory()
+        try {
+            val directory = File(root, "diary")
+            val store = NutritionStore(directory)
+            store.open("profile")
+            directory.writeText("busy")
+            store.add(meals(listOf(100.0)))
+            assertTrue(store.data.entries.isEmpty())
+            assertTrue(store.storageError != null)
+            directory.delete()
+            store.add(meals(listOf(200.0)))
+            assertEquals(1, store.data.entries.size)
+            assertTrue(store.recentFoods(0).isEmpty())
+            val file = NutritionStore.file(directory, "profile")
+            val valid = file.readText()
+            file.writeText("{")
+            store.reload()
+            store.add(meals(listOf(300.0)))
+            assertEquals("{", file.readText())
+            assertTrue(runCatching { NutritionStore.readDiary(directory, "profile") }.isFailure)
+            file.writeText(valid)
+            store.open("profile")
+            assertNull(store.storageError)
+            assertEquals(1, store.data.entries.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun recentFoodsSkipRepeats() {
         val directory = temporaryDirectory()
         try {

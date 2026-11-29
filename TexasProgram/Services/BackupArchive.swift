@@ -228,7 +228,7 @@ enum BackupService {
         return url
     }
 
-    private static func snapshot(_ profile: ProgramProfile) -> ProfileSnapshot {
+    private static func snapshot(_ profile: ProgramProfile) throws -> ProfileSnapshot {
         ProfileSnapshot(
             id: profile.profileID.uuidString,
             name: profile.name,
@@ -292,7 +292,7 @@ enum BackupService {
             weightSteps: profile.weightSteps,
             defaultWeightStep: profile.defaultWeightStep,
             stallDismissed: profile.stallDismissed,
-            nutrition: NutritionStore.read(profile.profileID),
+            nutrition: try NutritionStore.readDiary(profile.profileID),
             challengeAwards: profile.challengeAwards.isEmpty ? nil : profile.challengeAwards,
             customExercises: profile.customExercises.isEmpty ? nil : profile.customExercises,
             workoutTemplates: profile.workoutTemplates.isEmpty ? nil : profile.workoutTemplates,
@@ -344,7 +344,7 @@ enum BackupService {
             context.rollback()
             throw error
         }
-        for (id, data) in nutritionUpdates { NutritionStore.write(data, for: id) }
+        for (id, data) in nutritionUpdates { try NutritionStore.write(data, for: id) }
         return archive.profiles.count
     }
 

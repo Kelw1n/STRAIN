@@ -77,6 +77,12 @@ struct NutritionView: View {
                 }
             }
         }
+        .alert(L(store.storageError ?? ""), isPresented: Binding(
+            get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } }
+        )) {
+            if store.readFailed { Button(L("Повторить")) { store.reload() } }
+            Button(L("Закрыть"), role: .cancel) {}
+        }
         .onAppear {
             store.open(profile.profileID)
             let today = calendar.startOfDay(for: Date())

@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,16 +45,16 @@ internal fun SaveableSocialPhoto(
     val scope = rememberCoroutineScope()
     var menu by remember(url) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var waitingForPermission by remember { mutableStateOf(false) }
+    var requestedPhoto by rememberSaveable { mutableStateOf<String?>(null) }
     fun show(message: String) {
         Toast.makeText(context, L(message), Toast.LENGTH_SHORT).show()
     }
-    fun save() {
+    fun save(photo: String) {
         if (saving) return
         saving = true
         scope.launch {
             try {
-                SocialPhotoSave.save(context.applicationContext, url)
+                SocialPhotoSave.save(context.applicationContext, photo)
                 show("Фото сохранено")
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -65,9 +66,9 @@ internal fun SaveableSocialPhoto(
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (waitingForPermission) {
-            waitingForPermission = false
-            if (granted) save() else show("Разреши STRAIN сохранять фото в настройках телефона.")
+        requestedPhoto?.let { photo ->
+            requestedPhoto = null
+            if (granted) save(photo) else show("Разреши STRAIN сохранять фото в настройках телефона.")
         }
     }
     Box(
@@ -83,16 +84,16 @@ internal fun SaveableSocialPhoto(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text("Сохранить фото") },
-                enabled = !saving && !waitingForPermission,
+                enabled = !saving && requestedPhoto == null,
                 onClick = {
                     menu = false
                     if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
                         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
                     ) {
-                        waitingForPermission = true
+                        requestedPhoto = url
                         permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     } else {
-                        save()
+                        save(url)
                     }
                 }
             )

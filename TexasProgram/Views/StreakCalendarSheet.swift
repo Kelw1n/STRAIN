@@ -23,8 +23,8 @@ struct StreakCalendarSheet: View {
                     .foregroundStyle(.ink)
                     .contentTransition(.opacity)
                 Spacer()
-                arrow("chevron.left", enabled: true) { shift(-1) }
-                arrow("chevron.right", enabled: !isCurrentMonth) { shift(1) }
+                arrow("chevron.left", label: "Прошлый месяц", enabled: true) { shift(-1) }
+                arrow("chevron.right", label: "Следующий месяц", enabled: !isCurrentMonth) { shift(1) }
             }
 
             HStack(spacing: 40) {
@@ -93,7 +93,7 @@ struct StreakCalendarSheet: View {
         }
     }
 
-    private func arrow(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func arrow(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .bold))
@@ -102,6 +102,7 @@ struct StreakCalendarSheet: View {
                 .background(Color.ink.opacity(enabled ? 0.1 : 0.04), in: Circle())
         }
         .buttonStyle(.pressable)
+        .accessibilityLabel(L(label))
         .disabled(!enabled)
     }
 
@@ -135,7 +136,15 @@ struct StreakCalendarSheet: View {
 
     static func monthTitle(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month], from: date)
-        return "\(L(monthNames[(parts.month ?? 1) - 1])) \(parts.year ?? 0)"
+        if calendar.identifier == .gregorian, let month = parts.month, (1...12).contains(month) {
+            return "\(L(monthNames[month - 1])) \(parts.year ?? 0)"
+        }
+        let formatter = DateFormatter()
+        formatter.locale = L10n.locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("LLLL y")
+        return formatter.string(from: date)
     }
 }
 

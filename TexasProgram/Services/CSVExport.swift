@@ -20,25 +20,34 @@ enum CSVExport {
         var rows = [L("Профиль;Программа;Цикл;Неделя;День;Упражнение;Подход;Повторы;Вес;Тоннаж")]
 
         for profile in profiles {
+            var groups = profile.groupedEntries()
+            func append(_ entries: [(index: Int, entry: SetEntry)], program: String, cycle: String, week: Int, day: Int, name: String) {
+                for (index, entry) in entries {
+                    rows.append([escape(profile.name), escape(program), cycle, String(week), String(day),
+                                 escape(name), String(UInt(index) + 1), String(entry.reps),
+                                 number(entry.weight), number(entry.tonnage)].joined(separator: separator))
+                }
+            }
             for week in profile.historyWeeks {
                 for day in week.days {
                     for exercise in day.exercises {
-                        for item in profile.entries(week: week.number, day: day.number, exercise: exercise) {
-                            rows.append([
-                                escape(profile.name),
-                                escape(profile.programKind.rawValue),
-                                "\(profile.cycleNumber)",
-                                "\(week.number)",
-                                "\(day.number)",
-                                escape(exercise.name),
-                                "\(item.index + 1)",
-                                "\(item.entry.reps)",
-                                number(item.entry.weight),
-                                number(item.entry.tonnage)
-                            ].joined(separator: separator))
-                        }
+                        let key = profile.dayKey(week: week.number, day: day.number) + "|" + exercise.id
+                        guard let entries = groups.removeValue(forKey: key) else { continue }
+                        append(entries, program: profile.programKind.rawValue, cycle: String(profile.cycleNumber),
+                               week: week.number, day: day.number, name: exercise.name)
                     }
                 }
+            }
+            // A previous program's name wasn't stored. Keep its recorded sets and leave that column empty.
+            for key in groups.keys.sorted() {
+                guard let bar = key.firstIndex(of: "|") else { continue }
+                let dayKey = String(key[..<bar])
+                guard let slot = profile.noteSlot(for: dayKey) ?? profile.previousDaySlot(for: dayKey) else { continue }
+                let exercise = String(key[key.index(after: bar)...])
+                let prefix = dayKey.prefix { $0 != "-" }
+                let cycle = prefix.first == "c" ? String(prefix.dropFirst()) : "1"
+                append(groups[key] ?? [], program: "", cycle: cycle, week: slot.week, day: slot.day,
+                       name: profile.pastExerciseNames?[exercise] ?? exercise)
             }
         }
 
@@ -54,16 +63,16 @@ enum CSVExport {
         return url
     }
 
-    /// Один знак после запятой: веса идут с шагом 2,5, тоннаж — их кратное,
-    /// так что второй знак всегда ноль и только мешает читать.
     private static func number(_ value: Double) -> String {
-        let text = value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+        var text = String(format: "%.2f", value)
+        if text.hasSuffix(".00") { text.removeLast(3) }
+        else if text.hasSuffix("0") { text.removeLast() }
         return text.replacingOccurrences(of: ".", with: ",")
     }
 
     /// Точка с запятой и кавычки внутри названия сломали бы разбор.
     private static func escape(_ text: String) -> String {
-        guard text.contains(separator) || text.contains("\"") || text.contains("\n") else { return text }
+        guard text.contains(separator) || text.contains("\"") || text.contains(where: { $0.isNewline }) else { return text }
         return "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }

@@ -93,6 +93,16 @@ fun NutritionScreen(
     val context = LocalContext.current
     // Открываем дневник профиля до первого кадра.
     val store = remember(context, profile.id) { NutritionStore.get(context).also { it.open(profile.id) } }
+    store.storageError?.let { message ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { store.storageError = null },
+            title = { Text(message) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { store.storageError = null }) { Text("Закрыть") } },
+            dismissButton = {
+                if (store.readFailed) androidx.compose.material3.TextButton(onClick = store::reload) { Text("Повторить") }
+            }
+        )
+    }
     NutritionContent(
         profile = profile,
         data = store.data,

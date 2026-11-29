@@ -672,7 +672,8 @@ final class ProgramProfile {
     func calendarStreak(now: Date = Date(), calendar base: Calendar = .current) -> CalendarStreak {
         let calendar = WorkoutScheduler.trainingCalendar(base)
         var perWeek: [Date: Int] = [:]
-        for record in completionLog {
+        let today = calendar.startOfDay(for: now)
+        for record in completionLog where calendar.startOfDay(for: record.date) <= today {
             guard let start = calendar.dateInterval(of: .weekOfYear, for: record.date)?.start else { continue }
             perWeek[start, default: 0] += 1
         }
@@ -951,7 +952,7 @@ final class ProgramProfile {
         refreshCompletion(week: week, day: day)
     }
 
-    private func groupedEntries() -> [String: [(index: Int, entry: SetEntry)]] {
+    func groupedEntries() -> [String: [(index: Int, entry: SetEntry)]] {
         var groups: [String: [(index: Int, entry: SetEntry)]] = [:]
         for (key, entry) in setLog {
             guard let split = key.lastIndex(of: "|") else { continue }

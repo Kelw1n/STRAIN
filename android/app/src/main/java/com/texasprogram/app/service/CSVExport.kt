@@ -23,26 +23,30 @@ object CSVExport {
         val rows = mutableListOf(L("Профиль;Программа;Цикл;Неделя;День;Упражнение;Подход;Повторы;Вес;Тоннаж"))
 
         for (profile in profiles) {
+            val groups = profile.setsByExercise.toMutableMap()
+            fun append(entries: Map<Int, com.texasprogram.app.model.SetEntry>, program: String, cycle: String, week: Int, day: Int, name: String) {
+                for ((index, entry) in entries) {
+                    rows += listOf(escape(profile.name), escape(program), cycle, week.toString(), day.toString(),
+                        escape(name), (index.toLong() + 1).toString(), entry.reps.toString(),
+                        number(entry.weight), number(entry.tonnage)).joinToString(SEPARATOR)
+                }
+            }
             for (week in profile.historyWeeks) {
                 for (day in week.days) {
                     for (exercise in day.exercises) {
-                        for (index in 0 until maxOf(exercise.sets, 0)) {
-                            val entry = profile.setEntry(week.number, day.number, exercise, index) ?: continue
-                            rows += listOf(
-                                escape(profile.name),
-                                escape(profile.programKind.title),
-                                "${profile.cycleNumber}",
-                                "${week.number}",
-                                "${day.number}",
-                                escape(exercise.name),
-                                "${index + 1}",
-                                "${entry.reps}",
-                                number(entry.weight),
-                                number(entry.tonnage)
-                            ).joinToString(SEPARATOR)
-                        }
+                        val key = profile.dayKey(week.number, day.number) + "|" + exercise.key
+                        val entries = groups.remove(key) ?: continue
+                        append(entries, profile.programKind.title, profile.cycleNumber.toString(), week.number, day.number, exercise.name)
                     }
                 }
+            }
+            for ((key, entries) in groups.toSortedMap()) {
+                val dayKey = key.substringBefore('|')
+                val (week, day) = profile.noteSlot(dayKey) ?: profile.previousDaySlot(dayKey) ?: continue
+                val exercise = key.substringAfter('|')
+                val prefix = dayKey.substringBefore('-')
+                val cycle = if (prefix.startsWith('c')) prefix.drop(1) else "1"
+                append(entries, "", cycle, week, day, profile.pastExerciseNames?.get(exercise) ?: exercise)
             }
         }
 
@@ -53,20 +57,12 @@ object CSVExport {
     fun bytes(profiles: List<ProgramProfile>): ByteArray =
         byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + text(profiles).toByteArray(Charsets.UTF_8)
 
-    /// Один знак после запятой: веса идут с шагом 2,5, тоннаж — их кратное,
-    /// так что второй знак всегда ноль и только мешает читать.
-    ///
-    /// Локаль фиксируем: иначе на английском телефоне выйдет точка, а на
-    /// русском запятая, и файл стал бы зависеть от настроек системы.
-    private fun number(value: Double): String {
-        val text = if (value == Math.floor(value)) value.toInt().toString()
-        else String.format(java.util.Locale.ROOT, "%.1f", value)
-        return text.replace('.', ',')
-    }
+    private fun number(value: Double): String =
+        String.format(java.util.Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.').replace('.', ',')
 
     /// Точка с запятой и кавычки внутри названия сломали бы разбор.
     private fun escape(text: String): String {
-        if (!text.contains(SEPARATOR) && !text.contains("\"") && !text.contains("\n")) return text
+        if (!text.contains(SEPARATOR) && !text.contains("\"") && !text.contains("\n") && !text.contains("\r")) return text
         return "\"" + text.replace("\"", "\"\"") + "\""
     }
 }

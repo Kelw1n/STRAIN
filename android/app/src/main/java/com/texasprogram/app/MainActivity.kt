@@ -263,6 +263,19 @@ private fun rememberBackupImport(store: AppStore, onResult: (String) -> Unit) =
 
 @Composable
 private fun AppRoot(store: AppStore, timer: RestTimer) {
+    if (store.saveFailed) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = store::dismissSaveError,
+            title = { Text("Не удалось сохранить профили") },
+            text = { Text("Проверь свободное место на телефоне и повтори сохранение.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = store::retrySave) { Text("Повторить") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { store.dismissSaveError() }) { Text("Закрыть") }
+            }
+        )
+    }
     val active = store.active
     var addingProfile by remember { mutableStateOf(false) }
     var restoreMessage by remember { mutableStateOf<String?>(null) }
@@ -337,10 +350,11 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         backupMessage = try {
-            requireNotNull(context.contentResolver.openOutputStream(uri)).use {
-                val nutrition = NutritionStore.directory(context)
-                it.write(BackupService.export(store.profiles, SocialService.token, store.active?.id) { id -> NutritionStore.read(nutrition, id) }.toByteArray())
-            }
+            val nutrition = NutritionStore.directory(context)
+            val bytes = BackupService.export(store.profiles, SocialService.token, store.active?.id) { id ->
+                NutritionStore.readDiary(nutrition, id)
+            }.toByteArray()
+            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             "Копия сохранена"
         } catch (e: Exception) {
             "Не удалось сохранить копию"
