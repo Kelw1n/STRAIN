@@ -101,9 +101,6 @@ struct AmountField: View {
     var placeholder = "0"
 
     @State private var text = ""
-    /// Текст поменяли мы сами вслед за значением — обратно его не пишем,
-    /// иначе округлённое до десятых число затирало бы точное.
-    @State private var syncing = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -118,6 +115,7 @@ struct AmountField: View {
                     guard digits.count <= 8, digits.allSatisfy({ $0.isNumber || $0 == "." }),
                           digits.filter({ $0 == "." }).count <= 1 else { return }
                     text = input
+                    value = Self.parse(input)
                 }))
                     .keyboardType(.decimalPad)
                     .focused($focused)
@@ -134,20 +132,11 @@ struct AmountField: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent.opacity(focused ? 1 : 0), lineWidth: 1.5))
             .animation(.easeOut(duration: 0.15), value: focused)
         }
-        .onAppear { syncing = !Self.format(value).isEmpty; text = Self.format(value) }
-        .onChange(of: text) { _, newText in
-            if syncing {
-                syncing = false
-                return
-            }
-            let parsed = Self.parse(newText)
-            if parsed != value { value = parsed }
-        }
+        .onAppear { text = Self.format(value) }
         // Значение поменяли снаружи — например, после пересчёта ИИ или порции.
         .onChange(of: value) { _, newValue in
             let formatted = Self.format(newValue)
             guard Self.parse(text) != newValue, formatted != text else { return }
-            syncing = true
             text = formatted
         }
     }
