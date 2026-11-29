@@ -56,11 +56,12 @@ struct HighlightCard<Content: View>: View {
 // MARK: - Кнопки
 
 struct PressableStyle: ButtonStyle {
-    var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var scale: CGFloat = 0.985
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .brightness(configuration.isPressed ? -0.04 : 0)
             .animation(configuration.isPressed ? Motion.press : Motion.release, value: configuration.isPressed)
     }
@@ -217,8 +218,7 @@ struct ScreenHeader: View {
 
 // MARK: - Появление и прокрутка
 
-/// Каскадное появление. Без `blur`: размытие рендерится вне экрана и на списке
-/// из десятка карточек съедает кадры ровно в момент открытия экрана.
+/// Первые элементы появляются одновременно и остаются на месте.
 private struct AppearIn: ViewModifier {
     let index: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -227,16 +227,12 @@ private struct AppearIn: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 10)
             .onAppear {
                 guard !shown else { return }
-                // Каскад — только для первого экрана; дальше при прокрутке
-                // карточки не проявляются заново, а просто есть.
-                if reduceMotion || index > 7 {
+                if reduceMotion || index > 3 {
                     shown = true
                 } else {
-                    let delay = Double(min(index, 6)) * 0.03
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.95).delay(delay)) { shown = true }
+                    withAnimation(.easeOut(duration: 0.14)) { shown = true }
                 }
             }
     }
@@ -262,7 +258,7 @@ private struct SoftScroll: ViewModifier {
 }
 
 extension View {
-    /// Каскадное появление элемента с задержкой по индексу.
+    /// Короткое появление первых элементов.
     func appearIn(_ index: Int) -> some View { modifier(AppearIn(index: index)) }
 
     /// Мягкое затухание и уменьшение при уходе за край экрана.

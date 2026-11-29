@@ -70,28 +70,19 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 // MARK: - Модификаторы
 
-/// Каскадное появление: прозрачность и сдвиг вверх с задержкой по индексу.
-/// Только для первого экрана и один раз: список помнит, что карточку уже
-/// показали, и при прокрутке назад она не проявляется заново.
+/// Первые элементы появляются одновременно и остаются на месте.
 fun Modifier.appearIn(index: Int): Modifier = composed {
     var shown by rememberSaveable { mutableStateOf(false) }
-    val progress = remember { Animatable(if (shown || index > 7) 1f else 0f) }
+    val progress = remember { Animatable(if (shown || index > 3) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (progress.value < 1f) {
-            delay(index * Motion.STAGGER_MS.toLong())
-            progress.animateTo(1f, Motion.appear())
-        }
+        if (progress.value < 1f) progress.animateTo(1f, Motion.fade(140))
         shown = true
     }
-    graphicsLayer {
-        alpha = progress.value
-        translationY = (1f - progress.value) * 10.dp.toPx()
-    }
+    graphicsLayer { alpha = progress.value }
 }
 
 /// Появление окна поверх экрана: проявляется и чуть приближается, как
@@ -108,12 +99,12 @@ fun Modifier.popIn(): Modifier = composed {
     }
 }
 
-/// Нажатие с пружинным сжатием — аналог PressableStyle из SwiftUI.
+/// Та же реакция на нажатие, что у PressableStyle в SwiftUI.
 fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.96f else 1f,
+        if (pressed) 0.985f else 1f,
         if (pressed) Motion.press() else Motion.release(),
         label = "press"
     )
@@ -132,7 +123,7 @@ fun Modifier.combinedPressable(onClick: () -> Unit, onLongClick: (() -> Unit)? =
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.96f else 1f,
+        if (pressed) 0.985f else 1f,
         if (pressed) Motion.press() else Motion.release(),
         label = "press"
     )

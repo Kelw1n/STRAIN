@@ -114,6 +114,7 @@ object AppUpdater {
     /// Есть ли версия новее установленной; `null` — проверить не удалось (нет сети).
     /// Ошибки молча пропускаем: проверка — не повод мешать человеку тренироваться.
     suspend fun check(context: Context, force: Boolean = false): Boolean? {
+        if (context.packageName == "com.texasprogram.app.preview") return false
         return withContext(Dispatchers.Main.immediate) {
             val active = checking?.takeUnless { it.isCompleted } ?: scope.async { checkVersion(context.applicationContext, force) }.also { checking = it }
             try {

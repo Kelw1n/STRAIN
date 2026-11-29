@@ -70,6 +70,7 @@ final class ChallengeStore {
         self.profile = profile
         guard SocialService.shared.isSignedIn else { return }
         await refresh()
+        guard !SocialService.isPreviewBuild else { return }
         let nowMs = now.timeIntervalSince1970 * 1000
         let updates: [ChallengeScoreUpdate] = challenges.compactMap { challenge in
             guard challenge.myStatus == "joined", nowMs >= challenge.startsAt,

@@ -159,6 +159,7 @@ object SocialService {
     val commentCache = mutableMapOf<String, List<SocialComment>>()
 
     val isSignedIn: Boolean get() = token != null
+    val isPreviewBuild: Boolean get() = ::appContext.isInitialized && appContext.packageName == "com.texasprogram.app.preview"
 
     fun init(context: Context) {
         if (::appContext.isInitialized) return
@@ -372,7 +373,7 @@ object SocialService {
     /// Программа, медали, вес и сводка недели — в профиль. Шлём, только если что-то поменялось.
     fun scheduleSync(profile: ProgramProfile) {
         val account = token ?: return
-        if (!::appContext.isInitialized) return
+        if (!::appContext.isInitialized || isPreviewBuild) return
         syncJob?.cancel()
         syncJob = scope.launch {
             delay(3_000)
@@ -388,7 +389,8 @@ object SocialService {
                 )
             }
             val fingerprint = patch.toJson()
-            if (token != account || fingerprint == prefs().getString("sync_fingerprint", null)) return@launch
+            val serverBehind = me?.let { (patch.stats?.xp ?: 0) > (it.xp ?: 0) } ?: false
+            if (token != account || (!serverBehind && fingerprint == prefs().getString("sync_fingerprint", null))) return@launch
             runCatching { update(patch) }.onSuccess {
                 if (token == account) prefs().edit().putString("sync_fingerprint", fingerprint).apply()
             }
@@ -769,7 +771,7 @@ object SocialService {
     /// Идущая тренировка — друзьям. Одинаковое не шлём чаще раза в пять минут:
     /// этого хватает, чтобы статус на сервере не протух.
     fun reportLive(live: SocialLive?) {
-        if (token == null) return
+        if (isPreviewBuild || token == null) return
         // Скрытая тренировка всё равно видна напарнику по совместной.
         val partnerOnly = !sharesLive && together.active != null
         if (live == null || !(sharesLive || partnerOnly)) {
@@ -792,7 +794,7 @@ object SocialService {
     suspend fun clearLive() {
         liveJob?.cancel()
         lastLive = null
-        if (token == null) return
+        if (isPreviewBuild || token == null) return
         runCatching { call("DELETE", "/me/live", requiresAuth = true) }
     }
 

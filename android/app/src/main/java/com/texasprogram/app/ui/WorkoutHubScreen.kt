@@ -1,8 +1,10 @@
 package com.texasprogram.app.ui
 
-import com.texasprogram.app.model.goalWeek
+import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,43 +13,65 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.ExerciseLibrary
+import com.texasprogram.app.model.goalWeek
 import com.texasprogram.app.model.isProgramFinished
+import com.texasprogram.app.service.L10n
 import com.texasprogram.app.service.RuPlural
 import com.texasprogram.app.service.ScheduledWorkout
 import com.texasprogram.app.service.WorkoutSessionManager
@@ -63,14 +87,43 @@ fun WorkoutHubScreen(
     onOpenToday: () -> Unit = {},
     onUpdateProfile: (ProgramProfile) -> Unit = {}
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberHapticEngine()
+    var showingMenu by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     var showingStreak by remember { mutableStateOf(false) }
     var showingGoal by remember { mutableStateOf(false) }
     var showingTemplates by remember { mutableStateOf(false) }
     var showingLibrary by remember { mutableStateOf(false) }
     var showingCycleFinish by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    com.texasprogram.app.model.ExerciseLibrary.load(context)
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("workout_hub", Context.MODE_PRIVATE) }
+    var layout by remember(preferences) {
+        val entries = WorkoutHubCard.entries.associateBy { it.key }
+        val saved = preferences.getString("cards", "").orEmpty().split(",").mapNotNull(entries::get).distinct()
+        mutableStateOf(if (WorkoutHubCard.TODAY_PLAN in saved) saved else listOf(WorkoutHubCard.TODAY_PLAN) + saved)
+    }
+    var compactCards by remember(preferences) {
+        mutableStateOf(preferences.getStringSet("compact_cards", emptySet()).orEmpty().toSet())
+    }
+    fun saveCards(cards: List<WorkoutHubCard>) {
+        layout = cards
+        preferences.edit().putString("cards", cards.joinToString(",") { it.key }).apply()
+    }
+    fun toggleSize(card: WorkoutHubCard) {
+        compactCards = if (card.key in compactCards) compactCards - card.key else compactCards + card.key
+        preferences.edit().putStringSet("compact_cards", compactCards).apply()
+    }
+    fun openCard(card: WorkoutHubCard) {
+        when (card) {
+            WorkoutHubCard.TODAY_PLAN -> onOpenToday()
+            WorkoutHubCard.STREAK -> showingStreak = true
+            WorkoutHubCard.GOAL -> showingGoal = true
+            WorkoutHubCard.PROGRAM -> onOpenPlan()
+            WorkoutHubCard.TEMPLATES -> showingTemplates = true
+            WorkoutHubCard.EXERCISES -> showingLibrary = true
+        }
+    }
+    ExerciseLibrary.load(context)
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     var today by remember(lifecycle) { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(lifecycle) {
@@ -87,138 +140,105 @@ fun WorkoutHubScreen(
     val focus = schedule.focus
     val isRunning = WorkoutSessionManager.isRunning
     val listState = rememberLazyListState()
+    BackHandler(enabled = editing && LocalTabActive.current) { editing = false }
     OnTabReselect(MainTabItem.WORKOUT) { listState.scrollToTop() }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            state = listState,
-            contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (editing) {
+            stickyHeader(key = "editor") {
+                val available = WorkoutHubCard.entries.filter { it !in layout }
+                WorkoutLayoutToolbar(available, onAdd = { card ->
+                    val index = layout.indexOf(WorkoutHubCard.TODAY_PLAN).coerceAtLeast(0)
+                    saveCards(layout.toMutableList().apply { add(index, card) })
+                }, onDone = { editing = false })
+            }
+        } else {
             item(key = "title") {
-                // Прежний экран «Сегодня» с точками подходов: «Главное» теперь лента.
                 ScreenTitle("Тренировка") {
-                    Box(
-                        Modifier
-                            .size(42.dp)
-                            .pressable(onClick = onOpenToday)
-                            .clip(CircleShape)
-                            .background(Theme.ink.copy(alpha = 0.08f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Filled.ViewAgenda, contentDescription = "План на сегодня", tint = Theme.ink, modifier = Modifier.size(20.dp))
+                    IconButton(onClick = { editing = true }) {
+                        Icon(Icons.Filled.Tune, L10n.tr("Настроить экран тренировки"), tint = Theme.ink)
+                    }
+                    Box {
+                        IconButton(onClick = { showingMenu = true }) {
+                            Icon(Icons.Filled.MoreHoriz, L10n.tr("Ещё"), tint = Theme.ink)
+                        }
+                        DropdownMenu(expanded = showingMenu, onDismissRequest = { showingMenu = false }) {
+                            val items = listOf("План" to onOpenPlan, "План на сегодня" to onOpenToday) +
+                                WorkoutHubCard.entries
+                                    .filter { it != WorkoutHubCard.TODAY_PLAN && it != WorkoutHubCard.PROGRAM && it !in layout }
+                                    .map { card -> card.title to { openCard(card) } }
+                            items.forEach { (label, action) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = {
+                                        showingMenu = false
+                                        action()
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
-
-            item(key = "streak") {
-                ActivityStreakCard(profile, today, onClick = { showingStreak = true })
-            }
-
-            item(key = "cards") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Карточка «Цель»
-                    GoalCard(
-                        profile = profile,
-                        today = today,
-                        modifier = Modifier
-                            .weight(1f)
-                            .pressable { showingGoal = true }
-                    )
-
-                    // Карточка «Программы»
-                    ProgramsCard(
-                        programTitle = profile.programKind.title,
-                        modifier = Modifier
-                            .weight(1f)
-                            .pressable { onOpenPlan() }
-                    )
-                }
-            }
-
-            // «Мои тренировки» и библиотека упражнений — как в REBRN.
-            item(key = "templates") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    val count = profile.workoutTemplates.size
-                    HubSmallCard(
-                        title = "Мои тренировки",
-                        icon = androidx.compose.material.icons.Icons.Filled.FitnessCenter,
-                        value = if (count == 0) "Свои и каталог" else "$count " + com.texasprogram.app.service.RuPlural.word(count, "тренировка", "тренировки", "тренировок"),
-                        caption = "В любой день",
-                        modifier = Modifier.weight(1f).pressable { showingTemplates = true }
-                    )
-                    HubSmallCard(
-                        title = "Упражнения",
-                        icon = androidx.compose.material.icons.Icons.Filled.ViewAgenda,
-                        value = "${com.texasprogram.app.model.ExerciseLibrary.builtIn.size + profile.customExercises.size}",
-                        caption = "Техника и мышцы",
-                        modifier = Modifier.weight(1f).pressable { showingLibrary = true }
-                    )
-                }
-            }
-
-            if (focus != null) {
-                item(key = "planPreview") {
-                    TodaysWorkoutPreviewCard(
-                        profile = profile,
-                        workout = focus
-                    )
-                }
-            } else if (profile.isProgramFinished) {
-                item(key = "finished") {
-                    ProgramFinishedCard(profile) { showingCycleFinish = true }
-                }
-            } else {
-                item(key = "rest") {
-                    RestDayCard()
-                }
-            }
-
-            item(key = "bottomSpacer") {
-                Spacer(Modifier.height(84.dp))
-            }
         }
 
-        // Большая плавающая кнопка «НАЧАТЬ ТРЕНИРОВКУ». Пока тренировка идёт, её место
-        // занимает плашка свёрнутой тренировки над панелью вкладок: вдвоём они
-        // накладывались, и надпись кнопки просвечивала сквозь стекло плашки.
-        if (focus != null && !isRunning) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 84.dp) // зазор над LiquidGlassTabBar
+        items(layout, key = { it.key }) { card ->
+            val index = layout.indexOf(card)
+            val compact = card.key in compactCards
+            Column(
+                Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(if (editing) Theme.tone(0xFF161616) else Color.Transparent)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pressable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onStartWorkout(focus)
+                if (editing) {
+                    WorkoutWidgetControls(
+                        card = card,
+                        compact = compact,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < layout.lastIndex,
+                        onToggleSize = { toggleSize(card) },
+                        onRemove = { saveCards(layout - card) },
+                        onMove = { direction ->
+                            val from = layout.indexOf(card)
+                            val to = from + direction
+                            if (from in layout.indices && to in layout.indices) {
+                                haptics.selection()
+                                saveCards(layout.toMutableList().apply { add(to, removeAt(from)) })
+                            }
                         }
-                        .shadow(16.dp, CircleShape, ambientColor = Theme.ink.copy(alpha = 0.2f))
-                        .clip(CircleShape)
-                        .background(Theme.ink)
-                        .padding(vertical = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "НАЧАТЬ ТРЕНИРОВКУ",
-                        color = Theme.canvas,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp
                     )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Theme.hairline)
+                }
+
+                if (card == WorkoutHubCard.TODAY_PLAN) {
+                    when {
+                        focus != null -> TodaysWorkoutPreviewCard(
+                            profile = profile,
+                            workout = focus,
+                            subtitle = schedule.relativeTitle(focus),
+                            canStart = !editing,
+                            onStart = if (isRunning) null else {
+                                {
+                                    haptics.light()
+                                    onStartWorkout(focus)
+                                }
+                            }
+                        )
+                        profile.isProgramFinished -> ProgramFinishedCard(profile) {
+                            if (!editing) showingCycleFinish = true
+                        }
+                        else -> RestDayCard()
+                    }
+                } else {
+                    WorkoutHubWidget(card, profile, today, focus?.week, compact, editing) { openCard(card) }
                 }
             }
         }
+
     }
 
     if (showingStreak) {
@@ -243,341 +263,198 @@ fun WorkoutHubScreen(
     }
 }
 
-// MARK: - Карточка «Серия активностей»
+private enum class WorkoutHubCard(val key: String, val title: String, val icon: ImageVector) {
+    TODAY_PLAN("todayPlan", "План на сегодня", Icons.Filled.ViewAgenda),
+    STREAK("streak", "Серия активностей", Icons.Filled.LocalFireDepartment),
+    GOAL("goal", "Цель", Icons.Filled.TrackChanges),
+    PROGRAM("program", "Программы", Icons.Filled.CalendarToday),
+    TEMPLATES("templates", "Мои тренировки", Icons.Filled.ViewAgenda),
+    EXERCISES("exercises", "Упражнения", Icons.Filled.FitnessCenter)
+}
 
 @Composable
-private fun ActivityStreakCard(profile: ProgramProfile, today: LocalDate, onClick: () -> Unit) {
-    // Серия по календарю, как в листе: неделя с хотя бы одной тренировкой засчитана.
-    val weeks = remember(profile.completionLog, today) { profile.calendarStreak(today).weeks }
-    val completionDates = remember(profile.completionLog) {
-        profile.completionLog.map { LocalDate.ofEpochDay(it.epochDay) }.toSet()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Серия активностей",
-                color = Theme.ink,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "Этот месяц",
-                color = Theme.ink.copy(alpha = 0.45f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = Theme.ink.copy(alpha = 0.3f),
-                modifier = Modifier.size(14.dp)
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Огонь и количество
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.width(80.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.LocalFireDepartment,
-                    contentDescription = null,
-                    tint = if (weeks > 0) Theme.accent else Theme.ink.copy(alpha = 0.2f),
-                    modifier = Modifier.size(38.dp)
-                )
-                Text(
-                    text = "$weeks",
-                    color = Theme.ink,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black
-                )
-                Text(
-                    text = streakWord(weeks),
-                    color = Theme.ink.copy(alpha = 0.45f),
-                    fontSize = 11.sp
-                )
+private fun WorkoutWidgetControls(
+    card: WorkoutHubCard,
+    compact: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onToggleSize: () -> Unit,
+    onRemove: () -> Unit,
+    onMove: (Int) -> Unit
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val title = L10n.tr(card.title)
+        if (card != WorkoutHubCard.TODAY_PLAN) {
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Filled.RemoveCircleOutline, "$title, ${L10n.tr("Убрать карточку")}", tint = Theme.record)
             }
-
-            Spacer(Modifier.weight(1f))
-
-            // Календарь текущего месяца, как у REBRN: столбцы — дни недели
-            // с понедельника, строки — недели. Закрытые дни залиты акцентом,
-            // прошедшие — серым, будущие тренировочные обведены, сегодня подчёркнуто.
-            MonthCalendar(
-                today = today,
-                done = completionDates,
-                trainingWeekdays = remember(profile.weekdays) { profile.weekdays.toSet() }
-            )
+            TextButton(onClick = onToggleSize, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(if (compact) "Компактная" else "Подробная", color = Theme.ink, fontSize = 13.sp)
+                Icon(Icons.Filled.UnfoldMore, null, Modifier.padding(start = 3.dp).size(15.dp), tint = Theme.textSecondary)
+            }
+        } else {
+            Text("План на сегодня", Modifier.padding(start = 10.dp), color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-
-        Text(
-            text = if (weeks > 0) "Серия активна! Продолжай в том же духе." else "Запиши тренировку, чтобы начать серию",
-            color = Theme.ink.copy(alpha = 0.45f),
-            fontSize = 12.sp
-        )
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
+            Icon(Icons.Filled.KeyboardArrowUp, "$title, ${L10n.tr("Выше")}")
+        }
+        IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
+            Icon(Icons.Filled.KeyboardArrowDown, "$title, ${L10n.tr("Ниже")}")
+        }
     }
 }
 
-/// Дни месяца по неделям с понедельника; пустые клетки — `null`.
-internal fun monthRows(date: LocalDate): List<List<LocalDate?>> {
-    val first = date.withDayOfMonth(1)
-    val leading = first.dayOfWeek.value - 1
-    val cells = ArrayList<LocalDate?>()
-    repeat(leading) { cells.add(null) }
-    for (day in 0 until date.lengthOfMonth()) cells.add(first.plusDays(day.toLong()))
-    while (cells.size % 7 != 0) cells.add(null)
-    return cells.chunked(7)
-}
-
-/// Календарь одним холстом: три десятка точек без отдельного узла на каждую.
 @Composable
-private fun MonthCalendar(today: LocalDate, done: Set<LocalDate>, trainingWeekdays: Set<Int>) {
-    val rows = remember(today) { monthRows(today) }
-    val accent = Theme.accent
-    val dot = 11.dp
-    val gap = 7.dp
-    androidx.compose.foundation.Canvas(
-        Modifier
-            .width(dot * 7 + gap * 6)
-            .height(dot * rows.size + gap * (rows.size - 1) + 4.dp)
+private fun WorkoutLayoutToolbar(
+    available: List<WorkoutHubCard>,
+    onAdd: (WorkoutHubCard) -> Unit,
+    onDone: () -> Unit
+) {
+    var showingCatalog by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(Theme.canvas).heightIn(min = 54.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val d = dot.toPx()
-        val g = gap.toPx()
-        val stroke = 1.6.dp.toPx()
-        rows.forEachIndexed { row, week ->
-            week.forEachIndexed { column, date ->
-                if (date == null) return@forEachIndexed
-                val center = androidx.compose.ui.geometry.Offset(column * (d + g) + d / 2, row * (d + g) + d / 2)
-                // Нумерация дней недели как в профиле: 1 — воскресенье.
-                val weekday = date.dayOfWeek.value % 7 + 1
-                when {
-                    date in done -> drawCircle(accent, d / 2, center)
-                    date.isBefore(today) -> drawCircle(Theme.ink.copy(alpha = 0.16f), d / 2, center)
-                    else -> drawCircle(
-                        if (weekday in trainingWeekdays) accent else Theme.ink.copy(alpha = 0.18f),
-                        d / 2 - stroke / 2,
-                        center,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
-                    )
+        Text("Карточки тренировки", Modifier.weight(1f), color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (available.isNotEmpty()) {
+            Box {
+                IconButton(onClick = { showingCatalog = true }) {
+                    Icon(Icons.Filled.Add, L10n.tr("Добавить карточку"), tint = Theme.ink)
                 }
-                if (date == today) {
-                    val w = 8.dp.toPx()
-                    val h = 2.dp.toPx()
-                    drawRoundRect(
-                        Theme.ink,
-                        topLeft = androidx.compose.ui.geometry.Offset(center.x - w / 2, center.y + d / 2 + 3.dp.toPx() - h),
-                        size = androidx.compose.ui.geometry.Size(w, h),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2)
-                    )
+                DropdownMenu(expanded = showingCatalog, onDismissRequest = { showingCatalog = false }) {
+                    available.forEach { card ->
+                        DropdownMenuItem(
+                            text = { Text(card.title) },
+                            leadingIcon = { Icon(card.icon, null) },
+                            onClick = {
+                                showingCatalog = false
+                                onAdd(card)
+                            }
+                        )
+                    }
                 }
             }
         }
+        TextButton(onClick = onDone) { Text("Готово", color = Theme.ink) }
     }
 }
-
-private fun streakWord(count: Int): String {
-    val tens = count % 100
-    if (tens in 11..14) return "недель"
-    return when (count % 10) {
-        1 -> "неделя"
-        in 2..4 -> "недели"
-        else -> "недель"
-    }
-}
-
-// MARK: - Карточки «Цель» и «Программы»
 
 @Composable
-private fun GoalCard(
+private fun WorkoutHubWidget(
+    card: WorkoutHubCard,
     profile: ProgramProfile,
     today: LocalDate,
-    modifier: Modifier = Modifier
+    focusWeek: Int?,
+    compact: Boolean,
+    editing: Boolean,
+    onOpen: () -> Unit
 ) {
-    // Как у REBRN: кольцо из стольких частей, сколько тренировок в неделе;
-    // каждая сделанная закрашивает одну. С понедельника — снова с нуля.
-    val (done, target) = remember(profile.completionLog, profile.weekdays, today) { profile.weekGoal(today) }
-    val reached = done >= target
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Theme.tone(0xFF161616))
+            .clickable(enabled = !editing, onClick = onOpen).padding(if (compact) 13.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Цель",
-                color = Theme.ink,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = Theme.ink.copy(alpha = 0.3f),
-                modifier = Modifier.size(14.dp)
-            )
+            Box(Modifier.size(28.dp).background(Theme.accent.copy(alpha = 0.11f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(card.icon, null, Modifier.size(16.dp), tint = Theme.accent)
+            }
+            Text(card.title, Modifier.weight(1f), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (!editing) Icon(Icons.Filled.ChevronRight, null, Modifier.size(15.dp), tint = Theme.textSecondary)
         }
 
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            SegmentedRing(total = target, filled = done, modifier = Modifier.size(48.dp))
-            Icon(
-                imageVector = if (reached) Icons.Filled.Check else Icons.Filled.CalendarToday,
-                contentDescription = null,
-                tint = if (reached) Theme.accent else Theme.ink.copy(alpha = 0.85f),
-                modifier = Modifier.size(if (reached) 22.dp else 18.dp)
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = if (reached) "Цель недели есть" else "На этой неделе",
-                color = Theme.ink,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "${minOf(done, 99)} из $target ${RuPlural.word(target, "тренировки", "тренировок", "тренировок")}",
-                color = Theme.ink.copy(alpha = 0.45f),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            // Срок цели — «неделя 3 из 13».
-            profile.goalWeek()?.let { (week, total) ->
-                Text(
-                    text = "Неделя $week из $total",
-                    color = Theme.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
+        when (card) {
+            WorkoutHubCard.TODAY_PLAN -> Unit
+            WorkoutHubCard.STREAK -> {
+                val weeks = remember(profile.completionLog, today) { profile.calendarStreak(today).weeks }
+                val value = "$weeks ${RuPlural.word(weeks, "неделя", "недели", "недель")}"
+                if (compact) {
+                    WorkoutWidgetMetric(value, compact = true)
+                } else if (LocalDensity.current.fontScale >= 1.5f) {
+                    WorkoutWidgetMetric(value, detail = "Этот месяц", streak = true)
+                    WorkoutMonthCalendar(profile, today)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) { WorkoutWidgetMetric(value, detail = "Этот месяц", streak = true) }
+                        WorkoutMonthCalendar(profile, today)
+                    }
+                }
+            }
+            WorkoutHubCard.GOAL -> {
+                val (done, target) = remember(profile, today) { profile.weekGoal(today) }
+                val value = "$done из $target ${RuPlural.word(target, "тренировки", "тренировок", "тренировок")}"
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!compact) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            SegmentedRing(target, done, Modifier.fillMaxSize())
+                            Icon(
+                                if (done >= target) Icons.Filled.Check else Icons.Filled.TrackChanges,
+                                null, Modifier.size(18.dp), tint = Theme.accent
+                            )
+                        }
+                    }
+                    val term = if (compact) null else profile.goalWeek(today)?.let { (week, total) -> "Неделя $week из $total" }
+                    WorkoutWidgetMetric(value, detail = term, compact = compact)
+                }
+            }
+            WorkoutHubCard.PROGRAM ->
+                WorkoutWidgetMetric(profile.programKind.title, detail = focusWeek?.let { "Неделя $it" }, compact = compact)
+            WorkoutHubCard.TEMPLATES -> {
+                val latest = profile.workoutTemplates.maxByOrNull { it.createdAt }?.name ?: "Свои и каталог"
+                WorkoutWidgetMetric(profile.workoutTemplates.size.toString(), detail = latest, compact = compact)
+            }
+            WorkoutHubCard.EXERCISES -> {
+                val count = remember(profile.customExercises) { ExerciseLibrary.all(profile.customExercises).size }
+                WorkoutWidgetMetric(count.toString(), detail = "Техника и мышцы", compact = compact)
             }
         }
     }
 }
 
 @Composable
-private fun ProgramsCard(
-    programTitle: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Программы",
-                color = Theme.ink,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = Theme.ink.copy(alpha = 0.3f),
-                modifier = Modifier.size(14.dp)
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(Theme.ink.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.ViewCarousel,
-                contentDescription = null,
-                tint = Theme.ink.copy(alpha = 0.85f),
-                modifier = Modifier.size(22.dp)
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = programTitle,
-                color = Theme.ink,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "Свои и каталог",
-                color = Theme.ink.copy(alpha = 0.45f),
-                fontSize = 12.sp
-            )
-        }
+private fun WorkoutWidgetMetric(value: String, detail: String? = null, compact: Boolean = false, streak: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(value, color = if (compact) Theme.textSecondary else Theme.ink,
+            fontSize = if (compact) 12.sp else if (streak) 20.sp else 15.sp,
+            fontWeight = if (compact) FontWeight.Normal else if (streak) FontWeight.Black else FontWeight.Bold)
+        if (!compact && detail != null) Text(detail, color = Theme.textSecondary, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun HubSmallCard(
-    title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    value: String,
-    caption: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.3f), modifier = Modifier.size(14.dp))
-        }
-        Box(
-            modifier = Modifier.size(44.dp).clip(CircleShape).background(Theme.ink.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(value, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(caption, color = Theme.ink.copy(alpha = 0.45f), fontSize = 12.sp, maxLines = 1)
+private fun WorkoutMonthCalendar(profile: ProgramProfile, today: LocalDate) {
+    val first = today.withDayOfMonth(1)
+    val leading = first.dayOfWeek.value - 1
+    val rows = (leading + today.lengthOfMonth() + 6) / 7
+    val done = remember(profile.completionLog) { profile.completionLog.map { it.epochDay }.toSet() }
+    val ink = Theme.ink
+    val accent = Theme.accent
+    val startDay = first.toEpochDay()
+    val monthCount = done.count { it in startDay until startDay + today.lengthOfMonth() }
+    val summary = L10n.tr("Тренировок в этом месяце: $monthCount")
+    Canvas(Modifier.width(113.dp).height((rows * 16 + 3).dp).semantics { contentDescription = summary }) {
+        val radius = 5.dp.toPx()
+        for (day in 0 until today.lengthOfMonth()) {
+            val date = first.plusDays(day.toLong())
+            val slot = leading + day
+            val center = Offset((slot % 7 * 17 + 5).dp.toPx(), (slot / 7 * 16 + 5).dp.toPx())
+            val weekday = date.dayOfWeek.value % 7 + 1
+            when {
+                date.toEpochDay() in done -> drawCircle(accent, radius, center)
+                date < today -> drawCircle(ink.copy(alpha = 0.16f), radius, center)
+                else -> drawCircle(
+                    if (weekday in profile.weekdays) accent else ink.copy(alpha = 0.18f),
+                    radius - 0.6.dp.toPx(), center, style = Stroke(1.2.dp.toPx())
+                )
+            }
+            if (date == today) {
+                drawLine(ink, center + Offset(-3.dp.toPx(), 8.dp.toPx()), center + Offset(3.dp.toPx(), 8.dp.toPx()), 1.5.dp.toPx())
+            }
         }
     }
 }
@@ -587,7 +464,10 @@ private fun HubSmallCard(
 @Composable
 private fun TodaysWorkoutPreviewCard(
     profile: ProgramProfile,
-    workout: ScheduledWorkout
+    workout: ScheduledWorkout,
+    subtitle: String,
+    canStart: Boolean,
+    onStart: (() -> Unit)?
 ) {
     val exercises = remember(profile, workout) { profile.exercises(workout) }
 
@@ -602,7 +482,7 @@ private fun TodaysWorkoutPreviewCard(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                text = "СЕГОДНЯШНИЙ ПЛАН",
+                text = L10n.tr(subtitle).uppercase(),
                 color = Theme.accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -643,12 +523,21 @@ private fun TodaysWorkoutPreviewCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${ex.sets} подх.",
+                        text = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps,
                         color = Theme.ink.copy(alpha = 0.5f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
+            }
+        }
+        if (onStart != null) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
+                    .background(Theme.ink).clickable(enabled = canStart, onClick = onStart).padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("НАЧАТЬ ТРЕНИРОВКУ", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
         }
     }

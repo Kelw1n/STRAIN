@@ -7,8 +7,6 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -184,13 +182,10 @@ object Motion {
     fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = stiffnessFor(0.28))
     /// Чуть живее — для отметок и наград, но без заметного качания.
     fun <T> bouncy(): SpringSpec<T> = spring(dampingRatio = 0.78f, stiffness = stiffnessFor(0.34))
-    fun <T> appear(): SpringSpec<T> = spring(dampingRatio = 0.95f, stiffness = stiffnessFor(0.34))
     fun <T> sheet(): SpringSpec<T> = spring(dampingRatio = 0.92f, stiffness = stiffnessFor(0.36))
     fun <T> reorder(): SpringSpec<T> = spring(dampingRatio = 0.86f, stiffness = stiffnessFor(0.26))
-    /// Нажатие: кнопка прижимается сразу, без задержки.
-    fun <T> press(): SpringSpec<T> = spring(dampingRatio = 0.95f, stiffness = stiffnessFor(0.16))
-    /// Отпускание: мягко пружинит назад с едва заметным отскоком.
-    fun <T> release(): SpringSpec<T> = spring(dampingRatio = 0.68f, stiffness = stiffnessFor(0.34))
+    fun <T> press() = tween<T>(90, easing = LinearOutSlowInEasing)
+    fun <T> release() = tween<T>(160, easing = LinearOutSlowInEasing)
 
     val smooth: Easing = FastOutSlowInEasing
     /// Быстрый старт и долгое мягкое торможение — как у переходов iOS.
@@ -199,11 +194,8 @@ object Motion {
     // Переходы экранов. Едут только слоем (сдвиг, масштаб, прозрачность) —
     // компоновку они не трогают, поэтому не тормозят даже на слабых телефонах.
 
-    /// Раздел поверх вкладок: проявляется с лёгким приближением.
-    fun modalEnter(): EnterTransition =
-        fadeIn(tween(220, easing = LinearOutSlowInEasing)) + scaleIn(tween(360, easing = emphasized), initialScale = 0.94f)
-    fun modalExit(): ExitTransition =
-        fadeOut(tween(170)) + scaleOut(tween(220, easing = emphasized), targetScale = 0.96f)
+    fun modalEnter(): EnterTransition = fadeIn(tween(160, easing = LinearOutSlowInEasing))
+    fun modalExit(): ExitTransition = fadeOut(tween(130))
 
     /// Следующий экран въезжает справа целиком; назад — уезжает вправо.
     fun pushEnter(): EnterTransition = slideInHorizontally(tween(360, easing = emphasized)) { it }
@@ -215,8 +207,6 @@ object Motion {
     fun sheetExit(): ExitTransition =
         slideOutVertically(tween(300, easing = emphasized)) { it } + fadeOut(tween(220, delayMillis = 80))
     fun <T> fade(duration: Int = 280) = tween<T>(durationMillis = duration, easing = smooth)
-
-    const val STAGGER_MS = 30
 }
 
 /// Фон приложения — ровный чёрный: акцент живёт только в элементах.

@@ -22,8 +22,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -70,7 +68,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalDensity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.texasprogram.app.ui.LaunchReveal
 import androidx.compose.runtime.setValue
@@ -377,6 +374,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     LaunchedEffect(Unit) {
         SocialService.flushOutbox()
         SocialService.refreshMe()
+        SocialService.scheduleSync(store.active ?: profile)
         // Непрочитанные сообщения и активность — сразу и потом раз в минуту.
         // Идущая тренировка заодно напоминает о себе, чтобы статус у друзей не протух.
         while (true) {
@@ -536,29 +534,27 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         }
 
         Column(Modifier.align(Alignment.BottomCenter)) {
-            // В переписке внизу поле ввода: свёрнутая тренировка, отдых и панель
-            // вкладок уезжают вниз, чтобы его не закрывать. Отдых при этом идёт
-            // дальше и виден в уведомлении; вышел из чата — плашки вернулись.
+            // Панель скрывается в переписке, чтобы освободить место для ввода.
             val chrome = !SocialService.hidesTabBar
             AnimatedVisibility(
                 visible = chrome && WorkoutSessionManager.isRunning && !WorkoutSessionManager.isPresented,
-                enter = slideInVertically(Motion.sheet()) { it } + fadeIn(),
-                exit = slideOutVertically(Motion.sheet()) { it } + fadeOut()
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(120))
             ) {
                 MinimizedWorkoutBar()
             }
             // Карточка сама прячется и показывается с анимацией.
             AnimatedVisibility(
                 visible = chrome,
-                enter = slideInVertically(Motion.sheet()) { it } + fadeIn(),
-                exit = slideOutVertically(Motion.sheet()) { it } + fadeOut()
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(120))
             ) {
                 RebrnRestTimerCard(timer, Modifier.padding(bottom = 8.dp))
             }
             AnimatedVisibility(
                 visible = chrome,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut()
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(120))
             ) {
                 LiquidGlassTabBar(
                     selectedTab = tab,
@@ -1048,17 +1044,11 @@ private fun KeepAliveTabs(
             if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(onDraw)
         }
     }
-    val shift = with(LocalDensity.current) { 24.dp.toPx() }
     Box(Modifier.fillMaxSize()) {
         for (item in MainTabItem.entries) {
             if (item !in visited) continue
             key(item) {
                 val active = item == selected
-                val progress = remember { Animatable(if (active) 1f else 0f) }
-                LaunchedEffect(active) {
-                    progress.animateTo(if (active) 1f else 0f, tween(if (active) 220 else 160, easing = FastOutSlowInEasing))
-                }
-                val side = if (item.ordinal > selected.ordinal) 1f else -1f
                 // Новый экран берём, только пока вкладку видно и её ничто не закрывает.
                 val held = remember { arrayOfNulls<@Composable (MainTabItem) -> Unit>(1) }
                 if ((active && !frozen) || held[0] == null) held[0] = content
@@ -1066,10 +1056,7 @@ private fun KeepAliveTabs(
                     Modifier
                         .fillMaxSize()
                         .zIndex(if (active) 1f else 0f)
-                        .graphicsLayer {
-                            alpha = progress.value
-                            translationX = (1f - progress.value) * side * shift
-                        }
+                        .graphicsLayer { alpha = if (active) 1f else 0f }
                         .then(if (active) CatchTouches else SwallowTouches)
                 ) {
                     androidx.compose.runtime.CompositionLocalProvider(com.texasprogram.app.ui.LocalTabActive provides (active && !frozen)) {

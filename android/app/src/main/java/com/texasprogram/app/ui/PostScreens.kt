@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -108,10 +109,11 @@ fun PostCard(
 ) {
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PostHeader(post, onOpenAuthor, onDelete = { confirmDelete = true })
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        PostHeader(post, onOpenAuthor, onDelete = { confirmDelete = true }, showSendInMenu = false)
         Column(Modifier.fillMaxWidth().pressable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PostTitleBlock(post)
             PostStatsRow(post)
@@ -123,8 +125,16 @@ fun PostCard(
                 Box(Modifier.pressable(onClick = onOpen)) { WorkoutSummary(post.workout, limit = 4) }
             }
         }
-        PostActions(post, onComments = onOpen, onChange = { onChange(it) })
+        PostActions(
+            post, onComments = onOpen,
+            onShare = if (SocialService.isSignedIn) ({ sharing = true }) else null,
+            onChange = { onChange(it) }
+        )
         error?.let { Text(it, color = Theme.warning, fontSize = 12.sp) }
+    }
+
+    if (sharing) {
+        SendPostToFriend(post, onDismiss = { sharing = false })
     }
 
     if (confirmDelete) {
@@ -152,7 +162,9 @@ fun PostCard(
 }
 
 @Composable
-fun PostHeader(post: SocialPost, onOpenAuthor: () -> Unit, onDelete: (() -> Unit)?) {
+private fun PostHeader(
+    post: SocialPost, onOpenAuthor: () -> Unit, onDelete: (() -> Unit)?, showSendInMenu: Boolean = true
+) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -196,7 +208,7 @@ fun PostHeader(post: SocialPost, onOpenAuthor: () -> Unit, onDelete: (() -> Unit
                 Icon(Icons.Filled.MoreHoriz, contentDescription = "Действия с постом", tint = Theme.ink.copy(alpha = 0.55f))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (SocialService.isSignedIn) {
+                if (showSendInMenu && SocialService.isSignedIn) {
                     DropdownMenuItem(
                         text = { Text("Отправить другу") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
@@ -232,9 +244,14 @@ fun PostHeader(post: SocialPost, onOpenAuthor: () -> Unit, onDelete: (() -> Unit
         }
     }
     if (sharing) {
-        ChatTargetSheet("Отправить другу", onDismiss = { sharing = false }) { friend ->
-            SocialService.send(SocialChatWorkout.from(post), friend.username)
-        }
+        SendPostToFriend(post, onDismiss = { sharing = false })
+    }
+}
+
+@Composable
+private fun SendPostToFriend(post: SocialPost, onDismiss: () -> Unit) {
+    ChatTargetSheet("Отправить другу", onDismiss = onDismiss) { friend ->
+        SocialService.send(SocialChatWorkout.from(post), friend.username)
     }
 }
 
@@ -351,24 +368,24 @@ fun WorkoutSummary(workout: SocialWorkout, limit: Int = Int.MAX_VALUE) {
 }
 
 @Composable
-fun PostActions(post: SocialPost, onComments: () -> Unit, onChange: (SocialPost) -> Unit) {
+private fun PostActions(
+    post: SocialPost, onComments: () -> Unit, onShare: (() -> Unit)? = null, onChange: (SocialPost) -> Unit
+) {
     val scope = rememberCoroutineScope()
     val haptics = rememberHapticEngine()
     var busy by remember { mutableStateOf(false) }
-    // Сердце при лайке сжимается и выпрыгивает с отскоком. Масштаб читается
-    // только в отрисовке — сам пост при этом не перекомпонуется.
     val heart = remember { Animatable(1f) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.pressable {
+            Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).pressable {
                 if (!SocialService.isSignedIn || busy) return@pressable
                 haptics.light()
                 // Сразу показываем лайк, не дожидаясь сервера; ошибка вернёт как было.
                 val optimistic = post.copy(liked = !post.liked, likes = post.likes + if (post.liked) -1 else 1)
                 if (optimistic.liked) {
                     scope.launch {
-                        heart.snapTo(0.55f)
-                        heart.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                        heart.snapTo(0.9f)
+                        heart.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 520f))
                     }
                 }
                 onChange(optimistic)
@@ -384,23 +401,32 @@ fun PostActions(post: SocialPost, onComments: () -> Unit, onChange: (SocialPost)
                 }
             },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
             Icon(
                 if (post.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = if (post.liked) "Убрать лайк" else "Лайк",
                 tint = if (post.liked) Theme.record else Theme.ink,
-                modifier = Modifier.size(26.dp).graphicsLayer { scaleX = heart.value; scaleY = heart.value }
+                modifier = Modifier.size(22.dp).graphicsLayer { scaleX = heart.value; scaleY = heart.value }
             )
             if (post.likes > 0) RollingNumber(post.likes, color = Theme.ink, fontSize = 16.sp)
         }
         Row(
-            Modifier.pressable(onClick = onComments),
+            Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).pressable(onClick = onComments),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
-            Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Комментарии", tint = Theme.ink, modifier = Modifier.size(24.dp))
+            Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Комментарии", tint = Theme.ink, modifier = Modifier.size(22.dp))
             if (post.comments > 0) RollingNumber(post.comments, color = Theme.ink, fontSize = 16.sp)
+        }
+        if (onShare != null) {
+            Box(
+                Modifier.size(48.dp).pressable(onClick = onShare),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить другу",
+                    tint = Theme.ink, modifier = Modifier.size(22.dp))
+            }
         }
     }
 }

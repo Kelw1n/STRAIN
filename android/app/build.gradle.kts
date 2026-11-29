@@ -17,7 +17,10 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.texasprogram.app"
+        val preview = providers.gradleProperty("strainPreview").orNull == "true"
+        applicationId = if (preview) "com.texasprogram.app.preview" else "com.texasprogram.app"
+        manifestPlaceholders["strainAppLabel"] = if (preview) "STRAIN Preview" else "@string/app_name"
+        manifestPlaceholders["strainScheme"] = if (preview) "strain-preview" else "strain"
         minSdk = 26
         targetSdk = 35
         // Номер сборки задаёт CI и увеличивает с каждой сборкой: по нему приложение

@@ -271,7 +271,7 @@ struct LiquidGlassTabBar: View {
         .accessibilityRepresentation {
             HStack {
                 ForEach(tabs) { tab in
-                    Button(tab.rawValue) {
+                    Button(L(tab.rawValue)) {
                         if tab == selectedTab { onReselect(tab) } else { selectedTab = tab }
                     }
                     .accessibilityAddTraits(tab == selectedTab ? .isSelected : [])

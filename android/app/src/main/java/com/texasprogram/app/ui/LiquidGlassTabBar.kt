@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import com.texasprogram.app.service.L10n
 import kotlin.math.PI
 import kotlin.math.abs
 
@@ -382,7 +383,7 @@ private fun IconRow(
                             Modifier.semantics {
                                 role = Role.Tab
                                 selected = index == selectedIndex
-                                contentDescription = tab.title
+                                contentDescription = L10n.tr(tab.title)
                                 onClick { onSelect(tab); true }
                             }
                         } else Modifier

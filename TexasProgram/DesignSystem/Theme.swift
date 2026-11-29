@@ -149,14 +149,10 @@ enum Motion {
     static let sheet = Animation.spring(response: 0.36, dampingFraction: 0.92)
     /// Перестановка и отклик на палец.
     static let reorder = Animation.spring(response: 0.26, dampingFraction: 0.86)
-    /// Переключение вкладок.
-    static let tab = Animation.easeOut(duration: 0.2)
     /// Сообщение в переписке: вылетает с лёгким отскоком, переписка едет следом.
     static let chat = Animation.spring(response: 0.4, dampingFraction: 0.74)
-    /// Нажатие: кнопка прижимается сразу, без задержки.
-    static let press = Animation.spring(response: 0.16, dampingFraction: 0.95)
-    /// Отпускание: мягко пружинит назад с едва заметным отскоком.
-    static let release = Animation.spring(response: 0.34, dampingFraction: 0.68)
+    static let press = Animation.easeOut(duration: 0.09)
+    static let release = Animation.easeOut(duration: 0.16)
 
     static func maybe(_ animation: Animation, reduce: Bool) -> Animation? {
         reduce ? nil : animation

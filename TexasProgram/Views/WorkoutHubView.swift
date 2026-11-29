@@ -1,130 +1,137 @@
 import SwiftUI
 
 struct WorkoutHubView: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var profile: ProgramProfile
     let onStartWorkout: (ScheduledWorkout) -> Void
     var onOpenBench: ((Int) -> Void)?
 
+    @AppStorage("workout_hub_cards") private var storedCards = ""
+    @AppStorage("workout_hub_compact_cards") private var compactCards = ""
+    @State private var editing = false
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
     @State private var showingProgramCatalog = false
-    @State private var showingCustomizing = false
     @State private var showingToday = false
     @State private var showingTemplates = false
     @State private var showingLibrary = false
     @State private var showingCycleFinish = false
 
+    private var layout: [WorkoutHubCard] {
+        var seen: Set<WorkoutHubCard> = []
+        let saved = storedCards.split(separator: ",")
+            .compactMap { WorkoutHubCard(rawValue: String($0)) }
+            .filter { seen.insert($0).inserted }
+        return seen.contains(.todayPlan) ? saved : [.todayPlan] + saved
+    }
+
     var body: some View {
-        // Расписание — один раз за проход: каждое обращение к profile.schedule
-        // заново раскладывает весь план по датам.
         let schedule = profile.schedule
-        let focus = schedule.focus
+        let cards = layout
+        let compact = Set(compactCards.split(separator: ",").map(String.init))
         return NavigationStack {
-            ZStack(alignment: .bottom) {
-                ScrollView {
-                    VStack(spacing: 16) {
-                        // Карточка 1: Серия активностей — по нажатию календарь месяца
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            showingStreak = true
-                        } label: {
-                            activityStreakCard
-                        }
-                        .buttonStyle(.pressable)
-
-                        // Карточки 2 и 3: Цель и Программы
-                        HStack(spacing: 12) {
-                            // Карточка «Цель»
-                            Button {
-                                showingGoalSheet = true
-                            } label: {
-                                goalCard(schedule: schedule, focus: focus)
+            ScrollView {
+                VStack(spacing: 12) {
+                    ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                        VStack(spacing: 0) {
+                            if editing {
+                                editorControls(card, at: index, cards: cards, compact: compact)
+                                    .padding(.horizontal, 8)
+                                Divider().padding(.horizontal, 16)
                             }
-                            .buttonStyle(.pressable)
-
-                            // Карточка «Программы»
-                            Button {
-                                showingProgramCatalog = true
-                            } label: {
-                                programsCard
+                            if card == .todayPlan {
+                                if let focus = schedule.focus {
+                                    todaysWorkoutPreview(workout: focus, subtitle: schedule.relativeTitle(for: focus))
+                                } else if profile.isProgramFinished {
+                                    ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
+                                        .disabled(editing)
+                                } else {
+                                    restDayCard
+                                }
+                            } else {
+                                Button { open(card) } label: {
+                                    WorkoutHubWidget(
+                                        card: card, profile: profile, schedule: schedule,
+                                        compact: compact.contains(card.rawValue),
+                                        editing: editing
+                                    )
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.99))
+                                .disabled(editing)
                             }
-                            .buttonStyle(.pressable)
                         }
-
-                        // «Мои тренировки» и библиотека упражнений — как в REBRN.
-                        HStack(spacing: 12) {
-                            Button { showingTemplates = true } label: {
-                                smallCard(title: "Мои тренировки", icon: "list.bullet.rectangle.fill",
-                                          value: profile.workoutTemplates.isEmpty ? "Свои и каталог" : "\(profile.workoutTemplates.count) " + RuPlural.word(profile.workoutTemplates.count, "тренировка", "тренировки", "тренировок"),
-                                          caption: "В любой день")
-                            }
-                            .buttonStyle(.pressable)
-                            Button { showingLibrary = true } label: {
-                                smallCard(title: "Упражнения", icon: "figure.strengthtraining.traditional",
-                                          value: "\(profile.exerciseLibrary.count)",
-                                          caption: "Техника и мышцы")
-                            }
-                            .buttonStyle(.pressable)
-                        }
-
-                        // Карточка сегодняшней программы
-                        if let focus {
-                            todaysWorkoutPreview(workout: focus)
-                        } else if profile.isProgramFinished {
-                            ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
-                        } else {
-                            restDayCard
-                        }
-
-                        Spacer(minLength: 130) // Место под кнопку «НАЧАТЬ ТРЕНИРОВКУ» и Liquid Glass Dock
+                        .background(
+                            editing ? Theme.surface(scheme) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 22)
+                        )
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .tabScrollAnchor(.workout)
-                }
-                .scrollIndicators(.hidden)
-                .screenBackground()
 
-                // Плавающая кнопка «НАЧАТЬ ТРЕНИРОВКУ». Пока тренировка идёт, её место
-                // занимает плашка свёрнутой тренировки над панелью вкладок: вдвоём они
-                // накладывались друг на друга.
-                if let focus, !WorkoutSessionManager.shared.isRunning {
-                    VStack(spacing: 0) {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                            onStartWorkout(focus)
-                        } label: {
-                            Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
-                                .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
-                                .tracking(1.2)
-                                .foregroundStyle(.canvas)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 18)
-                                .background(Color.ink, in: Capsule())
-                                .shadow(color: Color.ink.opacity(0.18), radius: 14, y: 4)
-                        }
-                        .buttonStyle(.pressable)
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 74) // Зазор для Liquid Glass Dock
-                    }
-                    .transition(.opacity)
+                    Spacer(minLength: 120)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .tabScrollAnchor(.workout)
             }
+            .scrollIndicators(.hidden)
+            .screenBackground()
             .navigationTitle(L("Тренировка"))
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                // Прежний экран «Сегодня» с точками подходов: «Главное» теперь лента.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingToday = true
-                    } label: {
-                        Image(systemName: "list.bullet.rectangle.portrait")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(.ink)
+                if editing {
+                    let available = WorkoutHubCard.allCases.filter { !cards.contains($0) }
+                    if !available.isEmpty {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Menu {
+                                ForEach(available) { card in
+                                    Button {
+                                        var next = cards
+                                        next.insert(card, at: cards.firstIndex(of: .todayPlan) ?? 0)
+                                        saveLayout(next)
+                                    } label: {
+                                        Label(L(card.title), systemImage: card.icon)
+                                    }
+                                }
+                            } label: {
+                                Label(L("Добавить карточку"), systemImage: "plus")
+                                    .labelStyle(.iconOnly)
+                            }
+                        }
                     }
-                    .accessibilityLabel(L("План на сегодня"))
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L("Готово")) { updateLayout { editing = false } }
+                            .fontWeight(.semibold)
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            updateLayout { editing = true }
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                        }
+                        .accessibilityLabel(L("Настроить экран тренировки"))
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button { showingProgramCatalog = true } label: {
+                                Label(L("План"), systemImage: "calendar")
+                            }
+                            Button { showingToday = true } label: {
+                                Label(L("План на сегодня"), systemImage: "list.bullet.rectangle")
+                            }
+                            ForEach(WorkoutHubCard.allCases.filter {
+                                $0 != .todayPlan && $0 != .program && !cards.contains($0)
+                            }) { card in
+                                Button { open(card) } label: { Label(L(card.title), systemImage: card.icon) }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                        .accessibilityLabel(L("Ещё"))
+                    }
                 }
             }
+            .tint(.ink)
             .edgeBackSheet(isPresented: $showingGoalSheet) {
                 GoalSettingsSheet(profile: profile)
             }
@@ -173,248 +180,89 @@ struct WorkoutHubView: View {
         }
     }
 
-    // MARK: - Карточка «Серия активностей» (Скриншот 4)
+    private func open(_ card: WorkoutHubCard) {
+        switch card {
+        case .todayPlan: showingToday = true
+        case .streak: showingStreak = true
+        case .goal: showingGoalSheet = true
+        case .program: showingProgramCatalog = true
+        case .templates: showingTemplates = true
+        case .exercises: showingLibrary = true
+        }
+    }
 
-    private var activityStreakCard: some View {
-        // Серия по календарю, как в листе: неделя с тренировкой засчитана.
-        let streak = (current: profile.calendarStreak().weeks, best: 0)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(L("Серия активностей"))
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.ink)
-                Spacer()
-                Text(L("Этот месяц"))
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.ink.opacity(0.45))
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.ink.opacity(0.3))
-            }
+    private func updateLayout(_ change: () -> Void) {
+        withAnimation(Motion.maybe(.easeInOut(duration: 0.19), reduce: reduceMotion), change)
+    }
 
-            HStack(alignment: .center, spacing: 20) {
-                // Иконка огня и недели
-                VStack(spacing: 2) {
-                    Image(systemName: "flame.fill")
-                        .font(.system(size: 38))
-                        .foregroundStyle(streak.current > 0 ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.ink.opacity(0.2)))
+    private func saveLayout(_ cards: [WorkoutHubCard]) {
+        updateLayout { storedCards = cards.map(\.rawValue).joined(separator: ",") }
+    }
 
-                    Text("\(streak.current)")
-                        .font(.system(size: 20, weight: .black, design: Theme.fontDesign))
-                        .foregroundStyle(.ink)
-
-                    Text(streakWord(streak.current))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.ink.opacity(0.45))
+    private func editorControls(
+        _ card: WorkoutHubCard, at index: Int, cards: [WorkoutHubCard], compact: Set<String>
+    ) -> some View {
+        let isCompact = compact.contains(card.rawValue)
+        return HStack(spacing: 2) {
+            if card != .todayPlan {
+                Button {
+                    saveLayout(cards.filter { $0 != card })
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .foregroundStyle(Theme.record)
+                        .frame(width: 44, height: 44)
                 }
-                .frame(width: 80)
+                .accessibilityLabel(L("Убрать карточку"))
+                .accessibilityIdentifier("remove-\(card.rawValue)")
 
-                // Сетка точек месяца (4 недели по 7 дней)
-                monthDotsMatrix
-            }
-
-            Text(streak.current > 0 ? L("Серия активна! Продолжай в том же духе.") : L("Запиши тренировку, чтобы начать серию"))
-                .font(.system(size: 12))
-                .foregroundStyle(Color.ink.opacity(0.45))
-        }
-        .padding(18)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    /// Календарь текущего месяца, как у REBRN: столбцы — дни недели с понедельника,
-    /// строки — недели. Закрытые дни залиты акцентом, прошедшие — серым,
-    /// будущие тренировочные обведены акцентом, сегодня подчёркнуто.
-    private var monthDotsMatrix: some View {
-        let calendar = WorkoutScheduler.trainingCalendar()
-        let today = calendar.startOfDay(for: Date())
-        let done = Set(profile.completionLog.map { calendar.startOfDay(for: $0.date) })
-        let trainingWeekdays = Set(profile.weekdays)
-        let rows = Self.monthRows(containing: today, calendar: calendar)
-
-        return VStack(spacing: 7) {
-            ForEach(rows.indices, id: \.self) { row in
-                HStack(spacing: 7) {
-                    ForEach(0..<7, id: \.self) { column in
-                        MonthDot(
-                            date: rows[row][column],
-                            today: today,
-                            isDone: rows[row][column].map { done.contains($0) } ?? false,
-                            isTrainingDay: rows[row][column].map {
-                                trainingWeekdays.contains(calendar.component(.weekday, from: $0))
-                            } ?? false
-                        )
-                    }
+                Button {
+                    var next = compact
+                    if isCompact { next.remove(card.rawValue) } else { next.insert(card.rawValue) }
+                    updateLayout { compactCards = next.sorted().joined(separator: ",") }
+                } label: {
+                    Text(L(isCompact ? "Компактная" : "Подробная"))
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Color.ink.opacity(0.08), in: Capsule())
+                        .frame(minHeight: 44)
                 }
+                .accessibilityHint(L("Изменить размер карточки"))
+            } else {
+                Text(L("План на сегодня"))
+                    .font(.caption.weight(.semibold))
+                    .padding(.leading, 8)
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("Тренировок в этом месяце: \(rows.joined().compactMap { $0 }.filter { done.contains($0) }.count)"))
-    }
-
-    /// Дни месяца по неделям; пустые клетки до первого и после последнего числа — `nil`.
-    static func monthRows(containing date: Date, calendar: Calendar) -> [[Date?]] {
-        guard let month = calendar.dateInterval(of: .month, for: date),
-              let days = calendar.range(of: .day, in: .month, for: date) else { return [] }
-        let firstWeekday = calendar.component(.weekday, from: month.start)
-        let leading = (firstWeekday - calendar.firstWeekday + 7) % 7
-        var cells: [Date?] = Array(repeating: nil, count: leading)
-        for offset in 0..<days.count {
-            cells.append(calendar.date(byAdding: .day, value: offset, to: month.start))
-        }
-        while cells.count % 7 != 0 { cells.append(nil) }
-        return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
-    }
-
-    private func streakWord(_ count: Int) -> String {
-        let tens = count % 100
-        if (11...14).contains(tens) { return "недель" }
-        switch count % 10 {
-        case 1: return "неделя"
-        case 2...4: return "недели"
-        default: return "недель"
-        }
-    }
-
-    // MARK: - Карточки «Цель» и «Программы»
-
-    private func goalCard(schedule: WorkoutSchedule, focus: ScheduledWorkout?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(L("Цель"))
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.ink)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.ink.opacity(0.3))
-            }
-
-            // Как у REBRN: кольцо из стольких частей, сколько тренировок в неделе;
-            // каждая сделанная закрашивает одну. С понедельника — снова с нуля.
-            let goal = profile.weekGoal()
-            ZStack {
-                SegmentedRing(total: goal.target, filled: goal.done)
-                    .frame(width: 48, height: 48)
-
-                Image(systemName: goal.done >= goal.target ? "checkmark" : "calendar")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(goal.done >= goal.target ? Theme.accent : Color.ink.opacity(0.85))
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .padding(.vertical, 2)
-            .animation(Motion.snappy, value: goal.done)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(goal.done >= goal.target ? L("Цель недели есть") : L("На этой неделе"))
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.ink)
-                    .lineLimit(1)
-                Text(L("\(min(goal.done, 99)) из \(goal.target) \(RuPlural.word(goal.target, "тренировки", "тренировок", "тренировок"))"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ink.opacity(0.45))
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-                // Срок цели — «неделя 3 из 13».
-                if let term = profile.goalWeek() {
-                    Text(L("Неделя \(term.week) из \(term.total)"))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .lineLimit(1)
+            Spacer(minLength: 0)
+            ForEach([-1, 1], id: \.self) { direction in
+                Button {
+                    var next = cards
+                    next.swapAt(index, index + direction)
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    saveLayout(next)
+                } label: {
+                    Image(systemName: direction < 0 ? "arrow.up" : "arrow.down")
+                        .frame(width: 44, height: 44)
                 }
+                .disabled(!cards.indices.contains(index + direction))
+                .accessibilityLabel(L(direction < 0 ? "Выше" : "Ниже"))
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.borderless)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L(card.title))
     }
 
-    private var programsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(L("Программы"))
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.ink)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.ink.opacity(0.3))
-            }
-
-            ZStack {
-                Circle()
-                    .fill(Color.ink.opacity(0.12))
-                    .frame(width: 44, height: 44)
-
-                Image(systemName: "square.stack.3d.up.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.ink.opacity(0.85))
-            }
-            .padding(.vertical, 4)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(profile.programKind.rawValue)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.ink)
-                    .lineLimit(1)
-                Text(L("Свои и каталог"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ink.opacity(0.45))
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private func smallCard(title: String, icon: String, value: String, caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.ink)
-                    .lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.ink.opacity(0.3))
-            }
-            ZStack {
-                Circle()
-                    .fill(Color.ink.opacity(0.12))
-                    .frame(width: 44, height: 44)
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.ink.opacity(0.85))
-            }
-            .padding(.vertical, 4)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.ink)
-                    .lineLimit(1)
-                Text(caption)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ink.opacity(0.45))
-                    .lineLimit(1)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    // MARK: - Превью сегодняшней тренировки
-
-    private func todaysWorkoutPreview(workout: ScheduledWorkout) -> some View {
+    private func todaysWorkoutPreview(workout: ScheduledWorkout, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L("СЕГОДНЯШНИЙ ПЛАН"))
+                    Text(L(subtitle).uppercased())
                         .font(.system(size: 11, weight: .bold))
                         .tracking(1.2)
                         .foregroundStyle(Theme.accent)
-                    Text(workout.fullTitle)
+                    Text(L(workout.fullTitle))
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.ink)
                 }
@@ -444,9 +292,25 @@ struct WorkoutHubView: View {
                     .padding(.vertical, 4)
                 }
             }
+
+            if !WorkoutSessionManager.shared.isRunning {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onStartWorkout(workout)
+                } label: {
+                    Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
+                        .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
+                        .tracking(1.2)
+                        .foregroundStyle(.canvas)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Color.ink, in: Capsule())
+                }
+                .buttonStyle(PressableStyle(scale: 0.99))
+                .disabled(editing)
+            }
         }
         .padding(18)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private var restDayCard: some View {
@@ -464,7 +328,180 @@ struct WorkoutHubView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+private enum WorkoutHubCard: String, CaseIterable, Identifiable {
+    case todayPlan, streak, goal, program, templates, exercises
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .todayPlan: return "План на сегодня"
+        case .streak: return "Серия активностей"
+        case .goal: return "Цель"
+        case .program: return "Программы"
+        case .templates: return "Мои тренировки"
+        case .exercises: return "Упражнения"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .todayPlan: return "list.bullet"
+        case .streak: return "flame.fill"
+        case .goal: return "target"
+        case .program: return "calendar"
+        case .templates: return "list.bullet.rectangle"
+        case .exercises: return "dumbbell"
+        }
+    }
+}
+
+private struct WorkoutHubWidget: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize = 15.0
+    @ScaledMetric(relativeTo: .title3) private var streakSize = 20.0
+    @ScaledMetric(relativeTo: .footnote) private var detailSize = 12.0
+    let card: WorkoutHubCard
+    let profile: ProgramProfile
+    let schedule: WorkoutSchedule
+    let compact: Bool
+    let editing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 6 : 12) {
+            HStack(spacing: 10) {
+                Image(systemName: card.icon)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 28, height: 28)
+                    .background(Theme.accent.opacity(0.11), in: Circle())
+                    .accessibilityHidden(true)
+                Text(L(card.title))
+                    .font(.system(size: titleSize, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+                Spacer(minLength: 4)
+                if !editing {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.ink.opacity(0.42))
+                        .accessibilityHidden(true)
+                }
+            }
+
+            switch card {
+            case .todayPlan:
+                EmptyView()
+            case .streak:
+                streakContent
+            case .goal:
+                goalContent
+            case .program:
+                metric(
+                    L(profile.programKind.rawValue),
+                    detail: schedule.focus.map { L("Неделя \($0.week)") }
+                )
+            case .templates:
+                let templates = profile.workoutTemplates
+                metric(
+                    "\(templates.count)",
+                    detail: compact ? nil : templates.max(by: { $0.createdAt < $1.createdAt })?.name ?? L("Свои и каталог")
+                )
+            case .exercises:
+                metric(
+                    "\(profile.exerciseLibrary.count)",
+                    detail: compact ? nil : L("Техника и мышцы")
+                )
+            }
+        }
+        .padding(compact ? 13 : 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22))
+        .contentShape(RoundedRectangle(cornerRadius: 22))
+    }
+
+    private var streakContent: some View {
+        let weeks = profile.calendarStreak().weeks
+        let summary = L("\(weeks) \(RuPlural.word(weeks, "неделя", "недели", "недель"))")
+        return Group {
+            if compact {
+                metric(summary, detail: nil)
+            } else {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+                layout {
+                    metric(summary, detail: L("Этот месяц"))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    month
+                }
+            }
+        }
+    }
+
+    private var month: some View {
+        let calendar = WorkoutScheduler.trainingCalendar()
+        let today = calendar.startOfDay(for: Date())
+        let rows = StreakCalendarSheet.weeks(of: today, calendar: calendar)
+        let done = Set(profile.completionLog.map { calendar.startOfDay(for: $0.date) })
+        let weekdays = Set(profile.weekdays)
+        let monthCount = done.filter { calendar.isDate($0, equalTo: today, toGranularity: .month) }.count
+        return VStack(spacing: 6) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.self) { day in
+                        MonthDot(
+                            date: calendar.isDate(day, equalTo: today, toGranularity: .month) ? day : nil,
+                            today: today, isDone: done.contains(day),
+                            isTrainingDay: weekdays.contains(calendar.component(.weekday, from: day))
+                        )
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("Тренировок в этом месяце: \(monthCount)"))
+    }
+
+    private var goalContent: some View {
+        let goal = profile.weekGoal()
+        let detail = L("\(goal.done) из \(goal.target) \(RuPlural.word(goal.target, "тренировки", "тренировок", "тренировок"))")
+        return HStack(spacing: 12) {
+            if !compact {
+                ZStack {
+                    SegmentedRing(total: goal.target, filled: goal.done)
+                    Image(systemName: goal.done >= goal.target ? "checkmark" : "target")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+            }
+            metric(detail, detail: compact ? nil : profile.goalWeek().map { L("Неделя \($0.week) из \($0.total)") })
+        }
+    }
+
+    private func metric(_ value: String, detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value)
+                .font(.system(
+                    size: compact ? detailSize : (card == .streak ? streakSize : titleSize),
+                    weight: compact ? .regular : (card == .streak ? .black : .bold),
+                    design: Theme.fontDesign
+                ))
+                .foregroundStyle(compact ? Color.ink.opacity(0.68) : .ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Text(detail)
+                    .font(.system(size: detailSize, design: Theme.fontDesign))
+                    .foregroundStyle(Color.ink.opacity(0.58))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
