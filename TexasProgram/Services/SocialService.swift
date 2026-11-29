@@ -74,6 +74,7 @@ enum SocialKeychain {
 @MainActor
 final class SocialService {
     static let shared = SocialService()
+    static let isPreviewBuild = Bundle.main.object(forInfoDictionaryKey: "STRAINPreview") as? Bool == true
 
     private(set) var token: String?
     private(set) var me: SocialUser?
@@ -345,7 +346,7 @@ final class SocialService {
     /// вызовов подряд дают один расчёт — и уходит самое свежее, а не то,
     /// что было при первом вызове.
     func scheduleSync(from profile: ProgramProfile) {
-        guard let account = token else { return }
+        guard !Self.isPreviewBuild, let account = token else { return }
         syncTask?.cancel()
         let attached = profile.modelContext != nil
         syncTask = Task { [weak self] in
@@ -366,7 +367,8 @@ final class SocialService {
             encoder.outputFormatting = .sortedKeys
             guard let data = try? encoder.encode(patch) else { return }
             let fingerprint = data.base64EncodedString()
-            guard fingerprint != UserDefaults.standard.string(forKey: "social_sync_fingerprint") else { return }
+            let serverBehind = self.me.map { (patch.stats?.xp ?? 0) > ($0.xp ?? 0) } ?? false
+            guard serverBehind || fingerprint != UserDefaults.standard.string(forKey: "social_sync_fingerprint") else { return }
             if (try? await self.update(patch, for: account)) != nil, self.token == account, !Task.isCancelled {
                 UserDefaults.standard.set(fingerprint, forKey: "social_sync_fingerprint")
             }
@@ -749,7 +751,7 @@ final class SocialService {
     /// Идущая тренировка — друзьям. Одинаковое не шлём чаще раза в пять минут:
     /// этого хватает, чтобы статус на сервере не протух.
     func reportLive(_ live: SocialLive?) {
-        guard token != nil else { return }
+        guard !Self.isPreviewBuild, token != nil else { return }
         // Скрытая тренировка всё равно видна напарнику по совместной.
         let partnerOnly = !sharesLive && together.active != nil
         guard var live, sharesLive || partnerOnly else {
@@ -771,7 +773,7 @@ final class SocialService {
     func clearLive() async {
         liveTask?.cancel()
         lastLive = nil
-        guard token != nil else { return }
+        guard !Self.isPreviewBuild, token != nil else { return }
         let _: Empty? = try? await request("DELETE", "/me/live", requiresAuth: true)
     }
 

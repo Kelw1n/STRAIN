@@ -253,13 +253,15 @@ struct MainTabView: View {
             sessionManager.restoreIfNeeded(for: profile)
             // Лента: неотправленные посты — в путь, программа и медали — в профиль.
             SocialService.shared.flushOutbox()
+        }
+        .task(id: profile.profileID) {
+            await SocialService.shared.refreshMe()
+            guard !Task.isCancelled else { return }
             SocialService.shared.scheduleSync(from: profile)
-            Task {
-                await SocialService.shared.refreshMe()
-                await SocialService.shared.refreshUnread()
-                // Счёт в челленджах — по тренировкам, сделанным с прошлого запуска.
-                await ChallengeStore.shared.sync(profile)
-            }
+            await SocialService.shared.refreshUnread()
+            guard !Task.isCancelled else { return }
+            // Счёт в челленджах — по тренировкам, сделанным с прошлого запуска.
+            await ChallengeStore.shared.sync(profile)
         }
         // Остальные вкладки собираются заранее, по одной и в паузах: когда
         // ведёшь пальцем по панели, они открываются мгновенно, без сборки на лету.

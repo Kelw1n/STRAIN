@@ -49,6 +49,7 @@ struct ProfileTabView: View {
                             onLoadMore: { Task { await loadMore(me.username) } },
                             onPostChange: replace,
                             levelProfile: profile,
+                            localLevel: SocialService.isPreviewBuild ? nil : stats.level,
                             records: stats.records,
                             heatmap: stats.heatmap
                         )
@@ -56,6 +57,7 @@ struct ProfileTabView: View {
                     }
                     .refreshable {
                         await social.refreshMe()
+                        social.scheduleSync(from: profile)
                         await reloadPosts()
                     }
                     .task(id: "\(me.username)-\(social.feedVersion)") { await reloadPosts() }
@@ -158,6 +160,7 @@ final class ProfileStatsCache {
         let programs: [SocialProgramDay]
         let records: [SocialRecord]
         let heatmap: SocialHeatmap
+        let level: Int?
     }
 
     /// Всё, что читают медали, программа недели, рекорды и карта года.
@@ -171,6 +174,7 @@ final class ProfileStatsCache {
         let edits: [PlanEdit]
         let custom: CustomProgram?
         let bodyWeight: [BodyWeightEntry]
+        let awards: [ChallengeAward]
         let maxes: [Double]
         let cycle: Int
         let peaking: Bool
@@ -187,6 +191,7 @@ final class ProfileStatsCache {
             edits = profile.planEdits
             custom = profile.customProgram
             bodyWeight = profile.bodyWeightLog
+            awards = profile.challengeAwards
             maxes = [profile.squat5RM, profile.bench5RM, profile.deadlift5RM]
             cycle = profile.cycleNumber
             peaking = profile.isPeaking
@@ -207,7 +212,8 @@ final class ProfileStatsCache {
             achievedCount: progress.filter { $0.level > 0 }.count,
             programs: SocialProgramBuilder.days(for: profile),
             records: PersonalRecords.records(for: profile),
-            heatmap: TrainingHeatmap.build(for: profile, today: now)
+            heatmap: TrainingHeatmap.build(for: profile, today: now),
+            level: current.log.isEmpty && current.awards.isEmpty ? nil : Progression.level(for: profile).level
         )
         key = current
         cached = fresh
@@ -343,6 +349,7 @@ struct ProfileContent<Action: View>: View {
     /// Свой профиль программы: по нажатию на уровень — полный экран уровня
     /// с наградами месяцев. У чужого — его уровень и сравнение со своим.
     var levelProfile: ProgramProfile? = nil
+    var localLevel: Int? = nil
     /// Свои рекорды считаются на телефоне — свежие сразу после тренировки.
     /// У чужого — те, что прислало его приложение.
     var records: [SocialRecord]? = nil
@@ -402,12 +409,12 @@ struct ProfileContent<Action: View>: View {
             Text("@\(user.username)")
                 .font(.system(size: 28, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
-            if user.level != nil {
+            if let level = localLevel ?? user.level {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     showingLevel = true
                 } label: {
-                    LevelChip(level: user.level, large: true, opens: true)
+                    LevelChip(level: level, large: true, opens: true)
                 }
                 .buttonStyle(.pressable)
                 .accessibilityHint(L("Открыть уровень"))
@@ -447,7 +454,7 @@ struct ProfileContent<Action: View>: View {
             .accessibilityHint(user.avatar == nil ? "" : L("Открыть на весь экран"))
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
             .edgeBackSheet(isPresented: $showingLevel) {
-                if let levelProfile {
+                if localLevel != nil, let levelProfile {
                     LevelSheet(profile: levelProfile)
                 } else {
                     UserLevelSheet(user: user, myLevel: SocialService.shared.me?.level)
