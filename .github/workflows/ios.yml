@@ -76,7 +76,22 @@ jobs:
     # Запись — чтобы выложить IPA в релиз с прямой ссылкой.
     permissions:
       contents: write
+      actions: write
     steps:
+      # Отменяет и старые задания, созданные до появления concurrency выше.
+      - name: Cancel superseded iOS builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ios.yml/runs?branch=$GITHUB_REF_NAME&per_page=100" \
+            --jq '.workflow_runs[] | select(.status == "queued" or .status == "in_progress") | [.id, .head_sha] | @tsv' |
+          while IFS=$'\t' read -r run_id run_sha; do
+            if [[ "$run_id" != "$GITHUB_RUN_ID" && "$run_sha" != "$GITHUB_SHA" ]]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel" || echo "::warning::Could not cancel outdated iOS run $run_id (it may have just completed)."
+            fi
+          done
       - uses: actions/checkout@v4
       - name: Select Xcode
         # Самый свежий Xcode 26: только с его SDK на iOS 26 включается настоящее
