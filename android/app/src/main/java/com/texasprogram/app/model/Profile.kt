@@ -244,11 +244,14 @@ data class ProgramProfile(
                 // добавить после перестановки. sortedBy устойчива, поэтому свой
                 // ряд они сохранят.
                 val order = edits.lastOrNull { it.kind == PlanEditKind.ORDER }?.order
-                if (order != null) {
+                val sorted = if (order != null) {
                     val rank = order.withIndex().associate { (index, key) -> key to index }
-                    return@map day.copy(exercises = list.sortedBy { rank[it.key] ?: Int.MAX_VALUE })
-                }
-                day.copy(exercises = list)
+                    list.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
+                } else list
+                day.copy(exercises = sorted.map { exercise ->
+                    val group = edits.lastOrNull { it.kind == PlanEditKind.SUPERSET && exercise.key in it.order.orEmpty() }
+                    if (group == null) exercise else exercise.copy(supersetID = group.id)
+                })
             })
         })
     }

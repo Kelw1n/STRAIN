@@ -514,7 +514,7 @@ private fun TodaysWorkoutPreviewCard(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = ex.name,
+                        text = if (ex.supersetID == null) ex.name else "↔ ${ex.name}",
                         color = Theme.ink,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,

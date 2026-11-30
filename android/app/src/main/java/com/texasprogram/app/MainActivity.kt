@@ -554,6 +554,13 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
             // Панель скрывается в переписке, чтобы освободить место для ввода.
             val chrome = !SocialService.hidesTabBar
             AnimatedVisibility(
+                visible = chrome,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(120))
+            ) {
+                RebrnRestTimerCard(timer, Modifier.padding(bottom = 12.dp))
+            }
+            AnimatedVisibility(
                 visible = chrome && WorkoutSessionManager.isRunning && !WorkoutSessionManager.isPresented,
                 enter = fadeIn(tween(150)),
                 exit = fadeOut(tween(120))
@@ -561,13 +568,6 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                 MinimizedWorkoutBar()
             }
             // Карточка сама прячется и показывается с анимацией.
-            AnimatedVisibility(
-                visible = chrome,
-                enter = fadeIn(tween(150)),
-                exit = fadeOut(tween(120))
-            ) {
-                RebrnRestTimerCard(timer, Modifier.padding(bottom = 8.dp))
-            }
             AnimatedVisibility(
                 visible = chrome,
                 enter = fadeIn(tween(150)),

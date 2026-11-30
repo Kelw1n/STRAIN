@@ -713,6 +713,83 @@ object WorkoutSessionManager {
         save()
     }
 
+    fun joinSuperset(keys: Set<String>, profile: ProgramProfile, update: (ProgramProfile) -> Unit) {
+        val workout = activeWorkout ?: return
+        if (workout.week == ProgramProfile.FREE_WEEK || profile.isCompleted(workout.week, workout.day.number)) return
+        val selected = exercises.filter { it.key in keys && it.prescription.supersetID == null && it.prescription.splitNames.isEmpty() }
+        if (selected.size < 2) return
+        val first = exercises.indexOfFirst { it.key in keys }
+        val members = selected.map { it.key }
+        val group = "superset-" + java.util.UUID.randomUUID()
+        exercises.removeAll { it.key in members }
+        exercises.addAll(first.coerceAtMost(exercises.size), selected.map { it.copy(prescription = it.prescription.copy(supersetID = group)) })
+        var next = profile
+        for (week in editableWeeks(profile, workout)) {
+            next = next.copy(planEdits = next.planEdits + com.texasprogram.app.model.PlanEdit(
+                id = group, kind = com.texasprogram.app.model.PlanEditKind.SUPERSET,
+                day = workout.day.number, week = week, isPeaking = profile.isPeaking, order = members
+            ))
+            next = persistSupersetOrder(next, week, workout.day.number)
+        }
+        update(next)
+        SocialService.scheduleSync(next)
+        save()
+    }
+
+    fun splitSuperset(index: Int, profile: ProgramProfile, update: (ProgramProfile) -> Unit) {
+        val workout = activeWorkout ?: return
+        val exercise = exercises.getOrNull(index) ?: return
+        if (workout.week == ProgramProfile.FREE_WEEK || profile.isCompleted(workout.week, workout.day.number)) return
+        val weeks = editableWeeks(profile, workout)
+        var next = profile
+        val group = exercise.prescription.supersetID
+        if (group != null) {
+            val members = exercises.filter { it.prescription.supersetID == group }.map { it.key }.toSet()
+            for (i in exercises.indices) {
+                if (exercises[i].prescription.supersetID == group)
+                    exercises[i] = exercises[i].copy(prescription = exercises[i].prescription.copy(supersetID = null))
+            }
+            next = next.copy(planEdits = next.planEdits.filterNot {
+                it.kind == com.texasprogram.app.model.PlanEditKind.SUPERSET && it.day == workout.day.number &&
+                    it.isPeaking == profile.isPeaking && (it.week == null || it.week in weeks) &&
+                    it.order.orEmpty().any { key -> key in members }
+            })
+        } else {
+            val names = exercise.prescription.splitNames
+            if (names.size < 2 || exercise.doneCount > 0) return
+            val prescriptions = names.map { name ->
+                ExercisePrescription(name = name, sets = exercise.sets.size, reps = exercise.prescription.reps,
+                    load = exercise.prescription.load, isOptional = true, id = "custom-" + java.util.UUID.randomUUID())
+            }
+            val edits = weeks.flatMap { week -> prescriptions.mapIndexed { offset, prescription ->
+                com.texasprogram.app.model.PlanEdit(id = prescription.key,
+                    kind = if (offset == 0) com.texasprogram.app.model.PlanEditKind.REPLACE else com.texasprogram.app.model.PlanEditKind.ADD,
+                    day = workout.day.number, week = week, isPeaking = profile.isPeaking,
+                    targetKey = if (offset == 0) exercise.key else null, name = prescription.name,
+                    sets = prescription.sets, reps = prescription.reps,
+                    kilograms = (prescription.load as? LoadPrescription.Kilograms)?.value,
+                    loadText = if (prescription.load is LoadPrescription.Kilograms) null else prescription.load.displayText)
+            } }
+            next = next.copy(planEdits = next.planEdits + edits)
+            val states = prescriptions.map { buildExercise(it, next, workout, rest = exercise.restSeconds) }
+            exercises.removeAt(index)
+            exercises.addAll(index, states)
+            for (week in weeks) next = persistSupersetOrder(next, week, workout.day.number)
+        }
+        update(next)
+        SocialService.scheduleSync(next)
+        save()
+    }
+
+    private fun persistSupersetOrder(profile: ProgramProfile, week: Int, day: Int): ProgramProfile =
+        profile.copy(planEdits = profile.planEdits.filterNot {
+            it.kind == com.texasprogram.app.model.PlanEditKind.ORDER && it.week == week && it.day == day && it.isPeaking == profile.isPeaking
+        } + com.texasprogram.app.model.PlanEdit(kind = com.texasprogram.app.model.PlanEditKind.ORDER,
+            day = day, week = week, isPeaking = profile.isPeaking, order = exercises.map { it.key }))
+
+    private fun editableWeeks(profile: ProgramProfile, workout: ScheduledWorkout): List<Int> =
+        profile.workoutPlan.weeks.map { it.number }.filter { it >= workout.week && !profile.isCompleted(it, workout.day.number) }
+
     fun setRestDuration(seconds: Int) {
         val idx = customRestTargetExerciseIndex ?: return
         exercises.getOrNull(idx)?.let { exercises[idx] = it.copy(restSeconds = seconds) }

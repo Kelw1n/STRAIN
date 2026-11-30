@@ -18,7 +18,8 @@ enum class PlanEditKind {
     @SerialName("hide") HIDE,
 
     /// Свой порядок упражнений внутри дня.
-    @SerialName("order") ORDER
+    @SerialName("order") ORDER,
+    @SerialName("superset") SUPERSET
 }
 
 /// Насколько далеко расходится правка.
@@ -101,6 +102,7 @@ data class PlanEdit(
             PlanEditKind.REPLACE -> "Заменено на «$name»"
             PlanEditKind.ADD -> "Добавлено «$name»"
             PlanEditKind.ORDER -> "Свой порядок"
+            PlanEditKind.SUPERSET -> "Суперсет"
         }
 
     val detail: String

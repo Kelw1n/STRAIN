@@ -275,7 +275,7 @@ struct WorkoutHubView: View {
             VStack(spacing: 8) {
                 ForEach(exercises) { ex in
                     HStack(spacing: 12) {
-                        Image(systemName: "dumbbell.fill")
+                        Image(systemName: ex.supersetID == nil ? "dumbbell.fill" : "link")
                             .font(.system(size: 13))
                             .foregroundStyle(Theme.accent)
                             .frame(width: 24)

@@ -10,6 +10,8 @@ enum PlanEditKind: String, Codable, Sendable {
     case hide
     /// Свой порядок упражнений внутри дня.
     case order
+    /// Упражнения связаны в суперсет; их подходы и идентификаторы остаются отдельными.
+    case superset
 }
 
 /// Насколько далеко расходится правка.
@@ -126,6 +128,7 @@ struct PlanEdit: Codable, Equatable, Hashable, Identifiable, Sendable {
         case .replace: return "Заменено на «\(name)»"
         case .add: return "Добавлено «\(name)»"
         case .order: return "Свой порядок"
+        case .superset: return "Суперсет"
         }
     }
 }

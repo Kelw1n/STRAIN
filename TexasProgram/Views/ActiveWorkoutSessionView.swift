@@ -44,7 +44,7 @@ struct ActiveWorkoutSessionView: View {
                 // Карточка отдыха в стиле REBRN
                 if restTimer.isRunning {
                     RebrnRestTimerCard()
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 12)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
@@ -154,14 +154,6 @@ struct ActiveWorkoutSessionView: View {
 
                 SessionClock(size: 26)
             }
-        }
-
-        ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button(L("Готово")) {
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            }
-            .font(.body.weight(.bold))
         }
 
         ToolbarItem(placement: .topBarTrailing) {
@@ -441,6 +433,7 @@ private struct ExerciseSessionCard: View {
     @GestureState private var holding = false
     /// Только что добавленный подход: его номер пару секунд пульсирует, а под
     /// кнопкой — подсказка, как убрать лишний (первые три раза).
+    @State private var grouping = false
     @State private var warmUpSaveFailed = false
     @State private var justAdded: UUID?
     @State private var showsDeleteHint = false
@@ -450,6 +443,17 @@ private struct ExerciseSessionCard: View {
 
     private var manager: WorkoutSessionManager { .shared }
     private var doneCount: Int { exercise.sets.filter(\.isDone).count }
+    private var workoutIsCompleted: Bool {
+        guard let workout = manager.activeWorkout else { return true }
+        return profile.isCompleted(week: workout.week, day: workout.day.number)
+    }
+    private var groupLabel: String {
+        let groups = manager.exercises.compactMap { $0.prescription.supersetID }.reduce(into: [String]()) { groups, id in
+            if !groups.contains(id) { groups.append(id) }
+        }
+        let number = groups.firstIndex(of: exercise.prescription.supersetID ?? "").map { $0 + 1 } ?? 1
+        return "Суперсет \(number)"
+    }
     var body: some View {
         let warmUp = exercise.warmUpSteps
         VStack(alignment: .leading, spacing: 14) {
@@ -473,6 +477,9 @@ private struct ExerciseSessionCard: View {
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(Theme.accent.opacity(lifted ? 0.7 : 0), lineWidth: 1.5)
+        }
+        .edgeBackSheet(isPresented: $grouping) {
+            SupersetSelectionView(profile: profile, initialID: exercise.id)
         }
         .onChange(of: holding) { _, isHolding in
             // Жест отменила система (звонок, уведомление) — onEnded не придёт.
@@ -498,6 +505,11 @@ private struct ExerciseSessionCard: View {
                         .foregroundStyle(.ink)
                         .lineLimit(compact ? 1 : 2)
                         .minimumScaleFactor(0.85)
+                    if exercise.prescription.supersetID != nil && !compact {
+                        Label(groupLabel, systemImage: "link")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
                     if !compact {
                         // Отдых — под названием, как в REBRN: справа он отнимал место,
                         // и «Приседания» рвались посреди слова.
@@ -588,6 +600,23 @@ private struct ExerciseSessionCard: View {
 
     private var menu: some View {
         Menu {
+            if manager.activeWorkout?.week != ProgramProfile.freeWeek && !workoutIsCompleted {
+                if exercise.prescription.supersetID != nil || exercise.prescription.splitNames.count >= 2 {
+                    Button {
+                        withAnimation(Motion.reorder) { manager.splitSuperset(at: index, profile: profile) }
+                    } label: {
+                        Label(L("Разделить суперсет"), systemImage: "link.badge.plus")
+                    }
+                    .disabled(exercise.prescription.supersetID == nil && doneCount > 0)
+                    if exercise.prescription.supersetID == nil && doneCount > 0 {
+                        Text(L("Разделение доступно до выполнения подходов"))
+                    }
+                } else {
+                    Button { grouping = true } label: {
+                        Label(L("Объединить в суперсет"), systemImage: "link")
+                    }
+                }
+            }
             Button {
                 withAnimation(Motion.reorder) { manager.addSet(to: index, profile: profile) }
             } label: {
@@ -1166,19 +1195,13 @@ private struct SetNumberField: View {
     let onCommit: (Double) -> Void
 
     @State private var text = ""
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
 
     var body: some View {
-        TextField("0", text: $text)
-            .keyboardType(isDecimal ? .decimalPad : .numberPad)
-            .multilineTextAlignment(.center)
-            .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
-            .monospacedDigit()
-            // План — приглушённым, факт — белым, как у REBRN.
-            .foregroundStyle(isDone || focused ? Color.ink : Color.ink.opacity(0.6))
-            .focused($focused)
+        SessionNumberInput(text: $text, focused: $focused, decimal: isDecimal,
+                           ink: isDone || focused ? Color.ink : Color.ink.opacity(0.6), label: accessibilityName)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(Color.tone(focused ? 0.19 : 0.14), in: shape)
             .overlay(shape.strokeBorder(Theme.accent, lineWidth: 1.5).opacity(focused ? 1 : 0))
@@ -1323,5 +1346,121 @@ private struct HoldToDragGesture: UIGestureRecognizerRepresentable {
 
     final class Coordinator {
         var startY: CGFloat = 0
+    }
+}
+
+/// Поле UIKit позволяет закрепить панель на самой клавиатуре, без плавающей капсулы iOS 26.
+private struct SessionNumberInput: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var focused: Bool
+    let decimal: Bool
+    let ink: Color
+    let label: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.delegate = context.coordinator
+        field.placeholder = "0"
+        field.textAlignment = .center
+        field.font = .monospacedDigitSystemFont(ofSize: 17, weight: .bold)
+        field.keyboardType = decimal ? .decimalPad : .numberPad
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let accessory = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
+        accessory.autoresizingMask = [.flexibleWidth]
+        let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        material.translatesAutoresizingMaskIntoConstraints = false
+        accessory.addSubview(material)
+        let button = UIButton(type: .system)
+        button.setTitle(L("Готово"), for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
+        button.tintColor = UIColor(Theme.accent)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.addTarget(context.coordinator, action: #selector(Coordinator.done), for: .touchUpInside)
+        accessory.addSubview(button)
+        NSLayoutConstraint.activate([
+            material.leadingAnchor.constraint(equalTo: accessory.leadingAnchor),
+            material.trailingAnchor.constraint(equalTo: accessory.trailingAnchor),
+            material.topAnchor.constraint(equalTo: accessory.topAnchor),
+            material.bottomAnchor.constraint(equalTo: accessory.bottomAnchor),
+            button.trailingAnchor.constraint(equalTo: accessory.trailingAnchor, constant: -16),
+            button.topAnchor.constraint(equalTo: accessory.topAnchor),
+            button.bottomAnchor.constraint(equalTo: accessory.bottomAnchor),
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
+        ])
+        field.inputAccessoryView = accessory
+        context.coordinator.field = field
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.parent = self
+        if field.text != text { field.text = text }
+        field.textColor = UIColor(ink)
+        field.tintColor = UIColor(Theme.accent)
+        field.accessibilityLabel = label
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: SessionNumberInput
+        weak var field: UITextField?
+        init(_ parent: SessionNumberInput) { self.parent = parent }
+        @objc func changed(_ sender: UITextField) { parent.text = sender.text ?? "" }
+        @objc func done() { field?.resignFirstResponder() }
+        func textFieldDidBeginEditing(_ textField: UITextField) { parent.focused = true }
+        func textFieldDidEndEditing(_ textField: UITextField) { parent.focused = false }
+    }
+}
+
+private struct SupersetSelectionView: View {
+    @Environment(\.dismiss) private var dismiss
+    let profile: ProgramProfile
+    let initialID: String
+    @State private var selected: Set<String> = []
+    private var candidates: [ActiveExerciseState] {
+        WorkoutSessionManager.shared.exercises.filter { $0.prescription.supersetID == nil && $0.prescription.splitNames.isEmpty }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(candidates) { exercise in
+                        Button {
+                            if exercise.id != initialID {
+                                if !selected.insert(exercise.id).inserted { selected.remove(exercise.id) }
+                            }
+                        } label: {
+                            HStack {
+                                Text(exercise.prescription.name).foregroundStyle(Color.ink)
+                                Spacer()
+                                Image(systemName: selected.contains(exercise.id) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected.contains(exercise.id) ? Theme.accent : Color.secondary)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityAddTraits(selected.contains(exercise.id) ? .isSelected : [])
+                    }
+                } footer: {
+                    Text(L("У каждого упражнения останутся свои веса и подходы. Изменение сохранится для этого дня в следующих неделях плана."))
+                }
+            }
+            .navigationTitle(L("Объединить в суперсет"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Объединить")) {
+                        WorkoutSessionManager.shared.joinSuperset(selected, profile: profile)
+                        dismiss()
+                    }
+                    .disabled(selected.count < 2)
+                }
+            }
+            .onAppear { selected = [initialID] }
+        }
     }
 }

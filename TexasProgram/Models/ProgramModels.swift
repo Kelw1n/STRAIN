@@ -212,9 +212,17 @@ struct ExercisePrescription: Identifiable, Equatable, Hashable, Codable, Sendabl
     let isOptional: Bool
     /// Номер тренировки в волне «Жим 14», если упражнение — часть жимовой волны.
     let benchSession: Int?
+    var supersetID: String? = nil
 
-    init(id: String? = nil, name: String, sets: Int, reps: String, load: LoadPrescription, isOptional: Bool = false, benchSession: Int? = nil) {
-        self.id = id ?? name; self.name = name; self.sets = sets; self.reps = reps; self.load = load; self.isOptional = isOptional; self.benchSession = benchSession
+    /// Старые планы хранили два движения в одном названии.
+    var splitNames: [String] {
+        guard name.localizedCaseInsensitiveContains("суперсет"), name.contains("+") else { return [] }
+        let title = name.components(separatedBy: ":").last ?? name
+        return title.components(separatedBy: "+").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).localizedCapitalized }.filter { !$0.isEmpty }
+    }
+
+    init(id: String? = nil, name: String, sets: Int, reps: String, load: LoadPrescription, isOptional: Bool = false, benchSession: Int? = nil, supersetID: String? = nil) {
+        self.id = id ?? name; self.name = name; self.sets = sets; self.reps = reps; self.load = load; self.isOptional = isOptional; self.benchSession = benchSession; self.supersetID = supersetID
     }
 
     /// Число повторов из плана. У диапазона «8-10» берём нижнюю границу:
@@ -559,6 +567,12 @@ final class ProgramProfile {
                         }
                         .map(\.element)
                 }
+                for edit in edits where edit.kind == .superset {
+                    let members = Set(edit.order ?? [])
+                    for index in list.indices where members.contains(list[index].id) {
+                        list[index].supersetID = edit.id
+                    }
+                }
                 return WorkoutDayPlan(id: day.id, number: day.number, title: day.title, exercises: list)
             })
         }
@@ -805,7 +819,8 @@ final class ProgramProfile {
                         reps: exercise.reps,
                         load: .kilograms(ProgramCalculator.roundToPlate(value * factor)),
                         isOptional: exercise.isOptional,
-                        benchSession: exercise.benchSession
+                        benchSession: exercise.benchSession,
+                        supersetID: exercise.supersetID
                     )
                 })
             })
@@ -1234,7 +1249,8 @@ final class ProgramProfile {
                         reps: exercise.reps,
                         load: .kilograms(rounded),
                         isOptional: exercise.isOptional,
-                        benchSession: exercise.benchSession
+                        benchSession: exercise.benchSession,
+                        supersetID: exercise.supersetID
                     )
                 })
             })
@@ -1856,7 +1872,8 @@ final class ProgramProfile {
                 sets: wave.sets.count,
                 reps: wave.repsText,
                 load: .repRange(wave.weightsText),
-                benchSession: wave.id
+                benchSession: wave.id,
+                supersetID: exercise.supersetID
             )
         }
     }

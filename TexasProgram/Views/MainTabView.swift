@@ -159,10 +159,11 @@ struct MainTabView: View {
     }
 
     private var workoutAccessories: some View {
-        VStack(spacing: 8) {
-            if showsMinimizedWorkout && !usesSystemWorkoutAccessory { MinimizedWorkoutBar(profile: profile) }
+        VStack(spacing: 12) {
             if restTimer.isRunning && !AppChrome.shared.hidesTabBar { RebrnRestTimerCard() }
+            if showsMinimizedWorkout && !usesSystemWorkoutAccessory { MinimizedWorkoutBar(profile: profile) }
         }
+        .padding(.bottom, restTimer.isRunning && !AppChrome.shared.hidesTabBar ? 12 : 0)
     }
 
     private func nativeAccountContext(for tab: MainTabItem) -> AccountNavigationContext {
@@ -223,14 +224,13 @@ struct MainTabView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Панель скрывается в переписке, чтобы освободить место для ввода.
-            VStack(spacing: 8) {
-                if showsMinimizedWorkout {
-                    MinimizedWorkoutBar(profile: profile)
-                        .transition(.opacity)
-                }
-
+            VStack(spacing: 12) {
                 if restTimer.isRunning && !AppChrome.shared.hidesTabBar {
                     RebrnRestTimerCard()
+                        .transition(.opacity)
+                }
+                if showsMinimizedWorkout {
+                    MinimizedWorkoutBar(profile: profile)
                         .transition(.opacity)
                 }
 

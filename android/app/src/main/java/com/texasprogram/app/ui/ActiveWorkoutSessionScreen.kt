@@ -375,6 +375,9 @@ private class SessionActions(
         manager.swapExercise(ex, suggestion, scope, it, update)
     }
 
+    fun joinSuperset(keys: Set<String>) = withProfile { manager.joinSuperset(keys, it, update) }
+    fun splitSuperset(index: Int) = withProfile { manager.splitSuperset(index, it, update) }
+
     fun currentProfile(): ProgramProfile? = profile()
 
     fun step(name: String): Double = profile()?.weightStep(name) ?: com.texasprogram.app.model.AccessoryHint.STEP
@@ -941,7 +944,9 @@ private fun ExerciseHeader(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var stepMenuExpanded by remember { mutableStateOf(false) }
+    var grouping by remember { mutableStateOf(false) }
     val name = exercise.prescription.name
+    if (grouping) SupersetSelectionDialog(exercise.key, actions) { grouping = false }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -964,6 +969,10 @@ private fun ExerciseHeader(
                 maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!compact && exercise.prescription.supersetID != null) {
+                val groups = WorkoutSessionManager.exercises.mapNotNull { it.prescription.supersetID }.distinct()
+                Text("Суперсет ${groups.indexOf(exercise.prescription.supersetID) + 1}", color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
             if (!compact) {
                 // Отдых — под названием, как в REBRN: справа он отнимал место,
                 // и длинные названия рвались посреди слова.
@@ -1009,6 +1018,24 @@ private fun ExerciseHeader(
                     onDismissRequest = { menuExpanded = false },
                     modifier = Modifier.background(Theme.tone(0xFF1C1C1F))
                 ) {
+                    val workout = WorkoutSessionManager.activeWorkout
+                    val canEditPlan = workout != null && workout.week != ProgramProfile.FREE_WEEK &&
+                        actions.currentProfile()?.isCompleted(workout.week, workout.day.number) == false
+                    if (canEditPlan) {
+                        if (exercise.prescription.supersetID != null || exercise.prescription.splitNames.size >= 2) {
+                            DropdownMenuItem(
+                                text = { Text(if (exercise.prescription.supersetID == null && exercise.doneCount > 0)
+                                    "Разделить до выполнения подходов" else "Разделить суперсет") },
+                                enabled = exercise.prescription.supersetID != null || exercise.doneCount == 0,
+                                onClick = { menuExpanded = false; actions.splitSuperset(index) }
+                            )
+                        } else {
+                            MenuItem("Объединить в суперсет", Icons.Filled.Add) {
+                                menuExpanded = false
+                                grouping = true
+                            }
+                        }
+                    }
                     MenuItem("Добавить подход", Icons.Filled.Add) {
                         menuExpanded = false
                         actions.addSet(index)
@@ -1806,5 +1833,40 @@ private fun WorkoutNoteDialog(initialNote: String, onSave: (String) -> Unit, onD
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Отмена", color = Theme.ink.copy(alpha = 0.6f)) }
         }
+    )
+}
+
+@Composable
+private fun SupersetSelectionDialog(initialKey: String, actions: SessionActions, onDismiss: () -> Unit) {
+    var selected by remember(initialKey) { mutableStateOf(setOf(initialKey)) }
+    val candidates = WorkoutSessionManager.exercises.filter { it.prescription.supersetID == null && it.prescription.splitNames.isEmpty() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Theme.tone(0xFF1C1C1F),
+        title = { Text("Объединить в суперсет", color = Theme.ink) },
+        text = {
+            Column {
+                Text("Веса и подходы останутся отдельными. Изменение сохранится для этого дня в следующих неделях плана.", color = Theme.ink.copy(alpha = 0.65f))
+                LazyColumn {
+                    itemsIndexed(candidates, key = { _, ex -> ex.id }) { _, ex ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            if (ex.key != initialKey) selected = if (ex.key in selected) selected - ex.key else selected + ex.key
+                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(
+                                checked = ex.key in selected,
+                                onCheckedChange = if (ex.key == initialKey) null else { checked -> selected = if (checked) selected + ex.key else selected - ex.key }
+                            )
+                            Text(ex.prescription.name, color = Theme.ink, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = selected.size >= 2, onClick = { actions.joinSuperset(selected); onDismiss() }) {
+                Text("Объединить", color = if (selected.size >= 2) Theme.accent else Color.Gray)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Theme.ink) } }
     )
 }

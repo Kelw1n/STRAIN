@@ -187,8 +187,15 @@ data class ExercisePrescription(
     val benchSession: Int? = null,
     /// Только у своих упражнений: имя можно поменять, а отметки подходов
     /// должны остаться на месте, поэтому у них отдельный идентификатор.
-    val id: String? = null
+    val id: String? = null,
+    val supersetID: String? = null
 ) {
+    val splitNames: List<String>
+        get() = if (name.contains("суперсет", ignoreCase = true) && name.contains('+'))
+            name.substringAfterLast(':').split('+').map { part ->
+                part.trim().replaceFirstChar { it.titlecase(java.util.Locale.getDefault()) }
+            }.filter { it.isNotBlank() } else emptyList()
+
     /// Ключ идентичности. У упражнений программы это имя — так отметки,
     /// сохранённые до появления правок, продолжают находиться.
     val key: String get() = id ?: name

@@ -640,6 +640,80 @@ final class WorkoutSessionManager {
         save()
     }
 
+    /// Суперсет хранит связь, а не общий вес: идентификаторы и журналы движений не меняются.
+    func joinSuperset(_ ids: Set<String>, profile: ProgramProfile) {
+        guard let workout = activeWorkout, workout.week != ProgramProfile.freeWeek,
+              !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
+        let selected = exercises.filter { ids.contains($0.id) && $0.prescription.supersetID == nil && $0.prescription.splitNames.isEmpty }
+        guard selected.count >= 2, let first = exercises.firstIndex(where: { ids.contains($0.id) }) else { return }
+        let groupID = "superset-" + UUID().uuidString
+        let memberIDs = selected.map(\.id)
+        exercises.removeAll { memberIDs.contains($0.id) }
+        var grouped = selected
+        for index in grouped.indices { grouped[index].prescription.supersetID = groupID }
+        exercises.insert(contentsOf: grouped, at: min(first, exercises.count))
+        for week in editableWeeks(profile: profile, workout: workout) {
+            profile.planEdits.append(PlanEdit(id: groupID, kind: .superset, day: workout.day.number,
+                week: week, isPeaking: profile.isPeaking, order: memberIDs))
+            persistSupersetOrder(profile: profile, week: week, day: workout.day.number)
+        }
+        SocialService.shared.scheduleSync(from: profile)
+        save()
+    }
+
+    func splitSuperset(at index: Int, profile: ProgramProfile) {
+        guard exercises.indices.contains(index), let workout = activeWorkout,
+              workout.week != ProgramProfile.freeWeek,
+              !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
+        let exercise = exercises[index]
+        let weeks = editableWeeks(profile: profile, workout: workout)
+        if let group = exercise.prescription.supersetID {
+            let members = exercises.filter { $0.prescription.supersetID == group }.map(\.id)
+            for i in exercises.indices where exercises[i].prescription.supersetID == group {
+                exercises[i].prescription.supersetID = nil
+            }
+            profile.planEdits.removeAll {
+                $0.kind == .superset && $0.day == workout.day.number && $0.isPeaking == profile.isPeaking
+                    && ($0.week == nil || weeks.contains($0.week!)) && !Set($0.order ?? []).isDisjoint(with: members)
+            }
+        } else {
+            let names = exercise.prescription.splitNames
+            // Нельзя приписать общий уже выполненный подход одному из двух движений.
+            guard names.count >= 2, !exercise.sets.contains(where: \.isDone) else { return }
+            let prescriptions = names.map { name in
+                ExercisePrescription(id: "custom-" + UUID().uuidString, name: name, sets: exercise.sets.count,
+                    reps: exercise.prescription.reps, load: exercise.prescription.load, isOptional: true)
+            }
+            for week in weeks {
+                for (offset, prescription) in prescriptions.enumerated() {
+                    let kg: Double?
+                    if case .kilograms(let value) = prescription.load { kg = value } else { kg = nil }
+                    profile.planEdits.append(PlanEdit(id: prescription.id, kind: offset == 0 ? .replace : .add,
+                        day: workout.day.number, week: week, isPeaking: profile.isPeaking,
+                        targetID: offset == 0 ? exercise.id : nil, name: prescription.name,
+                        sets: prescription.sets, reps: prescription.reps, kilograms: kg,
+                        loadText: kg == nil ? prescription.load.displayText : nil))
+                }
+            }
+            let states = prescriptions.map { activeState(for: $0, profile: profile, workout: workout, rest: exercise.restSeconds) }
+            exercises.replaceSubrange(index...index, with: states)
+            for week in weeks { persistSupersetOrder(profile: profile, week: week, day: workout.day.number) }
+        }
+        SocialService.shared.scheduleSync(from: profile)
+        save()
+    }
+
+    private func persistSupersetOrder(profile: ProgramProfile, week: Int, day: Int) {
+        profile.planEdits.removeAll { $0.kind == .order && $0.week == week && $0.day == day && $0.isPeaking == profile.isPeaking }
+        profile.planEdits.append(PlanEdit(kind: .order, day: day, week: week, isPeaking: profile.isPeaking, order: exercises.map(\.id)))
+    }
+
+    private func editableWeeks(profile: ProgramProfile, workout: ScheduledWorkout) -> [Int] {
+        profile.workoutPlan.weeks.map(\.number).filter {
+            $0 >= workout.week && !profile.isCompleted(week: $0, day: workout.day.number)
+        }
+    }
+
     func setRestDuration(_ seconds: Int) {
         if let idx = customRestTargetExerciseIndex, exercises.indices.contains(idx) {
             exercises[idx].restSeconds = seconds
