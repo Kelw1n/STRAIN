@@ -685,7 +685,7 @@ struct NutritionView: View {
                     .buttonStyle(.pressable)
                     .contextMenu {
                         Button(role: .destructive) {
-                            withAnimation(Motion.snappy) { store.remove(entry) }
+                            withAnimation(Motion.snappy) { _ = store.remove(entry) }
                         } label: {
                             Label(L("Удалить"), systemImage: "trash")
                         }
