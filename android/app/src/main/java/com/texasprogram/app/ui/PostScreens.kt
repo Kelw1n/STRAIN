@@ -911,9 +911,8 @@ private fun CommentInput(
 ) {
     val inputStyle = MaterialTheme.typography.bodyLarge.copy(color = Theme.ink)
     val canSend = !sending && text.isNotBlank()
-    Column(Modifier.fillMaxWidth().background(Theme.canvas)) {
-        HorizontalDivider(color = Theme.ink.copy(alpha = 0.08f))
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             replyingTo?.let { reply ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {

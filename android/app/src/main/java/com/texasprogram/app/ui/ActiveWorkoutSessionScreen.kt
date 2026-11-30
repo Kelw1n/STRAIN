@@ -219,14 +219,14 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier) {
         label = "pulsePhase"
     )
     val total = WorkoutSessionManager.totalSetsCount
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(20.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             // Снизу зазор побольше: линза выбранной вкладки выпирает над панелью
             // и иначе налезала на плашку — выглядело, будто кнопки слились.
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp)
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp)
             .pressable {
                 haptics.medium()
                 WorkoutSessionManager.expand()
@@ -265,11 +265,11 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier) {
 
         Column(Modifier.weight(1f)) {
             Text(
-                text = workout.fullTitle,
+                text = "${workout.weekdayName.lowercase().replaceFirstChar { it.titlecase() }} · ${workout.day.title}",
                 color = Theme.ink,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(

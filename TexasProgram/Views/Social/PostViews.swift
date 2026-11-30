@@ -607,7 +607,7 @@ struct PostDetailView: View {
         }
         .background(Color.canvas.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if social.isSignedIn { composer.socialInputSurface() }
+            if social.isSignedIn { composer }
         }
         .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $sharing) {

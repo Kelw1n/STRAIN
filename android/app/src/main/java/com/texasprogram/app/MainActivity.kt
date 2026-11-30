@@ -527,7 +527,8 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                 MainTabItem.PROFILE -> ProfileTabScreen(
                     profile = profile,
                     contentPadding = contentPadding,
-                    onSettings = { showSettings = true }
+                    onSettings = { showSettings = true },
+                    onUpdateProfile = { updated -> store.updateActive { current -> if (current.id == updated.id) updated else current } }
                 )
             }
         }

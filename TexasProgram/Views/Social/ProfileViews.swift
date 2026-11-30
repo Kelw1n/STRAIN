@@ -382,7 +382,7 @@ struct ProfileContent<Action: View>: View {
         VStack(spacing: 18) {
             header
             HStack {
-                SocialStat(value: "\(user.workouts)", title: "Тренировки")
+                SocialStat(value: "\(user.workouts)", title: "Опубликовано")
                 Button { path.append(FeedRoute.followers(user.username)) } label: {
                     SocialStat(value: "\(user.followers)", title: "Подписчики")
                 }
@@ -394,7 +394,9 @@ struct ProfileContent<Action: View>: View {
             }
             primaryAction()
             if let shown = heatmap ?? user.heatmap {
-                ProfileHeatmapCard(levels: TrainingHeatmap.levels(shown))
+                let today = Date()
+                ProfileHeatmapCard(levels: TrainingHeatmap.levels(shown, today: today), today: today,
+                                   profile: user.isMe ? levelProfile : nil)
             }
             achievementsCard
             recordsCard

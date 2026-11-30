@@ -1,4 +1,9 @@
 package com.texasprogram.app.ui
+import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.CompletionRecord
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.TextButton
 
 import com.texasprogram.app.service.LocalizedDateFormat
 import com.texasprogram.app.service.L10n
@@ -62,23 +67,26 @@ internal fun heatmapColor(level: Int): Color = when (level) {
 }
 
 private fun heatmapWord(level: Int): String = when (level) {
-    1 -> "лёгкая тренировка"
-    2 -> "тренировка"
-    3 -> "тяжёлая тренировка"
-    4 -> "очень тяжёлая тренировка"
+    1 -> "тренировка"
+    2 -> "средний объём"
+    3 -> "объём выше обычного"
+    4 -> "высокий объём"
     else -> "отдых"
 }
 
 /// Год тренировок клеточками, как на GitHub: колонка — неделя с понедельника,
 /// свежие справа. Чем тяжелее день, тем ярче клеточка. Нажатие — какой это день.
 @Composable
-fun ProfileHeatmapCard(levels: List<Int>, today: LocalDate = LocalDate.now()) {
+fun ProfileHeatmapCard(
+    levels: List<Int>, today: LocalDate = LocalDate.now(),
+    records: List<CompletionRecord> = emptyList(), onEditDate: ((CompletionRecord) -> Unit)? = null
+) {
     val count = TrainingHeatmap.visibleCount(today)
     val cells = remember(levels, count) { levels.takeLast(count) }
     val columns = (cells.size + 6) / 7
     val workouts = TrainingHeatmap.workouts(levels)
-    val label = "$workouts ${RuPlural.word(workouts, "тренировка", "тренировки", "тренировок")}"
-    var selected by remember(cells) { mutableStateOf<Int?>(null) }
+    val label = "$workouts ${RuPlural.word(workouts, "день", "дня", "дней")}"
+    var selected by remember(cells, today) { mutableStateOf<Int?>(null) }
     val haptics = rememberHapticEngine()
     // Подпись месяца над колонкой, с которой он начинается.
     val months = remember(count, today) {
@@ -162,9 +170,28 @@ fun ProfileHeatmapCard(levels: List<Int>, today: LocalDate = LocalDate.now()) {
         val chosen = selected
         if (chosen != null && chosen in cells.indices) {
             val day = today.minusDays((cells.size - 1 - chosen).toLong())
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(heatmapColor(cells[chosen])))
-                Text("${heatmapDay.format(day)} — ${heatmapWord(cells[chosen])}", color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.padding(top = 3.dp).size(12.dp).clip(RoundedCornerShape(3.dp)).background(heatmapColor(cells[chosen])))
+                    Text("${heatmapDay.format(day)} — ${heatmapWord(cells[chosen])}", color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                }
+                if (onEditDate != null) {
+                    Text("По истории завершённых тренировок", color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp)
+                    val selectedRecords = records.filter { it.epochDay == day.toEpochDay() && it.week != ProgramProfile.FREE_WEEK }
+                    if (selectedRecords.isNotEmpty()) {
+                        var menu by remember(day) { mutableStateOf(false) }
+                        Box {
+                            TextButton(onClick = { if (selectedRecords.size == 1) onEditDate(selectedRecords.first()) else menu = true }) {
+                                Text("Исправить дату", color = Theme.accent)
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                selectedRecords.forEach { record ->
+                                    DropdownMenuItem(text = { Text("Неделя ${record.week} · день ${record.day}") }, onClick = { menu = false; onEditDate(record) })
+                                }
+                            }
+                        }
+                    }
+                }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

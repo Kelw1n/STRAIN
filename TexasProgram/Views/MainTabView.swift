@@ -151,9 +151,16 @@ struct MainTabView: View {
         })
     }
 
+    private var usesSystemWorkoutAccessory: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { return true }
+        #endif
+        return false
+    }
+
     private var workoutAccessories: some View {
         VStack(spacing: 8) {
-            if showsMinimizedWorkout { MinimizedWorkoutBar(profile: profile) }
+            if showsMinimizedWorkout && !usesSystemWorkoutAccessory { MinimizedWorkoutBar(profile: profile) }
             if restTimer.isRunning && !AppChrome.shared.hidesTabBar { RebrnRestTimerCard() }
         }
     }
@@ -191,6 +198,7 @@ struct MainTabView: View {
                 .toolbar(AppChrome.shared.hidesTabBar ? .hidden : .visible, for: .tabBar)
             }
         }
+        .modifier(SystemWorkoutAccessory(profile: profile, enabled: showsMinimizedWorkout))
     }
 
     private var legacyTabs: some View {
@@ -1606,5 +1614,24 @@ private struct AccountNavigation: ViewModifier {
 extension View {
     func accountNavigation(path: Binding<NavigationPath>) -> some View {
         modifier(AccountNavigation(path: path))
+    }
+}
+
+
+private struct SystemWorkoutAccessory: ViewModifier {
+    let profile: ProgramProfile
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.tabViewBottomAccessory(isEnabled: enabled) {
+                MinimizedWorkoutBar(profile: profile, systemAccessory: true)
+            }
+        } else { content }
+        #else
+        content
+        #endif
     }
 }

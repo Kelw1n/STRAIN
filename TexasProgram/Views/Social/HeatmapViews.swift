@@ -9,6 +9,8 @@ struct ProfileHeatmapCard: View {
     /// Уровни по дням, последний — сегодня.
     let levels: [Int]
     var today: Date = Date()
+    var profile: ProgramProfile? = nil
+    @State private var editing: CompletionRecord?
 
     @State private var selected: Int?
 
@@ -35,10 +37,10 @@ struct ProfileHeatmapCard: View {
 
     private static func word(_ level: Int) -> String {
         switch level {
-        case 1: return "лёгкая тренировка"
-        case 2: return "тренировка"
-        case 3: return "тяжёлая тренировка"
-        case 4: return "очень тяжёлая тренировка"
+        case 1: return "тренировка"
+        case 2: return "средний объём"
+        case 3: return "объём выше обычного"
+        case 4: return "высокий объём"
         default: return "отдых"
         }
     }
@@ -55,7 +57,7 @@ struct ProfileHeatmapCard: View {
                     .tracking(1.4)
                     .foregroundStyle(Color.ink.opacity(0.5))
                 Spacer()
-                Text("\(workouts) \(RuPlural.word(workouts, "тренировка", "тренировки", "тренировок"))")
+                Text("\(workouts) \(RuPlural.word(workouts, "день", "дня", "дней"))")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.75))
             }
@@ -68,8 +70,16 @@ struct ProfileHeatmapCard: View {
         }
         .padding(18)
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("Год тренировок: \(workouts) \(RuPlural.word(workouts, "тренировка", "тренировки", "тренировок"))"))
+        .onChange(of: levels) { _, _ in selected = nil }
+        .edgeBackSheet(item: $editing) { record in
+            WorkoutDateEditSheet(record: record) { date in
+                guard let profile else { return }
+                profile.correctWorkoutDate(record, to: date)
+                SocialService.shared.scheduleSync(from: profile)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Дней с тренировками за год: \(workouts) \(RuPlural.word(workouts, "день", "дня", "дней"))"))
     }
 
     private func grid(cells: [Int], columns: Int) -> some View {
@@ -114,11 +124,29 @@ struct ProfileHeatmapCard: View {
     private func footer(cells: [Int]) -> some View {
         if let selected, cells.indices.contains(selected) {
             let date = Calendar.current.date(byAdding: .day, value: selected - (cells.count - 1), to: today) ?? today
-            HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
                 RoundedRectangle(cornerRadius: 3).fill(Self.color(cells[selected])).frame(width: 12, height: 12)
                 Text("\(Self.dayFormatter.string(from: date)) — \(Self.word(cells[selected]))")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let profile {
+                let records = profile.completionLog.filter {
+                    Calendar.current.isDate($0.date, inSameDayAs: date) && $0.week != ProgramProfile.freeWeek
+                }
+                Text(L("По истории завершённых тренировок"))
+                    .font(.caption).foregroundStyle(.secondary)
+                if !records.isEmpty {
+                    Menu(L("Исправить дату")) {
+                        ForEach(records) { record in
+                            Button(L("Неделя \(record.week) · день \(record.day)")) { editing = record }
+                        }
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+            }
             }
         } else {
             HStack(spacing: 4) {

@@ -1,4 +1,6 @@
 package com.texasprogram.app.ui
+import com.texasprogram.app.model.CompletionRecord
+import java.time.LocalDate
 
 import com.texasprogram.app.service.L
 import android.content.ClipData
@@ -117,7 +119,15 @@ import kotlinx.coroutines.launch
 
 /// Свой профиль. Настройки приложения — за шестерёнкой справа вверху.
 @Composable
-fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onSettings: () -> Unit) {
+fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onSettings: () -> Unit, onUpdateProfile: (ProgramProfile) -> Unit = {}) {
+    var editingWorkoutDate by remember { mutableStateOf<CompletionRecord?>(null) }
+    editingWorkoutDate?.let { record ->
+        WorkoutDatePickerDialog(initial = LocalDate.ofEpochDay(record.epochDay), onSelect = { date ->
+            val updated = profile.correctWorkoutDate(record, date)
+            onUpdateProfile(updated)
+            SocialService.scheduleSync(updated)
+        }, onDismiss = { editingWorkoutDate = null })
+    }
     val navigator = rememberSocialNavigator()
     val context = LocalContext.current
     val posts = remember { mutableStateListOf<SocialPost>() }
@@ -197,6 +207,7 @@ fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onS
                     levelProfile = profile,
                     records = records,
                     heatmap = heatmap,
+                    onEditWorkoutDate = { editingWorkoutDate = it },
                     primaryAction = {
                         Box(
                             Modifier
@@ -394,6 +405,7 @@ fun ProfileContent(
     records: List<SocialRecord>? = null,
     /// Своя карта года — с телефона, у чужого — из его профиля.
     heatmap: SocialHeatmap? = null,
+    onEditWorkoutDate: ((CompletionRecord) -> Unit)? = null,
     primaryAction: @Composable () -> Unit
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -419,7 +431,7 @@ fun ProfileContent(
         }
         item(key = "stats") {
             Row(Modifier.fillMaxWidth()) {
-                SocialStat("${user.workouts}", "Тренировки", Modifier.weight(1f))
+                SocialStat("${user.workouts}", "Опубликовано", Modifier.weight(1f))
                 SocialStat("${user.followers}", "Подписчики", Modifier.weight(1f).pressable { navigator.push(SocialRoute.Followers(user.username)) })
                 SocialStat("${user.following}", "Подписки", Modifier.weight(1f).pressable { navigator.push(SocialRoute.Following(user.username)) })
             }
@@ -428,8 +440,9 @@ fun ProfileContent(
         val shownHeatmap = heatmap ?: user.heatmap
         if (shownHeatmap != null) {
             item(key = "heatmap") {
-                val levels = remember(shownHeatmap) { TrainingHeatmap.levels(shownHeatmap) }
-                ProfileHeatmapCard(levels)
+                val today = LocalDate.now()
+                val levels = remember(shownHeatmap, today) { TrainingHeatmap.levels(shownHeatmap, today) }
+                ProfileHeatmapCard(levels, today, records = levelProfile?.completionLog.orEmpty(), onEditDate = if (user.isMe) onEditWorkoutDate else null)
             }
         }
         item(key = "achievements") { AchievementsCard(badges, achievedCount, onAchievements) }

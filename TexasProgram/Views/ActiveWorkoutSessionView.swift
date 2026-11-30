@@ -1013,6 +1013,7 @@ struct SessionClock: View {
 struct MinimizedWorkoutBar: View {
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @Bindable var profile: ProgramProfile
+    var systemAccessory = false
 
     var body: some View {
         if let workout = sessionManager.activeWorkout {
@@ -1025,18 +1026,19 @@ struct MinimizedWorkoutBar: View {
                         .frame(width: 22, height: 22)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(workout.fullTitle)
-                            .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        Text(workout.weekdayName.localizedCapitalized + " · " + workout.day.title)
+                            .font(.system(size: 13, weight: .semibold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
-                            .lineLimit(1)
+                            .lineLimit(2)
 
                         Text(L("\(sessionManager.totalCompletedSets) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color.ink.opacity(0.55))
                             .contentTransition(.numericText())
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 4)
 
                     HStack(spacing: 5) {
                         Image(systemName: "timer")
@@ -1047,6 +1049,7 @@ struct MinimizedWorkoutBar: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Theme.accent.opacity(0.15), in: Capsule())
+                    .fixedSize(horizontal: true, vertical: false)
 
                     Image(systemName: "chevron.up")
                         .font(.system(size: 12, weight: .bold))
@@ -1054,17 +1057,17 @@ struct MinimizedWorkoutBar: View {
                         .padding(6)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.vertical, systemAccessory ? 6 : 10)
                 // Нажимается вся плашка: под стеклом iOS 26 нет залитого фона, и без
                 // формы касания срабатывали только буквы — стрелка справа «не жалась».
                 .contentShape(Capsule(style: .continuous))
                 .background {
-                    if !GlassPreference.isSupported { materialBackground }
+                    if !systemAccessory && !GlassPreference.isSupported { materialBackground }
                 }
                 // На iOS 26 — то же жидкое стекло, что у панели вкладок под ней;
                 // затемнение сильнее обычного: на плашке две строки мелкого текста.
-                .chatGlass(Capsule(style: .continuous), enabled: GlassPreference.isSupported, dimming: 0.42)
-                .padding(.horizontal, 16)
+                .chatGlass(Capsule(style: .continuous), enabled: !systemAccessory && GlassPreference.isSupported, dimming: 0.42)
+                .padding(.horizontal, systemAccessory ? 0 : 14)
             }
             .buttonStyle(.pressable)
         }

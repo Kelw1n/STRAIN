@@ -431,7 +431,7 @@ final class WorkoutSessionManager {
                 now: Date(),
                 durationSeconds: finalDuration,
                 effort: effort,
-                trainingDate: workout.date,
+                trainingDate: startDate,
                 scheduledBench: workout.benchSession
             )
         } else {
@@ -788,7 +788,11 @@ final class WorkoutSessionManager {
             clearSaved(for: profile.profileID)
             return
         }
-        activeWorkout = session.workout
+        activeWorkout = ScheduledWorkout(
+            week: session.workout.week, day: session.workout.day, date: session.startDate,
+            weekday: WorkoutScheduler.trainingCalendar().component(.weekday, from: session.startDate),
+            isCompleted: session.workout.isCompleted, benchSession: session.workout.benchSession
+        )
         profileID = session.profileID
         startDate = session.startDate
         exercises = session.exercises
