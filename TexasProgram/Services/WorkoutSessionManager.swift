@@ -641,6 +641,7 @@ final class WorkoutSessionManager {
     }
 
     /// Суперсет хранит связь, а не общий вес: идентификаторы и журналы движений не меняются.
+    @MainActor
     func joinSuperset(_ ids: Set<String>, profile: ProgramProfile) {
         guard let workout = activeWorkout, workout.week != ProgramProfile.freeWeek,
               !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
@@ -660,6 +661,7 @@ final class WorkoutSessionManager {
         save()
     }
 
+    @MainActor
     func splitSuperset(at index: Int, profile: ProgramProfile) {
         guard exercises.indices.contains(index), let workout = activeWorkout,
               workout.week != ProgramProfile.freeWeek,
