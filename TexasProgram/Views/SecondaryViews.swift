@@ -539,11 +539,13 @@ struct SettingsView: View {
                     Button(L("Готово")) { dismiss() }.font(.body.weight(.semibold))
                 }
             }
+            .navigationScreen(isPresented: $showPeaking) { PeakingView(profile: profile) }
+            .navigationScreen(isPresented: $showGuide) {
+                InstructionsView(programKind: profile.programKind, onClose: { showGuide = false })
+            }
         }
-        .edgeBackSheet(isPresented: $showPeaking) { PeakingView(profile: profile) }
-        .edgeBackSheet(isPresented: $showGuide) {
-            InstructionsView(programKind: profile.programKind, onClose: { showGuide = false })
-        }
+
+
         .edgeBackSheet(isPresented: $showNewCycle) {
             // У своей программы максимумов нет — новый цикл считается от её весов.
             if profile.programKind == .custom { CycleFinishView(profile: profile) } else { NewCycleView(profile: profile) }

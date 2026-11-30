@@ -7,7 +7,7 @@ struct NutritionGuideView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     section("Почему формулы не работают", lines: [

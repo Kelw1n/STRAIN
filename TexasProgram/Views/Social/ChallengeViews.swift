@@ -95,7 +95,7 @@ struct ChallengesSection: View {
         }
         .task { await store.refresh() }
         .sheet(isPresented: $creating) { NewChallengeSheet() }
-        .edgeBackSheet(item: $opened) { ChallengeDetailSheet(id: $0.id) }
+        .navigationScreen(item: $opened) { ChallengeDetailSheet(id: $0.id) }
     }
 
     private var emptyCard: some View {
@@ -301,7 +301,7 @@ struct ChallengeDetailSheet: View {
     private var challenge: SocialChallenge? { ChallengeStore.shared.challenges.first { $0.id == id } }
 
     var body: some View {
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 if let challenge {
                     VStack(alignment: .leading, spacing: 14) {

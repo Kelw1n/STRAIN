@@ -78,6 +78,7 @@ struct NutritionView: View {
                     Button(L("Готово")) { typingWeight = false }
                 }
             }
+            .navigationScreen(isPresented: $showingGuide) { NutritionGuideView() }
         }
         .alert(L(store.storageError ?? ""), isPresented: Binding(
             get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } }
@@ -124,7 +125,7 @@ struct NutritionView: View {
         .edgeBackSheet(isPresented: $addingManually) {
             FoodEntrySheet(original: nil, day: day, recent: store.recentFoods(), onSave: { store.add([$0]) })
         }
-        .edgeBackSheet(isPresented: $showingGuide) { NutritionGuideView() }
+
         .edgeBackSheet(isPresented: $showingKey) { GeminiKeySheet() }
     }
 
