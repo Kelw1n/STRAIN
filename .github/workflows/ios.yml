@@ -92,6 +92,7 @@ jobs:
           echo "STRAIN_VERSION_NAME=3.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - name: Build unsigned app
         run: |
+          set -euo pipefail
           rm -rf TexasProgram/Assets.xcassets
           rm -rf TexasProgram/AppIcon.appiconset TexasProgram/AppIconDark.appiconset TexasProgram/AppIconLight.appiconset
           xcodebuild build \
@@ -103,7 +104,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CURRENT_PROJECT_VERSION="$STRAIN_VERSION_CODE" \
-            MARKETING_VERSION="$STRAIN_VERSION_NAME"
+            MARKETING_VERSION="$STRAIN_VERSION_NAME" 2>&1 | tee "$RUNNER_TEMP/strain-ios-build.log"
+      - name: Report compiler errors
+        if: failure()
+        shell: python
+        run: |
+          import os, re
+          from pathlib import Path
+          log = Path(os.environ["RUNNER_TEMP"]) / "strain-ios-build.log"
+          if log.exists():
+              errors = list(dict.fromkeys(line for line in log.read_text(errors="replace").splitlines() if re.search(r"\berror:", line)))
+              for line in errors[:30]:
+                  escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error::{escaped}")
       - name: Package IPA
         run: |
           set -euo pipefail
