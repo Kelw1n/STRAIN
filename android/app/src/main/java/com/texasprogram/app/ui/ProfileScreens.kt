@@ -829,11 +829,13 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
 
     fun upload(uri: Uri, avatar: Boolean) {
         if (uploading || saving) return
+        val account = SocialService.token ?: return
         uploading = true
         error = null
         scope.launch {
             try {
                 val id = SocialService.uploadImage(context, uri, if (avatar) 600 else 1280)
+                if (SocialService.token != account) return@launch
                 SocialService.update(if (avatar) SocialService.ProfilePatch(avatar = id) else SocialService.ProfilePatch(cover = id))
             } catch (e: SocialException) {
                 error = e.message
