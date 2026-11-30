@@ -569,6 +569,7 @@ final class ProgramProfile {
                 }
                 for edit in edits where edit.kind == .superset {
                     let members = Set(edit.order ?? [])
+                    guard list.filter({ members.contains($0.id) }).count >= 2 else { continue }
                     for index in list.indices where members.contains(list[index].id) {
                         list[index].supersetID = edit.id
                     }

@@ -652,11 +652,10 @@ final class WorkoutSessionManager {
         var grouped = selected
         for index in grouped.indices { grouped[index].prescription.supersetID = groupID }
         exercises.insert(contentsOf: grouped, at: min(first, exercises.count))
-        for week in editableWeeks(profile: profile, workout: workout) {
-            profile.planEdits.append(PlanEdit(id: groupID, kind: .superset, day: workout.day.number,
-                week: week, isPeaking: profile.isPeaking, order: memberIDs))
-            persistSupersetOrder(profile: profile, week: week, day: workout.day.number)
-        }
+        let weeks = editableWeeks(profile: profile, workout: workout)
+        profile.planEdits.append(PlanEdit(id: groupID, kind: .superset, day: workout.day.number,
+            week: nil, isPeaking: profile.isPeaking, order: memberIDs, includedWeeks: weeks))
+        for week in weeks { persistSupersetOrder(profile: profile, week: week, day: workout.day.number) }
         SocialService.shared.scheduleSync(from: profile)
         save()
     }
@@ -672,9 +671,13 @@ final class WorkoutSessionManager {
             for i in exercises.indices where exercises[i].prescription.supersetID == group {
                 exercises[i].prescription.supersetID = nil
             }
-            profile.planEdits.removeAll {
-                $0.kind == .superset && $0.day == workout.day.number && $0.isPeaking == profile.isPeaking
-                    && ($0.week == nil || weeks.contains($0.week!)) && !Set($0.order ?? []).isDisjoint(with: members)
+            let allWeeks = profile.workoutPlan.weeks.map(\.number)
+            profile.planEdits = profile.planEdits.compactMap { edit in
+                guard edit.kind == .superset, edit.day == workout.day.number, edit.isPeaking == profile.isPeaking,
+                      !Set(edit.order ?? []).isDisjoint(with: members) else { return edit }
+                var retained = edit
+                retained.includedWeeks = (edit.includedWeeks ?? allWeeks).filter { !weeks.contains($0) }
+                return retained.includedWeeks?.isEmpty == true ? nil : retained
             }
         } else {
             let names = exercise.prescription.splitNames
@@ -684,16 +687,14 @@ final class WorkoutSessionManager {
                 ExercisePrescription(id: "custom-" + UUID().uuidString, name: name, sets: exercise.sets.count,
                     reps: exercise.prescription.reps, load: exercise.prescription.load, isOptional: true)
             }
-            for week in weeks {
-                for (offset, prescription) in prescriptions.enumerated() {
-                    let kg: Double?
-                    if case .kilograms(let value) = prescription.load { kg = value } else { kg = nil }
-                    profile.planEdits.append(PlanEdit(id: prescription.id, kind: offset == 0 ? .replace : .add,
-                        day: workout.day.number, week: week, isPeaking: profile.isPeaking,
-                        targetID: offset == 0 ? exercise.id : nil, name: prescription.name,
-                        sets: prescription.sets, reps: prescription.reps, kilograms: kg,
-                        loadText: kg == nil ? prescription.load.displayText : nil))
-                }
+            for (offset, prescription) in prescriptions.enumerated() {
+                let kg: Double?
+                if case .kilograms(let value) = prescription.load { kg = value } else { kg = nil }
+                profile.planEdits.append(PlanEdit(id: prescription.id, kind: offset == 0 ? .replace : .add,
+                    day: workout.day.number, week: nil, isPeaking: profile.isPeaking,
+                    targetID: offset == 0 ? exercise.id : nil, name: prescription.name,
+                    sets: prescription.sets, reps: prescription.reps, kilograms: kg,
+                    loadText: kg == nil ? prescription.load.displayText : nil, includedWeeks: weeks))
             }
             let states = prescriptions.map { activeState(for: $0, profile: profile, workout: workout, rest: exercise.restSeconds) }
             exercises.replaceSubrange(index...index, with: states)

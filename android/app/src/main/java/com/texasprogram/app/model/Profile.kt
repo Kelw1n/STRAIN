@@ -249,7 +249,8 @@ data class ProgramProfile(
                     list.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
                 } else list
                 day.copy(exercises = sorted.map { exercise ->
-                    val group = edits.lastOrNull { it.kind == PlanEditKind.SUPERSET && exercise.key in it.order.orEmpty() }
+                    val group = edits.lastOrNull { it.kind == PlanEditKind.SUPERSET && exercise.key in it.order.orEmpty() &&
+                        sorted.count { member -> member.key in it.order.orEmpty() } >= 2 }
                     if (group == null) exercise else exercise.copy(supersetID = group.id)
                 })
             })

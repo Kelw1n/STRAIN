@@ -65,7 +65,8 @@ data class PlanEdit(
     val loadText: String? = null,
     /// Порядок упражнений дня для правки вида ORDER. Ключи, которых в списке
     /// нет, остаются в конце: план мог измениться после перестановки.
-    val order: List<String>? = null
+    val order: List<String>? = null,
+    val includedWeeks: List<Int>? = null
 ) {
     val scope: PlanEditScope
         get() = if (week == null) PlanEditScope.EVERY_WEEK else PlanEditScope.SINGLE
@@ -73,6 +74,7 @@ data class PlanEdit(
     /// Действует ли правка на конкретную тренировку.
     fun matches(week: Int, day: Int, isPeaking: Boolean): Boolean {
         if (this.day != day || this.isPeaking != isPeaking) return false
+        if (includedWeeks != null && week !in includedWeeks) return false
         return this.week == null || this.week == week
     }
 

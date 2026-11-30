@@ -723,14 +723,12 @@ object WorkoutSessionManager {
         val group = "superset-" + java.util.UUID.randomUUID()
         exercises.removeAll { it.key in members }
         exercises.addAll(first.coerceAtMost(exercises.size), selected.map { it.copy(prescription = it.prescription.copy(supersetID = group)) })
-        var next = profile
-        for (week in editableWeeks(profile, workout)) {
-            next = next.copy(planEdits = next.planEdits + com.texasprogram.app.model.PlanEdit(
-                id = group, kind = com.texasprogram.app.model.PlanEditKind.SUPERSET,
-                day = workout.day.number, week = week, isPeaking = profile.isPeaking, order = members
-            ))
-            next = persistSupersetOrder(next, week, workout.day.number)
-        }
+        val weeks = editableWeeks(profile, workout)
+        var next = profile.copy(planEdits = profile.planEdits + com.texasprogram.app.model.PlanEdit(
+            id = group, kind = com.texasprogram.app.model.PlanEditKind.SUPERSET,
+            day = workout.day.number, isPeaking = profile.isPeaking, order = members, includedWeeks = weeks
+        ))
+        for (week in weeks) next = persistSupersetOrder(next, week, workout.day.number)
         update(next)
         SocialService.scheduleSync(next)
         save()
@@ -749,10 +747,14 @@ object WorkoutSessionManager {
                 if (exercises[i].prescription.supersetID == group)
                     exercises[i] = exercises[i].copy(prescription = exercises[i].prescription.copy(supersetID = null))
             }
-            next = next.copy(planEdits = next.planEdits.filterNot {
-                it.kind == com.texasprogram.app.model.PlanEditKind.SUPERSET && it.day == workout.day.number &&
-                    it.isPeaking == profile.isPeaking && (it.week == null || it.week in weeks) &&
-                    it.order.orEmpty().any { key -> key in members }
+            val allWeeks = profile.workoutPlan.weeks.map { it.number }
+            next = next.copy(planEdits = next.planEdits.mapNotNull { edit ->
+                if (edit.kind != com.texasprogram.app.model.PlanEditKind.SUPERSET || edit.day != workout.day.number ||
+                    edit.isPeaking != profile.isPeaking || edit.order.orEmpty().none { it in members }) edit
+                else {
+                    val retained = (edit.includedWeeks ?: allWeeks).filterNot { it in weeks }
+                    if (retained.isEmpty()) null else edit.copy(includedWeeks = retained)
+                }
             })
         } else {
             val names = exercise.prescription.splitNames
@@ -761,15 +763,15 @@ object WorkoutSessionManager {
                 ExercisePrescription(name = name, sets = exercise.sets.size, reps = exercise.prescription.reps,
                     load = exercise.prescription.load, isOptional = true, id = "custom-" + java.util.UUID.randomUUID())
             }
-            val edits = weeks.flatMap { week -> prescriptions.mapIndexed { offset, prescription ->
+            val edits = prescriptions.mapIndexed { offset, prescription ->
                 com.texasprogram.app.model.PlanEdit(id = prescription.key,
                     kind = if (offset == 0) com.texasprogram.app.model.PlanEditKind.REPLACE else com.texasprogram.app.model.PlanEditKind.ADD,
-                    day = workout.day.number, week = week, isPeaking = profile.isPeaking,
+                    day = workout.day.number, includedWeeks = weeks, isPeaking = profile.isPeaking,
                     targetKey = if (offset == 0) exercise.key else null, name = prescription.name,
                     sets = prescription.sets, reps = prescription.reps,
                     kilograms = (prescription.load as? LoadPrescription.Kilograms)?.value,
                     loadText = if (prescription.load is LoadPrescription.Kilograms) null else prescription.load.displayText)
-            } }
+            }
             next = next.copy(planEdits = next.planEdits + edits)
             val states = prescriptions.map { buildExercise(it, next, workout, rest = exercise.restSeconds) }
             exercises.removeAt(index)

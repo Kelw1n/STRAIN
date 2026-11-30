@@ -62,6 +62,8 @@ struct PlanEdit: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// Порядок упражнений дня для правки вида `order`. Ключи, которых в списке
     /// нет, остаются в конце: план мог измениться после перестановки.
     var order: [String]?
+    /// Область постоянной правки без уже завершённых недель.
+    var includedWeeks: [Int]?
 
     init(
         id: String = "custom-" + UUID().uuidString,
@@ -75,7 +77,8 @@ struct PlanEdit: Codable, Equatable, Hashable, Identifiable, Sendable {
         reps: String = "8–12",
         kilograms: Double? = nil,
         loadText: String? = nil,
-        order: [String]? = nil
+        order: [String]? = nil,
+        includedWeeks: [Int]? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -89,6 +92,7 @@ struct PlanEdit: Codable, Equatable, Hashable, Identifiable, Sendable {
         self.kilograms = kilograms
         self.loadText = loadText
         self.order = order
+        self.includedWeeks = includedWeeks
     }
 
     var scope: PlanEditScope { week == nil ? .everyWeek : .single }
@@ -96,6 +100,7 @@ struct PlanEdit: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// Действует ли правка на конкретную тренировку.
     func matches(week: Int, day: Int, isPeaking: Bool) -> Bool {
         guard self.day == day, self.isPeaking == isPeaking else { return false }
+        if let includedWeeks, !includedWeeks.contains(week) { return false }
         guard let ownWeek = self.week else { return true }
         return ownWeek == week
     }
