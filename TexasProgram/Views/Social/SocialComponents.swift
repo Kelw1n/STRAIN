@@ -439,3 +439,15 @@ struct SocialErrorCard: View {
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
+
+
+extension View {
+    /// A single keyboard-aware footer instead of independent floating controls.
+    func socialInputSurface() -> some View {
+        frame(maxWidth: .infinity)
+            .background(.bar)
+            .overlay(alignment: .top) {
+                Divider().allowsHitTesting(false)
+            }
+    }
+}

@@ -120,6 +120,7 @@ struct PostHeader<MenuContent: View>: View {
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                             LevelChip(level: post.author.level)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         Text(SocialFormat.ago(post.date))
                             .font(.system(size: 13))
@@ -128,12 +129,12 @@ struct PostHeader<MenuContent: View>: View {
                 }
             }
             .buttonStyle(.pressable)
-            Spacer()
+            Spacer(minLength: 8)
             Menu(content: menu) {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.55))
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(L("Действия с постом"))
@@ -171,6 +172,18 @@ struct PostStatsRow: View {
             row(spacing: 26)
             row(spacing: 16)
             row(spacing: 10)
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 12) {
+                GridRow {
+                    stat(SocialFormat.duration(post.durationSeconds), unit: nil, title: "Время")
+                    stat(SocialFormat.grouped(post.volumeKg), unit: "кг", title: "Объём")
+                }
+                if post.density > 0 || post.effort != nil {
+                    GridRow {
+                        if post.density > 0 { stat(SocialFormat.grouped(post.density), unit: "кг/мин", title: "Плотность") }
+                        if let effort = post.effort { stat("\(effort)", unit: "/10", title: "Усилие") }
+                    }
+                }
+            }
         }
     }
 
@@ -185,6 +198,7 @@ struct PostStatsRow: View {
                 stat("\(effort)", unit: "/10", title: "Усилие")
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func stat(_ value: String, unit: String?, title: String) -> some View {
@@ -192,6 +206,7 @@ struct PostStatsRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
                     .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                    .monospacedDigit()
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 if let unit {
@@ -533,8 +548,10 @@ struct PostDetailView: View {
     @State private var loading = true
     @State private var draft = ""
     @State private var sending = false
+    @State private var composerError: String?
     @State private var error: String?
-    @State private var composing = false
+    @State private var postedCommentID: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmDelete = false
     @State private var showingSets = false
     @State private var sharing = false
@@ -545,45 +562,54 @@ struct PostDetailView: View {
     private var social: SocialService { .shared }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PostHeader(post: post, onOpenAuthor: { openAuthor?(post.author.username) }) {
-                    if social.me?.id == post.author.id {
-                        Button(role: .destructive) { confirmDelete = true } label: {
-                            Label(L("Удалить пост"), systemImage: "trash")
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    PostHeader(post: post, onOpenAuthor: { openAuthor?(post.author.username) }) {
+                        if social.me?.id == post.author.id {
+                            Button(role: .destructive) { confirmDelete = true } label: {
+                                Label(L("Удалить пост"), systemImage: "trash")
+                            }
+                        }
+                        if social.isSignedIn {
+                            Button { sharing = true } label: {
+                                Label(L("Отправить другу"), systemImage: "paperplane")
+                            }
                         }
                     }
-                    if social.isSignedIn {
-                        Button { sharing = true } label: {
-                            Label(L("Отправить другу"), systemImage: "paperplane")
-                        }
+                    PostTitleBlock(post: post)
+                    PostStatsRow(post: post)
+                    // Тренировка — последним слайдом, как в REBRN; все подходы — по нажатию.
+                    PostMedia(post: post, onTap: { showingSets = true })
+                    PostActions(post: post, onComments: { compose(replyTo: nil) }, onChange: update)
+
+                    // Чужую тренировку можно взять себе: её саму или программу автора.
+                    if social.me?.id != post.author.id && !post.workout.exercises.isEmpty {
+                        CopyProgramButton(
+                            days: [],
+                            author: post.author.username,
+                            workout: (title: post.title, workout: post.workout),
+                            loadsAuthorProgram: true
+                        )
                     }
-                }
-                PostTitleBlock(post: post)
-                PostStatsRow(post: post)
-                // Тренировка — последним слайдом, как в REBRN; все подходы — по нажатию.
-                PostMedia(post: post, onTap: { showingSets = true })
-                PostActions(post: post, onComments: { compose(replyTo: nil) }, onChange: update)
 
-                // Чужую тренировку можно взять себе: её саму или программу автора.
-                if social.me?.id != post.author.id && !post.workout.exercises.isEmpty {
-                    CopyProgramButton(
-                        days: [],
-                        author: post.author.username,
-                        workout: (title: post.title, workout: post.workout),
-                        loadsAuthorProgram: true
-                    )
+                    commentsSection
+                    if !social.isSignedIn { composeButton }
                 }
-
-                commentsSection
-                composeButton
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
             }
-            .padding(.horizontal, 16)
-            // Место под плавающую панель вкладок.
-            .padding(.bottom, 120)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: postedCommentID) { _, id in
+                guard let id else { return }
+                withAnimation(Motion.maybe(Motion.smooth, reduce: reduceMotion)) { proxy.scrollTo(id, anchor: .bottom) }
+            }
         }
         .background(Color.canvas.ignoresSafeArea())
-        .sheet(isPresented: $composing) { composer }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if social.isSignedIn { composer.socialInputSurface() }
+        }
+        .toolbar(.hidden, for: .tabBar)
         .sheet(isPresented: $sharing) {
             ChatTargetSheet(title: "Отправить другу") { friend in
                 social.send(SocialChatWorkout(post: post), to: friend.username)
@@ -668,9 +694,14 @@ struct PostDetailView: View {
                     Text("@\(comment.author.username)")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.ink)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .layoutPriority(1)
                     Text(SocialFormat.ago(comment.date))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.4))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 (comment.replyToUsername.map { Text("@\($0) ").foregroundColor(Theme.accent) } ?? Text(""))
                     + Text(verbatim: comment.text).foregroundColor(Color.ink.opacity(0.88))
@@ -685,6 +716,7 @@ struct PostDetailView: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
+        .id(comment.id)
         .contextMenu {
             Button {
                 UIPasteboard.general.string = comment.text
@@ -700,90 +732,77 @@ struct PostDetailView: View {
     private func compose(replyTo comment: SocialComment?) {
         guard social.isSignedIn else { return }
         replyingTo = comment
-        composing = true
+        composerError = nil
+        typing = true
     }
 
-    /// Кнопка «Написать комментарий»: само поле — в листе снизу. Лист перекрывает
-    /// плавающую панель вкладок, а поле внизу экрана оказалось бы под ней.
-    @ViewBuilder
     private var composeButton: some View {
-        if social.isSignedIn {
-            Button { compose(replyTo: nil) } label: {
-                HStack(spacing: 10) {
-                    AvatarView(imageId: social.me?.avatar, username: social.me?.username ?? "s", size: 32)
-                    Text(L("Написать комментарий…"))
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color.ink.opacity(0.45))
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 50)
-                .background(Color.tone(0.11), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .buttonStyle(.pressable)
-        } else {
-            Text(L("Создай профиль во вкладке «Профиль», чтобы комментировать"))
-                .font(.system(size: 13))
-                .foregroundStyle(Color.ink.opacity(0.5))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-        }
+        Text(L("Создай профиль, чтобы комментировать"))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
     }
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(replyingTo.map { L("Ответ @\($0.author.username)") } ?? L("Комментарий"))
-                    .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
-                    .foregroundStyle(.ink)
-                    .lineLimit(1)
-                Spacer()
-                if replyingTo != nil {
-                    Button { replyingTo = nil } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 20))
-                            .foregroundStyle(Color.ink.opacity(0.4))
+        VStack(alignment: .leading, spacing: 8) {
+            if let replyingTo {
+                HStack(alignment: .center, spacing: 10) {
+                    Rectangle().fill(Theme.accent).frame(width: 3)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Ответ @\(replyingTo.author.username)"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .lineLimit(1)
+                        Text(verbatim: replyingTo.text)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { self.replyingTo = nil } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(L("Не отвечать, а написать к посту"))
                 }
-            }
-            if let replyingTo {
-                Text(replyingTo.text)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.ink.opacity(0.5))
-                    .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .bottom, spacing: 10) {
-                TextField(replyingTo == nil ? L("Поддержи или спроси про технику") : L("Твой ответ"), text: $draft, axis: .vertical)
+                TextField(replyingTo == nil ? L("Написать комментарий…") : L("Твой ответ"), text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($typing)
-                    .font(.system(size: 16))
+                    .font(.body)
+                    .textInputAutocapitalization(.sentences)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(.vertical, 11)
+                    .frame(minHeight: 44)
+                    .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.ink.opacity(0.08), lineWidth: 0.5) }
+                    .accessibilityLabel(L("Комментарий"))
                 Button(action: send) {
                     Group {
-                        if sending { ProgressView().tint(.canvas) } else {
-                            Image(systemName: "arrow.up").font(.system(size: 17, weight: .heavy))
-                        }
+                        if sending { ProgressView().tint(.canvas) }
+                        else { Image(systemName: "arrow.up").font(.system(size: 17, weight: .semibold)) }
                     }
-                    .foregroundStyle(.canvas)
+                    .foregroundStyle(canSend || sending ? Color.canvas : Color.ink.opacity(0.4))
                     .frame(width: 44, height: 44)
-                    .background(canSend ? Color.ink : Color.tone(0.3), in: Circle())
+                    .background(canSend || sending ? Color.ink : Color.tone(0.13), in: Circle())
                 }
+                .buttonStyle(.plain)
                 .disabled(!canSend)
                 .accessibilityLabel(L("Отправить"))
             }
-            if let error {
-                Text(error).font(.system(size: 12)).foregroundStyle(Theme.warning)
+            if let composerError {
+                Text(composerError).font(.caption).foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
         }
-        .padding(20)
-        .presentationDetents([.height(replyingTo == nil ? 230 : 260)])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Color.tone(0.07))
-        .onAppear { typing = true }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private var canSend: Bool { !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -806,23 +825,29 @@ struct PostDetailView: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard canSend else { return }
+        let submittedDraft = draft
+        let replyID = replyingTo?.id
+        composerError = nil
         sending = true
         Task {
             defer { sending = false }
             do {
-                let comment = try await social.addComment(post.id, text: text, replyTo: replyingTo?.id)
-                withAnimation(Motion.snappy) { comments.append(comment) }
-                draft = ""
-                replyingTo = nil
+                let comment = try await social.addComment(post.id, text: text, replyTo: replyID)
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { comments.append(comment) }
+                if draft == submittedDraft && replyingTo?.id == replyID {
+                    draft = ""
+                    replyingTo = nil
+                    typing = false
+                }
+                postedCommentID = comment.id
                 var updated = post
                 updated.comments += 1
                 update(updated)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                error = nil
-                composing = false
+                composerError = nil
             } catch {
-                self.error = error.socialMessage
+                self.composerError = error.socialMessage
             }
         }
     }

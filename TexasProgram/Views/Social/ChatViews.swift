@@ -95,10 +95,15 @@ struct ChatRow: View {
                     Text("@\(chat.user.username)")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
-                    Spacer()
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .layoutPriority(1)
+                    Spacer(minLength: 8)
                     Text(SocialFormat.ago(chat.last.date))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.4))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 HStack {
                     if let live = chat.live, chat.unread == 0 {
@@ -114,12 +119,14 @@ struct ChatRow: View {
                     }
                     Spacer()
                     if chat.unread > 0 {
-                        Text("\(chat.unread)")
+                        Text(chat.unread > 99 ? "99+" : "\(chat.unread)")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .frame(minWidth: 22, minHeight: 22)
                             .background(Theme.accent, in: Capsule())
+                            .fixedSize(horizontal: true, vertical: false)
+                            .accessibilityLabel(L("Непрочитанных сообщений: \(chat.unread)"))
                     }
                 }
             }
@@ -279,9 +286,8 @@ struct ChatView: View {
                 if value { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo("typing", anchor: .bottom) } }
             }
         }
-        // Панель ввода плавает поверх переписки: сообщения видны сквозь стекло.
-        // Все её стеклянные кнопки и плашки — в одном контейнере стекла.
-        .safeAreaInset(edge: .bottom) { GlassGroup { inputBar } }
+        // The footer reserves space for messages and follows the keyboard as one surface.
+        .safeAreaInset(edge: .bottom, spacing: 0) { inputBar.socialInputSurface() }
         .background(Color.canvas.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -299,8 +305,10 @@ struct ChatView: View {
                             }
                         VStack(alignment: .leading, spacing: 0) {
                             Text("@\(username)")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.ink)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                             if let status {
                                 Text(status.text)
                                     .font(.system(size: 11, weight: .semibold))
@@ -310,7 +318,7 @@ struct ChatView: View {
                             }
                         }
                     }
-                    .animation(Motion.snappy, value: status?.text)
+                    .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: status?.text)
                 }
                 .buttonStyle(.pressable)
             }
@@ -483,7 +491,7 @@ struct ChatView: View {
                         .frame(width: 44, height: 44)
                         // Весь кружок, а не только значок: под стеклом нет залитого фона.
                         .contentShape(Circle())
-                        .chatGlass(Circle())
+                        .background(Color.tone(0.13), in: Circle())
                 }
                 .disabled(editing != nil)
                 .opacity(editing == nil ? 1 : 0.4)
@@ -492,11 +500,13 @@ struct ChatView: View {
                 TextField(editing == nil ? L("Сообщение") : L("Новый текст"), text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($typing)
-                    .font(.system(size: 16))
+                    .font(.body)
+                    .textInputAutocapitalization(.sentences)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
                     .frame(minHeight: 44)
-                    .chatGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.ink.opacity(0.08), lineWidth: 0.5) }
                 }
 
                 if showsMic {
@@ -510,26 +520,26 @@ struct ChatView: View {
                         .foregroundStyle(canSend ? Color.canvas : Color.ink.opacity(0.5))
                         .frame(width: 44, height: 44)
                         .background(canSend ? Color.ink : Color.clear, in: Circle())
-                        .chatGlass(Circle(), enabled: !canSend)
+                        .background(canSend ? Color.clear : Color.tone(0.13), in: Circle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.88))
                 .disabled(!canSend)
                 .accessibilityLabel(editing == nil ? L("Отправить") : L("Сохранить"))
-                .animation(Motion.snappy, value: canSend)
+                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: canSend)
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
-        .animation(Motion.snappy, value: attachment != nil)
-        .animation(Motion.snappy, value: replyingTo?.id)
-        .animation(Motion.snappy, value: editing?.id)
-        .animation(Motion.snappy, value: showsMic)
-        .animation(Motion.snappy, value: recorder.isRecording)
-        .animation(Motion.snappy, value: hint)
-        .animation(Motion.snappy, value: waitingForNetwork)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: attachment != nil)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: replyingTo?.id)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: editing?.id)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: showsMic)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: recorder.isRecording)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: hint)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: waitingForNetwork)
     }
 
     /// Плашка над полем ввода: на что отвечаем или что правим.
@@ -540,10 +550,11 @@ struct ChatView: View {
                 .foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
                     .foregroundStyle(Theme.accent)
                 Text(text)
-                    .font(.system(size: 13))
+                    .font(.caption)
                     .foregroundStyle(Color.ink.opacity(0.7))
                     .lineLimit(1)
             }
@@ -552,7 +563,8 @@ struct ChatView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.6))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(close)
         }
@@ -1119,12 +1131,13 @@ struct MessageBubble: View {
                 Text(message.date, format: .dateTime.hour().minute())
                 if message.fromMe {
                     Image(systemName: statusIcon)
-                        .foregroundStyle(failure != nil ? Theme.record : Color.ink.opacity(0.55))
+                        .foregroundStyle(failure != nil ? Theme.record : Color.white.opacity(0.75))
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .font(.system(size: 11))
-            .foregroundStyle(Color.ink.opacity(0.55))
+            .font(.caption2)
+            .foregroundStyle(message.fromMe ? Color.white.opacity(0.75) : Color.ink.opacity(0.55))
+            .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.horizontal, message.image == nil ? 0 : 9)
             .padding(.bottom, message.image == nil ? 0 : 4)
