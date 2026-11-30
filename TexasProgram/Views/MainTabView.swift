@@ -153,7 +153,7 @@ struct MainTabView: View {
 
     private var usesSystemWorkoutAccessory: Bool {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { return true }
+        if #available(iOS 26.1, *) { return true }
         #endif
         return false
     }
@@ -1625,7 +1625,7 @@ private struct SystemWorkoutAccessory: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.1, *) {
             content.tabViewBottomAccessory(isEnabled: enabled) {
                 MinimizedWorkoutBar(profile: profile, systemAccessory: true)
             }

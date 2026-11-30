@@ -68,8 +68,8 @@ internal fun heatmapColor(level: Int): Color = when (level) {
 
 private fun heatmapWord(level: Int): String = when (level) {
     1 -> "тренировка"
-    2 -> "средний объём"
-    3 -> "объём выше обычного"
+    2 -> "умеренный объём"
+    3 -> "большой объём"
     4 -> "высокий объём"
     else -> "отдых"
 }

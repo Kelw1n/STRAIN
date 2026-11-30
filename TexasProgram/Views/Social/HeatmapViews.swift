@@ -38,8 +38,8 @@ struct ProfileHeatmapCard: View {
     private static func word(_ level: Int) -> String {
         switch level {
         case 1: return "тренировка"
-        case 2: return "средний объём"
-        case 3: return "объём выше обычного"
+        case 2: return "умеренный объём"
+        case 3: return "большой объём"
         case 4: return "высокий объём"
         default: return "отдых"
         }
