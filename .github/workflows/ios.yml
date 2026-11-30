@@ -106,6 +106,14 @@ jobs:
           echo "Using $XCODE"
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
+      - name: Prepare Metal toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! xcrun metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun metal --version
       # Номер сборки растёт с каждым запуском — по нему приложение видит, что
       # вышла новая версия. Тысяча сверху, как у Android.
       - name: Version
