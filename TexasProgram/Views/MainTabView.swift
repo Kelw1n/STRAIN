@@ -158,6 +158,24 @@ struct MainTabView: View {
         }
     }
 
+    private func nativeAccountContext(for tab: MainTabItem) -> AccountNavigationContext {
+        AccountNavigationContext(
+            profile: profile,
+            settings: { AnyView(SettingsView(profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile)) },
+            benchPresented: Binding(get: { selectedTab == tab && showingBench }, set: { presented in
+                if selectedTab == tab { showingBench = presented }
+            }),
+            bench: { AnyView(BenchWaveView(profile: profile, focused: $benchFocus, onClose: { showingBench = false })) }
+        )
+    }
+
+    private var legacyBenchPresented: Binding<Bool> {
+        Binding(get: {
+            if #available(iOS 26.0, *) { return false }
+            return showingBench
+        }, set: { showingBench = $0 })
+    }
+
     private var systemTabs: some View {
         TabView(selection: systemSelection) {
             ForEach(primaryTabs) { tab in
@@ -165,6 +183,7 @@ struct MainTabView: View {
                     screen(for: tab)
                 }
                 .equatable()
+                .environment(\.accountNavigation, nativeAccountContext(for: tab))
                 .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories }
                 .tabItem { Label(L(tab.rawValue), systemImage: tab.icon) }
                 .tag(tab)
@@ -172,7 +191,6 @@ struct MainTabView: View {
                 .toolbar(AppChrome.shared.hidesTabBar ? .hidden : .visible, for: .tabBar)
             }
         }
-        .environment(\.accountNavigation, AccountNavigationContext(profile: profile, settings: { AnyView(SettingsView(profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile)) }))
     }
 
     private var legacyTabs: some View {
@@ -271,7 +289,7 @@ struct MainTabView: View {
         .edgeBackSheet(isPresented: $showingSettings) {
             SettingsView(profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile)
         }
-        .edgeBackSheet(isPresented: $showingBench) {
+        .edgeBackSheet(isPresented: legacyBenchPresented) {
             BenchWaveView(profile: profile, focused: $benchFocus, onClose: { showingBench = false })
         }
         // Виджет живёт в другой песочнице и сам данные не достанет — публикуем слепок.
@@ -443,7 +461,7 @@ struct TodayView: View {
             .scrollIndicators(.hidden)
             .screenBackground()
             .navigationTitle(L("Сегодня"))
-            .edgeBackSheet(isPresented: $showingCycleFinish) { CycleFinishView(profile: profile) }
+            .navigationScreen(isPresented: $showingCycleFinish) { CycleFinishView(profile: profile) }
             .edgeBackSheet(item: $customizing) { workout in
                 DayCustomizeView(profile: profile, week: workout.week, day: workout.day)
             }
@@ -1537,6 +1555,8 @@ private struct AccountNavigationKey: EnvironmentKey {
 struct AccountNavigationContext {
     let profile: ProgramProfile
     let settings: () -> AnyView
+    let benchPresented: Binding<Bool>
+    let bench: () -> AnyView
 }
 
 extension EnvironmentValues {
@@ -1576,6 +1596,7 @@ private struct AccountNavigation: ViewModifier {
                         account.settings().environment(\.isPushedScreen, true)
                     }
                 }
+                .navigationScreen(isPresented: account.benchPresented) { account.bench() }
         } else {
             content
         }

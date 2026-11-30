@@ -26,7 +26,7 @@ struct BenchWaveView: View {
         let sessions = self.sessions
         let completed = self.completed
         let next = nextSession
-        return NavigationStack {
+        return ScreenNavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 16) {
