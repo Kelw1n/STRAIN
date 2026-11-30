@@ -12,6 +12,11 @@ on:
     branches: ["main"]
     tags: ["v*"]
 
+# Устаревшая очередь не должна публиковать IPA поверх более свежей сборки.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     # Тесты и сборка на Xcode 16: проверяют, что запасной путь без iOS 26 SDK компилируется.
@@ -65,7 +70,9 @@ jobs:
 
   unsigned-ipa:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-15
+    # Отдельный Intel-пул: macos-15 (arm64) подвержен длительным очередям.
+    # Образ содержит Xcode 26; IPA по-прежнему собирается для arm64 iPhone.
+    runs-on: macos-15-intel
     # Запись — чтобы выложить IPA в релиз с прямой ссылкой.
     permissions:
       contents: write
