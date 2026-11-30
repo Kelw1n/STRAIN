@@ -1,5 +1,8 @@
 package com.texasprogram.app.ui
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+
 import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -333,6 +336,14 @@ fun SocialHost(
 ) {
     // Скрытая вкладка живёт в памяти, но «Назад» не перехватывает.
     BackHandler(enabled = LocalTabActive.current && navigator.stack.isNotEmpty()) { navigator.pop() }
+    val active = LocalTabActive.current
+    val topRoute = navigator.stack.lastOrNull()
+    SideEffect {
+        if (active) SocialService.hidesTabBar = topRoute is SocialRoute.Chat || topRoute is SocialRoute.Post || topRoute is SocialRoute.PostId
+    }
+    DisposableEffect(active) {
+        onDispose { if (active) SocialService.hidesTabBar = false }
+    }
     val covered = navigator.stack.isNotEmpty()
     val pushDuration = 320
     val popDuration = 280

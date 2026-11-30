@@ -1,5 +1,12 @@
 package com.texasprogram.app.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+
 import com.texasprogram.app.service.L
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -202,7 +209,7 @@ private fun PostHeader(
         }
         Box {
             Box(
-                Modifier.size(38.dp).pressable { menu = true }.clip(CircleShape),
+                Modifier.size(48.dp).pressable { menu = true }.clip(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.MoreHoriz, contentDescription = "Действия с постом", tint = Theme.ink.copy(alpha = 0.55f))
@@ -284,16 +291,27 @@ fun PostStatsRow(post: SocialPost) {
         if (post.density > 0) PostStat(SocialFormat.grouped(post.density), "кг/мин", "Плотность")
         post.effort?.let { PostStat("$it", "/10", "Усилие") }
     }) { measurables, constraints ->
-        val placeables = measurables.map { it.measure(Constraints()) }
-        val total = placeables.sumOf { it.width }
-        val gaps = (placeables.size - 1).coerceAtLeast(1)
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else total + gaps * 26.dp.roundToPx()
-        val spacing = ((width - total) / gaps).coerceIn(10.dp.roundToPx(), 26.dp.roundToPx())
-        layout(width, placeables.maxOfOrNull { it.height } ?: 0) {
-            var x = 0
-            placeables.forEach { placeable ->
-                placeable.placeRelative(x, 0)
-                x += placeable.width + spacing
+        val minimumGap = 10.dp.roundToPx()
+        val naturalWidths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val naturalTotal = naturalWidths.sum()
+        val gaps = (measurables.size - 1).coerceAtLeast(1)
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else naturalTotal + gaps * 26.dp.roundToPx()
+        val wrap = constraints.hasBoundedWidth && naturalTotal + gaps * minimumGap > width
+        val gap = if (wrap) 24.dp.roundToPx() else ((width - naturalTotal) / gaps).coerceIn(minimumGap, 26.dp.roundToPx())
+        val cellWidth = ((width - gap) / 2).coerceAtLeast(1)
+        val placeables = measurables.mapIndexed { index, child -> child.measure(Constraints(maxWidth = if (wrap) cellWidth else naturalWidths[index].coerceAtLeast(1))) }
+        val rows = placeables.chunked(if (wrap) 2 else placeables.size.coerceAtLeast(1))
+        val rowHeights = rows.map { row -> row.maxOfOrNull { it.height } ?: 0 }
+        val rowGap = 12.dp.roundToPx()
+        layout(width, rowHeights.sum() + rowGap * (rows.size - 1).coerceAtLeast(0)) {
+            var y = 0
+            rows.forEachIndexed { rowIndex, row ->
+                var x = 0
+                row.forEach { placeable ->
+                    placeable.placeRelative(x, y)
+                    x += (if (wrap) cellWidth else placeable.width) + gap
+                }
+                y += rowHeights[rowIndex] + rowGap
             }
         }
     }
@@ -303,8 +321,8 @@ fun PostStatsRow(post: SocialPost) {
 private fun PostStat(value: String, unit: String?, title: String) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(value, color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-            if (unit != null) Text(unit, color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
+            Text(value, color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(1f, fill = false).alignByBaseline())
+            if (unit != null) Text(unit, color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
         }
         Text(title, color = Theme.ink.copy(alpha = 0.5f), fontSize = 13.sp)
     }
@@ -471,7 +489,12 @@ fun PostDetailScreen(
     val comments = remember { mutableStateListOf<SocialComment>().apply { SocialService.commentCache[initial.id]?.let { addAll(it) } } }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var composing by remember { mutableStateOf(false) }
+    var draft by rememberSaveable(initial.id) { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var composerError by remember { mutableStateOf<String?>(null) }
+    val commentFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val keyboard = LocalSoftwareKeyboardController.current
     var confirmDelete by remember { mutableStateOf(false) }
     var showingSets by remember { mutableStateOf(false) }
     /// На какой комментарий отвечаем; `null` — обычный комментарий к посту.
@@ -506,102 +529,123 @@ fun PostDetailScreen(
         }
     }
 
-    LazyColumn(
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item { SocialTopBar(post.title, onBack = { navigator.pop() }) }
-        item {
-            PostHeader(post, onOpenAuthor = { navigator.push(SocialRoute.User(post.author.username)) }, onDelete = { confirmDelete = true })
-        }
-        item { PostTitleBlock(post) }
-        item { PostStatsRow(post) }
-        // Тренировка — последним слайдом, как в REBRN; все подходы — по нажатию.
-        item {
-            if (mediaReady || post.photos.isEmpty()) {
-                PostMedia(post, onTap = { showingSets = true })
-            } else {
-                Box(Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(RoundedCornerShape(22.dp)).background(Theme.tone(0xFF1F1F22)))
+    Column(Modifier.fillMaxSize().background(Theme.canvas)
+        .padding(top = contentPadding.calculateTopPadding())
+        .navigationBarsPadding().imePadding()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item { SocialTopBar(post.title, onBack = { navigator.pop() }) }
+            item {
+                PostHeader(post, onOpenAuthor = { navigator.push(SocialRoute.User(post.author.username)) }, onDelete = { confirmDelete = true })
             }
-        }
-        item {
-            PostActions(post, onComments = {
-                if (SocialService.isSignedIn) {
-                    replyingTo = null
-                    composing = true
+            item { PostTitleBlock(post) }
+            item { PostStatsRow(post) }
+            // Тренировка — последним слайдом, как в REBRN; все подходы — по нажатию.
+            item {
+                if (mediaReady || post.photos.isEmpty()) {
+                    PostMedia(post, onTap = { showingSets = true })
+                } else {
+                    Box(Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(RoundedCornerShape(22.dp)).background(Theme.tone(0xFF1F1F22)))
                 }
-            }, onChange = ::update)
-        }
-        // Чужую тренировку можно взять себе: её саму или программу автора.
-        if (me?.id != post.author.id && post.workout.exercises.isNotEmpty()) {
-            item(key = "copy") {
-                CopyProgramButton(
-                    days = emptyList(),
-                    author = post.author.username,
-                    navigator = navigator,
-                    workout = post.title to post.workout,
-                    loadsAuthorProgram = true
+            }
+            item {
+                PostActions(post, onComments = {
+                    if (SocialService.isSignedIn) {
+                        replyingTo = null
+                        composerError = null
+                        commentFocus.requestFocus()
+                    }
+                }, onChange = ::update)
+            }
+            // Чужую тренировку можно взять себе: её саму или программу автора.
+            if (me?.id != post.author.id && post.workout.exercises.isNotEmpty()) {
+                item(key = "copy") {
+                    CopyProgramButton(
+                        days = emptyList(),
+                        author = post.author.username,
+                        navigator = navigator,
+                        workout = post.title to post.workout,
+                        loadsAuthorProgram = true
+                    )
+                }
+            }
+            item {
+                SectionCaption(if (comments.isEmpty()) "КОММЕНТАРИИ" else "КОММЕНТАРИИ · ${comments.size}", Modifier.padding(top = 6.dp))
+            }
+            if (loading && comments.isEmpty()) {
+                item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Theme.ink, modifier = Modifier.size(24.dp)) } }
+            } else if (comments.isEmpty()) {
+                item { Text("Пока тихо. Напиши первым — поддержи или спроси про технику.", color = Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp) }
+            }
+            val ordered = SocialComment.threads(comments).flatMap { listOf(it.root) + it.replies }
+            items(ordered, key = { it.id }) { comment ->
+                CommentRow(
+                    comment,
+                    modifier = Modifier.animateItem(fadeInSpec = tween(220), placementSpec = Motion.snappy(), fadeOutSpec = tween(160)),
+                    canDelete = me != null && (comment.author.id == me.id || post.author.id == me.id),
+                    canReply = SocialService.isSignedIn,
+                    onOpenAuthor = { navigator.push(SocialRoute.User(comment.author.username)) },
+                    onReply = {
+                        replyingTo = comment
+                        composerError = null
+                        commentFocus.requestFocus()
+                    },
+                    onDelete = {
+                        scope.launch {
+                            try {
+                                SocialService.deleteComment(comment.id)
+                                // С корнем ветки на сервере уходят и ответы на него.
+                                val removed = comments.count { it.id == comment.id || it.replyTo == comment.id }
+                                comments.removeAll { it.id == comment.id || it.replyTo == comment.id }
+                                update(post.copy(comments = maxOf(0, post.comments - removed)))
+                            } catch (e: SocialException) {
+                                error = e.message
+                            }
+                        }
+                    }
                 )
             }
+            error?.let { message -> item { Text(message, color = Theme.warning, fontSize = 12.sp) } }
+            if (!SocialService.isSignedIn) {
+                item { Text("Создай профиль, чтобы комментировать", color = Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp) }
+            }
         }
-        item {
-            SectionCaption(if (comments.isEmpty()) "КОММЕНТАРИИ" else "КОММЕНТАРИИ · ${comments.size}", Modifier.padding(top = 6.dp))
-        }
-        if (loading && comments.isEmpty()) {
-            item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Theme.ink, modifier = Modifier.size(24.dp)) } }
-        } else if (comments.isEmpty()) {
-            item { Text("Пока тихо. Напиши первым — поддержи или спроси про технику.", color = Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp) }
-        }
-        val ordered = SocialComment.threads(comments).flatMap { listOf(it.root) + it.replies }
-        items(ordered, key = { it.id }) { comment ->
-            CommentRow(
-                comment,
-                modifier = Modifier.animateItem(fadeInSpec = tween(220), placementSpec = Motion.snappy(), fadeOutSpec = tween(160)),
-                canDelete = me != null && (comment.author.id == me.id || post.author.id == me.id),
-                canReply = SocialService.isSignedIn,
-                onOpenAuthor = { navigator.push(SocialRoute.User(comment.author.username)) },
-                onReply = {
-                    replyingTo = comment
-                    composing = true
-                },
-                onDelete = {
-                    scope.launch {
-                        try {
-                            SocialService.deleteComment(comment.id)
-                            // С корнем ветки на сервере уходят и ответы на него.
-                            val removed = comments.count { it.id == comment.id || it.replyTo == comment.id }
-                            comments.removeAll { it.id == comment.id || it.replyTo == comment.id }
-                            update(post.copy(comments = maxOf(0, post.comments - removed)))
-                        } catch (e: SocialException) {
-                            error = e.message
+        if (SocialService.isSignedIn) {
+            CommentInput(
+                text = draft, onTextChange = { draft = it }, focus = commentFocus,
+                replyingTo = replyingTo, onCancelReply = { replyingTo = null },
+                sending = sending, error = composerError,
+                onSend = {
+                    if (!sending && draft.isNotBlank()) {
+                        val submitted = draft
+                        val replyID = replyingTo?.id
+                        sending = true
+                        composerError = null
+                        scope.launch {
+                            try {
+                                val comment = SocialService.addComment(post.id, submitted.trim(), replyID)
+                                comments.add(comment)
+                                SocialService.commentCache[initial.id] = comments.toList()
+                                update(post.copy(comments = post.comments + 1))
+                                if (draft == submitted && replyingTo?.id == replyID) {
+                                    draft = ""
+                                    replyingTo = null
+                                    keyboard?.hide()
+                                }
+                                withFrameNanos { }
+                                val last = listState.layoutInfo.totalItemsCount - 1
+                                if (last >= 0) listState.animateScrollToItem(last)
+                            } catch (e: SocialException) {
+                                composerError = e.message
+                            } finally { sending = false }
                         }
                     }
                 }
             )
-        }
-        error?.let { message -> item { Text(message, color = Theme.warning, fontSize = 12.sp) } }
-        item {
-            if (SocialService.isSignedIn) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .pressable {
-                            replyingTo = null
-                            composing = true
-                        }
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Theme.tone(0xFF1C1C1C))
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Avatar(me?.avatar, me?.username ?: "s", 32.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Написать комментарий…", color = Theme.ink.copy(alpha = 0.45f), fontSize = 15.sp)
-                }
-            } else {
-                Text("Создай профиль во вкладке «Профиль», чтобы комментировать", color = Theme.ink.copy(alpha = 0.5f), fontSize = 13.sp)
-            }
         }
     }
 
@@ -647,21 +691,7 @@ fun PostDetailScreen(
         }
     }
 
-    if (composing) {
-        CommentSheet(
-            replyingTo = replyingTo,
-            onCancelReply = { replyingTo = null },
-            onDismiss = {
-                composing = false
-                replyingTo = null
-            },
-            onSend = { text ->
-                val comment = SocialService.addComment(post.id, text, replyingTo?.id)
-                comments.add(comment)
-                update(post.copy(comments = post.comments + 1))
-            }
-        )
-    }
+
 }
 
 @Composable
@@ -681,8 +711,8 @@ private fun CommentRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("@${comment.author.username}", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(SocialFormat.ago(comment.instant), color = Theme.ink.copy(alpha = 0.4f), fontSize = 12.sp)
+                Text("@${comment.author.username}", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(SocialFormat.ago(comment.instant), color = Theme.ink.copy(alpha = 0.4f), fontSize = 12.sp, maxLines = 1, softWrap = false)
             }
             Text(
                 buildAnnotatedString {
@@ -874,97 +904,48 @@ internal fun WorkoutSetsCard(exercise: SocialWorkout.Exercise) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CommentSheet(
-    replyingTo: SocialComment?,
-    onCancelReply: () -> Unit,
-    onDismiss: () -> Unit,
-    onSend: suspend (String) -> Unit
+private fun CommentInput(
+    text: String, onTextChange: (String) -> Unit, focus: FocusRequester,
+    replyingTo: SocialComment?, onCancelReply: () -> Unit,
+    sending: Boolean, error: String?, onSend: () -> Unit
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    val focus = remember { FocusRequester() }
-    var text by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val inputStyle = MaterialTheme.typography.bodyLarge.copy(color = Theme.ink)
     val canSend = !sending && text.isNotBlank()
-
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.tone(0xFF121212)) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    replyingTo?.let { "Ответ @${it.author.username}" } ?: "Комментарий",
-                    color = Theme.ink,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (replyingTo != null) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = "Не отвечать, а написать к посту",
-                        tint = Theme.ink.copy(alpha = 0.4f),
-                        modifier = Modifier.size(22.dp).pressable(onClick = onCancelReply)
-                    )
+    Column(Modifier.fillMaxWidth().background(Theme.canvas)) {
+        HorizontalDivider(color = Theme.ink.copy(alpha = 0.08f))
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            replyingTo?.let { reply ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text("Ответ @${reply.author.username}", color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        RawText(reply.text, color = Theme.ink.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box(Modifier.size(48.dp).pressable(onClick = onCancelReply), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Close, contentDescription = "Не отвечать, а написать к посту", tint = Theme.ink.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                    }
                 }
             }
-            replyingTo?.let {
-                RawText(it.text, color = Theme.ink.copy(alpha = 0.5f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Theme.tone(0xFF222222))
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    if (text.isEmpty()) Text(if (replyingTo == null) "Поддержи или спроси про технику" else "Твой ответ", color = Theme.ink.copy(alpha = 0.4f), fontSize = 16.sp)
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { text = it.take(500) },
-                        textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp),
-                        cursorBrush = SolidColor(Theme.accent),
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                    )
-                }
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .pressable(enabled = canSend) {
-                            sending = true
-                            scope.launch {
-                                try {
-                                    onSend(text.trim())
-                                    text = ""
-                                    onDismiss()
-                                } catch (e: SocialException) {
-                                    error = e.message
-                                } finally {
-                                    sending = false
-                                }
-                            }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicTextField(
+                    value = text, onValueChange = { onTextChange(it.take(500)) },
+                    textStyle = inputStyle, cursorBrush = SolidColor(Theme.accent), maxLines = 5,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).focusRequester(focus)
+                        .clip(RoundedCornerShape(24.dp)).background(Theme.tone(0xFF222222)).padding(horizontal = 14.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (text.isEmpty()) Text(if (replyingTo == null) "Написать комментарий…" else "Твой ответ", style = inputStyle, color = Theme.ink.copy(alpha = 0.45f))
+                            inner()
                         }
-                        .clip(CircleShape)
-                        .background(if (canSend) Theme.ink else Color(0xFF4D4D4D)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (sending) CircularProgressIndicator(color = Theme.canvas, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    else Icon(Icons.Filled.ArrowUpward, contentDescription = "Отправить", tint = Theme.canvas)
+                    }
+                )
+                Box(Modifier.size(48.dp).clip(CircleShape).background(if (canSend || sending) Theme.ink else Theme.tone(0xFF303030))
+                    .pressable(enabled = canSend, onClick = onSend), contentAlignment = Alignment.Center) {
+                    if (sending) CircularProgressIndicator(color = Theme.canvas, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    else Icon(Icons.Filled.ArrowUpward, contentDescription = "Отправить", tint = if (canSend) Theme.canvas else Theme.ink.copy(alpha = 0.4f))
                 }
             }
-            error?.let { Text(it, color = Theme.warning, fontSize = 12.sp) }
+            error?.let { Text(it, color = Theme.warning, fontSize = 13.sp) }
         }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }

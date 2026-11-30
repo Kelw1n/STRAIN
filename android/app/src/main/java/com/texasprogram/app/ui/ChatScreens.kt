@@ -1,4 +1,9 @@
 package com.texasprogram.app.ui
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.FlowRow
 
 import com.texasprogram.app.service.LocalizedDateFormat
 import com.texasprogram.app.service.L
@@ -257,8 +262,8 @@ internal fun ChatRow(chat: SocialChat, onOpen: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("@${chat.user.username}", color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(SocialFormat.ago(chat.last.instant), color = Theme.ink.copy(alpha = 0.4f), fontSize = 12.sp)
+                Text("@${chat.user.username}", color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                Text(SocialFormat.ago(chat.last.instant), color = Theme.ink.copy(alpha = 0.4f), fontSize = 12.sp, maxLines = 1, softWrap = false)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val live = chat.live
@@ -288,7 +293,7 @@ internal fun ChatRow(chat: SocialChat, onOpen: () -> Unit) {
                         Modifier.padding(start = 8.dp).clip(CircleShape).background(Theme.accent).padding(horizontal = 7.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("${chat.unread}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(if (chat.unread > 99) "99+" else "${chat.unread}", modifier = Modifier.semantics { contentDescription = L("Непрочитанных сообщений: ${chat.unread}") }, maxLines = 1, softWrap = false, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -319,7 +324,6 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// Фото ещё не ушедших сообщений: пока идёт загрузка, видно их.
     val localImages = remember { mutableStateMapOf<String, Any>() }
     var viewing by remember { mutableStateOf<String?>(null) }
-    var barHeight by remember { mutableIntStateOf(0) }
     /// На какое сообщение отвечаем — цитата над полем ввода.
     var replyingTo by remember { mutableStateOf<SocialMessage?>(null) }
     /// Какое своё сообщение правим — его текст в поле ввода.
@@ -408,14 +412,12 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     }
 
     DisposableEffect(username) {
-        SocialService.hidesTabBar = true
         // Ушло из очереди — пузырь с часиками становится обычным на том же месте.
         SocialService.onMessageSent(username) { clientId, sent -> confirm(clientId, sent) }
         // Доиграло голосовое — следующее включается само.
         VoicePlayer.onFinish = { id -> playNext(id) }
         restorePending()
         onDispose {
-            SocialService.hidesTabBar = false
             SocialService.onMessageSent(username, null)
             VoicePlayer.onFinish = null
             recorder.cancel()
@@ -694,11 +696,11 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         Column(Modifier.fillMaxSize()) {
             ChatTopBar(username, user?.avatar, chatStatus(otherTyping, live, lastSeen), online = live != null || isOnline(lastSeen),
                 onBack = { navigator.pop() }, onOpenProfile = { navigator.push(SocialRoute.User(username)) })
-            // Переписка уходит под стеклянную панель ввода: снизу отступ на её высоту.
+            // The list and composer share layout space; no measured overlay padding.
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = with(density) { barHeight.toDp() } + 8.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (older != null) {
@@ -784,159 +786,157 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                     Box(Modifier.animateItem(fadeInSpec = tween(200), placementSpec = Motion.snappy(), fadeOutSpec = tween(140))) { TypingBubble() }
                 }
             }
-        }
-
-        // Панель ввода — стеклянные капсулы поверх переписки, как в Telegram:
-        // слева прикрепить фото, справа отправить.
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .onSizeChanged { barHeight = it.height }
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Theme.canvas.copy(alpha = 0.55f))))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val currentError = error
-            if (currentError != null) {
-                Text(currentError, color = Theme.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.chatGlass(CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
-            }
-            AnimatedVisibility(
-                visible = currentError == null && waitingForNetwork,
-                enter = fadeIn(tween(180)) + slideInVertically(Motion.snappy()) { it / 2 },
-                exit = fadeOut(tween(160))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Theme.canvas)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(Modifier.chatGlass(CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CloudOff, contentDescription = null, tint = Theme.ink.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Нет связи — сообщения уйдут сами, когда она появится", color = Theme.ink.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                HorizontalDivider(color = Theme.ink.copy(alpha = 0.08f))
+                val currentError = error
+                if (currentError != null) {
+                    Text(currentError, color = Theme.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.chatGlass(CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
                 }
-            }
-            AnimatedVisibility(
-                visible = hint != null,
-                enter = fadeIn(tween(180)) + slideInVertically(Motion.snappy()) { it / 2 },
-                exit = fadeOut(tween(160))
-            ) {
-                Text(hint.orEmpty(), color = Theme.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.chatGlass(CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
-            }
-            val edited = editing
-            val quoted = replyingTo
-            if (edited != null) {
-                ComposerBanner(Icons.Filled.Edit, "Изменить сообщение", edited.text.ifEmpty { L("📷 Фото") }, "Не изменять") { cancelEditing() }
-            } else if (quoted != null) {
-                ComposerBanner(
-                    Icons.AutoMirrored.Filled.Reply,
-                    if (quoted.fromMe) "Ответ себе" else "Ответ @$username",
-                    quoted.quote.preview,
-                    "Не отвечать"
-                ) { replyingTo = null }
-            }
-            attachment?.let { uri ->
-                Box(Modifier.chatGlass(RoundedCornerShape(20.dp)).padding(6.dp)) {
-                    LocalImage(uri, Modifier.size(76.dp).clip(RoundedCornerShape(16.dp)))
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .size(22.dp)
-                            .pressable { attachment = null }
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.65f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Убрать фото", tint = Color.White, modifier = Modifier.size(14.dp))
+                AnimatedVisibility(
+                    visible = currentError == null && waitingForNetwork,
+                    enter = fadeIn(tween(180)) + slideInVertically(Motion.snappy()) { it / 2 },
+                    exit = fadeOut(tween(160))
+                ) {
+                    Row(Modifier.chatGlass(CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CloudOff, contentDescription = null, tint = Theme.ink.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Нет связи — сообщения уйдут сами, когда она появится", color = Theme.ink.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (recorder.isRecording) {
-                    VoiceRecordingStrip(recorder, { micDrag.value }, cancelPx, Modifier.weight(1f))
-                } else {
-                Box {
+                AnimatedVisibility(
+                    visible = hint != null,
+                    enter = fadeIn(tween(180)) + slideInVertically(Motion.snappy()) { it / 2 },
+                    exit = fadeOut(tween(160))
+                ) {
+                    Text(hint.orEmpty(), color = Theme.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.chatGlass(CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+                val edited = editing
+                val quoted = replyingTo
+                if (edited != null) {
+                    ComposerBanner(Icons.Filled.Edit, "Изменить сообщение", edited.text.ifEmpty { L("📷 Фото") }, "Не изменять") { cancelEditing() }
+                } else if (quoted != null) {
+                    ComposerBanner(
+                        Icons.AutoMirrored.Filled.Reply,
+                        if (quoted.fromMe) "Ответ себе" else "Ответ @$username",
+                        quoted.quote.preview,
+                        "Не отвечать"
+                    ) { replyingTo = null }
+                }
+                attachment?.let { uri ->
+                    Box(Modifier.chatGlass(RoundedCornerShape(20.dp)).padding(6.dp)) {
+                        LocalImage(uri, Modifier.size(76.dp).clip(RoundedCornerShape(16.dp)))
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(22.dp)
+                                .pressable { attachment = null }
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Убрать фото", tint = Color.White, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (recorder.isRecording) {
+                        VoiceRecordingStrip(recorder, { micDrag.value }, cancelPx, Modifier.weight(1f))
+                    } else {
+                    Box {
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .graphicsLayer { alpha = if (edited == null) 1f else 0.4f }
+                                .chatGlass(CircleShape)
+                                .pressable(enabled = edited == null) { attachMenu = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.AttachFile, contentDescription = "Прикрепить фото", tint = Theme.ink, modifier = Modifier.size(20.dp))
+                        }
+                        DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Снять фото") },
+                                leadingIcon = { Icon(Icons.Filled.CameraAlt, contentDescription = null) },
+                                onClick = {
+                                    attachMenu = false
+                                    camera.launch()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Из галереи") },
+                                leadingIcon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
+                                onClick = {
+                                    attachMenu = false
+                                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .chatGlass(RoundedCornerShape(22.dp))
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (draft.isEmpty()) Text(if (edited == null) "Сообщение" else "Новый текст", color = Theme.ink.copy(alpha = 0.45f), style = MaterialTheme.typography.bodyLarge)
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it.take(2000) },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Theme.ink),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            cursorBrush = SolidColor(Theme.accent),
+                            maxLines = 5,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    }
+                    val canSend = if (edited != null) draft.isNotBlank() || edited.image != null else draft.isNotBlank() || attachment != null
+                    // Поле пустое и фото нет — вместо «Отправить» микрофон, как в Telegram.
+                    val showsMic = edited == null && (recorder.isRecording || (attachment == null && draft.isBlank()))
+                    if (showsMic) {
+                        MicButton(
+                            recording = recorder.isRecording,
+                            drag = { micDrag.value },
+                            onPress = { beginRecording() },
+                            onDrag = { dx ->
+                                scope.launch { micDrag.snapTo(dx) }
+                                if (dx < -cancelPx) {
+                                    recorder.cancel()
+                                    haptics.medium()
+                                    true
+                                } else false
+                            },
+                            onRelease = { cancelled ->
+                                scope.launch { micDrag.animateTo(0f, Motion.snappy()) }
+                                if (!cancelled) finishRecording()
+                            }
+                        )
+                    } else {
                     Box(
                         Modifier
                             .size(44.dp)
-                            .graphicsLayer { alpha = if (edited == null) 1f else 0.4f }
-                            .chatGlass(CircleShape)
-                            .pressable(enabled = edited == null) { attachMenu = true },
+                            .then(if (canSend) Modifier.clip(CircleShape).background(Theme.ink) else Modifier.chatGlass(CircleShape))
+                            .pressable(enabled = canSend) { send() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.AttachFile, contentDescription = "Прикрепить фото", tint = Theme.ink, modifier = Modifier.size(20.dp))
-                    }
-                    DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Снять фото") },
-                            leadingIcon = { Icon(Icons.Filled.CameraAlt, contentDescription = null) },
-                            onClick = {
-                                attachMenu = false
-                                camera.launch()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Из галереи") },
-                            leadingIcon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
-                            onClick = {
-                                attachMenu = false
-                                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }
+                        Icon(
+                            if (edited != null) Icons.Filled.Done else Icons.Filled.ArrowUpward,
+                            contentDescription = if (edited != null) "Сохранить" else "Отправить",
+                            tint = if (canSend) Theme.canvas else Theme.ink.copy(alpha = 0.5f)
                         )
                     }
-                }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .chatGlass(RoundedCornerShape(22.dp))
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (draft.isEmpty()) Text(if (edited == null) "Сообщение" else "Новый текст", color = Theme.ink.copy(alpha = 0.45f), fontSize = 16.sp)
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = { draft = it.take(2000) },
-                        textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp),
-                        cursorBrush = SolidColor(Theme.accent),
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                }
-                val canSend = if (edited != null) draft.isNotBlank() || edited.image != null else draft.isNotBlank() || attachment != null
-                // Поле пустое и фото нет — вместо «Отправить» микрофон, как в Telegram.
-                val showsMic = edited == null && (recorder.isRecording || (attachment == null && draft.isBlank()))
-                if (showsMic) {
-                    MicButton(
-                        recording = recorder.isRecording,
-                        drag = { micDrag.value },
-                        onPress = { beginRecording() },
-                        onDrag = { dx ->
-                            scope.launch { micDrag.snapTo(dx) }
-                            if (dx < -cancelPx) {
-                                recorder.cancel()
-                                haptics.medium()
-                                true
-                            } else false
-                        },
-                        onRelease = { cancelled ->
-                            scope.launch { micDrag.animateTo(0f, Motion.snappy()) }
-                            if (!cancelled) finishRecording()
-                        }
-                    )
-                } else {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .then(if (canSend) Modifier.clip(CircleShape).background(Theme.ink) else Modifier.chatGlass(CircleShape))
-                        .pressable(enabled = canSend) { send() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        if (edited != null) Icons.Filled.Done else Icons.Filled.ArrowUpward,
-                        contentDescription = if (edited != null) "Сохранить" else "Отправить",
-                        tint = if (canSend) Theme.canvas else Theme.ink.copy(alpha = 0.5f)
-                    )
-                }
+                    }
                 }
             }
+
         }
     }
 
@@ -983,10 +983,10 @@ private fun ComposerBanner(icon: ImageVector, title: String, text: String, close
         Icon(icon, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             RawText(text, color = Theme.ink.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.size(32.dp).pressable(onClick = onClose).clip(CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).pressable(onClick = onClose).clip(CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Close, contentDescription = close, tint = Theme.ink.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
         }
     }
@@ -1016,7 +1016,7 @@ internal fun ChatTopBar(
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(40.dp).pressable(onClick = onBack).clip(CircleShape).background(Theme.ink.copy(alpha = 0.1f)),
+            Modifier.size(48.dp).pressable(onClick = onBack).clip(CircleShape).background(Theme.ink.copy(alpha = 0.1f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Theme.ink, modifier = Modifier.size(20.dp))
@@ -1130,7 +1130,7 @@ private fun dayTitle(day: LocalDate): String {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun MessageBubble(
     message: SocialMessage,
@@ -1338,12 +1338,13 @@ internal fun MessageBubble(
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (!message.isLocal) {
                     // Реакции — строкой сверху, как в Telegram.
-                    Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FlowRow(Modifier.widthIn(max = 180.dp).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         SocialReaction.choices.forEach { emoji ->
                             val mine = message.reactions.any { it.mine && it.emoji == emoji }
                             Box(
                                 Modifier
-                                    .size(40.dp)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .padding(4.dp)
                                     .pressable {
                                         menu = false
                                         onReact(emoji)
