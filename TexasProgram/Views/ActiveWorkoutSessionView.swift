@@ -11,6 +11,7 @@ struct ActiveWorkoutSessionView: View {
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @State private var reorder = ExerciseReorder()
     @State private var addingExercises = false
+    @State private var editingNumbers = false
 
     /// Своя тренировка вне программы — в неё можно добавлять упражнения по ходу.
     private var isFree: Bool { workout.week == ProgramProfile.freeWeek }
@@ -28,7 +29,7 @@ struct ActiveWorkoutSessionView: View {
                         }
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
-                            .padding(.bottom, restTimer.isRunning ? 200 : 60)
+                            .padding(.bottom, restTimer.isRunning && !editingNumbers ? 200 : 24)
                     }
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
@@ -42,7 +43,7 @@ struct ActiveWorkoutSessionView: View {
                 .background(Color.canvas.ignoresSafeArea())
 
                 // Карточка отдыха в стиле REBRN
-                if restTimer.isRunning {
+                if restTimer.isRunning && !editingNumbers {
                     RebrnRestTimerCard()
                         .padding(.bottom, 12)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -58,6 +59,7 @@ struct ActiveWorkoutSessionView: View {
             .animation(Motion.sheet, value: sessionManager.showingZeroSetsAlert)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
+            .onPreferenceChange(WorkoutNumberFocusKey.self) { editingNumbers = $0 }
             .edgeBackSheet(isPresented: $sessionManager.showingSummary) {
                 WorkoutCompletionSummaryView(profile: profile, workout: workout)
             }
@@ -141,6 +143,7 @@ struct ActiveWorkoutSessionView: View {
             HStack(spacing: 12) {
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    dismissNumberKeyboard()
                     sessionManager.minimize()
                 } label: {
                     Image(systemName: "chevron.down")
@@ -179,9 +182,9 @@ struct ActiveWorkoutSessionView: View {
                 }
 
                 Button {
-                    handleFinishTapped()
+                    if editingNumbers { dismissNumberKeyboard() } else { handleFinishTapped() }
                 } label: {
-                    Text(L("Завершить"))
+                    Text(editingNumbers ? L("Готово") : L("Завершить"))
                         .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.canvas)
                         .padding(.horizontal, 18)
@@ -322,7 +325,12 @@ struct ActiveWorkoutSessionView: View {
 
     // MARK: - Вспомогательная логика
 
+    private func dismissNumberKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     private func handleFinishTapped() {
+        dismissNumberKeyboard()
         if sessionManager.totalCompletedSets == 0 {
             sessionManager.showingZeroSetsAlert = true
         } else {
@@ -1195,13 +1203,26 @@ private struct SetNumberField: View {
     let onCommit: (Double) -> Void
 
     @State private var text = ""
-    @State private var focused = false
+    @FocusState private var focused: Bool
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
 
     var body: some View {
-        SessionNumberInput(text: $text, focused: $focused, decimal: isDecimal,
-                           ink: isDone || focused ? Color.ink : Color.ink.opacity(0.6), label: accessibilityName)
+        TextField("0", text: Binding(get: { text }, set: { input in
+            let cleaned = input.replacingOccurrences(of: ",", with: ".")
+            guard cleaned.count <= 6,
+                  cleaned.allSatisfy({ ($0.isASCII && $0.isNumber) || (isDecimal && $0 == ".") }),
+                  cleaned.filter({ $0 == "." }).count <= 1 else { return }
+            if let number = Double(cleaned), number > (isDecimal ? 1000 : 999) { return }
+            text = input
+        }))
+            .keyboardType(isDecimal ? .decimalPad : .numberPad)
+            .multilineTextAlignment(.center)
+            .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+            .monospacedDigit()
+            .foregroundStyle(isDone || focused ? Color.ink : Color.ink.opacity(0.6))
+            .focused($focused)
+            .preference(key: WorkoutNumberFocusKey.self, value: focused)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(Color.tone(focused ? 0.19 : 0.14), in: shape)
             .overlay(shape.strokeBorder(Theme.accent, lineWidth: 1.5).opacity(focused ? 1 : 0))
@@ -1349,70 +1370,10 @@ private struct HoldToDragGesture: UIGestureRecognizerRepresentable {
     }
 }
 
-/// Поле UIKit позволяет закрепить панель на самой клавиатуре, без плавающей капсулы iOS 26.
-private struct SessionNumberInput: UIViewRepresentable {
-    @Binding var text: String
-    @Binding var focused: Bool
-    let decimal: Bool
-    let ink: Color
-    let label: String
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
-        field.delegate = context.coordinator
-        field.placeholder = "0"
-        field.textAlignment = .center
-        field.font = .monospacedDigitSystemFont(ofSize: 17, weight: .bold)
-        field.keyboardType = decimal ? .decimalPad : .numberPad
-        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
-        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let accessory = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
-        accessory.autoresizingMask = [.flexibleWidth]
-        let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-        material.translatesAutoresizingMaskIntoConstraints = false
-        accessory.addSubview(material)
-        let button = UIButton(type: .system)
-        button.setTitle(L("Готово"), for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
-        button.tintColor = UIColor(Theme.accent)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.addTarget(context.coordinator, action: #selector(Coordinator.done), for: .touchUpInside)
-        accessory.addSubview(button)
-        NSLayoutConstraint.activate([
-            material.leadingAnchor.constraint(equalTo: accessory.leadingAnchor),
-            material.trailingAnchor.constraint(equalTo: accessory.trailingAnchor),
-            material.topAnchor.constraint(equalTo: accessory.topAnchor),
-            material.bottomAnchor.constraint(equalTo: accessory.bottomAnchor),
-            button.trailingAnchor.constraint(equalTo: accessory.trailingAnchor, constant: -16),
-            button.topAnchor.constraint(equalTo: accessory.topAnchor),
-            button.bottomAnchor.constraint(equalTo: accessory.bottomAnchor),
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
-        ])
-        field.inputAccessoryView = accessory
-        context.coordinator.field = field
-        return field
-    }
-
-    func updateUIView(_ field: UITextField, context: Context) {
-        context.coordinator.parent = self
-        if field.text != text { field.text = text }
-        field.textColor = UIColor(ink)
-        field.tintColor = UIColor(Theme.accent)
-        field.accessibilityLabel = label
-    }
-
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        var parent: SessionNumberInput
-        weak var field: UITextField?
-        init(_ parent: SessionNumberInput) { self.parent = parent }
-        @objc func changed(_ sender: UITextField) { parent.text = sender.text ?? "" }
-        @objc func done() { field?.resignFirstResponder() }
-        func textFieldDidBeginEditing(_ textField: UITextField) { parent.focused = true }
-        func textFieldDidEndEditing(_ textField: UITextField) { parent.focused = false }
-    }
+/// Собираем фокус полей в шапке экрана, не добавляя панель поверх клавиатуры.
+private struct WorkoutNumberFocusKey: PreferenceKey {
+    static var defaultValue: Bool { false }
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 private struct SupersetSelectionView: View {

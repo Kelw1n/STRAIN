@@ -68,11 +68,12 @@ fun FoodEntrySheet(
     original: FoodEntry?,
     day: LocalDate,
     recent: List<FoodEntry> = emptyList(),
-    onSave: (FoodEntry) -> Unit,
-    onDelete: (() -> Unit)? = null,
+    onSave: (FoodEntry) -> Boolean,
+    onDelete: (() -> Boolean)? = null,
     onDismiss: () -> Unit
 ) {
     val haptics = rememberHapticEngine()
+    var saveFailed by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(original?.name.orEmpty()) }
     var grams by remember { mutableDoubleStateOf(original?.grams ?: 0.0) }
     var kcal by remember { mutableDoubleStateOf(original?.nutrients?.kcal ?: 0.0) }
@@ -101,8 +102,7 @@ fun FoodEntrySheet(
         onAction = { close ->
             if (effectiveKcal > 0) {
                 val title = name.trim()
-                haptics.success()
-                onSave(
+                val saved = onSave(
                     FoodEntry(
                         id = original?.id ?: newNutritionId(),
                         date = original?.date ?: NutritionFormat.moment(day),
@@ -112,10 +112,11 @@ fun FoodEntrySheet(
                         fromPhoto = original?.fromPhoto ?: false
                     )
                 )
-                close()
+                if (saved) { haptics.success(); close() } else { saveFailed = true }
             }
         }
     ) { close ->
+        if (saveFailed) Text("Не удалось сохранить дневник питания. Данные остались в форме.", color = Theme.record)
         NutritionCard(spacing = 10.dp) {
             NutritionCaption("Что съел")
             NutritionTextField(
@@ -180,8 +181,7 @@ fun FoodEntrySheet(
                     .height(48.dp)
                     .pressable {
                         haptics.medium()
-                        onDelete()
-                        close()
+                        if (onDelete()) close() else saveFailed = true
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -196,7 +196,7 @@ fun FoodEntrySheet(
 /// Фото еды → продукты с граммами и Б/Ж/У. До добавления в дневник всё можно
 /// поправить руками или словами: «там 200 г, а не 150».
 @Composable
-fun FoodPhotoSheet(photo: Uri, onAdd: (List<RecognizedFood>) -> Unit, onDismiss: () -> Unit) {
+fun FoodPhotoSheet(photo: Uri, onAdd: (List<RecognizedFood>) -> Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHapticEngine()
@@ -267,7 +267,7 @@ fun FoodPhotoSheet(photo: Uri, onAdd: (List<RecognizedFood>) -> Unit, onDismiss:
         scope.launch {
             try {
                 applyMeal(FoodRecognizer.correct(current, text, key))
-                note = ""
+                if (note == text) note = ""
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -287,9 +287,8 @@ fun FoodPhotoSheet(photo: Uri, onAdd: (List<RecognizedFood>) -> Unit, onDismiss:
         actionEnabled = canAdd,
         onAction = { close ->
             if (canAdd) {
-                haptics.success()
-                onAdd(items)
-                close()
+                if (onAdd(items)) { haptics.success(); close() }
+                else failure = "Не удалось сохранить дневник питания"
             }
         }
     ) {

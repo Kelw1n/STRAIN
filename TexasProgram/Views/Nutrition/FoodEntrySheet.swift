@@ -9,9 +9,11 @@ struct FoodEntrySheet: View {
     let original: FoodEntry?
     let day: Date
     var recent: [FoodEntry] = []
-    let onSave: (FoodEntry) -> Void
-    var onDelete: (() -> Void)?
+    let onSave: (FoodEntry) -> Bool
+    var onDelete: (() -> Bool)?
 
+    @State private var saveFailed = false
+    @State private var saved = false
     @State private var name = ""
     @State private var grams = 0.0
     @State private var kcal = 0.0
@@ -31,8 +33,7 @@ struct FoodEntrySheet: View {
                     if original == nil && !recent.isEmpty { recentCard }
                     if let onDelete {
                         Button(role: .destructive) {
-                            onDelete()
-                            dismiss()
+                            if onDelete() { dismiss() } else { saveFailed = true }
                         } label: {
                             Text(L("Удалить запись"))
                                 .font(.system(size: 15, weight: .semibold))
@@ -60,11 +61,12 @@ struct FoodEntrySheet: View {
                     Button(L("Сохранить"), action: save)
                         .font(.body.weight(.bold))
                         .foregroundStyle(effectiveKcal > 0 ? Theme.accent : Color.ink.opacity(0.3))
-                        .disabled(effectiveKcal <= 0)
+                        .disabled(effectiveKcal <= 0 || saved)
                 }
             }
         }
         .onAppear(perform: fill)
+        .alert(L("Не удалось сохранить дневник питания"), isPresented: $saveFailed) { Button(L("OK")) {} }
     }
 
     private var nameCard: some View {
@@ -145,7 +147,7 @@ struct FoodEntrySheet: View {
     }
 
     private func save() {
-        guard effectiveKcal > 0 else { return }
+        guard effectiveKcal > 0, !saved else { return }
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let entry = FoodEntry(
             id: original?.id ?? UUID(),
@@ -155,8 +157,9 @@ struct FoodEntrySheet: View {
             nutrients: Nutrients(kcal: effectiveKcal.rounded(), protein: protein, fat: fat, carbs: carbs),
             fromPhoto: original?.fromPhoto ?? false
         )
+        guard onSave(entry) else { saveFailed = true; return }
+        saved = true
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        onSave(entry)
         dismiss()
     }
 }

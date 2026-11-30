@@ -552,6 +552,8 @@ final class ProgramProfile {
                     guard let index = list.firstIndex(where: { $0.id == edit.targetID }) else { continue }
                     list[index] = edit.prescription
                 }
+                // Цель скрытия может появиться только после замены или добавления.
+                for edit in edits where edit.kind == .hide { list.removeAll { $0.id == edit.targetID } }
                 // Порядок применяем последним: к этому моменту состав дня уже
                 // окончательный. Упражнения, которых нет в списке, идут в конец —
                 // их могли добавить после перестановки.
@@ -956,6 +958,7 @@ final class ProgramProfile {
     /// Записывает факт подхода и заодно закрывает точку: отмечать дважды незачем.
     func recordSet(week: Int, day: Int, exercise: ExercisePrescription, index: Int, reps: Int, weight: Double,
                    now: Date = Date(), completedCount: Int? = nil) {
+        guard weight.isFinite, weight >= 0, reps >= 0, index >= 0, index < Int.max else { return }
         setLog[logKey(week: week, day: day, exercise: exercise, index: index)] = SetEntry(reps: reps, weight: weight)
         let key = setKey(week: week, day: day, exercise: exercise)
         let count = completedCount ?? max(setProgress[key] ?? 0, index + 1)

@@ -7,13 +7,14 @@ struct FoodPhotoSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let image: UIImage
-    let onAdd: ([RecognizedFood]) -> Void
+    let onAdd: ([RecognizedFood]) -> Bool
 
     @State private var title = ""
     @State private var items: [RecognizedFood] = []
     @State private var confidence = ""
     @State private var comment = ""
     @State private var working = false
+    @State private var added = false
     @State private var failure: String?
     @State private var needsKey = false
     @State private var note = ""
@@ -64,13 +65,15 @@ struct FoodPhotoSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Добавить")) {
+                        guard !added else { return }
+                        guard onAdd(items) else { failure = "Не удалось сохранить дневник питания"; return }
+                        added = true
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
-                        onAdd(items)
                         dismiss()
                     }
                     .font(.body.weight(.bold))
                     .foregroundStyle(canAdd ? Theme.accent : Color.ink.opacity(0.3))
-                    .disabled(!canAdd)
+                    .disabled(!canAdd || added)
                 }
             }
         }
@@ -214,7 +217,7 @@ struct FoodPhotoSheet: View {
         defer { working = false }
         do {
             apply(try await FoodRecognizer.correct(current, note: text, key: key))
-            note = ""
+            if note == text { note = "" }
         } catch {
             show(error)
         }

@@ -258,7 +258,7 @@ fun ProgramProfile.swapExercise(
         // Свой порядок дня: новое упражнение встаёт на место прежнего, а не в конец.
         edits = edits.map { other ->
             val keys = other.order
-            if (other.kind != PlanEditKind.ORDER || !other.matches(forWeek, day, isPeaking) ||
+            if ((other.kind != PlanEditKind.ORDER && other.kind != PlanEditKind.SUPERSET) || !other.matches(forWeek, day, isPeaking) ||
                 keys == null || target !in keys || edit.id in keys
             ) {
                 other

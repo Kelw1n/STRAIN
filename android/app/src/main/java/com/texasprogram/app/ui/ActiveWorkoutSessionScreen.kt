@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -591,6 +592,7 @@ fun ActiveWorkoutSessionScreen(
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val exercises = WorkoutSessionManager.exercises
     val compact = reorder.isActive
 
@@ -602,6 +604,7 @@ fun ActiveWorkoutSessionScreen(
         Column(Modifier.fillMaxSize().imePadding()) {
             SessionHeader(
                 topInset = topInset,
+                editingNumbers = keyboardVisible,
                 onMinimize = {
                     haptics.light()
                     focusManager.clearFocus()
@@ -610,10 +613,9 @@ fun ActiveWorkoutSessionScreen(
                 onFinish = {
                     haptics.medium()
                     focusManager.clearFocus()
-                    if (WorkoutSessionManager.totalCompletedSets == 0) {
-                        WorkoutSessionManager.showingZeroSetsAlert = true
-                    } else {
-                        WorkoutSessionManager.showingSummary = true
+                    if (!keyboardVisible) {
+                        if (WorkoutSessionManager.totalCompletedSets == 0) WorkoutSessionManager.showingZeroSetsAlert = true
+                        else WorkoutSessionManager.showingSummary = true
                     }
                 }
             )
@@ -629,7 +631,7 @@ fun ActiveWorkoutSessionScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = bottomInset + if (restTimer.isRunning) 220.dp else 60.dp
+                    bottom = bottomInset + if (restTimer.isRunning && !keyboardVisible) 220.dp else 24.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (compact) ROW_SPACING else 16.dp),
                 modifier = Modifier
@@ -681,7 +683,7 @@ fun ActiveWorkoutSessionScreen(
         }
 
         // Карточка отдыха в стиле REBRN
-        RebrnRestTimerCard(
+        if (!keyboardVisible) RebrnRestTimerCard(
             timer = restTimer,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -774,7 +776,7 @@ fun ActiveWorkoutSessionScreen(
 // MARK: - Шапка
 
 @Composable
-private fun SessionHeader(topInset: Dp, onMinimize: () -> Unit, onFinish: () -> Unit) {
+private fun SessionHeader(topInset: Dp, editingNumbers: Boolean, onMinimize: () -> Unit, onFinish: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -825,7 +827,7 @@ private fun SessionHeader(topInset: Dp, onMinimize: () -> Unit, onFinish: () -> 
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text("Завершить", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(if (editingNumbers) "Готово" else "Завершить", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1546,9 +1548,11 @@ private fun SetNumberField(
         value = text,
         onValueChange = { next ->
             val raw = next.text
-            val allowed = raw.all { it.isDigit() || (decimal && (it == '.' || it == ',')) }
+            val allowed = raw.all { it in '0'..'9' || (decimal && (it == '.' || it == ',')) }
             val separators = raw.count { it == '.' || it == ',' }
             if (!allowed || separators > 1 || raw.length > 6) return@BasicTextField
+            val number = raw.replace(',', '.').toDoubleOrNull()
+            if (number != null && (!number.isFinite() || number > (if (decimal) 1000.0 else 999.0))) return@BasicTextField
             text = next
             parseNumber(raw, decimal)?.let { if (it != currentValue) onCommit(it) }
         },

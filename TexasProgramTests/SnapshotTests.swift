@@ -479,7 +479,7 @@ final class SnapshotTests: XCTestCase {
     @MainActor func testNutritionEntry() throws {
         let entry = dayOfMeals(0)[1]
         try snap("23-nutrition-entry") {
-            FoodEntrySheet(original: entry, day: Date(), onSave: { _ in }, onDelete: {})
+            FoodEntrySheet(original: entry, day: Date(), onSave: { _ in true }, onDelete: { true })
         }
     }
 

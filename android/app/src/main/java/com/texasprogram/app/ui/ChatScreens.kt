@@ -566,6 +566,10 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 error = null
             } catch (e: SocialException) {
                 applyChanges(listOf(original))
+                if (draft.isEmpty() && editing == null && replyingTo == null && attachment == null) {
+                    editing = original
+                    draft = text
+                }
                 error = e.message
             }
         }

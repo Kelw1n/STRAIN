@@ -76,17 +76,20 @@ final class NutritionStore {
         return dayIndex[calendar.startOfDay(for: day)] ?? []
     }
 
-    func add(_ entries: [FoodEntry]) {
-        guard !entries.isEmpty else { return }
-        save { $0.entries.append(contentsOf: entries) }
+    @discardableResult
+    func add(_ entries: [FoodEntry]) -> Bool {
+        guard !entries.isEmpty else { return true }
+        return save { $0.entries.append(contentsOf: entries) }
     }
 
-    func update(_ entry: FoodEntry) {
-        guard let index = data.entries.firstIndex(where: { $0.id == entry.id }) else { return }
-        save { $0.entries[index] = entry }
+    @discardableResult
+    func update(_ entry: FoodEntry) -> Bool {
+        guard let index = data.entries.firstIndex(where: { $0.id == entry.id }) else { return false }
+        return save { $0.entries[index] = entry }
     }
 
-    func remove(_ entry: FoodEntry) {
+    @discardableResult
+    func remove(_ entry: FoodEntry) -> Bool {
         save { $0.entries.removeAll { $0.id == entry.id } }
     }
 

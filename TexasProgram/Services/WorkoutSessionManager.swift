@@ -375,6 +375,7 @@ final class WorkoutSessionManager {
             count: old.sets.count,
             rest: old.restSeconds
         )
+        exercises[exIdx].prescription.supersetID = old.prescription.supersetID
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         save()
     }

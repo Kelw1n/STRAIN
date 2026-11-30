@@ -487,6 +487,7 @@ fun PostDetailScreen(
     val scope = rememberCoroutineScope()
     var post by remember { mutableStateOf(initial) }
     val comments = remember { mutableStateListOf<SocialComment>().apply { SocialService.commentCache[initial.id]?.let { addAll(it) } } }
+    val removedCommentIDs = remember(initial.id) { mutableSetOf<String>() }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var draft by rememberSaveable(initial.id) { mutableStateOf("") }
@@ -516,11 +517,15 @@ fun PostDetailScreen(
 
     LaunchedEffect(initial.id) {
         loading = true
+        val initialIDs = comments.map { it.id }.toSet()
         try {
             val loaded = SocialService.comments(initial.id)
+            val removed = (initialIDs - comments.map { it.id }.toSet()) + removedCommentIDs
+            val loadedIDs = loaded.map { it.id }.toSet()
+            val added = comments.filter { it.id !in initialIDs && it.id !in loadedIDs }
             comments.clear()
-            comments.addAll(loaded)
-            SocialService.commentCache[initial.id] = loaded
+            comments.addAll(loaded.filterNot { it.id in removed || it.replyTo?.let { parent -> parent in removed } == true } + added)
+            SocialService.commentCache[initial.id] = comments.toList()
             error = null
         } catch (e: SocialException) {
             error = e.message
@@ -599,6 +604,8 @@ fun PostDetailScreen(
                             try {
                                 SocialService.deleteComment(comment.id)
                                 // С корнем ветки на сервере уходят и ответы на него.
+                                removedCommentIDs.add(comment.id)
+                                removedCommentIDs.addAll(comments.filter { it.id == comment.id || it.replyTo == comment.id }.map { it.id })
                                 val removed = comments.count { it.id == comment.id || it.replyTo == comment.id }
                                 comments.removeAll { it.id == comment.id || it.replyTo == comment.id }
                                 update(post.copy(comments = maxOf(0, post.comments - removed)))
@@ -628,7 +635,8 @@ fun PostDetailScreen(
                         scope.launch {
                             try {
                                 val comment = SocialService.addComment(post.id, submitted.trim(), replyID)
-                                comments.add(comment)
+                                val existing = comments.indexOfFirst { it.id == comment.id }
+                                if (existing >= 0) comments[existing] = comment else comments.add(comment)
                                 SocialService.commentCache[initial.id] = comments.toList()
                                 update(post.copy(comments = post.comments + 1))
                                 if (draft == submitted && replyingTo?.id == replyID) {

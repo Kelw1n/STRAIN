@@ -898,6 +898,7 @@ struct EditProfileView: View {
                             .padding(.vertical, 8)
                             .background(.ultraThinMaterial, in: Capsule())
                     }
+                    .disabled(saving || uploading != nil)
                     .padding(10)
                 }
             Menu {
@@ -924,6 +925,7 @@ struct EditProfileView: View {
                         .overlay(Circle().strokeBorder(Color.canvas, lineWidth: 3))
                 }
             }
+            .disabled(saving || uploading != nil)
             .offset(y: 50)
         }
         .padding(.bottom, 50)
@@ -1065,38 +1067,52 @@ struct EditProfileView: View {
     private enum ImageKind { case avatar, cover }
 
     private func upload(_ item: PhotosPickerItem?, kind: ImageKind) {
-        guard let item else { return }
+        guard let item, uploading == nil, !saving else { return }
+        uploading = kind == .avatar ? "avatar" : "cover"
+        error = nil
         Task {
+            defer { finishUpload() }
             guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
                 error = "Не удалось открыть фото"
                 return
             }
-            upload(image, kind: kind)
+            await persistImage(image, kind: kind)
         }
     }
 
     private func upload(_ image: UIImage, kind: ImageKind) {
+        guard uploading == nil, !saving else { return }
         uploading = kind == .avatar ? "avatar" : "cover"
         error = nil
         Task {
-            defer {
-                uploading = nil
-                avatarItem = nil
-                coverItem = nil
-            }
-            do {
-                let id = try await social.uploadImage(image, maxSide: kind == .avatar ? 600 : 1280)
-                var patch = SocialService.ProfilePatch()
-                if kind == .avatar { patch.avatar = id } else { patch.cover = id }
-                try await social.update(patch)
-            } catch {
-                self.error = error.socialMessage
-            }
+            defer { finishUpload() }
+            await persistImage(image, kind: kind)
+        }
+    }
+
+    private func finishUpload() {
+        uploading = nil
+        avatarItem = nil
+        coverItem = nil
+    }
+
+    private func persistImage(_ image: UIImage, kind: ImageKind) async {
+        do {
+            let id = try await social.uploadImage(image, maxSide: kind == .avatar ? 600 : 1280)
+            var patch = SocialService.ProfilePatch()
+            if kind == .avatar { patch.avatar = id } else { patch.cover = id }
+            try await social.update(patch)
+        } catch {
+            self.error = error.socialMessage
         }
     }
 
     private func clearAvatar() {
+        guard uploading == nil, !saving else { return }
+        uploading = "avatar"
+        error = nil
         Task {
+            defer { finishUpload() }
             var patch = SocialService.ProfilePatch()
             patch.avatar = ""
             do {
@@ -1108,6 +1124,7 @@ struct EditProfileView: View {
     }
 
     private func save() {
+        guard !saving, uploading == nil else { return }
         let name = SocialFormat.normalizedUsername(username)
         guard SocialFormat.isValidUsername(name) else {
             error = "Юзернейм: 3–24 символа — латиница, цифры, точка и подчёркивание"

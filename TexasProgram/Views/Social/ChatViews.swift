@@ -915,6 +915,11 @@ struct ChatView: View {
                 error = nil
             } catch {
                 apply([original])
+                if draft.isEmpty && editing == nil && replyingTo == nil && attachment == nil {
+                    editing = original
+                    draft = text
+                    typing = true
+                }
                 self.error = error.socialMessage
             }
         }

@@ -115,9 +115,9 @@ fun NutritionScreen(
 
 /// Что вкладка делает с дневником. Отдельно от экрана — для снимков экрана без файлов.
 class NutritionActions(private val store: NutritionStore?) {
-    fun add(entries: List<FoodEntry>) = store?.add(entries)
-    fun update(entry: FoodEntry) = store?.update(entry)
-    fun remove(entry: FoodEntry) = store?.remove(entry)
+    fun add(entries: List<FoodEntry>) = store?.add(entries) ?: false
+    fun update(entry: FoodEntry) = store?.update(entry) ?: false
+    fun remove(entry: FoodEntry) = store?.remove(entry) ?: false
     fun recent(): List<FoodEntry> = store?.recentFoods().orEmpty()
     fun startObservation() = store?.startObservation()
     fun choose(goal: NutritionGoal, maintenance: Nutrients) = store?.choose(goal, maintenance)

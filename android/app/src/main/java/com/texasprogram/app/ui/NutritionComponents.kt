@@ -328,7 +328,7 @@ fun NutritionSheet(
         if (visible.isIdle && !visible.currentState && !visible.targetState) onDismiss()
     }
     val frame: @Composable () -> Unit = {
-        NutritionSheetFrame(title, leading, action, actionEnabled, { onLeading?.invoke(close) ?: close() }, { onAction(close) }, scrollable) { content(close) }
+        NutritionSheetFrame(title, leading, action, actionEnabled && visible.targetState, { onLeading?.invoke(close) ?: close() }, { if (visible.targetState) onAction(close) }, scrollable) { content(close) }
     }
     if (LocalNutritionSheetInline.current) {
         frame()

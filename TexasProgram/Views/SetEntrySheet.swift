@@ -56,7 +56,7 @@ struct SetEntrySheet: View {
 
     private var weight: Double? {
         let cleaned = weightText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        guard let value = Double(cleaned), value >= 0 else { return nil }
+        guard let value = Double(cleaned), value.isFinite, value >= 0 else { return nil }
         return value
     }
 

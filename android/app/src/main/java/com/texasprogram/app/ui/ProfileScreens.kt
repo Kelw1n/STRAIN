@@ -828,6 +828,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
     var confirmDelete by remember { mutableStateOf(false) }
 
     fun upload(uri: Uri, avatar: Boolean) {
+        if (uploading || saving) return
         uploading = true
         error = null
         scope.launch {
@@ -905,7 +906,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
-                        .pressable { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        .pressable(enabled = !uploading && !saving) { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.55f))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -916,7 +917,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                     Text("Изменить обложку", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) {
-                    Box(Modifier.pressable { avatarMenu = true }) {
+                    Box(Modifier.pressable(enabled = !uploading && !saving) { avatarMenu = true }) {
                         Avatar(me?.avatar, me?.username ?: "s", 104.dp, Modifier.border(4.dp, Theme.canvas, CircleShape))
                         if (uploading) CircularProgressIndicator(color = Theme.ink, modifier = Modifier.align(Alignment.Center).size(28.dp))
                         Box(
@@ -954,11 +955,16 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                                 leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = Theme.record) },
                                 onClick = {
                                     avatarMenu = false
+                                    if (uploading || saving) return@DropdownMenuItem
+                                    uploading = true
+                                    error = null
                                     scope.launch {
                                         try {
                                             SocialService.update(SocialService.ProfilePatch(avatar = ""))
                                         } catch (e: SocialException) {
                                             error = e.message
+                                        } finally {
+                                            uploading = false
                                         }
                                     }
                                 }

@@ -64,7 +64,7 @@ fun SetEntryDialog(
     }
 
     val repsValue = reps.trim().toIntOrNull()?.takeIf { it > 0 }
-    val weightValue = weight.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it >= 0 }
+    val weightValue = weight.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
 
     AlertDialog(
         modifier = Modifier.popIn(),

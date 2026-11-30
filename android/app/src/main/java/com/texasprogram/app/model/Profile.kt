@@ -239,6 +239,7 @@ data class ProgramProfile(
                     val index = list.indexOfFirst { it.key == edit.targetKey }
                     if (index >= 0) list[index] = edit.prescription
                 }
+                edits.filter { it.kind == PlanEditKind.HIDE }.forEach { edit -> list.removeAll { it.key == edit.targetKey } }
                 // Порядок применяем последним: к этому моменту состав дня уже
                 // окончательный. Упражнения вне списка идут в конец — их могли
                 // добавить после перестановки. sortedBy устойчива, поэтому свой
@@ -524,6 +525,7 @@ data class ProgramProfile(
         today: LocalDate = LocalDate.now(),
         completedCount: Int? = null
     ): ProgramProfile {
+        if (!weight.isFinite() || weight < 0 || reps < 0 || index < 0 || index == Int.MAX_VALUE) return this
         val key = setKey(week, day, exercise)
         val progress = setProgress.toMutableMap()
         progress[key] = completedCount ?: maxOf(progress[key] ?: 0, index + 1)

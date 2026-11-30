@@ -667,9 +667,9 @@ struct NutritionView: View {
         }
     }
 
-    private func addRecognized(_ foods: [RecognizedFood]) {
+    private func addRecognized(_ foods: [RecognizedFood]) -> Bool {
         let moment = NutritionFormat.moment(on: day)
-        store.add(foods.map {
+        return store.add(foods.map {
             FoodEntry(date: moment, name: $0.name, grams: $0.grams, nutrients: $0.nutrients, fromPhoto: true)
         })
     }

@@ -63,19 +63,17 @@ class NutritionStore(private val directory: File) {
 
     // MARK: Записи
 
-    fun add(entries: List<FoodEntry>) {
-        if (entries.isEmpty()) return
-        save(data.copy(entries = data.entries + entries))
+    fun add(entries: List<FoodEntry>): Boolean {
+        if (entries.isEmpty()) return true
+        return save(data.copy(entries = data.entries + entries))
     }
 
-    fun update(entry: FoodEntry) {
-        if (data.entries.none { it.id == entry.id }) return
-        save(data.copy(entries = data.entries.map { if (it.id == entry.id) entry else it }))
+    fun update(entry: FoodEntry): Boolean {
+        if (data.entries.none { it.id == entry.id }) return false
+        return save(data.copy(entries = data.entries.map { if (it.id == entry.id) entry else it }))
     }
 
-    fun remove(entry: FoodEntry) {
-        save(data.copy(entries = data.entries.filterNot { it.id == entry.id }))
-    }
+    fun remove(entry: FoodEntry): Boolean = save(data.copy(entries = data.entries.filterNot { it.id == entry.id }))
 
     /// Недавние продукты без повторов по названию — добавить ещё раз в одно касание.
     fun recentFoods(limit: Int = 12): List<FoodEntry> {

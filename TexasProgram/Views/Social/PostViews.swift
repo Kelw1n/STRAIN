@@ -550,6 +550,7 @@ struct PostDetailView: View {
     @State private var sending = false
     @State private var composerError: String?
     @State private var error: String?
+    @State private var removedCommentIDs: Set<String> = []
     @State private var postedCommentID: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmDelete = false
@@ -815,8 +816,13 @@ struct PostDetailView: View {
     private func loadComments() async {
         loading = true
         defer { loading = false }
+        let initialIDs = Set(comments.map(\.id))
         do {
-            comments = try await social.comments(post.id)
+            let loaded = try await social.comments(post.id)
+            let removed = initialIDs.subtracting(comments.map(\.id)).union(removedCommentIDs)
+            let loadedIDs = Set(loaded.map(\.id))
+            let added = comments.filter { !initialIDs.contains($0.id) && !loadedIDs.contains($0.id) }
+            comments = loaded.filter { !removed.contains($0.id) && !removed.contains($0.replyTo ?? "") } + added
             error = nil
         } catch {
             self.error = error.socialMessage
@@ -834,7 +840,10 @@ struct PostDetailView: View {
             defer { sending = false }
             do {
                 let comment = try await social.addComment(post.id, text: text, replyTo: replyID)
-                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { comments.append(comment) }
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                    if let index = comments.firstIndex(where: { $0.id == comment.id }) { comments[index] = comment }
+                    else { comments.append(comment) }
+                }
                 if draft == submittedDraft && replyingTo?.id == replyID {
                     draft = ""
                     replyingTo = nil
@@ -857,7 +866,9 @@ struct PostDetailView: View {
             do {
                 try await social.deleteComment(comment.id)
                 // С корнем ветки на сервере уходят и ответы на него.
-                let removed = comments.filter { $0.id == comment.id || $0.replyTo == comment.id }.count
+                let deletedIDs = Set(comments.filter { $0.id == comment.id || $0.replyTo == comment.id }.map(\.id)).union([comment.id])
+                removedCommentIDs.formUnion(deletedIDs)
+                let removed = comments.filter { deletedIDs.contains($0.id) }.count
                 withAnimation(Motion.snappy) { comments.removeAll { $0.id == comment.id || $0.replyTo == comment.id } }
                 var updated = post
                 updated.comments = max(0, updated.comments - removed)

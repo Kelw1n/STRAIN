@@ -440,6 +440,7 @@ object WorkoutSessionManager {
             countOverride = old.sets.size,
             rest = old.restSeconds
         )
+        exercises[exIdx] = exercises[exIdx].copy(prescription = exercises[exIdx].prescription.copy(supersetID = old.prescription.supersetID))
         swapTarget = null
         save()
     }
