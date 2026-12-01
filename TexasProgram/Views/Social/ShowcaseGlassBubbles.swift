@@ -309,6 +309,7 @@ private final class ShowcaseGlassBubble: UIView {
                 if clear { effect.tintColor = (light ? UIColor.white : UIColor.black).withAlphaComponent(0.12) }
                 glass.effect = effect
                 glass.cornerConfiguration = .capsule()
+                glass.clipsToBounds = false
             } else { glass.effect = UIBlurEffect(style: light ? .systemUltraThinMaterialLight : .systemUltraThinMaterialDark) }
             #else
             glass.effect = UIBlurEffect(style: light ? .systemUltraThinMaterialLight : .systemUltraThinMaterialDark)
@@ -332,9 +333,10 @@ private final class ShowcaseGlassBubble: UIView {
         icon.center = glass.center
         icon.transform = .identity
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {} else { glass.layer.cornerRadius = diameter / 2 }
+        if #available(iOS 26.0, *) {} else { glass.layer.cornerRadius = diameter / 2; glass.clipsToBounds = true }
         #else
         glass.layer.cornerRadius = diameter / 2
+        glass.clipsToBounds = true
         #endif
     }
     func pull(towards target: CGPoint) {
