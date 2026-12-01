@@ -814,6 +814,7 @@ struct EditProfileView: View {
     @State private var showBody = true
     @State private var featuredBadges: [String] = []
     @State private var profileAccent = "orange"
+    @State private var filled = false
     @State private var saving = false
     @State private var uploading: String?
     @State private var error: String?
@@ -862,7 +863,7 @@ struct EditProfileView: View {
                 }
             }
             .onAppear(perform: fill)
-            .photosPicker(isPresented: $showingAvatarGallery, selection: $avatarItem, matching: .any(of: [.images, .videos]))
+            .photosPicker(isPresented: $showingAvatarGallery, selection: $avatarItem, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
             .onChange(of: avatarItem) { _, item in upload(item, kind: .avatar) }
             .onChange(of: coverItem) { _, item in upload(item, kind: .cover) }
             .cameraSheet(isPresented: $showingCamera) { image in upload(image, kind: .avatar) }
@@ -902,7 +903,7 @@ struct EditProfileView: View {
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.ink.opacity(0.08), lineWidth: 1))
                 .overlay { if uploading == "cover" { ProgressView().tint(.ink) } }
                 .overlay(alignment: .topTrailing) {
-                    PhotosPicker(selection: $coverItem, matching: .any(of: [.images, .videos])) {
+                    PhotosPicker(selection: $coverItem, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
                         Label(L("Изменить обложку"), systemImage: "photo")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(.ink)
@@ -1071,7 +1072,8 @@ struct EditProfileView: View {
     }
 
     private func fill() {
-        guard let me = social.me else { return }
+        guard !filled, let me = social.me else { return }
+        filled = true
         username = me.username
         bio = me.bio
         height = me.heightCm.map(String.init) ?? ""
