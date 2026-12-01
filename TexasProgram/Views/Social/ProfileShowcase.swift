@@ -66,7 +66,7 @@ struct PreparedProfileMedia: Sendable {
 private struct ProfileMovie: Transferable {
     let url: URL
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(contentType: .movie, importing: { received in
+        FileRepresentation(contentType: .movie, exporting: { SentTransferredFile($0.url) }, importing: { received in
             let size = (try? received.file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             guard size <= 250 * 1024 * 1024 else { throw SocialError(message: "Выбери короткое видео до 250 МБ") }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mov")
