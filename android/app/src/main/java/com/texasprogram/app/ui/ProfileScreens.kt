@@ -105,6 +105,7 @@ import com.texasprogram.app.model.SocialPost
 import com.texasprogram.app.model.SocialProgramBuilder
 import com.texasprogram.app.model.SocialProgramDay
 import com.texasprogram.app.model.SocialUser
+import com.texasprogram.app.model.ShowcaseBadgePosition
 import com.texasprogram.app.model.PersonalRecords
 import com.texasprogram.app.model.SocialRecord
 import com.texasprogram.app.model.TrainingHeatmap
@@ -408,6 +409,9 @@ fun ProfileContent(
     onEditWorkoutDate: ((CompletionRecord) -> Unit)? = null,
     primaryAction: @Composable () -> Unit
 ) {
+    var movedBadges by remember(user.id) { mutableStateOf<Map<String, ShowcaseBadgePosition>?>(null) }
+    var badgeSaveError by remember(user.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(user.badgePositions) { if (movedBadges == user.badgePositions) movedBadges = null }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var viewingAvatar by remember { mutableStateOf(false) }
     var showingLevel by remember { mutableStateOf(false) }
@@ -429,8 +433,21 @@ fun ProfileContent(
             val top = navigator.stack.lastOrNull()
             val profileVisible = !viewingAvatar && (if (top == null) user.isMe else top is SocialRoute.User && top.username.equals(user.username, ignoreCase = true))
             ProfileHeader(if (!profileVisible) user.copy(avatarMotion = null, coverMotion = null) else user, localLevel ?: user.level, contentPadding,
-                onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true })
+                onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true },
+                positions = movedBadges ?: user.badgePositions,
+                onMove = if (!user.isMe) null else { id, point ->
+                    val positions = ((movedBadges ?: user.badgePositions) + (id to point)).filterKeys { it in user.featuredBadges }
+                    movedBadges = positions
+                    badgeSaveError = null
+                    SocialService.saveBadgePositions(positions) { message ->
+                        if (movedBadges == positions) {
+                            movedBadges = SocialService.me?.badgePositions ?: user.badgePositions
+                            badgeSaveError = message
+                        }
+                    }
+                })
         }
+        if (badgeSaveError != null) item(key = "badgeSaveError") { Text(badgeSaveError!!, color = Theme.record, fontSize = 13.sp) }
         item(key = "stats") {
             Row(Modifier.fillMaxWidth()) {
                 SocialStat("${user.workouts}", "Опубликовано", Modifier.weight(1f))
@@ -533,7 +550,8 @@ fun ProfileContent(
 }
 
 @Composable
-private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: PaddingValues, onAvatar: () -> Unit, onLevel: () -> Unit) {
+private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: PaddingValues, onAvatar: () -> Unit, onLevel: () -> Unit,
+                          positions: Map<String, ShowcaseBadgePosition>, onMove: ((String, ShowcaseBadgePosition) -> Unit)?) {
     val haptics = rememberHapticEngine()
     fun openAvatar() {
         if (user.avatar == null) return
@@ -549,17 +567,10 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
             ) {
                 ProfileCover(user.cover, Modifier.fillMaxSize(), motionId = user.coverMotion)
             }
-            SaveableSocialPhoto(
-                user.avatar,
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth().height(118.dp)
-                    .semantics { if (user.avatar != null) contentDescription = "Аватарка @${user.username}, открыть на весь экран" },
-                onTap = ::openAvatar
-            ) {
-                ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
-                    user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent)
-            }
+            ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
+                user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), positions = positions,
+                onMove = onMove, onAvatarTap = ::openAvatar)
         }
         Text("@${user.username}", color = Theme.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
         LevelChip(
@@ -828,6 +839,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
     var showBody by rememberSaveable { mutableStateOf(me?.showBody ?: true) }
     var featuredBadges by rememberSaveable { mutableStateOf(me?.featuredBadges.orEmpty()) }
     var profileAccent by rememberSaveable { mutableStateOf(me?.profileAccent ?: "orange") }
+    var badgePositions by remember { mutableStateOf(me?.badgePositions.orEmpty()) }
     var saving by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -895,6 +907,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                                         showBody = showBody,
                                         featuredBadges = featuredBadges,
                                         profileAccent = profileAccent,
+                                        badgePositions = badgePositions.filterKeys { it in featuredBadges },
                                         weightKg = profile.latestBodyWeight
                                     )
                                 )
@@ -935,22 +948,16 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                     Spacer(Modifier.width(6.dp))
                     Text("Изменить обложку", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
-                Box(Modifier.align(Alignment.BottomCenter)) {
-                    Box(Modifier.pressable(enabled = !uploading && !saving) { avatarMenu = true }) {
-                        ShowcaseAvatar(me?.avatar, me?.avatarMotion, me?.username ?: "s",
-                            featuredBadges.mapNotNull { id -> me?.achievements?.firstOrNull { it.id == id } }, profileAccent, 104.dp, Modifier.width(104.dp))
-                        if (uploading) CircularProgressIndicator(color = Theme.ink, modifier = Modifier.align(Alignment.Center).size(28.dp))
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Theme.tone(0xFF262626))
-                                .border(3.dp, Theme.canvas, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.CameraAlt, contentDescription = "Сменить фото", tint = Theme.ink, modifier = Modifier.size(16.dp))
-                        }
+                ShowcaseAvatar(me?.avatar, me?.avatarMotion, me?.username ?: "s",
+                    featuredBadges.mapNotNull { id -> me?.achievements?.firstOrNull { it.id == id } }, profileAccent, 104.dp,
+                    Modifier.align(Alignment.BottomCenter), positions = badgePositions,
+                    onMove = if (uploading || saving) null else { id, point -> badgePositions = badgePositions + (id to point) },
+                    onAvatarTap = { if (!uploading && !saving) avatarMenu = true })
+                Box(Modifier.align(Alignment.BottomCenter).size(104.dp)) {
+                    if (uploading) CircularProgressIndicator(color = Theme.ink, modifier = Modifier.align(Alignment.Center).size(28.dp))
+                    Box(Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape)
+                        .background(Theme.tone(0xFF262626)).border(3.dp, Theme.canvas, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(16.dp))
                     }
                     DropdownMenu(expanded = avatarMenu, onDismissRequest = { avatarMenu = false }) {
                         DropdownMenuItem(
@@ -962,7 +969,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Выбрать из галереи") },
+                            text = { Text("Фото, GIF или видео из галереи") },
                             leadingIcon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
                             onClick = {
                                 avatarMenu = false

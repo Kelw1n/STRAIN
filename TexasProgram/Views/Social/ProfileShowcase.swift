@@ -193,6 +193,43 @@ private struct ProfileGIF: UIViewRepresentable {
     }
 }
 
+extension ShowcaseBadgePosition {
+    static func initial(_ index: Int) -> Self {
+        switch index {
+        case 0: return Self(x: -0.8, y: 0.06)
+        case 1: return Self(x: 0.8, y: -0.40)
+        default: return Self(x: 0.85, y: 0.26)
+        }
+    }
+
+    func constrained(width: CGFloat, size: CGFloat) -> Self {
+        let edge = min(1.4, max(0.73, Double(width / (2 * size)) - 0.29))
+        var x = min(edge, max(-edge, self.x))
+        var y = min(0.26, max(-0.85, self.y))
+        // Bubbles may touch the rim, but stay away from the face and the username.
+        if hypot(x, y) < 0.72 {
+            if y < -0.12 { y = -sqrt(max(0, 0.72 * 0.72 - x * x)) }
+            else { x = (x < 0 ? -1 : 1) * sqrt(max(0, 0.72 * 0.72 - y * y)) }
+        }
+        return Self(x: x, y: y)
+    }
+
+    func settled(others: [Self], width: CGFloat, size: CGFloat) -> Self {
+        let target = constrained(width: width, size: size)
+        func free(_ p: Self) -> Bool { others.allSatisfy { hypot(p.x - $0.x, p.y - $0.y) >= 0.47 } }
+        if free(target) { return target }
+        var choices: [Self] = []
+        for radius in [0.78, 1.05, 1.3] {
+            for i in 0..<72 {
+                let angle = Double(i) * .pi / 36
+                let p = Self(x: cos(angle) * radius, y: sin(angle) * radius).constrained(width: width, size: size)
+                if free(p) { choices.append(p) }
+            }
+        }
+        return choices.min { hypot($0.x - target.x, $0.y - target.y) < hypot($1.x - target.x, $1.y - target.y) } ?? target
+    }
+}
+
 struct ShowcaseAvatar: View {
     let poster: String?
     let motion: String?
@@ -200,25 +237,97 @@ struct ShowcaseAvatar: View {
     let badges: [SocialBadge]
     let accent: String
     var size: CGFloat = 118
+    var positions: [String: ShowcaseBadgePosition] = [:]
+    var onMove: ((String, ShowcaseBadgePosition) -> Void)? = nil
+    var onAvatarTap: () -> Void = {}
+
     var body: some View {
-        ZStack {
-            AvatarView(imageId: poster, username: username, size: size)
-                .overlay { ProfileMotionLayer(id: motion, maxPixel: 320).clipShape(Circle()) }
-                .overlay(Circle().strokeBorder(Color.canvas, lineWidth: 4))
-                .overlay(Circle().strokeBorder(Color.showcase(accent).opacity(0.8), lineWidth: 1.5).padding(-2))
-                .shadow(color: Color.showcase(accent).opacity(0.22), radius: 14, y: 3)
-            ForEach(Array(badges.prefix(3).enumerated()), id: \.element.id) { index, badge in
-                MedalView(kind: AchievementKind(rawValue: badge.id), level: badge.level, size: 42)
-                    .padding(6)
-                    .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.ink.opacity(0.15), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
-                    .rotationEffect(.degrees(index == 0 ? -10 : index == 1 ? 9 : -5))
-                    .offset(x: index == 0 ? -94 : 94, y: index == 0 ? 8 : index == 1 ? -31 : 35)
-            }
+        GeometryReader { proxy in
+            let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height - size / 2)
+            ZStack {
+                AvatarView(imageId: poster, username: username, size: size)
+                    .overlay { ProfileMotionLayer(id: motion, maxPixel: 320).clipShape(Circle()) }
+                    .overlay(Circle().strokeBorder(Color.canvas, lineWidth: 4))
+                    .overlay(Circle().strokeBorder(Color.showcase(accent).opacity(0.8), lineWidth: 1.5).padding(-2))
+                    .shadow(color: Color.showcase(accent).opacity(0.22), radius: 14, y: 3)
+                    .contentShape(Circle())
+                    .onTapGesture(perform: onAvatarTap)
+                    .saveSocialPhoto(poster)
+                    .accessibilityLabel(L("Аватарка @\(username)"))
+                    .accessibilityAddTraits(.isButton)
+                    .position(center)
+                GlassGroup(spacing: 4) {
+                    ZStack {
+                        ForEach(Array(badges.prefix(3).enumerated()), id: \.element.id) { index, badge in
+                            let point = (positions[badge.id] ?? .initial(index)).constrained(width: proxy.size.width, size: size)
+                            let others = badges.prefix(3).enumerated().filter { $0.element.id != badge.id }.map {
+                                (positions[$0.element.id] ?? .initial($0.offset)).constrained(width: proxy.size.width, size: size)
+                            }
+                            ShowcaseBadgeBubble(badge: badge, point: point, others: others, center: center,
+                                                width: proxy.size.width, size: size, onMove: onMove.map { move in { (point: ShowcaseBadgePosition) in move(badge.id, point) } })
+                        }
+                    }.frame(width: proxy.size.width, height: proxy.size.height)
+                }
+            }.frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .frame(height: size)
+        .frame(height: size + 82)
         .frame(maxWidth: .infinity)
+    }
+}
+
+private struct ShowcaseBadgeBubble: View {
+    let badge: SocialBadge
+    let point: ShowcaseBadgePosition
+    let others: [ShowcaseBadgePosition]
+    let center: CGPoint
+    let width: CGFloat
+    let size: CGFloat
+    let onMove: ((ShowcaseBadgePosition) -> Void)?
+    @GestureState private var translation: CGSize? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var lifted: Bool { translation != nil }
+    private var displayed: ShowcaseBadgePosition {
+        ShowcaseBadgePosition(x: point.x + Double(translation?.width ?? 0) / Double(size),
+                              y: point.y + Double(translation?.height ?? 0) / Double(size)).constrained(width: width, size: size)
+    }
+
+    var body: some View {
+        MedalView(kind: AchievementKind(rawValue: badge.id), level: badge.level, size: 36 * size / 118)
+            .frame(width: 52 * size / 118, height: 52 * size / 118)
+            .chatGlass(Circle(), dimming: 0.12)
+            .contentShape(Circle())
+            .shadow(color: .black.opacity(lifted ? 0.4 : 0.18), radius: lifted ? 14 : 5, y: lifted ? 8 : 3)
+            .scaleEffect(lifted && !reduceMotion ? 1.14 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: lifted)
+            .position(x: center.x + CGFloat(displayed.x) * size, y: center.y + CGFloat(displayed.y) * size)
+            .zIndex(lifted ? 10 : 0)
+            .gesture(drag, including: onMove == nil ? .none : .all)
+            .onChange(of: lifted) { _, value in if value { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AchievementKind(rawValue: badge.id)?.title ?? badge.id)
+            .accessibilityHint(onMove == nil ? "" : L("Удерживай и перетащи награду рядом с аватаркой"))
+            .accessibilityAction(named: Text(L("Сдвинуть влево"))) { move(dx: -0.12, dy: 0) }
+            .accessibilityAction(named: Text(L("Сдвинуть вправо"))) { move(dx: 0.12, dy: 0) }
+            .accessibilityAction(named: Text(L("Сдвинуть вверх"))) { move(dx: 0, dy: -0.12) }
+            .accessibilityAction(named: Text(L("Сдвинуть вниз"))) { move(dx: 0, dy: 0.12) }
+    }
+
+    private var drag: some Gesture {
+        LongPressGesture(minimumDuration: 0.32, maximumDistance: 12)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($translation) { value, state, transaction in
+                transaction.animation = nil
+                if case .second(true, let drag) = value { state = drag?.translation ?? .zero }
+            }
+            .onEnded { value in
+                guard case .second(true, let drag) = value else { return }
+                move(dx: Double(drag?.translation.width ?? 0) / Double(size), dy: Double(drag?.translation.height ?? 0) / Double(size))
+            }
+    }
+
+    private func move(dx: Double, dy: Double) {
+        let result = ShowcaseBadgePosition(x: point.x + dx, y: point.y + dy).settled(others: others, width: width, size: size)
+        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) { onMove?(result) }
     }
 }
 
@@ -261,6 +370,7 @@ struct ShowcaseEditor: View {
                     }
                 }
             }.scrollIndicators(.hidden)
+            if !selected.isEmpty { Text(L("Удерживай пузырёк награды в шапке и перетаскивай рядом с аватаркой.")).font(.footnote).foregroundStyle(.secondary) }
             Text(L("Для аватарки и обложки можно выбрать GIF или видео. Видео обрежется до первых 6 секунд и будет без звука.")).font(.footnote).foregroundStyle(.secondary)
         }
         .padding(16)

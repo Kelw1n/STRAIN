@@ -1,5 +1,20 @@
 package com.texasprogram.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import com.texasprogram.app.model.ShowcaseBadgePosition
+import kotlin.math.roundToInt
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Matrix
@@ -125,23 +140,114 @@ private class ProfileVideoFrame(context: Context, private val player: ExoPlayer)
     fun detach() { runCatching { player.removeListener(listener); player.clearVideoTextureView(texture) } }
 }
 
-@Composable
-fun ShowcaseAvatar(poster: String?, motion: String?, username: String, badges: List<SocialBadge>, accent: String, size: androidx.compose.ui.unit.Dp = 118.dp, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(size), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size).shadow(10.dp, CircleShape, ambientColor = showcaseColor(accent).copy(alpha = 0.25f), spotColor = showcaseColor(accent).copy(alpha = 0.25f))
-            .clip(CircleShape).border(2.dp, showcaseColor(accent).copy(alpha = 0.8f), CircleShape)) {
-            Avatar(poster, username, size, Modifier.border(4.dp, Theme.canvas, CircleShape))
-            ProfileMotionLayer(motion, Modifier.fillMaxSize().clip(CircleShape))
-            Box(Modifier.matchParentSize().border(4.dp, Theme.canvas, CircleShape))
+private fun initialBadgePosition(index: Int) = when (index) {
+    0 -> ShowcaseBadgePosition(-0.8, 0.06)
+    1 -> ShowcaseBadgePosition(0.8, -0.40)
+    else -> ShowcaseBadgePosition(0.85, 0.26)
+}
+
+private fun ShowcaseBadgePosition.constrained(width: Float, size: Float): ShowcaseBadgePosition {
+    val edge = minOf(1.4, maxOf(0.73, width / (2 * size) - 0.29))
+    var x = x.coerceIn(-edge, edge)
+    var y = y.coerceIn(-0.85, 0.26)
+    if (kotlin.math.hypot(x, y) < 0.72) {
+        if (y < -0.12) y = -kotlin.math.sqrt(maxOf(0.0, 0.72 * 0.72 - x * x))
+        else x = (if (x < 0) -1 else 1) * kotlin.math.sqrt(maxOf(0.0, 0.72 * 0.72 - y * y))
+    }
+    return ShowcaseBadgePosition(x, y)
+}
+
+private fun ShowcaseBadgePosition.settled(others: List<ShowcaseBadgePosition>, width: Float, size: Float): ShowcaseBadgePosition {
+    val target = constrained(width, size)
+    fun free(p: ShowcaseBadgePosition) = others.all { kotlin.math.hypot(p.x - it.x, p.y - it.y) >= 0.47 }
+    if (free(target)) return target
+    return listOf(0.78, 1.05, 1.3).flatMap { radius ->
+        (0 until 72).map { i ->
+            val angle = i * Math.PI / 36
+            ShowcaseBadgePosition(kotlin.math.cos(angle) * radius, kotlin.math.sin(angle) * radius).constrained(width, size)
         }
-        badges.take(3).forEachIndexed { index, badge ->
-            Box(Modifier.offset(x = (if (index == 0) -94 else 94).dp, y = (if (index == 0) 8 else if (index == 1) -31 else 35).dp)
-                .rotate(if (index == 0) -10f else if (index == 1) 9f else -5f)
-                .shadow(8.dp, RoundedCornerShape(16.dp)).background(Theme.tone(0xFF202022), RoundedCornerShape(16.dp))
-                .border(1.dp, Theme.ink.copy(alpha = 0.15f), RoundedCornerShape(16.dp)).padding(6.dp)) {
-                MedalView(kind = AchievementKind.entries.firstOrNull { it.id == badge.id }, level = badge.level, size = 42.dp)
+    }.filter(::free).minByOrNull { kotlin.math.hypot(it.x - target.x, it.y - target.y) } ?: target
+}
+
+@Composable
+fun ShowcaseAvatar(poster: String?, motion: String?, username: String, badges: List<SocialBadge>, accent: String,
+                   size: androidx.compose.ui.unit.Dp = 118.dp, modifier: Modifier = Modifier,
+                   positions: Map<String, ShowcaseBadgePosition> = emptyMap(),
+                   onMove: ((String, ShowcaseBadgePosition) -> Unit)? = null, onAvatarTap: () -> Unit = {}) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(size + 82.dp)) {
+        val width = maxWidth.value
+        SaveableSocialPhoto(poster, Modifier.align(Alignment.BottomCenter).size(size), onTap = onAvatarTap) {
+            Box(Modifier.size(size).shadow(10.dp, CircleShape, ambientColor = showcaseColor(accent).copy(alpha = 0.25f), spotColor = showcaseColor(accent).copy(alpha = 0.25f))
+                .clip(CircleShape).border(2.dp, showcaseColor(accent).copy(alpha = 0.8f), CircleShape)) {
+                Avatar(poster, username, size, Modifier.border(4.dp, Theme.canvas, CircleShape))
+                ProfileMotionLayer(motion, Modifier.fillMaxSize().clip(CircleShape))
+                Box(Modifier.matchParentSize().border(4.dp, Theme.canvas, CircleShape))
             }
         }
+        badges.take(3).forEachIndexed { index, badge ->
+            key(badge.id) {
+                val point = (positions[badge.id] ?: initialBadgePosition(index)).constrained(width, size.value)
+                val others = badges.take(3).mapIndexedNotNull { i, other ->
+                    if (other.id == badge.id) null else (positions[other.id] ?: initialBadgePosition(i)).constrained(width, size.value)
+                }
+                ShowcaseBadgeBubble(badge, point, others, width, size.value, onMove?.let { move -> { p: ShowcaseBadgePosition -> move(badge.id, p) } })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShowcaseBadgeBubble(badge: SocialBadge, point: ShowcaseBadgePosition, others: List<ShowcaseBadgePosition>,
+                                width: Float, size: Float, onMove: ((ShowcaseBadgePosition) -> Unit)?) {
+    val density = LocalDensity.current.density
+    val haptics = LocalHapticFeedback.current
+    var lifted by remember { mutableStateOf(false) }
+    var delta by remember { mutableStateOf(Offset.Zero) }
+    var origin by remember { mutableStateOf(point) }
+    val latestPoint by rememberUpdatedState(point)
+    val latestOthers by rememberUpdatedState(others)
+    val latestMove by rememberUpdatedState(onMove)
+    val scale by animateFloatAsState(if (lifted && ValueAnimator.areAnimatorsEnabled()) 1.14f else 1f,
+        spring(dampingRatio = 0.72f, stiffness = 550f), label = "showcaseBubbleLift")
+    val displayed = if (lifted) ShowcaseBadgePosition(origin.x + delta.x / (size * density), origin.y + delta.y / (size * density)).constrained(width, size) else point
+    val bubble = 52 * size / 118
+    val dragModifier = if (onMove == null) Modifier else Modifier.pointerInput(badge.id, width, size, density) {
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                origin = latestPoint; delta = Offset.Zero; lifted = true
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            },
+            onDragEnd = {
+                val final = ShowcaseBadgePosition(origin.x + delta.x / (size * density), origin.y + delta.y / (size * density)).settled(latestOthers, width, size)
+                latestMove?.invoke(final)
+                lifted = false; delta = Offset.Zero
+            },
+            onDragCancel = { lifted = false; delta = Offset.Zero },
+            onDrag = { change, amount -> change.consume(); delta += amount }
+        )
+    }
+    val kind = AchievementKind.entries.firstOrNull { it.id == badge.id }
+    Box(Modifier.offset {
+        IntOffset(((width / 2 + displayed.x * size - bubble / 2) * density).roundToInt(),
+            ((size + 82 - size / 2 + displayed.y * size - bubble / 2) * density).roundToInt())
+    }.size(bubble.dp).zIndex(if (lifted) 10f else 0f)
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .shadow(if (lifted) 14.dp else 5.dp, CircleShape)
+        .background(Brush.radialGradient(listOf(Theme.ink.copy(alpha = 0.16f), Theme.tone(0xFF202022).copy(alpha = 0.88f))), CircleShape)
+        .border(1.dp, Theme.ink.copy(alpha = 0.18f), CircleShape)
+        .then(dragModifier).semantics {
+            contentDescription = kind?.title ?: badge.id
+            if (onMove != null) {
+                stateDescription = "Удерживай и перетащи награду рядом с аватаркой"
+                customActions = listOf(
+                    "Сдвинуть влево" to ShowcaseBadgePosition(point.x - 0.12, point.y),
+                    "Сдвинуть вправо" to ShowcaseBadgePosition(point.x + 0.12, point.y),
+                    "Сдвинуть вверх" to ShowcaseBadgePosition(point.x, point.y - 0.12),
+                    "Сдвинуть вниз" to ShowcaseBadgePosition(point.x, point.y + 0.12)
+                ).map { (title, p) -> CustomAccessibilityAction(title) { onMove(p.settled(others, width, size)); true } }
+            }
+        }, contentAlignment = Alignment.Center) {
+        MedalView(kind, badge.level, (36 * size / 118).dp)
     }
 }
 
@@ -174,6 +280,7 @@ fun ShowcaseEditor(badges: List<SocialBadge>, selected: List<String>, onSelected
                 }
             }
         }
+        if (selected.isNotEmpty()) Text("Удерживай пузырёк награды в шапке и перетаскивай рядом с аватаркой.", color = Theme.textSecondary, fontSize = 12.sp)
         Text("Для аватарки и обложки можно выбрать GIF или видео. Видео обрежется до первых 6 секунд и будет без звука.", color = Theme.textSecondary, fontSize = 12.sp)
     }
 }

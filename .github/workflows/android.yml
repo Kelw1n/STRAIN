@@ -80,7 +80,22 @@ jobs:
         working-directory: android
         env:
           STRAIN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: gradle assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleRelease --stacktrace 2>&1 | tee "$RUNNER_TEMP/strain-android-build.log"
+
+      - name: Report compiler errors
+        if: failure()
+        shell: python
+        run: |
+          import os, re
+          from pathlib import Path
+          log = Path(os.environ["RUNNER_TEMP"]) / "strain-android-build.log"
+          if log.exists():
+              errors = list(dict.fromkeys(line for line in log.read_text(errors="replace").splitlines() if re.search(r"(^e:|\berror:|^ERROR:)", line)))
+              for line in errors[:30]:
+                  escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error::{escaped}")
 
       - name: Check signature
         run: |

@@ -83,9 +83,9 @@ def deploy():
         if status == 'live':
             with urllib.request.urlopen(os.environ['SERVER_URL'].rstrip('/') + '/health', timeout=60) as response:
                 health = json.load(response)
-            if health.get('api', 0) < 8 or health.get('profileShowcase') is not True or health.get('postModeration') is not True or health.get('social') is not True:
+            if health.get('api', 0) < 9 or health.get('showcaseBadgeDragging') is not True or health.get('profileShowcase') is not True or health.get('postModeration') is not True or health.get('social') is not True:
                 raise RuntimeError('Live backend has not enabled profile showcase')
-            print('::notice::Backend with profile showcase is live; health endpoint confirms API 8.')
+            print('::notice::Backend with profile showcase is live; health endpoint confirms API 9.')
             return
         if status in {'canceled', 'build_failed', 'update_failed', 'pre_deploy_failed', 'deactivated'}:
             raise RuntimeError('Render deploy failed: ' + status)

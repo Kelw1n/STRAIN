@@ -543,6 +543,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             coverMotion: row.cover_motion || null,
             featuredBadges: Array.isArray(row.featured_badges) ? row.featured_badges.filter(id => badgesOf(row.achievements).some(b => b.id === id && b.level > 0)).slice(0, 3) : [],
             profileAccent: profileShowcase.accents.has(row.profile_accent) ? row.profile_accent : 'orange',
+            badgePositions: profileShowcase.badgePositions(row.badge_positions, row.featured_badges),
             programs: programsOf(row.programs),
             achievements: badgesOf(row.achievements),
             records: recordsOf(row.records),
@@ -753,6 +754,12 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             const chosen = [...new Set(body.featuredBadges)];
             if (chosen.some(id => typeof id !== 'string' || !earned.has(id))) throw new HttpError(400, 'Выбери награды из своих достижений');
             set('featured_badges', JSON.stringify(chosen));
+        }
+        if (body.badgePositions !== undefined) {
+            try {
+                const selected = body.featuredBadges === undefined ? me.featured_badges : body.featuredBadges;
+                set('badge_positions', JSON.stringify(profileShowcase.badgePositions(body.badgePositions, selected, true)));
+            } catch (error) { throw new HttpError(400, error.message); }
         }
         if (body.programs !== undefined) set('programs', JSON.stringify(programsOf(jsonLimited(body.programs, 64_000, []))));
         if (body.achievements !== undefined) set('achievements', JSON.stringify(badgesOf(jsonLimited(body.achievements, 16_000, []))), true);

@@ -74,3 +74,7 @@ API 8 добавляет `avatarMotion`, `coverMotion`, `featuredBadges` (до �
 клиентом сбрасывает предыдущую анимацию. Неиспользуемые старые анимации удаляются.
 Workflow **Publish backend** публикует код в существующий Render-сервис и проверяет API 8;
 новая база и новые секреты не требуются.
+
+### Profile badge placement (API 9)
+
+`PATCH /v2/me` accepts `badgePositions: {achievementId: {x, y}}` for the currently featured badges (or `featuredBadges` in the same patch). Coordinates are relative to avatar diameter, independent of screen size. Up to three finite positions are accepted; x is in [-1.4, 1.4], y in [-0.85, 0.26]. Other users receive the saved placement via the profile response. Legacy clients preserve these fields.

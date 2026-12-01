@@ -6,6 +6,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_motion TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cover_motion TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS featured_badges JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_accent TEXT NOT NULL DEFAULT 'orange';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS badge_positions JSONB NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS profile_media (
     id TEXT PRIMARY KEY,
     owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -86,4 +87,17 @@ function sendMedia(req, res, row) {
         return res.status(416).set('Content-Range', `bytes */${bytes.length}`).end();
     res.status(206).set('Content-Range', `bytes ${start}-${end}/${bytes.length}`).send(bytes.subarray(start, end + 1));
 }
-module.exports = { schema, MAX_BYTES, accents, validateMedia, sendMedia };
+function badgePositions(value, selected, strict = false) {
+    const result = {};
+    const invalid = () => { if (strict) throw new Error('Неверное положение награды'); };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) { invalid(); return result; }
+    const allowed = new Set(Array.isArray(selected) ? selected : []);
+    if (Object.keys(value).length > 3) { invalid(); return result; }
+    for (const [id, point] of Object.entries(value)) {
+        if (!allowed.has(id) || !point || typeof point.x !== 'number' || typeof point.y !== 'number' ||
+            !Number.isFinite(point.x) || !Number.isFinite(point.y) || Math.abs(point.x) > 1.4 || point.y < -0.85 || point.y > 0.26) { invalid(); continue; }
+        result[id] = { x: Math.round(point.x * 10000) / 10000, y: Math.round(point.y * 10000) / 10000 };
+    }
+    return result;
+}
+module.exports = { schema, MAX_BYTES, accents, validateMedia, sendMedia, badgePositions };

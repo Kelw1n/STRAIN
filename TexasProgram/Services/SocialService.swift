@@ -127,6 +127,7 @@ final class SocialService {
     }
 
     private let session: URLSession
+    @ObservationIgnored private var badgePositionSave: Task<Void, Never>?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     /// Связь вернулась — неотправленное уходит само.
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
@@ -303,6 +304,7 @@ final class SocialService {
         var coverMotion: String?
         var featuredBadges: [String]?
         var profileAccent: String?
+        var badgePositions: [String: ShowcaseBadgePosition]?
         var programs: [SocialProgramDay]?
         var achievements: [SocialBadge]?
         var records: [SocialRecord]?
@@ -310,7 +312,7 @@ final class SocialService {
         var stats: SocialWeekStats?
 
         enum CodingKeys: String, CodingKey {
-            case username, bio, heightCm, weightKg, showBody, avatar, cover, avatarMotion, coverMotion, featuredBadges, profileAccent, programs, achievements, records, heatmap, stats
+            case username, bio, heightCm, weightKg, showBody, avatar, cover, avatarMotion, coverMotion, featuredBadges, profileAccent, badgePositions, programs, achievements, records, heatmap, stats
         }
 
         func encode(to encoder: Encoder) throws {
@@ -326,6 +328,7 @@ final class SocialService {
             try c.encodeIfPresent(coverMotion, forKey: .coverMotion)
             try c.encodeIfPresent(featuredBadges, forKey: .featuredBadges)
             try c.encodeIfPresent(profileAccent, forKey: .profileAccent)
+            try c.encodeIfPresent(badgePositions, forKey: .badgePositions)
             try c.encodeIfPresent(programs, forKey: .programs)
             try c.encodeIfPresent(achievements, forKey: .achievements)
             try c.encodeIfPresent(records, forKey: .records)
@@ -839,6 +842,20 @@ final class SocialService {
     func uploadImage(_ data: Data) async throws -> String {
         let response: ImageResponse = try await request("POST", "/images", data: data, contentType: "image/jpeg", requiresAuth: true)
         return response.id
+    }
+
+    /// Serialize drops so an earlier response cannot overwrite a later placement.
+    func saveBadgePositions(_ positions: [String: ShowcaseBadgePosition], onFailure: @escaping (String) -> Void) {
+        guard let account = token else { return }
+        let previous = badgePositionSave
+        badgePositionSave = Task {
+            await previous?.value
+            guard token == account else { return }
+            var patch = ProfilePatch()
+            patch.badgePositions = positions
+            do { try await update(patch, for: account) }
+            catch { if token == account { onFailure(error.socialMessage ?? error.localizedDescription) } }
+        }
     }
 
     func profileMediaURL(_ id: String) -> URL? { URL(string: "\(serverURL)/v2/profile-media/\(id)") }

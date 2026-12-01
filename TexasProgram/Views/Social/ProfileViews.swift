@@ -377,11 +377,14 @@ struct ProfileContent<Action: View>: View {
     @State private var showingRecords = false
     @State private var viewingAvatar = false
     @State private var viewingMotion = false
+    @State private var movedBadges: [String: ShowcaseBadgePosition]?
+    @State private var badgeSaveError: String?
     @State private var showingLevel = false
 
     var body: some View {
         VStack(spacing: 18) {
             header
+            if let badgeSaveError { Text(badgeSaveError).font(.footnote).foregroundStyle(Theme.warning) }
             HStack {
                 SocialStat(value: "\(user.workouts)", title: "Опубликовано")
                 Button { path.append(FeedRoute.followers(user.username)) } label: {
@@ -410,6 +413,9 @@ struct ProfileContent<Action: View>: View {
             Spacer(minLength: 110)
         }
         .padding(.horizontal, 16)
+        .onChange(of: user.badgePositions) { _, positions in
+            if movedBadges == positions { movedBadges = nil }
+        }
     }
 
     private var header: some View {
@@ -424,6 +430,7 @@ struct ProfileContent<Action: View>: View {
                 avatar
                     .offset(y: 58)
             }
+            .frame(height: 170, alignment: .bottom)
             .padding(.bottom, 58)
 
             Text("@\(user.username)")
@@ -465,13 +472,8 @@ struct ProfileContent<Action: View>: View {
     /// Нажатие открывает аватар, удержание показывает действие сохранения.
     private var avatar: some View {
         ShowcaseAvatar(poster: user.avatar, motion: user.avatarMotion, username: user.username,
-                       badges: user.featuredBadges.compactMap { id in badges.first { $0.id == id } }, accent: user.profileAccent)
-            .contentShape(Circle())
-            .onTapGesture { openAvatar() }
-            .saveSocialPhoto(user.avatar)
-            .accessibilityAddTraits(user.avatar == nil ? [] : .isButton)
-            .accessibilityLabel(user.avatar == nil ? "" : L("Аватарка @\(user.username)"))
-            .accessibilityHint(user.avatar == nil ? "" : L("Открыть на весь экран"))
+                       badges: user.featuredBadges.compactMap { id in badges.first { $0.id == id } }, accent: user.profileAccent,
+                       positions: movedBadges ?? user.badgePositions, onMove: user.isMe ? moveBadge : nil, onAvatarTap: openAvatar)
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
             .fullScreenCover(isPresented: $viewingMotion) { MotionAvatarViewer(poster: user.avatar, motion: user.avatarMotion, username: user.username) }
             .navigationScreen(isPresented: $showingLevel) {
@@ -481,6 +483,22 @@ struct ProfileContent<Action: View>: View {
                     UserLevelSheet(user: user, myLevel: SocialService.shared.me?.level)
                 }
             }
+    }
+
+    private func moveBadge(_ id: String, _ point: ShowcaseBadgePosition) {
+        guard user.isMe else { return }
+        var positions = movedBadges ?? user.badgePositions
+        positions[id] = point
+        positions = positions.filter { user.featuredBadges.contains($0.key) }
+        movedBadges = positions
+        badgeSaveError = nil
+        let snapshot = positions
+        SocialService.shared.saveBadgePositions(positions) { message in
+            if movedBadges == snapshot {
+                movedBadges = SocialService.shared.me?.badgePositions ?? user.badgePositions
+                badgeSaveError = message
+            }
+        }
     }
 
     private func openAvatar() {
@@ -815,6 +833,8 @@ struct EditProfileView: View {
     @State private var featuredBadges: [String] = []
     @State private var profileAccent = "orange"
     @State private var filled = false
+    @State private var badgePositions: [String: ShowcaseBadgePosition] = [:]
+    @State private var showingAvatarOptions = false
     @State private var saving = false
     @State private var uploading: String?
     @State private var error: String?
@@ -864,6 +884,11 @@ struct EditProfileView: View {
             }
             .onAppear(perform: fill)
             .photosPicker(isPresented: $showingAvatarGallery, selection: $avatarItem, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
+            .confirmationDialog(L("Аватарка"), isPresented: $showingAvatarOptions, titleVisibility: .visible) {
+                Button(L("Фото, GIF или видео из галереи")) { showingAvatarGallery = true }
+                Button(L("Снять фото")) { showingCamera = true }
+                if social.me?.avatar != nil { Button(L("Убрать аватарку"), role: .destructive) { clearAvatar() } }
+            }
             .onChange(of: avatarItem) { _, item in upload(item, kind: .avatar) }
             .onChange(of: coverItem) { _, item in upload(item, kind: .cover) }
             .cameraSheet(isPresented: $showingCamera) { image in upload(image, kind: .avatar) }
@@ -914,35 +939,24 @@ struct EditProfileView: View {
                     .disabled(saving || uploading != nil)
                     .padding(10)
                 }
-            Menu {
-                Button { showingCamera = true } label: { Label(L("Снять фото"), systemImage: "camera") }
-                // Не PhotosPicker прямо в меню: оттуда он на iOS не открывается.
-                Button { showingAvatarGallery = true } label: {
-                    Label(L("Выбрать из галереи"), systemImage: "photo.on.rectangle")
-                }
-                if social.me?.avatar != nil {
-                    Button(role: .destructive) { clearAvatar() } label: { Label(L("Убрать фото"), systemImage: "trash") }
-                }
-            } label: {
-                ZStack(alignment: .bottomTrailing) {
-                    ShowcaseAvatar(poster: social.me?.avatar, motion: social.me?.avatarMotion, username: social.me?.username ?? "s",
-                                   badges: featuredBadges.compactMap { id in social.me?.achievements.first { $0.id == id } }, accent: profileAccent, size: 104)
-                        .frame(width: 104, height: 104)
-                        .overlay(Circle().strokeBorder(Color.canvas, lineWidth: 4))
-                        .overlay {
-                            if uploading == "avatar" { ProgressView().tint(.ink) }
-                        }
+            ShowcaseAvatar(poster: social.me?.avatar, motion: social.me?.avatarMotion, username: social.me?.username ?? "s",
+                           badges: featuredBadges.compactMap { id in social.me?.achievements.first { $0.id == id } },
+                           accent: profileAccent, size: 104, positions: badgePositions,
+                           onMove: { id, point in badgePositions[id] = point }, onAvatarTap: { showingAvatarOptions = true })
+                .overlay(alignment: .bottom) {
                     Image(systemName: "camera.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.ink)
-                        .frame(width: 36, height: 36)
-                        .background(Color.tone(0.15), in: Circle())
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.ink)
+                        .frame(width: 36, height: 36).background(Color.tone(0.15), in: Circle())
                         .overlay(Circle().strokeBorder(Color.canvas, lineWidth: 3))
+                        .offset(x: 38, y: -2).allowsHitTesting(false)
                 }
-            }
+                .overlay(alignment: .bottom) {
+                    if uploading == "avatar" { ProgressView().tint(.ink).padding(.bottom, 42) }
+                }
             .disabled(saving || uploading != nil)
             .offset(y: 50)
         }
+        .frame(height: 160, alignment: .bottom)
         .padding(.bottom, 50)
     }
 
@@ -1080,6 +1094,7 @@ struct EditProfileView: View {
         showBody = me.showBody
         featuredBadges = me.featuredBadges
         profileAccent = me.profileAccent
+        badgePositions = me.badgePositions
     }
 
     private enum ImageKind { case avatar, cover }
@@ -1191,6 +1206,7 @@ struct EditProfileView: View {
             patch.showBody = showBody
             patch.featuredBadges = featuredBadges
             patch.profileAccent = profileAccent
+            patch.badgePositions = badgePositions.filter { featuredBadges.contains($0.key) }
             patch.weightKg = profile.latestBodyWeight
             do {
                 try await social.update(patch, for: account)

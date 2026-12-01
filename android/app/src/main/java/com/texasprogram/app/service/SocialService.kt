@@ -43,6 +43,7 @@ import com.texasprogram.app.model.SocialProgramDay
 import com.texasprogram.app.model.SocialTogether
 import com.texasprogram.app.model.SocialTogetherState
 import com.texasprogram.app.model.SocialUser
+import com.texasprogram.app.model.ShowcaseBadgePosition
 import com.texasprogram.app.model.SocialUserShort
 import com.texasprogram.app.model.SocialWeekStats
 import com.texasprogram.app.model.SocialWorkout
@@ -97,6 +98,7 @@ object SocialService {
     private lateinit var appContext: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var syncJob: Job? = null
+    private var badgePositionSave: Job? = null
 
     val json = Json {
         ignoreUnknownKeys = true
@@ -342,6 +344,7 @@ object SocialService {
         val coverMotion: String? = null,
         val featuredBadges: List<String>? = null,
         val profileAccent: String? = null,
+        val badgePositions: Map<String, ShowcaseBadgePosition>? = null,
         val programs: List<SocialProgramDay>? = null,
         val achievements: List<SocialBadge>? = null,
         val records: List<SocialRecord>? = null,
@@ -361,6 +364,7 @@ object SocialService {
             coverMotion?.let { map["coverMotion"] = JsonPrimitive(it) }
             featuredBadges?.let { map["featuredBadges"] = JsonArray(it.map(::JsonPrimitive)) }
             profileAccent?.let { map["profileAccent"] = JsonPrimitive(it) }
+            badgePositions?.let { map["badgePositions"] = json.encodeToJsonElement(it) }
             programs?.let { map["programs"] = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(SocialProgramDay.serializer()), it) }
             achievements?.let { map["achievements"] = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(SocialBadge.serializer()), it) }
             records?.let { map["records"] = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(SocialRecord.serializer()), it) }
@@ -866,6 +870,17 @@ object SocialService {
 
     suspend fun uploadImage(jpeg: ByteArray): String =
         decode<ImageResponse>(call("POST", "/images", bytes = jpeg, contentType = "image/jpeg", requiresAuth = true)).id
+
+    fun saveBadgePositions(positions: Map<String, ShowcaseBadgePosition>, onFailure: (String) -> Unit) {
+        val account = token ?: return
+        val previous = badgePositionSave
+        badgePositionSave = scope.launch {
+            previous?.join()
+            if (token != account) return@launch
+            try { update(ProfilePatch(badgePositions = positions)) }
+            catch (e: SocialException) { if (token == account) onFailure(e.message ?: "Не удалось сохранить положение награды") }
+        }
+    }
 
     fun profileMediaUrl(id: String): String = "$serverUrl/v2/profile-media/$id"
 

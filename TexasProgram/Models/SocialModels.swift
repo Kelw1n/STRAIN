@@ -102,6 +102,11 @@ struct CommunityProgram: Decodable, Hashable, Identifiable, Sendable {
     }
 }
 
+struct ShowcaseBadgePosition: Codable, Hashable, Sendable {
+    var x: Double
+    var y: Double
+}
+
 struct SocialUser: Codable, Hashable, Identifiable, Sendable {
     let id: String
     var username: String
@@ -115,6 +120,7 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
     var coverMotion: String?
     var featuredBadges: [String] = []
     var profileAccent: String = "orange"
+    var badgePositions: [String: ShowcaseBadgePosition] = [:]
     var programs: [SocialProgramDay]
     var achievements: [SocialBadge]
     /// Лучшие подходы движений — их считает приложение владельца.
@@ -157,6 +163,7 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
         coverMotion = try c.decodeIfPresent(String.self, forKey: .coverMotion)
         featuredBadges = try c.decodeIfPresent([String].self, forKey: .featuredBadges) ?? []
         profileAccent = try c.decodeIfPresent(String.self, forKey: .profileAccent) ?? "orange"
+        badgePositions = (try? c.decodeIfPresent([String: ShowcaseBadgePosition].self, forKey: .badgePositions)) ?? [:]
         programs = (try? c.decodeIfPresent([SocialProgramDay].self, forKey: .programs)) ?? []
         achievements = (try? c.decodeIfPresent([SocialBadge].self, forKey: .achievements)) ?? []
         records = (try? c.decodeIfPresent([SocialRecord].self, forKey: .records)) ?? []

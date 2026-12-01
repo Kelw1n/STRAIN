@@ -76,6 +76,9 @@ data class CommunityProgram(
 }
 
 @Serializable
+data class ShowcaseBadgePosition(val x: Double, val y: Double)
+
+@Serializable
 data class SocialUser(
     val id: String,
     val username: String,
@@ -89,6 +92,7 @@ data class SocialUser(
     val coverMotion: String? = null,
     val featuredBadges: List<String> = emptyList(),
     val profileAccent: String = "orange",
+    val badgePositions: Map<String, ShowcaseBadgePosition> = emptyMap(),
     val programs: List<SocialProgramDay> = emptyList(),
     val achievements: List<SocialBadge> = emptyList(),
     /// Лучшие подходы движений — их считает приложение владельца.
