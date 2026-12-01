@@ -257,18 +257,8 @@ struct ShowcaseAvatar: View {
                     .accessibilityLabel(L("Аватарка @\(username)"))
                     .accessibilityAddTraits(.isButton)
                     .position(center)
-                GlassGroup(spacing: 4) {
-                    ZStack {
-                        ForEach(Array(badges.prefix(3).enumerated()), id: \.element.id) { index, badge in
-                            let point = layout[badge.id] ?? .initial(index)
-                            let others = badges.prefix(3).enumerated().filter { $0.element.id != badge.id }.map {
-                                layout[$0.element.id] ?? .initial($0.offset)
-                            }
-                            ShowcaseBadgeBubble(badge: badge, point: point, others: others, center: center,
-                                                width: proxy.size.width, size: size, onMove: onMove.map { move in { (point: ShowcaseBadgePosition) in move(badge.id, point) } })
-                        }
-                    }.frame(width: proxy.size.width, height: proxy.size.height)
-                }
+                ShowcaseGlassBubbles(badges: Array(badges.prefix(3)), positions: layout, avatarSize: size, onMove: onMove)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
             }.frame(width: proxy.size.width, height: proxy.size.height)
         }
         .frame(height: size + 82)
@@ -281,62 +271,6 @@ struct ShowcaseAvatar: View {
             result[badge.id] = (positions[badge.id] ?? .initial(index)).settled(others: Array(result.values), width: width, size: size)
         }
         return result
-    }
-}
-
-private struct ShowcaseBadgeBubble: View {
-    let badge: SocialBadge
-    let point: ShowcaseBadgePosition
-    let others: [ShowcaseBadgePosition]
-    let center: CGPoint
-    let width: CGFloat
-    let size: CGFloat
-    let onMove: ((ShowcaseBadgePosition) -> Void)?
-    @GestureState private var translation: CGSize? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var lifted: Bool { translation != nil }
-    private var displayed: ShowcaseBadgePosition {
-        ShowcaseBadgePosition(x: point.x + Double(translation?.width ?? 0) / Double(size),
-                              y: point.y + Double(translation?.height ?? 0) / Double(size)).constrained(width: width, size: size)
-    }
-
-    var body: some View {
-        MedalView(kind: AchievementKind(rawValue: badge.id), level: badge.level, size: 36 * size / 118)
-            .frame(width: 52 * size / 118, height: 52 * size / 118)
-            .chatGlass(Circle(), dimming: 0.12)
-            .contentShape(Circle())
-            .shadow(color: .black.opacity(lifted ? 0.4 : 0.18), radius: lifted ? 14 : 5, y: lifted ? 8 : 3)
-            .scaleEffect(lifted && !reduceMotion ? 1.14 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: lifted)
-            .position(x: center.x + CGFloat(displayed.x) * size, y: center.y + CGFloat(displayed.y) * size)
-            .zIndex(lifted ? 10 : 0)
-            .gesture(drag, including: onMove == nil ? .none : .all)
-            .onChange(of: lifted) { _, value in if value { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(AchievementKind(rawValue: badge.id)?.title ?? badge.id)
-            .accessibilityHint(onMove == nil ? "" : L("Удерживай и перетащи награду рядом с аватаркой"))
-            .accessibilityAction(named: Text(L("Сдвинуть влево"))) { move(dx: -0.12, dy: 0) }
-            .accessibilityAction(named: Text(L("Сдвинуть вправо"))) { move(dx: 0.12, dy: 0) }
-            .accessibilityAction(named: Text(L("Сдвинуть вверх"))) { move(dx: 0, dy: -0.12) }
-            .accessibilityAction(named: Text(L("Сдвинуть вниз"))) { move(dx: 0, dy: 0.12) }
-    }
-
-    private var drag: some Gesture {
-        LongPressGesture(minimumDuration: 0.32, maximumDistance: 12)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($translation) { value, state, transaction in
-                transaction.animation = nil
-                if case .second(true, let drag) = value { state = drag?.translation ?? .zero }
-            }
-            .onEnded { value in
-                guard case .second(true, let drag) = value else { return }
-                move(dx: Double(drag?.translation.width ?? 0) / Double(size), dy: Double(drag?.translation.height ?? 0) / Double(size))
-            }
-    }
-
-    private func move(dx: Double, dy: Double) {
-        let result = ShowcaseBadgePosition(x: point.x + dx, y: point.y + dy).settled(others: others, width: width, size: size)
-        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) { onMove?(result) }
     }
 }
 

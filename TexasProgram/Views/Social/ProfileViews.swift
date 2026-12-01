@@ -422,7 +422,7 @@ struct ProfileContent<Action: View>: View {
                     .frame(height: 170)
                     .frame(maxWidth: .infinity)
                     .clipped()
-                    .saveSocialPhoto(user.cover)
+                    .allowsHitTesting(false)
                     .padding(.horizontal, -16)
                 avatar
                     .offset(y: 58)
@@ -946,7 +946,7 @@ struct EditProfileView: View {
             ShowcaseAvatar(poster: social.me?.avatar, motion: social.me?.avatarMotion, username: social.me?.username ?? "s",
                            badges: featuredBadges.compactMap { id in social.me?.achievements.first { $0.id == id } },
                            accent: profileAccent, size: 104, positions: badgePositions,
-                           onMove: { id, point in badgePositions[id] = point }, onAvatarTap: { showingAvatarOptions = true })
+                           onMove: { id, point in badgePositions[id] = point }, onAvatarTap: { if !saving && uploading == nil { showingAvatarOptions = true } })
                 .overlay(alignment: .bottom) {
                     Image(systemName: "camera.fill")
                         .font(.system(size: 14, weight: .bold)).foregroundStyle(.ink)

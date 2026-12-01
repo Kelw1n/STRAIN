@@ -563,12 +563,7 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         // Обложка — от края до края экрана, сквозь боковые отступы списка.
         Box(Modifier.bleed(16.dp).fillMaxWidth().height(contentPadding.calculateTopPadding() + 230.dp)) {
-            SaveableSocialPhoto(
-                user.cover,
-                Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp)
-            ) {
-                ProfileCover(user.cover, Modifier.fillMaxSize(), motionId = user.coverMotion)
-            }
+            ProfileCover(user.cover, Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp), motionId = user.coverMotion)
             ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
                 user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), positions = positions,
