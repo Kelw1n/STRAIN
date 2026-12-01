@@ -845,7 +845,7 @@ final class SocialService {
     }
 
     /// Serialize drops so an earlier response cannot overwrite a later placement.
-    func saveBadgePositions(_ positions: [String: ShowcaseBadgePosition], onFailure: @escaping (String) -> Void) {
+    func saveBadgePositions(_ positions: [String: ShowcaseBadgePosition], onSaved: @escaping () -> Void = {}, onFailure: @escaping (String) -> Void) {
         guard let account = token else { return }
         let previous = badgePositionSave
         badgePositionSave = Task {
@@ -853,7 +853,10 @@ final class SocialService {
             guard token == account else { return }
             var patch = ProfilePatch()
             patch.badgePositions = positions
-            do { try await update(patch, for: account) }
+            do {
+                try await update(patch, for: account)
+                if token == account { onSaved() }
+            }
             catch { if token == account { onFailure(error.socialMessage ?? error.localizedDescription) } }
         }
     }

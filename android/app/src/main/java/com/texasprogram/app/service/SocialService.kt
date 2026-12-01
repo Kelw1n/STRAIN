@@ -871,13 +871,16 @@ object SocialService {
     suspend fun uploadImage(jpeg: ByteArray): String =
         decode<ImageResponse>(call("POST", "/images", bytes = jpeg, contentType = "image/jpeg", requiresAuth = true)).id
 
-    fun saveBadgePositions(positions: Map<String, ShowcaseBadgePosition>, onFailure: (String) -> Unit) {
+    fun saveBadgePositions(positions: Map<String, ShowcaseBadgePosition>, onSaved: () -> Unit = {}, onFailure: (String) -> Unit) {
         val account = token ?: return
         val previous = badgePositionSave
         badgePositionSave = scope.launch {
             previous?.join()
             if (token != account) return@launch
-            try { update(ProfilePatch(badgePositions = positions)) }
+            try {
+                update(ProfilePatch(badgePositions = positions))
+                if (token == account) onSaved()
+            }
             catch (e: SocialException) { if (token == account) onFailure(e.message ?: "Не удалось сохранить положение награды") }
         }
     }

@@ -411,7 +411,7 @@ fun ProfileContent(
 ) {
     var movedBadges by remember(user.id) { mutableStateOf<Map<String, ShowcaseBadgePosition>?>(null) }
     var badgeSaveError by remember(user.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(user.badgePositions) { if (movedBadges == user.badgePositions) movedBadges = null }
+    val serverBadgePositions = SocialService.me?.takeIf { user.isMe && it.id == user.id }?.badgePositions ?: user.badgePositions
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var viewingAvatar by remember { mutableStateOf(false) }
     var showingLevel by remember { mutableStateOf(false) }
@@ -434,14 +434,16 @@ fun ProfileContent(
             val profileVisible = !viewingAvatar && (if (top == null) user.isMe else top is SocialRoute.User && top.username.equals(user.username, ignoreCase = true))
             ProfileHeader(if (!profileVisible) user.copy(avatarMotion = null, coverMotion = null) else user, localLevel ?: user.level, contentPadding,
                 onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true },
-                positions = movedBadges ?: user.badgePositions,
+                positions = movedBadges ?: serverBadgePositions,
                 onMove = if (!user.isMe) null else { id, point ->
-                    val positions = ((movedBadges ?: user.badgePositions) + (id to point)).filterKeys { it in user.featuredBadges }
+                    val positions = ((movedBadges ?: serverBadgePositions) + (id to point)).filterKeys { it in user.featuredBadges }
                     movedBadges = positions
                     badgeSaveError = null
-                    SocialService.saveBadgePositions(positions) { message ->
+                    SocialService.saveBadgePositions(positions, onSaved = {
+                        if (movedBadges == positions) movedBadges = null
+                    }) { message ->
                         if (movedBadges == positions) {
-                            movedBadges = SocialService.me?.badgePositions ?: user.badgePositions
+                            movedBadges = null
                             badgeSaveError = message
                         }
                     }

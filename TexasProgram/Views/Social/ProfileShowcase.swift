@@ -244,6 +244,7 @@ struct ShowcaseAvatar: View {
     var body: some View {
         GeometryReader { proxy in
             let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height - size / 2)
+            let layout = resolvedPositions(width: proxy.size.width)
             ZStack {
                 AvatarView(imageId: poster, username: username, size: size)
                     .overlay { ProfileMotionLayer(id: motion, maxPixel: 320).clipShape(Circle()) }
@@ -259,9 +260,9 @@ struct ShowcaseAvatar: View {
                 GlassGroup(spacing: 4) {
                     ZStack {
                         ForEach(Array(badges.prefix(3).enumerated()), id: \.element.id) { index, badge in
-                            let point = (positions[badge.id] ?? .initial(index)).constrained(width: proxy.size.width, size: size)
+                            let point = layout[badge.id] ?? .initial(index)
                             let others = badges.prefix(3).enumerated().filter { $0.element.id != badge.id }.map {
-                                (positions[$0.element.id] ?? .initial($0.offset)).constrained(width: proxy.size.width, size: size)
+                                layout[$0.element.id] ?? .initial($0.offset)
                             }
                             ShowcaseBadgeBubble(badge: badge, point: point, others: others, center: center,
                                                 width: proxy.size.width, size: size, onMove: onMove.map { move in { (point: ShowcaseBadgePosition) in move(badge.id, point) } })
@@ -272,6 +273,14 @@ struct ShowcaseAvatar: View {
         }
         .frame(height: size + 82)
         .frame(maxWidth: .infinity)
+    }
+
+    private func resolvedPositions(width: CGFloat) -> [String: ShowcaseBadgePosition] {
+        var result: [String: ShowcaseBadgePosition] = [:]
+        for (index, badge) in badges.prefix(3).enumerated() {
+            result[badge.id] = (positions[badge.id] ?? .initial(index)).settled(others: Array(result.values), width: width, size: size)
+        }
+        return result
     }
 }
 

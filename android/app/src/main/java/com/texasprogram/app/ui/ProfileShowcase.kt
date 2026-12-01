@@ -176,6 +176,10 @@ fun ShowcaseAvatar(poster: String?, motion: String?, username: String, badges: L
                    onMove: ((String, ShowcaseBadgePosition) -> Unit)? = null, onAvatarTap: () -> Unit = {}) {
     BoxWithConstraints(modifier.fillMaxWidth().height(size + 82.dp)) {
         val width = maxWidth.value
+        val layout = mutableMapOf<String, ShowcaseBadgePosition>()
+        badges.take(3).forEachIndexed { index, badge ->
+            layout[badge.id] = (positions[badge.id] ?: initialBadgePosition(index)).settled(layout.values.toList(), width, size.value)
+        }
         SaveableSocialPhoto(poster, Modifier.align(Alignment.BottomCenter).size(size), onTap = onAvatarTap) {
             Box(Modifier.size(size).shadow(10.dp, CircleShape, ambientColor = showcaseColor(accent).copy(alpha = 0.25f), spotColor = showcaseColor(accent).copy(alpha = 0.25f))
                 .clip(CircleShape).border(2.dp, showcaseColor(accent).copy(alpha = 0.8f), CircleShape)) {
@@ -186,9 +190,9 @@ fun ShowcaseAvatar(poster: String?, motion: String?, username: String, badges: L
         }
         badges.take(3).forEachIndexed { index, badge ->
             key(badge.id) {
-                val point = (positions[badge.id] ?: initialBadgePosition(index)).constrained(width, size.value)
+                val point = layout[badge.id] ?: initialBadgePosition(index)
                 val others = badges.take(3).mapIndexedNotNull { i, other ->
-                    if (other.id == badge.id) null else (positions[other.id] ?: initialBadgePosition(i)).constrained(width, size.value)
+                    if (other.id == badge.id) null else layout[other.id] ?: initialBadgePosition(i)
                 }
                 ShowcaseBadgeBubble(badge, point, others, width, size.value, onMove?.let { move -> { p: ShowcaseBadgePosition -> move(badge.id, p) } })
             }
