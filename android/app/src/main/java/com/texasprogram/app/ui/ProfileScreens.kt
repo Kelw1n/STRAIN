@@ -434,7 +434,7 @@ fun ProfileContent(
             val profileVisible = !viewingAvatar && (if (top == null) user.isMe else top is SocialRoute.User && top.username.equals(user.username, ignoreCase = true))
             ProfileHeader(if (!profileVisible) user.copy(avatarMotion = null, coverMotion = null) else user, localLevel ?: user.level, contentPadding,
                 onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true },
-                positions = movedBadges ?: serverBadgePositions,
+                positions = movedBadges ?: serverBadgePositions, animateIdle = profileVisible,
                 onMove = { id, point ->
                     val positions = ((movedBadges ?: serverBadgePositions) + (id to point)).filterKeys { it in user.featuredBadges }
                     movedBadges = positions
@@ -553,7 +553,7 @@ fun ProfileContent(
 
 @Composable
 private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: PaddingValues, onAvatar: () -> Unit, onLevel: () -> Unit,
-                          positions: Map<String, ShowcaseBadgePosition>, onMove: ((String, ShowcaseBadgePosition) -> Unit)?) {
+                          positions: Map<String, ShowcaseBadgePosition>, animateIdle: Boolean, onMove: ((String, ShowcaseBadgePosition) -> Unit)?) {
     val haptics = rememberHapticEngine()
     fun openAvatar() {
         if (user.avatar == null) return
@@ -567,7 +567,7 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
             ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
                 user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), positions = positions,
-                onMove = onMove, onAvatarTap = ::openAvatar)
+                onMove = onMove, onAvatarTap = ::openAvatar, animateIdle = animateIdle)
         }
         Text("@${user.username}", color = Theme.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
         LevelChip(

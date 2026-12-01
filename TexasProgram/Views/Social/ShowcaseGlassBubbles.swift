@@ -12,11 +12,12 @@ struct ShowcaseGlassBubbles: UIViewRepresentable {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.scenePhase) private var scenePhase
 
     func makeUIView(context: Context) -> ShowcaseGlassCanvas { ShowcaseGlassCanvas() }
     func updateUIView(_ view: ShowcaseGlassCanvas, context: Context) {
         view.configure(badges: badges, positions: positions, avatarSize: avatarSize,
-                       clear: clearGlass, light: scheme == .light, reduceMotion: reduceMotion,
+                       clear: clearGlass, light: scheme == .light, reduceMotion: reduceMotion, animateIdle: scenePhase == .active,
                        onMove: enabled ? onMove : nil)
     }
     static func dismantleUIView(_ view: ShowcaseGlassCanvas, coordinator: ()) { view.stop() }
@@ -29,6 +30,8 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
     private var positions: [String: ShowcaseBadgePosition] = [:]
     private var avatarSize: CGFloat = 118
     private var reduceMotion = false
+    private var animateIdle = false
+    private var hasDragged = false
     private var onMove: ((String, ShowcaseBadgePosition) -> Void)?
     private var activeID: String?
     private var originTouch = CGPoint.zero
@@ -68,14 +71,15 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(badges: [SocialBadge], positions: [String: ShowcaseBadgePosition], avatarSize: CGFloat,
-                   clear: Bool, light: Bool, reduceMotion: Bool,
+                   clear: Bool, light: Bool, reduceMotion: Bool, animateIdle: Bool,
                    onMove: ((String, ShowcaseBadgePosition) -> Void)?) {
         let ids = Set(badges.map(\.id))
-        if let activeID, !ids.contains(activeID) || onMove == nil || reduceMotion != self.reduceMotion { cancelDrag() }
+        if let activeID, !ids.contains(activeID) || onMove == nil || reduceMotion != self.reduceMotion || !animateIdle { cancelDrag() }
         self.badges = badges
         self.positions = positions
         self.avatarSize = avatarSize
         self.reduceMotion = reduceMotion
+        self.animateIdle = animateIdle
         self.onMove = onMove
         hold.isEnabled = onMove != nil
         for id in Array(bubbles.keys) where !ids.contains(id) {
@@ -90,6 +94,7 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
                 container.contentView.addSubview(bubble)
             }
             bubble.configure(badge: badge, diameter: diameter, clear: clear, light: light, interactive: onMove != nil)
+            if reduceMotion || !animateIdle { bubble.stopFloating() }
             bubble.accessibilityCustomActions = onMove == nil ? [] : [
                 accessibilityAction("Сдвинуть влево", id: badge.id, dx: -0.12, dy: 0),
                 accessibilityAction("Сдвинуть вправо", id: badge.id, dx: 0.12, dy: 0),
@@ -117,6 +122,8 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
         for (index, badge) in badges.enumerated() {
             guard let bubble = bubbles[badge.id], badge.id != activeID, bubble.settling == nil else { continue }
             bubble.center = center(for: (positions[badge.id] ?? .initial(index)).constrained(width: bounds.width, size: avatarSize))
+            if animateIdle && !reduceMotion && window != nil { bubble.startFloating() }
+            else { bubble.stopFloating() }
         }
     }
 
@@ -161,6 +168,7 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
             guard let bubble = bubble(at: location) else { return }
             bubble.freezeSettlement()
             activeID = bubble.id
+            hasDragged = false
             originTouch = location
             originCenter = bubble.center
             target = bubble.center
@@ -187,13 +195,14 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
             }
         case .changed:
             guard let id = activeID, let bubble = bubbles[id] else { return }
+            if hypot(location.x - originTouch.x, location.y - originTouch.y) > 3 { hasDragged = true }
             let desired = CGPoint(x: originCenter.x + location.x - originTouch.x,
                                   y: originCenter.y + location.y - originTouch.y)
             target = center(for: normalized(desired).constrained(width: bounds.width, size: avatarSize))
             if reduceMotion { bubble.center = target }
             else { attachment?.anchorPoint = target }
         case .ended:
-            finishDrag(commit: true)
+            finishDrag(commit: hasDragged)
         case .cancelled, .failed:
             finishDrag(commit: false)
         default: break
@@ -250,11 +259,15 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
         dynamics = nil
         attachment = nil
         unlockScrolling()
-        for bubble in bubbles.values { bubble.settling?.stopAnimation(true); bubble.settling = nil }
+        for bubble in bubbles.values {
+            bubble.stopFloating()
+            bubble.settling?.stopAnimation(true)
+            bubble.settling = nil
+        }
     }
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { stop() }
+        if window == nil { stop() } else { setNeedsLayout() }
     }
     private func accessibilityAction(_ name: String, id: String, dx: Double, dy: Double) -> UIAccessibilityCustomAction {
         UIAccessibilityCustomAction(name: L(name)) { [weak self] _ in
@@ -276,6 +289,7 @@ private final class ShowcaseGlassBubble: UIView {
     private var imageKey = ""
     private var styleKey = ""
     var settling: UIViewPropertyAnimator?
+    private let floatingKey = "showcase.idleFloat"
 
     init(id: String) {
         self.id = id
@@ -320,6 +334,7 @@ private final class ShowcaseGlassBubble: UIView {
         accessibilityValue = L("Уровень награды: \(badge.level)")
         accessibilityHint = interactive ? L("Удерживай и перетащи награду рядом с аватаркой") : nil
         if self.diameter != diameter || bounds.isEmpty {
+            stopFloating()
             self.diameter = diameter
             bounds.size = CGSize(width: diameter * 2, height: diameter * 2)
             icon.bounds.size = CGSize(width: diameter * 36 / 52, height: diameter * 36 / 52)
@@ -359,15 +374,41 @@ private final class ShowcaseGlassBubble: UIView {
         return x * x + y * y <= 1
     }
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { containsGlass(point, allowance: 5) }
+    /// Additive Core Animation movement leaves the saved center untouched.
+    /// No display-link or layout loop runs while a profile is idle.
+    func startFloating() {
+        guard layer.animation(forKey: floatingKey) == nil, settling == nil else { return }
+        let seed = id.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
+        let phase = Double(seed % 1024) / 1024 * 2 * Double.pi
+        let unit = diameter / 52
+        let animation = CAKeyframeAnimation(keyPath: "position")
+        animation.values = (0...64).map { index in
+            let angle = Double(index) / 64 * 2 * Double.pi
+            return NSValue(cgPoint: CGPoint(x: CGFloat(sin(angle + phase) - sin(phase)) * 1.6 * unit,
+                                           y: CGFloat(cos(angle) - 1) * 2.8 * unit))
+        }
+        animation.duration = 6.5 + Double(seed % 1800) / 1000
+        animation.calculationMode = .cubic
+        animation.timingFunction = CAMediaTimingFunction(name: .linear)
+        animation.isAdditive = true
+        animation.repeatCount = .infinity
+        layer.add(animation, forKey: floatingKey)
+    }
+    func stopFloating() { layer.removeAnimation(forKey: floatingKey) }
+
     func freezeSettlement() {
-        guard let settling else { return }
         let current = layer.presentation()?.position ?? center
-        settling.stopAnimation(true)
-        self.settling = nil
-        layer.removeAllAnimations()
-        glass.layer.removeAllAnimations()
-        icon.layer.removeAllAnimations()
+        let wasSettling = settling != nil
+        settling?.stopAnimation(true)
+        settling = nil
+        stopFloating()
+        if wasSettling {
+            layer.removeAllAnimations()
+            glass.layer.removeAllAnimations()
+            icon.layer.removeAllAnimations()
+            round()
+        }
+        // Catch the visible floating position, rather than snapping to its anchor.
         center = current
-        round()
     }
 }

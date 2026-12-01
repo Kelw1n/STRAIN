@@ -1,5 +1,12 @@
 package com.texasprogram.app.ui
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -173,7 +180,15 @@ private fun ShowcaseBadgePosition.settled(others: List<ShowcaseBadgePosition>, w
 fun ShowcaseAvatar(poster: String?, motion: String?, username: String, badges: List<SocialBadge>, accent: String,
                    size: androidx.compose.ui.unit.Dp = 118.dp, modifier: Modifier = Modifier,
                    positions: Map<String, ShowcaseBadgePosition> = emptyMap(),
-                   onMove: ((String, ShowcaseBadgePosition) -> Unit)? = null, onAvatarTap: () -> Unit = {}) {
+                   onMove: ((String, ShowcaseBadgePosition) -> Unit)? = null, onAvatarTap: () -> Unit = {}, animateIdle: Boolean = true) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val canFloat = animateIdle && LocalTabActive.current && resumed && ValueAnimator.areAnimatorsEnabled()
     BoxWithConstraints(modifier.fillMaxWidth().height(size + 82.dp)) {
         val width = maxWidth.value
         val layout = mutableMapOf<String, ShowcaseBadgePosition>()
@@ -194,7 +209,7 @@ fun ShowcaseAvatar(poster: String?, motion: String?, username: String, badges: L
                 val others = badges.take(3).mapIndexedNotNull { i, other ->
                     if (other.id == badge.id) null else layout[other.id] ?: initialBadgePosition(i)
                 }
-                ShowcaseBadgeBubble(badge, point, others, width, size.value, onMove?.let { move -> { p: ShowcaseBadgePosition -> move(badge.id, p) } })
+                ShowcaseBadgeBubble(badge, point, others, width, size.value, onMove?.let { move -> { p: ShowcaseBadgePosition -> move(badge.id, p) } }, canFloat)
             }
         }
     }
@@ -202,12 +217,21 @@ fun ShowcaseAvatar(poster: String?, motion: String?, username: String, badges: L
 
 @Composable
 private fun ShowcaseBadgeBubble(badge: SocialBadge, point: ShowcaseBadgePosition, others: List<ShowcaseBadgePosition>,
-                                width: Float, size: Float, onMove: ((ShowcaseBadgePosition) -> Unit)?) {
+                                width: Float, size: Float, onMove: ((ShowcaseBadgePosition) -> Unit)?, canFloat: Boolean) {
     val density = LocalDensity.current.density
     val haptics = LocalHapticFeedback.current
     var lifted by remember { mutableStateOf(false) }
     var delta by remember { mutableStateOf(Offset.Zero) }
     var origin by remember { mutableStateOf(point) }
+    val seed = remember(badge.id) { badge.id.hashCode().toLong() and 0x7fffffffL }
+    val shift = (seed % 1024).toFloat() / 1024 * (2 * Math.PI).toFloat()
+    val floatCycle = if (canFloat) {
+        val transition = rememberInfiniteTransition(label = "showcaseFloat")
+        transition.animateFloat(0f, (2 * Math.PI).toFloat(),
+            infiniteRepeatable(tween(6500 + (seed % 1800).toInt(), easing = LinearEasing), RepeatMode.Restart), label = "showcaseFloatPhase")
+    } else null
+    val floatBlend = animateFloatAsState(if (canFloat && !lifted) 1f else 0f,
+        tween(220, easing = FastOutSlowInEasing), label = "showcaseFloatBlend")
     val latestPoint by rememberUpdatedState(point)
     val latestOthers by rememberUpdatedState(others)
     val latestMove by rememberUpdatedState(onMove)
@@ -235,7 +259,14 @@ private fun ShowcaseBadgeBubble(badge: SocialBadge, point: ShowcaseBadgePosition
         IntOffset(((width / 2 + displayed.x * size - bubble / 2) * density).roundToInt(),
             ((size + 82 - size / 2 + displayed.y * size - bubble / 2) * density).roundToInt())
     }.size(bubble.dp).zIndex(if (lifted) 10f else 0f)
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .graphicsLayer {
+            scaleX = scale; scaleY = scale
+            val gain = floatBlend.value
+            val phase = if (gain > 0) floatCycle?.value else null
+            val unit = size / 118 * density
+            translationX = if (phase != null) (kotlin.math.sin(phase + shift) - kotlin.math.sin(shift)) * 1.6f * unit * gain else 0f
+            translationY = if (phase != null) (kotlin.math.cos(phase) - 1) * 2.8f * unit * gain else 0f
+        }
         .shadow(if (lifted) 14.dp else 5.dp, CircleShape)
         .background(Brush.radialGradient(listOf(Theme.ink.copy(alpha = 0.16f), Theme.tone(0xFF202022).copy(alpha = 0.88f))), CircleShape)
         .border(1.dp, Theme.ink.copy(alpha = 0.18f), CircleShape)
