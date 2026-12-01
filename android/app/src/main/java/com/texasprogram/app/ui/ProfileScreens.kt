@@ -15,6 +15,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -560,42 +564,45 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
         haptics.medium()
         onAvatar()
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        // Обложка — от края до края экрана, сквозь боковые отступы списка.
-        Box(Modifier.bleed(16.dp).fillMaxWidth().height(contentPadding.calculateTopPadding() + 230.dp)) {
-            ProfileCover(user.cover, Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp), motionId = user.coverMotion)
-            ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
-                user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), positions = positions,
-                onMove = onMove, onAvatarTap = ::openAvatar, animateIdle = animateIdle)
-        }
-        Text("@${user.username}", color = Theme.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
-        LevelChip(
-            level,
-            large = true,
-            opens = true,
-            modifier = Modifier
-                .pressable {
-                    haptics.light()
-                    onLevel()
-                }
-                .semantics { contentDescription = "Уровень ${level ?: ""}, открыть" }
-        )
-        if (user.challengeWins > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = ChallengePlace.color(1), modifier = Modifier.size(15.dp))
-                Text(
-                    "${user.challengeWins} ${RuPlural.word(user.challengeWins, "победа", "победы", "побед")} в челленджах",
-                    color = ChallengePlace.color(1),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
+    Box(Modifier.fillMaxWidth()) {
+        ProfileCoverAtmosphere(user.cover, user.profileAccent, Modifier.matchParentSize().bleed(16.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            // Обложка — от края до края экрана, сквозь боковые отступы списка.
+            Box(Modifier.bleed(16.dp).fillMaxWidth().height(contentPadding.calculateTopPadding() + 230.dp)) {
+                ProfileCover(user.cover, Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp), motionId = user.coverMotion, blendsWithBackground = true)
+                ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
+                    user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), positions = positions,
+                    onMove = onMove, onAvatarTap = ::openAvatar, animateIdle = animateIdle)
             }
-        }
-        user.live?.let { LiveBadge(it) }
-        user.bodyLine?.let { Text(it, color = Theme.ink.copy(alpha = 0.55f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
-        if (user.bio.isNotBlank()) {
-            RawText(user.bio, color = Theme.ink.copy(alpha = 0.75f), fontSize = 15.sp, textAlign = TextAlign.Center)
+            Text("@${user.username}", color = Theme.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
+            LevelChip(
+                level,
+                large = true,
+                opens = true,
+                modifier = Modifier
+                    .pressable {
+                        haptics.light()
+                        onLevel()
+                    }
+                    .semantics { contentDescription = "Уровень ${level ?: ""}, открыть" }
+            )
+            if (user.challengeWins > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = ChallengePlace.color(1), modifier = Modifier.size(15.dp))
+                    Text(
+                        "${user.challengeWins} ${RuPlural.word(user.challengeWins, "победа", "победы", "побед")} в челленджах",
+                        color = ChallengePlace.color(1),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            user.live?.let { LiveBadge(it) }
+            user.bodyLine?.let { Text(it, color = Theme.ink.copy(alpha = 0.55f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            if (user.bio.isNotBlank()) {
+                RawText(user.bio, color = Theme.ink.copy(alpha = 0.75f), fontSize = 15.sp, textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -611,8 +618,13 @@ private fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, cons
 
 /// Обложка профиля: своё фото или фирменный узор STRAIN.
 @Composable
-fun ProfileCover(imageId: String?, modifier: Modifier = Modifier, motionId: String? = null) {
-    Box(modifier.clip(RoundedCornerShape(bottomStart = 0.dp, bottomEnd = 0.dp))) {
+fun ProfileCover(imageId: String?, modifier: Modifier = Modifier, motionId: String? = null, blendsWithBackground: Boolean = false) {
+    val fade = if (blendsWithBackground) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0f to Color.Black, 0.48f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+        } else Modifier
+    Box(modifier.then(fade).clip(RoundedCornerShape(bottomStart = 0.dp, bottomEnd = 0.dp))) {
         if (imageId != null) {
             RemoteImage(imageId, Modifier.fillMaxSize(), ContentScale.Crop)
         } else {
@@ -641,7 +653,7 @@ fun ProfileCover(imageId: String?, modifier: Modifier = Modifier, motionId: Stri
             }
         }
         ProfileMotionLayer(motionId, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Theme.canvas.copy(alpha = 0.85f))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Theme.canvas.copy(alpha = if (blendsWithBackground) 0.18f else 0.85f))))
     }
 }
 

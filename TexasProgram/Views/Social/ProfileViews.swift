@@ -418,7 +418,7 @@ struct ProfileContent<Action: View>: View {
     private var header: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottom) {
-                ProfileCover(imageId: user.cover, motionId: user.coverMotion)
+                ProfileCover(imageId: user.cover, motionId: user.coverMotion, blendsWithBackground: true)
                     .frame(height: 170)
                     .frame(maxWidth: .infinity)
                     .clipped()
@@ -463,6 +463,10 @@ struct ProfileContent<Action: View>: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .background {
+            ProfileCoverAtmosphere(imageId: user.cover, accent: user.profileAccent)
+                .padding(.horizontal, -16)
         }
     }
 
@@ -648,6 +652,7 @@ struct ProfileContent<Action: View>: View {
 struct ProfileCover: View {
     let imageId: String?
     var motionId: String? = nil
+    var blendsWithBackground = false
 
     var body: some View {
         Color.canvas
@@ -660,7 +665,13 @@ struct ProfileCover: View {
             }
             .overlay { ProfileMotionLayer(id: motionId) }
             .overlay {
-                LinearGradient(colors: [.clear, .canvas.opacity(0.85)], startPoint: .center, endPoint: .bottom)
+                LinearGradient(colors: [.clear, .canvas.opacity(blendsWithBackground ? 0.18 : 0.85)], startPoint: .center, endPoint: .bottom)
+            }
+            .mask {
+                if blendsWithBackground {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.48), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                } else { Color.black }
             }
             .clipped()
     }
