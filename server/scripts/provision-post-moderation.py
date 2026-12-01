@@ -32,7 +32,7 @@ def write_env(name, value):
         output.write(f'{name}={value}\n')
 
 
-def database():
+def locate():
     items = api('/services?name=strain-feed&limit=100')
     matches = [item['service'] for item in items if item.get('service', {}).get('name') == 'strain-feed']
     if len(matches) != 1:
@@ -41,6 +41,14 @@ def database():
     expected_repo = 'https://github.com/' + os.environ['GITHUB_REPOSITORY']
     if service.get('repo', '').rstrip('/').removesuffix('.git').lower() != expected_repo.lower():
         raise RuntimeError('The Render service belongs to another repository')
+    write_env('RENDER_SERVICE_ID', service['id'])
+    details = api(f'/services/{service["id"]}')
+    write_env('SERVER_URL', details.get('serviceDetails', {}).get('url') or service.get('serviceDetails', {}).get('url'))
+    return service
+
+
+def database():
+    service = locate()
     variables = api(f'/services/{service["id"]}/env-vars?limit=100')
     values = {item['envVar']['key']: item['envVar'].get('value') for item in variables if 'envVar' in item}
     uri = values.get('DATABASE_URL')
@@ -48,9 +56,6 @@ def database():
         raise RuntimeError('DATABASE_URL was not found on the existing Render service')
     print('::add-mask::' + uri.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'), flush=True)
     write_env('DATABASE_URL', uri)
-    write_env('RENDER_SERVICE_ID', service['id'])
-    details = api(f'/services/{service["id"]}')
-    write_env('SERVER_URL', details.get('serviceDetails', {}).get('url') or service.get('serviceDetails', {}).get('url'))
     print('Production database selected from the existing strain-feed service; credentials masked.')
 
 
@@ -78,9 +83,9 @@ def deploy():
         if status == 'live':
             with urllib.request.urlopen(os.environ['SERVER_URL'].rstrip('/') + '/health', timeout=60) as response:
                 health = json.load(response)
-            if health.get('api', 0) < 7 or health.get('postModeration') is not True or health.get('social') is not True:
-                raise RuntimeError('Live backend has not enabled post moderation')
-            print('::notice::Backend with post moderation is live; health endpoint confirms API 7.')
+            if health.get('api', 0) < 8 or health.get('profileShowcase') is not True or health.get('postModeration') is not True or health.get('social') is not True:
+                raise RuntimeError('Live backend has not enabled profile showcase')
+            print('::notice::Backend with profile showcase is live; health endpoint confirms API 8.')
             return
         if status in {'canceled', 'build_failed', 'update_failed', 'pre_deploy_failed', 'deactivated'}:
             raise RuntimeError('Render deploy failed: ' + status)
@@ -90,7 +95,7 @@ def deploy():
 
 if __name__ == '__main__':
     try:
-        {'database': database, 'deploy': deploy}[sys.argv[1]]()
+        {'locate': locate, 'database': database, 'deploy': deploy}[sys.argv[1]]()
     except Exception as error:
         # Print our safe operational errors, never HTTP response bodies or secrets.
         message = str(error) if isinstance(error, RuntimeError) else type(error).__name__

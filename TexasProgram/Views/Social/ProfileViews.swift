@@ -376,6 +376,7 @@ struct ProfileContent<Action: View>: View {
     @State private var tab = 0
     @State private var showingRecords = false
     @State private var viewingAvatar = false
+    @State private var viewingMotion = false
     @State private var showingLevel = false
 
     var body: some View {
@@ -414,7 +415,7 @@ struct ProfileContent<Action: View>: View {
     private var header: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottom) {
-                ProfileCover(imageId: user.cover)
+                ProfileCover(imageId: user.cover, motionId: user.coverMotion)
                     .frame(height: 170)
                     .frame(maxWidth: .infinity)
                     .clipped()
@@ -463,8 +464,8 @@ struct ProfileContent<Action: View>: View {
 
     /// Нажатие открывает аватар, удержание показывает действие сохранения.
     private var avatar: some View {
-        AvatarView(imageId: user.avatar, username: user.username, size: 118)
-            .overlay(Circle().strokeBorder(Color.canvas, lineWidth: 4))
+        ShowcaseAvatar(poster: user.avatar, motion: user.avatarMotion, username: user.username,
+                       badges: user.featuredBadges.compactMap { id in badges.first { $0.id == id } }, accent: user.profileAccent)
             .contentShape(Circle())
             .onTapGesture { openAvatar() }
             .saveSocialPhoto(user.avatar)
@@ -472,6 +473,7 @@ struct ProfileContent<Action: View>: View {
             .accessibilityLabel(user.avatar == nil ? "" : L("Аватарка @\(user.username)"))
             .accessibilityHint(user.avatar == nil ? "" : L("Открыть на весь экран"))
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
+            .fullScreenCover(isPresented: $viewingMotion) { MotionAvatarViewer(poster: user.avatar, motion: user.avatarMotion, username: user.username) }
             .navigationScreen(isPresented: $showingLevel) {
                 if localLevel != nil, let levelProfile {
                     LevelSheet(profile: levelProfile)
@@ -482,7 +484,8 @@ struct ProfileContent<Action: View>: View {
     }
 
     private func openAvatar() {
-        guard user.avatar != nil, !viewingAvatar else { return }
+        guard user.avatar != nil, !viewingAvatar, !viewingMotion else { return }
+        if user.avatarMotion != nil { viewingMotion = true; return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         presentWithoutAnimation { viewingAvatar = true }
     }
@@ -622,6 +625,7 @@ struct ProfileContent<Action: View>: View {
 /// сам и растягивал весь экран профиля за края телефона.
 struct ProfileCover: View {
     let imageId: String?
+    var motionId: String? = nil
 
     var body: some View {
         Color.canvas
@@ -632,6 +636,7 @@ struct ProfileCover: View {
                     pattern
                 }
             }
+            .overlay { ProfileMotionLayer(id: motionId) }
             .overlay {
                 LinearGradient(colors: [.clear, .canvas.opacity(0.85)], startPoint: .center, endPoint: .bottom)
             }
@@ -807,6 +812,8 @@ struct EditProfileView: View {
     @State private var bio = ""
     @State private var height = ""
     @State private var showBody = true
+    @State private var featuredBadges: [String] = []
+    @State private var profileAccent = "orange"
     @State private var saving = false
     @State private var uploading: String?
     @State private var error: String?
@@ -825,6 +832,11 @@ struct EditProfileView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     covers
+                    ShowcaseEditor(badges: social.me?.achievements ?? [], selected: $featuredBadges, accent: $profileAccent)
+                        .disabled(saving)
+                    if social.me?.cover != nil {
+                        Button(L("Убрать обложку"), role: .destructive) { clearCover() }.disabled(saving || uploading != nil)
+                    }
                     fields
                     account
                     if let error {
@@ -850,7 +862,7 @@ struct EditProfileView: View {
                 }
             }
             .onAppear(perform: fill)
-            .photosPicker(isPresented: $showingAvatarGallery, selection: $avatarItem, matching: .images)
+            .photosPicker(isPresented: $showingAvatarGallery, selection: $avatarItem, matching: .any(of: [.images, .videos]))
             .onChange(of: avatarItem) { _, item in upload(item, kind: .avatar) }
             .onChange(of: coverItem) { _, item in upload(item, kind: .cover) }
             .cameraSheet(isPresented: $showingCamera) { image in upload(image, kind: .avatar) }
@@ -881,7 +893,7 @@ struct EditProfileView: View {
 
     private var covers: some View {
         ZStack(alignment: .bottom) {
-            ProfileCover(imageId: social.me?.cover)
+            ProfileCover(imageId: social.me?.cover, motionId: social.me?.coverMotion)
                 .frame(height: 160)
                 .frame(maxWidth: .infinity)
                 .clipped()
@@ -890,7 +902,7 @@ struct EditProfileView: View {
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.ink.opacity(0.08), lineWidth: 1))
                 .overlay { if uploading == "cover" { ProgressView().tint(.ink) } }
                 .overlay(alignment: .topTrailing) {
-                    PhotosPicker(selection: $coverItem, matching: .images) {
+                    PhotosPicker(selection: $coverItem, matching: .any(of: [.images, .videos])) {
                         Label(L("Изменить обложку"), systemImage: "photo")
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(.ink)
@@ -912,7 +924,9 @@ struct EditProfileView: View {
                 }
             } label: {
                 ZStack(alignment: .bottomTrailing) {
-                    AvatarView(imageId: social.me?.avatar, username: social.me?.username ?? "s", size: 104)
+                    ShowcaseAvatar(poster: social.me?.avatar, motion: social.me?.avatarMotion, username: social.me?.username ?? "s",
+                                   badges: featuredBadges.compactMap { id in social.me?.achievements.first { $0.id == id } }, accent: profileAccent, size: 104)
+                        .frame(width: 104, height: 104)
                         .overlay(Circle().strokeBorder(Color.canvas, lineWidth: 4))
                         .overlay {
                             if uploading == "avatar" { ProgressView().tint(.ink) }
@@ -1062,6 +1076,8 @@ struct EditProfileView: View {
         bio = me.bio
         height = me.heightCm.map(String.init) ?? ""
         showBody = me.showBody
+        featuredBadges = me.featuredBadges
+        profileAccent = me.profileAccent
     }
 
     private enum ImageKind { case avatar, cover }
@@ -1072,11 +1088,19 @@ struct EditProfileView: View {
         error = nil
         Task {
             defer { finishUpload() }
-            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
-                error = "Не удалось открыть фото"
-                return
-            }
-            await persistImage(image, kind: kind, account: account)
+            do {
+                let prepared = try await PreparedProfileMedia.prepare(item, avatar: kind == .avatar)
+                guard account == social.token else { return }
+                let motion: String?
+                if let data = prepared.motion { motion = try await social.uploadProfileMotion(data, mime: prepared.mime, durationMs: prepared.durationMs) }
+                else { motion = nil }
+                guard account == social.token else { return }
+                let poster = try await social.uploadImage(prepared.poster)
+                var patch = SocialService.ProfilePatch()
+                if kind == .avatar { patch.avatar = poster; patch.avatarMotion = motion ?? "" }
+                else { patch.cover = poster; patch.coverMotion = motion ?? "" }
+                try await social.update(patch, for: account)
+            } catch { self.error = error.socialMessage ?? error.localizedDescription }
         }
     }
 
@@ -1100,10 +1124,24 @@ struct EditProfileView: View {
         do {
             let id = try await social.uploadImage(image, maxSide: kind == .avatar ? 600 : 1280)
             var patch = SocialService.ProfilePatch()
-            if kind == .avatar { patch.avatar = id } else { patch.cover = id }
+            if kind == .avatar { patch.avatar = id; patch.avatarMotion = "" }
+            else { patch.cover = id; patch.coverMotion = "" }
             try await social.update(patch, for: account)
         } catch {
             self.error = error.socialMessage
+        }
+    }
+
+    private func clearCover() {
+        guard let account = social.token, uploading == nil, !saving else { return }
+        uploading = "cover"
+        Task {
+            defer { finishUpload() }
+            var patch = SocialService.ProfilePatch()
+            patch.cover = ""
+            patch.coverMotion = ""
+            do { try await social.update(patch, for: account) }
+            catch { self.error = error.socialMessage }
         }
     }
 
@@ -1115,6 +1153,7 @@ struct EditProfileView: View {
             defer { finishUpload() }
             var patch = SocialService.ProfilePatch()
             patch.avatar = ""
+            patch.avatarMotion = ""
             do {
                 try await social.update(patch, for: account)
             } catch {
@@ -1148,6 +1187,8 @@ struct EditProfileView: View {
                 patch.clearHeight = true
             }
             patch.showBody = showBody
+            patch.featuredBadges = featuredBadges
+            patch.profileAccent = profileAccent
             patch.weightKg = profile.latestBodyWeight
             do {
                 try await social.update(patch, for: account)

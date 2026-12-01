@@ -22,5 +22,5 @@ test('кривое тело запроса и неизвестный адрес 
     assert.equal(missing.headers.get('x-powered-by'), null);
 
     const health = await (await fetch(`${base}/health`)).json();
-    assert.equal(health.api, 7, 'номер набора функций ждёт проверка после выкладки');
+    assert.equal(health.api, 8, 'номер набора функций ждёт проверка после выкладки');
 });

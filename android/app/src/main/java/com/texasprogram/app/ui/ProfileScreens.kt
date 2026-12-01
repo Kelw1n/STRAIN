@@ -426,7 +426,9 @@ fun ProfileContent(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item(key = "header") {
-            ProfileHeader(user, localLevel ?: user.level, contentPadding,
+            val top = navigator.stack.lastOrNull()
+            val profileVisible = !viewingAvatar && (if (top == null) user.isMe else top is SocialRoute.User && top.username.equals(user.username, ignoreCase = true))
+            ProfileHeader(if (!profileVisible) user.copy(avatarMotion = null, coverMotion = null) else user, localLevel ?: user.level, contentPadding,
                 onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true })
         }
         item(key = "stats") {
@@ -516,7 +518,10 @@ fun ProfileContent(
         }
     }
     val avatar = user.avatar
-    if (viewingAvatar && avatar != null) AvatarViewer(avatar, user.username) { viewingAvatar = false }
+    if (viewingAvatar && avatar != null) {
+        if (user.avatarMotion != null) MotionAvatarViewer(avatar, user.avatarMotion, user.username) { viewingAvatar = false }
+        else AvatarViewer(avatar, user.username) { viewingAvatar = false }
+    }
     if (showingRecords) RecordsSheet(user.username, shownRecords, user.weightKg, levelProfile) { showingRecords = false }
     if (showingLevel) {
         if (progressionProfile != null) {
@@ -542,17 +547,18 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
                 user.cover,
                 Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp)
             ) {
-                ProfileCover(user.cover, Modifier.fillMaxSize())
+                ProfileCover(user.cover, Modifier.fillMaxSize(), motionId = user.coverMotion)
             }
             SaveableSocialPhoto(
                 user.avatar,
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .size(118.dp)
+                    .fillMaxWidth().height(118.dp)
                     .semantics { if (user.avatar != null) contentDescription = "Аватарка @${user.username}, открыть на весь экран" },
                 onTap = ::openAvatar
             ) {
-                Avatar(user.avatar, user.username, 118.dp, Modifier.border(4.dp, Theme.canvas, CircleShape))
+                ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
+                    user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent)
             }
         }
         Text("@${user.username}", color = Theme.ink, fontSize = 28.sp, fontWeight = FontWeight.Black)
@@ -597,7 +603,7 @@ private fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, cons
 
 /// Обложка профиля: своё фото или фирменный узор STRAIN.
 @Composable
-fun ProfileCover(imageId: String?, modifier: Modifier = Modifier) {
+fun ProfileCover(imageId: String?, modifier: Modifier = Modifier, motionId: String? = null) {
     Box(modifier.clip(RoundedCornerShape(bottomStart = 0.dp, bottomEnd = 0.dp))) {
         if (imageId != null) {
             RemoteImage(imageId, Modifier.fillMaxSize(), ContentScale.Crop)
@@ -626,6 +632,7 @@ fun ProfileCover(imageId: String?, modifier: Modifier = Modifier) {
                 }
             }
         }
+        ProfileMotionLayer(motionId, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Theme.canvas.copy(alpha = 0.85f))))
     }
 }
@@ -819,6 +826,8 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
     var bio by rememberSaveable { mutableStateOf(me?.bio.orEmpty()) }
     var height by rememberSaveable { mutableStateOf(me?.heightCm?.toString().orEmpty()) }
     var showBody by rememberSaveable { mutableStateOf(me?.showBody ?: true) }
+    var featuredBadges by rememberSaveable { mutableStateOf(me?.featuredBadges.orEmpty()) }
+    var profileAccent by rememberSaveable { mutableStateOf(me?.profileAccent ?: "orange") }
     var saving by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -834,9 +843,14 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
         error = null
         scope.launch {
             try {
-                val id = SocialService.uploadImage(context, uri, if (avatar) 600 else 1280)
+                val prepared = com.texasprogram.app.service.ProfileMedia.prepare(context, uri, avatar)
                 if (SocialService.token != account) return@launch
-                SocialService.update(if (avatar) SocialService.ProfilePatch(avatar = id) else SocialService.ProfilePatch(cover = id))
+                val motion = prepared.motion?.let { SocialService.uploadProfileMotion(it, prepared.mime, prepared.durationMs) }
+                if (SocialService.token != account) return@launch
+                val id = SocialService.uploadImage(prepared.poster)
+                if (SocialService.token != account) return@launch
+                SocialService.update(if (avatar) SocialService.ProfilePatch(avatar = id, avatarMotion = motion ?: "")
+                    else SocialService.ProfilePatch(cover = id, coverMotion = motion ?: ""))
             } catch (e: SocialException) {
                 error = e.message
             } finally {
@@ -879,6 +893,8 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                                         heightCm = heightValue,
                                         clearHeight = height.isBlank(),
                                         showBody = showBody,
+                                        featuredBadges = featuredBadges,
+                                        profileAccent = profileAccent,
                                         weightKg = profile.latestBodyWeight
                                     )
                                 )
@@ -902,13 +918,14 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                         .fillMaxWidth()
                         .height(160.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                        .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp)),
+                    motionId = me?.coverMotion
                 )
                 Row(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
-                        .pressable(enabled = !uploading && !saving) { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        .pressable(enabled = !uploading && !saving) { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.55f))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -920,7 +937,8 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) {
                     Box(Modifier.pressable(enabled = !uploading && !saving) { avatarMenu = true }) {
-                        Avatar(me?.avatar, me?.username ?: "s", 104.dp, Modifier.border(4.dp, Theme.canvas, CircleShape))
+                        ShowcaseAvatar(me?.avatar, me?.avatarMotion, me?.username ?: "s",
+                            featuredBadges.mapNotNull { id -> me?.achievements?.firstOrNull { it.id == id } }, profileAccent, 104.dp, Modifier.width(104.dp))
                         if (uploading) CircularProgressIndicator(color = Theme.ink, modifier = Modifier.align(Alignment.Center).size(28.dp))
                         Box(
                             Modifier
@@ -948,7 +966,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                             leadingIcon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null) },
                             onClick = {
                                 avatarMenu = false
-                                avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                             }
                         )
                         if (me?.avatar != null) {
@@ -962,7 +980,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                                     error = null
                                     scope.launch {
                                         try {
-                                            SocialService.update(SocialService.ProfilePatch(avatar = ""))
+                                            SocialService.update(SocialService.ProfilePatch(avatar = "", avatarMotion = ""))
                                         } catch (e: SocialException) {
                                             error = e.message
                                         } finally {
@@ -975,6 +993,18 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                     }
                 }
             }
+        }
+        item {
+            ShowcaseEditor(me?.achievements.orEmpty(), featuredBadges, { featuredBadges = it }, profileAccent, { profileAccent = it })
+            if (me?.cover != null) TextButton(enabled = !uploading && !saving, onClick = {
+                val account = SocialService.token ?: return@TextButton
+                uploading = true
+                scope.launch {
+                    try { if (account == SocialService.token) SocialService.update(SocialService.ProfilePatch(cover = "", coverMotion = "")) }
+                    catch (e: SocialException) { error = e.message }
+                    finally { uploading = false }
+                }
+            }) { Text("Убрать обложку", color = Theme.record) }
         }
         item {
             Column(

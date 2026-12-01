@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const postModeration = require('./post-moderation');
+const profileShowcase = require('./profile-showcase');
 
 const USERNAME = /^[a-z0-9_.]{3,24}$/;
 const RESERVED = new Set(['admin', 'strain', 'support', 'root', 'api', 'me', 'help', 'official']);
@@ -61,6 +62,7 @@ CREATE TABLE IF NOT EXISTS users (
     last_seen TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ${postModeration.schema}
+${profileShowcase.schema}
 CREATE TABLE IF NOT EXISTS follows (
     follower TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     followee TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -537,6 +539,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             showBody: row.show_body,
             avatar: row.avatar_id,
             cover: row.cover_id,
+            avatarMotion: row.avatar_motion || null,
+            coverMotion: row.cover_motion || null,
+            featuredBadges: Array.isArray(row.featured_badges) ? row.featured_badges.filter(id => badgesOf(row.achievements).some(b => b.id === id && b.level > 0)).slice(0, 3) : [],
+            profileAccent: profileShowcase.accents.has(row.profile_accent) ? row.profile_accent : 'orange',
             programs: programsOf(row.programs),
             achievements: badgesOf(row.achievements),
             records: recordsOf(row.records),
@@ -712,8 +718,42 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             const id = imageIds([value])[0];
             return id && (await q('SELECT 1 FROM images WHERE id = $1 AND owner = $2', [id, me.id]))[0] ? id : null;
         };
-        if (body.avatar !== undefined) set('avatar_id', await ownImage(body.avatar));
-        if (body.cover !== undefined) set('cover_id', await ownImage(body.cover));
+        const ownMotion = async (value) => {
+            if (value === '' || value === null) return null;
+            if (typeof value !== 'string' || !/^(gif|video)-[a-f0-9]{24}$/.test(value) ||
+                !(await q('SELECT 1 FROM profile_media WHERE id = $1 AND owner = $2', [value, me.id]))[0])
+                throw new HttpError(400, 'Анимация профиля не найдена');
+            return value;
+        };
+        if (body.avatar !== undefined) {
+            set('avatar_id', await ownImage(body.avatar));
+            if (body.avatarMotion === undefined) set('avatar_motion', null);
+        }
+        if (body.cover !== undefined) {
+            set('cover_id', await ownImage(body.cover));
+            if (body.coverMotion === undefined) set('cover_motion', null);
+        }
+        if (body.avatarMotion !== undefined) {
+            const motion = await ownMotion(body.avatarMotion);
+            if (motion && !(body.avatar !== undefined ? await ownImage(body.avatar) : me.avatar_id)) throw new HttpError(400, 'Для анимации нужен кадр аватарки');
+            set('avatar_motion', motion);
+        }
+        if (body.coverMotion !== undefined) {
+            const motion = await ownMotion(body.coverMotion);
+            if (motion && !(body.cover !== undefined ? await ownImage(body.cover) : me.cover_id)) throw new HttpError(400, 'Для анимации нужен кадр обложки');
+            set('cover_motion', motion);
+        }
+        if (body.profileAccent !== undefined) {
+            if (!profileShowcase.accents.has(body.profileAccent)) throw new HttpError(400, 'Неизвестный цвет профиля');
+            set('profile_accent', body.profileAccent);
+        }
+        if (body.featuredBadges !== undefined) {
+            if (!Array.isArray(body.featuredBadges) || body.featuredBadges.length > 3) throw new HttpError(400, 'Можно выбрать до трёх наград');
+            const earned = new Set(badgesOf(me.achievements).filter(b => b.level > 0).map(b => b.id));
+            const chosen = [...new Set(body.featuredBadges)];
+            if (chosen.some(id => typeof id !== 'string' || !earned.has(id))) throw new HttpError(400, 'Выбери награды из своих достижений');
+            set('featured_badges', JSON.stringify(chosen));
+        }
         if (body.programs !== undefined) set('programs', JSON.stringify(programsOf(jsonLimited(body.programs, 64_000, []))));
         if (body.achievements !== undefined) set('achievements', JSON.stringify(badgesOf(jsonLimited(body.achievements, 16_000, []))), true);
         if (body.heatmap !== undefined) set('heatmap', JSON.stringify(heatmapOf(body.heatmap)), true);
@@ -723,6 +763,9 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         params.push(me.id);
         const [updated] = await q(`UPDATE users SET ${sets.join(', ')} WHERE id = $${params.length} RETURNING *`, params);
         if (stats !== undefined) await rememberWeek(updated, updated.stats);
+        const oldMotion = [me.avatar_motion, me.cover_motion].filter(Boolean);
+        if (oldMotion.length) await q(`DELETE FROM profile_media m WHERE m.id = ANY($1)
+            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_motion = m.id OR u.cover_motion = m.id)`, [oldMotion]);
         res.json(await userView(updated, updated));
     }));
 
@@ -853,6 +896,26 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const rows = await q('SELECT mime, data FROM images WHERE id = $1', [req.params.id]);
         if (!rows[0]) throw new HttpError(404, 'Нет такого фото');
         sendMedia(res, rows[0]);
+    }));
+
+    // Анимации доступны только для профиля; в ленту отправляется статичный постер.
+    router.post('/profile-media', express.raw({ type: ['image/gif', 'video/mp4'], limit: profileShowcase.MAX_BYTES }), wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        imageLimit(me.id);
+        const mime = mediaType(req);
+        try { profileShowcase.validateMedia(req.body, mime, Number(req.query.durationMs)); }
+        catch (error) { throw new HttpError(400, error.message); }
+        const id = (mime === 'image/gif' ? 'gif-' : 'video-') + newId();
+        await q('INSERT INTO profile_media (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, me.id, mime, req.body]);
+        await q(`DELETE FROM profile_media m WHERE m.owner = $1 AND m.created_at < now() - interval '1 hour'
+            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_motion = m.id OR u.cover_motion = m.id)`, [me.id]);
+        res.status(201).json({ id });
+    }));
+    router.get('/profile-media/:id', wrap(async (req, res) => {
+        if (!/^(gif|video)-[a-f0-9]{24}$/.test(req.params.id)) throw new HttpError(404, 'Анимация не найдена');
+        const [media] = await q('SELECT mime, data FROM profile_media WHERE id = $1', [req.params.id]);
+        if (!media) throw new HttpError(404, 'Анимация не найдена');
+        profileShowcase.sendMedia(req, res, media);
     }));
 
     // MARK: Голосовые

@@ -299,6 +299,10 @@ final class SocialService {
         var showBody: Bool?
         var avatar: String?
         var cover: String?
+        var avatarMotion: String?
+        var coverMotion: String?
+        var featuredBadges: [String]?
+        var profileAccent: String?
         var programs: [SocialProgramDay]?
         var achievements: [SocialBadge]?
         var records: [SocialRecord]?
@@ -306,7 +310,7 @@ final class SocialService {
         var stats: SocialWeekStats?
 
         enum CodingKeys: String, CodingKey {
-            case username, bio, heightCm, weightKg, showBody, avatar, cover, programs, achievements, records, heatmap, stats
+            case username, bio, heightCm, weightKg, showBody, avatar, cover, avatarMotion, coverMotion, featuredBadges, profileAccent, programs, achievements, records, heatmap, stats
         }
 
         func encode(to encoder: Encoder) throws {
@@ -318,6 +322,10 @@ final class SocialService {
             try c.encodeIfPresent(showBody, forKey: .showBody)
             try c.encodeIfPresent(avatar, forKey: .avatar)
             try c.encodeIfPresent(cover, forKey: .cover)
+            try c.encodeIfPresent(avatarMotion, forKey: .avatarMotion)
+            try c.encodeIfPresent(coverMotion, forKey: .coverMotion)
+            try c.encodeIfPresent(featuredBadges, forKey: .featuredBadges)
+            try c.encodeIfPresent(profileAccent, forKey: .profileAccent)
             try c.encodeIfPresent(programs, forKey: .programs)
             try c.encodeIfPresent(achievements, forKey: .achievements)
             try c.encodeIfPresent(records, forKey: .records)
@@ -830,6 +838,13 @@ final class SocialService {
     /// а в бесплатную базу помещаются тысячи тренировок.
     func uploadImage(_ data: Data) async throws -> String {
         let response: ImageResponse = try await request("POST", "/images", data: data, contentType: "image/jpeg", requiresAuth: true)
+        return response.id
+    }
+
+    func profileMediaURL(_ id: String) -> URL? { URL(string: "\(serverURL)/v2/profile-media/\(id)") }
+
+    func uploadProfileMotion(_ data: Data, mime: String, durationMs: Int) async throws -> String {
+        let response: ImageResponse = try await request("POST", "/profile-media", query: [URLQueryItem(name: "durationMs", value: String(durationMs))], data: data, contentType: mime, requiresAuth: true)
         return response.id
     }
 

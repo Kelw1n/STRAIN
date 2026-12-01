@@ -85,6 +85,10 @@ data class SocialUser(
     val showBody: Boolean = true,
     val avatar: String? = null,
     val cover: String? = null,
+    val avatarMotion: String? = null,
+    val coverMotion: String? = null,
+    val featuredBadges: List<String> = emptyList(),
+    val profileAccent: String = "orange",
     val programs: List<SocialProgramDay> = emptyList(),
     val achievements: List<SocialBadge> = emptyList(),
     /// Лучшие подходы движений — их считает приложение владельца.

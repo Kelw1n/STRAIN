@@ -338,6 +338,10 @@ object SocialService {
         val showBody: Boolean? = null,
         val avatar: String? = null,
         val cover: String? = null,
+        val avatarMotion: String? = null,
+        val coverMotion: String? = null,
+        val featuredBadges: List<String>? = null,
+        val profileAccent: String? = null,
         val programs: List<SocialProgramDay>? = null,
         val achievements: List<SocialBadge>? = null,
         val records: List<SocialRecord>? = null,
@@ -353,6 +357,10 @@ object SocialService {
             showBody?.let { map["showBody"] = JsonPrimitive(it) }
             avatar?.let { map["avatar"] = JsonPrimitive(it) }
             cover?.let { map["cover"] = JsonPrimitive(it) }
+            avatarMotion?.let { map["avatarMotion"] = JsonPrimitive(it) }
+            coverMotion?.let { map["coverMotion"] = JsonPrimitive(it) }
+            featuredBadges?.let { map["featuredBadges"] = JsonArray(it.map(::JsonPrimitive)) }
+            profileAccent?.let { map["profileAccent"] = JsonPrimitive(it) }
             programs?.let { map["programs"] = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(SocialProgramDay.serializer()), it) }
             achievements?.let { map["achievements"] = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(SocialBadge.serializer()), it) }
             records?.let { map["records"] = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(SocialRecord.serializer()), it) }
@@ -858,6 +866,11 @@ object SocialService {
 
     suspend fun uploadImage(jpeg: ByteArray): String =
         decode<ImageResponse>(call("POST", "/images", bytes = jpeg, contentType = "image/jpeg", requiresAuth = true)).id
+
+    fun profileMediaUrl(id: String): String = "$serverUrl/v2/profile-media/$id"
+
+    suspend fun uploadProfileMotion(data: ByteArray, mime: String, durationMs: Long): String =
+        decode<ImageResponse>(call("POST", "/profile-media?durationMs=$durationMs", bytes = data, contentType = mime, requiresAuth = true)).id
 
     suspend fun uploadImage(context: Context, uri: Uri, maxSide: Int = 1280): String {
         val jpeg = withContext(Dispatchers.IO) { jpeg(context, uri, maxSide) } ?: throw SocialException("Не удалось открыть фото")

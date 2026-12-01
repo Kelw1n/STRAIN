@@ -93,6 +93,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     // Фото ленты: загрузка с кэшем на диске; поворот снимков по EXIF перед отправкой.
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-gif:2.7.0")
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-transformer:1.4.1")
+    implementation("androidx.media3:media3-effect:1.4.1")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     // Своя камера: селфи сохраняется зеркальным, как в превью, на любом телефоне.
     val cameraX = "1.4.1"

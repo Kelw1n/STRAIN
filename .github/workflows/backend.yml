@@ -1,0 +1,23 @@
+name: Publish backend
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths: ["server/**", ".github/workflows/backend.yml"]
+concurrency:
+  group: publish-backend
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate existing backend
+        run: python3 server/scripts/provision-post-moderation.py locate
+      - name: Deploy backend and verify health
+        run: python3 server/scripts/provision-post-moderation.py deploy

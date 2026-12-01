@@ -111,6 +111,10 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
     var showBody: Bool
     var avatar: String?
     var cover: String?
+    var avatarMotion: String?
+    var coverMotion: String?
+    var featuredBadges: [String] = []
+    var profileAccent: String = "orange"
     var programs: [SocialProgramDay]
     var achievements: [SocialBadge]
     /// Лучшие подходы движений — их считает приложение владельца.
@@ -149,6 +153,10 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
         showBody = try c.decodeIfPresent(Bool.self, forKey: .showBody) ?? true
         avatar = try c.decodeIfPresent(String.self, forKey: .avatar)
         cover = try c.decodeIfPresent(String.self, forKey: .cover)
+        avatarMotion = try c.decodeIfPresent(String.self, forKey: .avatarMotion)
+        coverMotion = try c.decodeIfPresent(String.self, forKey: .coverMotion)
+        featuredBadges = try c.decodeIfPresent([String].self, forKey: .featuredBadges) ?? []
+        profileAccent = try c.decodeIfPresent(String.self, forKey: .profileAccent) ?? "orange"
         programs = (try? c.decodeIfPresent([SocialProgramDay].self, forKey: .programs)) ?? []
         achievements = (try? c.decodeIfPresent([SocialBadge].self, forKey: .achievements)) ?? []
         records = (try? c.decodeIfPresent([SocialRecord].self, forKey: .records)) ?? []
