@@ -122,7 +122,7 @@ jobs:
           for i in $(seq 1 60); do
             body=$(curl -fsS --max-time 30 "$URL/health" || true)
             # Старая версия отвечает, пока новая собирается, — ждём свежую.
-            if echo "$body" | grep -q '"social":true' && echo "$body" | grep -q '"api":6'; then
+            if echo "$body" | grep -q '"social":true' && echo "$body" | grep -q '"api":7'; then
               echo "Сервер отвечает и база подключена: $URL"
               echo "### Лента готова: $URL" >> "$GITHUB_STEP_SUMMARY"
               exit 0

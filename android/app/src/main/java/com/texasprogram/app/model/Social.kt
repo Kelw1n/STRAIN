@@ -96,6 +96,7 @@ data class SocialUser(
     val following: Int = 0,
     val isFollowing: Boolean = false,
     val isMe: Boolean = false,
+    val canModeratePosts: Boolean = false,
     /// Идёт тренировка — что делает прямо сейчас.
     val live: SocialLive? = null,
     /// Когда последний раз заходил — для «был(а) N минут назад».

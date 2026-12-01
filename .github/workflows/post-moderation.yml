@@ -1,0 +1,40 @@
+name: Publish post moderation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - "server/moderation-grants.json"
+      - "server/post-moderation.js"
+      - "server/scripts/grant-post-moderation.js"
+      - "server/scripts/provision-post-moderation.py"
+      - ".github/workflows/post-moderation.yml"
+
+concurrency:
+  group: publish-post-moderation
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Resolve existing production database
+        run: python3 server/scripts/provision-post-moderation.py database
+      - name: Grant approved account post moderation
+        run: node server/scripts/grant-post-moderation.js
+      - name: Deploy backend and verify health
+        run: python3 server/scripts/provision-post-moderation.py deploy

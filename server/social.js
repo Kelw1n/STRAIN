@@ -7,6 +7,7 @@
 
 const crypto = require('crypto');
 const express = require('express');
+const postModeration = require('./post-moderation');
 
 const USERNAME = /^[a-z0-9_.]{3,24}$/;
 const RESERVED = new Set(['admin', 'strain', 'support', 'root', 'api', 'me', 'help', 'official']);
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_seen TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+${postModeration.schema}
 CREATE TABLE IF NOT EXISTS follows (
     follower TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     followee TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -547,6 +549,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             following: counts.following,
             isFollowing: counts.is_following,
             isMe,
+            canModeratePosts: isMe && await postModeration.canModeratePosts(q, row.id),
             live: liveView(row),
             lastSeen: new Date(row.last_seen).getTime(),
             createdAt: new Date(row.created_at).getTime()
@@ -938,10 +941,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.delete('/posts/:id', wrap(async (req, res) => {
         const me = await requireViewer(req);
-        const rows = await q('DELETE FROM posts WHERE id = $1 AND user_id = $2 RETURNING photos', [req.params.id, me.id]);
-        if (!rows[0]) throw new HttpError(404, 'Пост не найден');
+        const deleted = await postModeration.deletePost(pool, req.params.id, me.id);
+        if (!deleted) throw new HttpError(404, 'Пост не найден');
         // Фото поста могло стоять и на аватарке или уйти в переписку — такое остаётся.
-        for (const photo of imageIds(rows[0].photos)) await dropImageIfUnused(photo);
+        for (const photo of imageIds(deleted.photos)) await dropImageIfUnused(photo);
         res.json({ success: true });
     }));
 

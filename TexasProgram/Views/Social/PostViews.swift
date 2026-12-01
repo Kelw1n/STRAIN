@@ -19,11 +19,12 @@ struct PostCardView: View {
 
     private var social: SocialService { .shared }
     private var isMine: Bool { social.me?.id == post.author.id }
+    private var canDeletePost: Bool { isMine || social.me?.canModeratePosts == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             PostHeader(post: post, onOpenAuthor: onOpenAuthor) {
-                if isMine {
+                if canDeletePost {
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Label(L("Удалить пост"), systemImage: "trash")
                     }
@@ -69,7 +70,7 @@ struct PostCardView: View {
                 social.send(SocialChatWorkout(post: post), to: friend.username)
             }
         }
-        .confirmationDialog(L("Удалить тренировку из ленты?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog(social.me?.id == post.author.id ? L("Удалить тренировку из ленты?") : L("Удалить пост @\(post.author.username) из ленты?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("Удалить"), role: .destructive) {
                 Task {
                     do {
@@ -567,7 +568,7 @@ struct PostDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PostHeader(post: post, onOpenAuthor: { openAuthor?(post.author.username) }) {
-                        if social.me?.id == post.author.id {
+                        if social.me?.id == post.author.id || social.me?.canModeratePosts == true {
                             Button(role: .destructive) { confirmDelete = true } label: {
                                 Label(L("Удалить пост"), systemImage: "trash")
                             }
@@ -628,7 +629,7 @@ struct PostDetailView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .confirmationDialog(L("Удалить тренировку из ленты?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog(social.me?.id == post.author.id ? L("Удалить тренировку из ленты?") : L("Удалить пост @\(post.author.username) из ленты?"), isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(L("Удалить"), role: .destructive) {
                 Task {
                     do {

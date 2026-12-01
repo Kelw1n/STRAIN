@@ -149,7 +149,7 @@ fun PostCard(
             modifier = Modifier.popIn(),
             onDismissRequest = { confirmDelete = false },
             containerColor = Theme.dialog,
-            title = { Text("Удалить тренировку из ленты?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text(if (SocialService.me?.id == post.author.id) "Удалить тренировку из ленты?" else "Удалить пост @${post.author.username} из ленты?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -175,7 +175,7 @@ private fun PostHeader(
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
-    val mine = SocialService.me?.id == post.author.id
+    val canDeletePost = SocialService.me?.let { it.id == post.author.id || it.canModeratePosts } == true
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).pressable(onClick = onOpenAuthor),
@@ -237,7 +237,7 @@ private fun PostHeader(
                         context.startActivity(Intent.createChooser(intent, null))
                     }
                 )
-                if (mine && onDelete != null) {
+                if (canDeletePost && onDelete != null) {
                     DropdownMenuItem(
                         text = { Text("Удалить пост", color = Theme.record) },
                         leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = Theme.record) },
@@ -662,7 +662,7 @@ fun PostDetailScreen(
             modifier = Modifier.popIn(),
             onDismissRequest = { confirmDelete = false },
             containerColor = Theme.dialog,
-            title = { Text("Удалить тренировку из ленты?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text(if (SocialService.me?.id == post.author.id) "Удалить тренировку из ленты?" else "Удалить пост @${post.author.username} из ленты?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false

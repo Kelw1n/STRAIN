@@ -122,6 +122,8 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
     var following: Int
     var isFollowing: Bool
     var isMe: Bool
+    /// Выдаётся сервером только владельцу аккаунта; клиент не может менять права.
+    var canModeratePosts: Bool = false
     /// Идёт тренировка — что делает прямо сейчас.
     var live: SocialLive?
     /// Когда последний раз заходил — для «был(а) N минут назад».
@@ -156,6 +158,7 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
         following = try c.decodeIfPresent(Int.self, forKey: .following) ?? 0
         isFollowing = try c.decodeIfPresent(Bool.self, forKey: .isFollowing) ?? false
         isMe = try c.decodeIfPresent(Bool.self, forKey: .isMe) ?? false
+        canModeratePosts = try c.decodeIfPresent(Bool.self, forKey: .canModeratePosts) ?? false
     }
 
     /// «178 см · 75 кг» — то, что видно под юзернеймом.
