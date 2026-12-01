@@ -470,7 +470,7 @@ struct ProfileContent<Action: View>: View {
     private var avatar: some View {
         ShowcaseAvatar(poster: user.avatar, motion: user.avatarMotion, username: user.username,
                        badges: user.featuredBadges.compactMap { id in badges.first { $0.id == id } }, accent: user.profileAccent,
-                       positions: movedBadges ?? serverBadgePositions, onMove: user.isMe ? moveBadge : nil, onAvatarTap: openAvatar)
+                       positions: movedBadges ?? serverBadgePositions, onMove: moveBadge, onAvatarTap: openAvatar)
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
             .fullScreenCover(isPresented: $viewingMotion) { MotionAvatarViewer(poster: user.avatar, motion: user.avatarMotion, username: user.username) }
             .navigationScreen(isPresented: $showingLevel) {
@@ -488,12 +488,12 @@ struct ProfileContent<Action: View>: View {
     }
 
     private func moveBadge(_ id: String, _ point: ShowcaseBadgePosition) {
-        guard user.isMe else { return }
         var positions = movedBadges ?? serverBadgePositions
         positions[id] = point
         positions = positions.filter { user.featuredBadges.contains($0.key) }
         movedBadges = positions
         badgeSaveError = nil
+        guard user.isMe else { return }
         let snapshot = positions
         SocialService.shared.saveBadgePositions(positions, onSaved: {
             if movedBadges == snapshot { movedBadges = nil }

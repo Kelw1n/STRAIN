@@ -435,11 +435,11 @@ fun ProfileContent(
             ProfileHeader(if (!profileVisible) user.copy(avatarMotion = null, coverMotion = null) else user, localLevel ?: user.level, contentPadding,
                 onAvatar = { viewingAvatar = true }, onLevel = { showingLevel = true },
                 positions = movedBadges ?: serverBadgePositions,
-                onMove = if (!user.isMe) null else { id, point ->
+                onMove = { id, point ->
                     val positions = ((movedBadges ?: serverBadgePositions) + (id to point)).filterKeys { it in user.featuredBadges }
                     movedBadges = positions
                     badgeSaveError = null
-                    SocialService.saveBadgePositions(positions, onSaved = {
+                    if (user.isMe) SocialService.saveBadgePositions(positions, onSaved = {
                         if (movedBadges == positions) movedBadges = null
                     }) { message ->
                         if (movedBadges == positions) {
