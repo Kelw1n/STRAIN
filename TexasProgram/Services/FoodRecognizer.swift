@@ -44,7 +44,7 @@ enum FoodRecognizer {
             case .busy: return "Сервис Google сейчас занят. Попробуй ещё раз через минуту."
             case .nothingFound: return "Еду на фото не нашёл. Сними поближе или при свете."
             case .unreadable: return "Не получилось разобрать ответ ИИ. Попробуй ещё раз."
-            case .network(let message): return "Нет связи с Google: \(message)"
+            case .network(let message): return "Сервис ИИ: \(message)"
             }
         }
     }
@@ -63,6 +63,16 @@ enum FoodRecognizer {
 
     /// Проверка ключа без фото — список моделей отвечает и на бесплатном ключе.
     static func checkKey(_ key: String, session: URLSession = .shared) async throws {
+        if key == "strain-default" {
+            let (server, token) = await MainActor.run { (SocialService.shared.serverURL, SocialService.shared.token) }
+            guard token != nil else { throw Failure.network("Войди в профиль STRAIN для общего ИИ или выбери свой ключ.") }
+            guard let url = URL(string: server + "/v2/ai/status") else { throw Failure.unreadable }
+            let (data, _) = try await send(URLRequest(url: url, timeoutInterval: 30), session: session)
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            guard object?["available"] as? Bool == true else { throw Failure.network(object?["message"] as? String ?? "Общий ИИ пока не настроен.") }
+            return
+        }
+        if key.hasPrefix("rusapix:") { _ = try await rusapixModel(String(key.dropFirst(8)), session: session); return }
         var components = URLComponents(url: base.appendingPathComponent("models"), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "pageSize", value: "1")]
         var request = URLRequest(url: components.url!, timeoutInterval: 20)
@@ -99,6 +109,8 @@ enum FoodRecognizer {
     }
 
     private static func post(_ body: [String: Any], key: String, session: URLSession) async throws -> String {
+        if key == "strain-default" { return try await shared(body, session: session) }
+        if key.hasPrefix("rusapix:") { return try await rusapix(body, key: String(key.dropFirst(8)), session: session) }
         let payload = try JSONSerialization.data(withJSONObject: body)
         var lastFailure: Error = Failure.busy
         for model in models {
@@ -120,12 +132,78 @@ enum FoodRecognizer {
         throw lastFailure
     }
 
+    private static func shared(_ body: [String: Any], session: URLSession) async throws -> String {
+        let (server, token) = await MainActor.run { (SocialService.shared.serverURL, SocialService.shared.token) }
+        guard let token else { throw Failure.network("Войди в профиль STRAIN для общего ИИ или выбери свой ключ в настройках.") }
+        guard let url = URL(string: server + "/v2/ai/generate") else { throw Failure.unreadable }
+        var request = URLRequest(url: url, timeoutInterval: 100)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await send(request, session: session)
+        let unchanged = await MainActor.run { SocialService.shared.token == token }
+        guard unchanged else { throw CancellationError() }
+        if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            throw Failure.network(object?["error"] as? String ?? "Общий ИИ временно недоступен. Можно выбрать свой ключ в настройках.")
+        }
+        return try responseText(data)
+    }
+
+    private static func rusapixModel(_ key: String, session: URLSession) async throws -> String {
+        var request = URLRequest(url: URL(string: "https://rusapix.ru/v1/models")!, timeoutInterval: 25)
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        let (data, response) = try await send(request, session: session)
+        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
+            throw Failure.network("RusAPIX не принял ключ или временно недоступен.")
+        }
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let ids = (object?["data"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
+        guard let model = ids.first(where: { $0.lowercased().filter { $0.isLetter || $0.isNumber }.hasSuffix("gemini38flash") }) else {
+            throw Failure.network("Gemini 3.8 Flash отсутствует в списке моделей RusAPIX.")
+        }
+        return model
+    }
+
+    private static func rusapix(_ body: [String: Any], key: String, session: URLSession) async throws -> String {
+        let model = try await rusapixModel(key, session: session)
+        var messages: [[String: Any]] = []
+        let instruction = ((body["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }.joined(separator: "\n")
+        messages.append(["role": "system", "content": instruction + "\nВерни только корректный JSON без Markdown по запрошенной схеме."])
+        for turn in body["contents"] as? [[String: Any]] ?? [] {
+            var content: [[String: Any]] = []
+            for part in turn["parts"] as? [[String: Any]] ?? [] {
+                if let text = part["text"] as? String { content.append(["type": "text", "text": text]) }
+                if let image = part["inline_data"] as? [String: String], let data = image["data"] {
+                    content.append(["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + data]])
+                }
+            }
+            messages.append(["role": (turn["role"] as? String) == "model" ? "assistant" : "user", "content": content])
+        }
+        var request = URLRequest(url: URL(string: "https://rusapix.ru/v1/chat/completions")!, timeoutInterval: 90)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": model, "messages": messages, "max_tokens": 8192, "temperature": 0.2])
+        let (data, response) = try await send(request, session: session)
+        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
+            throw Failure.network("RusAPIX не обработал запрос. Проверь баланс, лимиты и поддержку фотографий у модели.")
+        }
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard let choices = object?["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let text = message["content"] as? String, !text.isEmpty else { throw Failure.nothingFound }
+        return text
+    }
+
     private enum ModelMissing: Error { case missing }
 
     private static func send(_ request: URLRequest, session: URLSession) async throws -> (Data, URLResponse) {
         do {
             return try await session.data(for: request)
         } catch let error as URLError {
+            if error.code == .cancelled { throw CancellationError() }
             throw Failure.network(error.localizedDescription)
         }
     }

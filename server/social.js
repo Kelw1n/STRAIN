@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS users (
 );
 ${postModeration.schema}
 ${profileShowcase.schema}
+CREATE TABLE IF NOT EXISTS ai_usage (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day DATE NOT NULL DEFAULT CURRENT_DATE,
+    requests INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+);
 CREATE TABLE IF NOT EXISTS follows (
     follower TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     followee TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -509,6 +515,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             res.status(500).json({ error: 'Ошибка сервера' });
         });
     };
+
+    require('./ai').registerAI(router, { wrap, requireViewer, q });
 
     // MARK: Профиль в ответе
 

@@ -144,7 +144,7 @@ struct CoachView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
-                        Button { showingKey = true } label: { Label(L("Ключ Google AI"), systemImage: "key") }
+                        Button { showingKey = true } label: { Label(L("Настройки ИИ"), systemImage: "key") }
                         Button(role: .destructive) { confirmClear = true } label: { Label(L("Очистить переписку"), systemImage: "trash") }
                     } label: {
                         Image(systemName: "ellipsis.circle").foregroundStyle(.ink)

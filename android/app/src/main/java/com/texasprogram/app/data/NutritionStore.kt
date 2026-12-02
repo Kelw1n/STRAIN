@@ -234,13 +234,25 @@ object GeminiKeyStore {
     private const val PREFS = "strain.gemini"
     private const val KEY = "api-key"
 
-    fun load(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.takeIf { it.isNotBlank() }
+    fun mode(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getString("provider", null) ?: if (prefs.getString(KEY, null).isNullOrBlank()) "strain" else "google"
+    }
+    fun setMode(context: Context, mode: String) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("provider", mode).apply() }
+    fun savedKey(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(if (mode(context) == "rusapix") "rusapix-key" else KEY, null)?.takeIf { it.isNotBlank() }
+    fun load(context: Context): String? = when (mode(context)) {
+        "strain" -> "strain-default"
+        "google" -> savedKey(context)
+        "rusapix" -> savedKey(context)?.let { "rusapix:$it" }
+        else -> null
+    }
 
     fun save(context: Context, key: String?) {
         val value = key?.trim().orEmpty()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
-            if (value.isEmpty()) remove(KEY) else putString(KEY, value)
+            val slot = if (mode(context) == "rusapix") "rusapix-key" else KEY
+            if (value.isEmpty()) remove(slot) else putString(slot, value)
         }.apply()
     }
 }

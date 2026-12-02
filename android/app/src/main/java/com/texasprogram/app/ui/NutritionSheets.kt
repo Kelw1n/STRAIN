@@ -321,7 +321,7 @@ fun FoodPhotoSheet(photo: Uri, onAdd: (List<RecognizedFood>) -> Boolean, onDismi
             NutritionCard {
                 Text(message, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 if (needsKey) {
-                    NutritionButton("Вставить ключ Google", icon = Icons.Filled.Key) { showingKey = true }
+                    NutritionButton("Настроить ИИ", icon = Icons.Filled.Key) { showingKey = true }
                 } else {
                     NutritionButton("Попробовать ещё раз", icon = Icons.Filled.Refresh, enabled = !working) { recognize() }
                 }
@@ -543,118 +543,63 @@ private fun GuideSection(title: String, lines: List<String>) {
 /// на этом телефоне и уходит только в Google.
 @Composable
 fun GeminiKeySheet(
-    /// Ключ один на всё: и для фото еды, и для ИИ-тренера.
-    title: String = "Ключ для фото еды",
-    intro: String = "Фото разбирает ИИ Google Gemini по твоему ключу. Ключ бесплатный и хранится только на этом телефоне.",
+    title: String = "ИИ и API",
+    intro: String = "",
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val haptics = rememberHapticEngine()
-    val uriHandler = LocalUriHandler.current
-
+    var mode by remember { mutableStateOf(GeminiKeyStore.mode(context)) }
     var key by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(GeminiKeyStore.load(context) != null) }
+    var saved by remember { mutableStateOf(GeminiKeyStore.savedKey(context) != null) }
     var checking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var success by remember { mutableStateOf(false) }
-    val trimmed = key.trim()
-
+    val choices = listOf("strain" to "ИИ STRAIN — по умолчанию", "rusapix" to "Свой ключ RusAPIX", "google" to "Свой ключ Google", "off" to "Выключен")
     fun check() {
-        if (trimmed.isEmpty() || checking) return
-        val candidate = trimmed
+        if (checking) return
+        val selected = mode
+        val candidate = key.trim()
         checking = true
         scope.launch {
             try {
-                FoodRecognizer.checkKey(candidate)
-                GeminiKeyStore.save(context, candidate)
-                saved = true
-                success = true
-                key = ""
-                message = "Ключ работает и сохранён."
-                haptics.success()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                success = false
-                message = (e as? FoodRecognizer.Failure)?.message ?: (e.message ?: "Не получилось проверить ключ.")
-                haptics.error()
-            } finally {
-                checking = false
-            }
+                FoodRecognizer.checkKey(if (selected == "strain") "strain-default" else if (selected == "rusapix") "rusapix:$candidate" else candidate)
+                if (mode == selected) {
+                    if (selected != "strain") { GeminiKeyStore.save(context, candidate); saved = true; key = "" }
+                    message = "Подключение доступно."
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message = e.message ?: "Не удалось проверить подключение." }
+            finally { checking = false }
         }
     }
-
-    NutritionSheet(
-        title = "Ключ Google",
-        onDismiss = onDismiss,
-        leading = null,
-        action = "Готово",
-        onAction = { close -> close() }
-    ) {
+    NutritionSheet(title = "ИИ и API", onDismiss = onDismiss, action = "Готово", onAction = { close -> if (!checking) close() }) {
         NutritionCard {
-            NutritionCaption(title, color = Theme.accent)
-            Text(
-                intro,
-                color = Theme.ink.copy(alpha = 0.75f),
-                fontSize = 14.sp
-            )
-            KeyInstruction(1, "Открой Google AI Studio и войди в Google-аккаунт.")
-            KeyInstruction(2, "Нажми «Create API key» и скопируй ключ.")
-            KeyInstruction(3, "Вставь его ниже и нажми «Проверить и сохранить».")
-            Row(
-                Modifier.pressable { runCatching { uriHandler.openUri("https://aistudio.google.com/apikey") } }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(18.dp))
-                Text("Открыть Google AI Studio", color = Theme.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        NutritionCard {
-            NutritionCaption(if (saved) "Ключ сохранён" else "Твой ключ")
-            NutritionTextField(
-                value = key,
-                onValueChange = { key = it.trim().take(200) },
-                placeholder = if (saved) "Вставь новый, чтобы заменить" else "AIza…",
-                fontSize = 16,
-                weight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                keyboard = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    autoCorrectEnabled = false,
-                    capitalization = KeyboardCapitalization.None,
-                    imeAction = ImeAction.Done
-                ),
-                visualTransformation = PasswordVisualTransformation()
-            )
-            message?.let {
-                Text(it, color = if (success) Theme.success else Theme.warning, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-            NutritionButton(
-                if (checking) "Проверяю…" else "Проверить и сохранить",
-                icon = Icons.Filled.Verified,
-                enabled = !checking && trimmed.isNotEmpty()
-            ) { check() }
-            if (saved) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .pressable {
-                            GeminiKeyStore.save(context, null)
-                            saved = false
-                            success = false
-                            message = "Ключ удалён с телефона."
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("Удалить ключ", color = Theme.record, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            NutritionCaption("Источник ИИ")
+            choices.forEach { (value, label) ->
+                SecondaryButton((if (mode == value) "✓ " else "") + label, enabled = !checking) {
+                    GeminiKeyStore.setMode(context, value); mode = value
+                    key = ""; saved = GeminiKeyStore.savedKey(context) != null; message = null
                 }
             }
-            Text("Если Google пишет, что страна не поддерживается, — включи VPN.", color = Theme.ink.copy(alpha = 0.4f), fontSize = 12.sp)
+            Text("Одна настройка для ИИ-тренера, фото еды и сканера тренажёров. Личные ключи используются только в выбранном режиме.", color = Theme.textSecondary)
         }
+        if (mode == "strain") {
+            NutritionCard {
+                Text("Gemini 3.8 Flash через RusAPIX. Войди в профиль STRAIN для общего доступа. Свой ключ не требуется.", color = Theme.ink)
+                Text("Ключ хранится на сервере. До 60 запросов в сутки на аккаунт; доступ зависит от баланса и лимитов провайдера.", color = Theme.textSecondary)
+                NutritionButton(if (checking) "Проверяю…" else "Проверить доступность", enabled = !checking) { check() }
+            }
+        } else if (mode == "google" || mode == "rusapix") {
+            NutritionCard {
+                NutritionTextField(value = key, onValueChange = { if (!checking) key = it.trim().take(300) }, placeholder = if (saved) "Новый ключ для замены" else "API-ключ", keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation())
+                NutritionButton(if (checking) "Проверяю…" else "Проверить и сохранить", enabled = !checking && key.isNotBlank()) { check() }
+                if (saved) SecondaryButton("Удалить личный ключ", enabled = !checking, tint = Theme.record) {
+                    GeminiKeyStore.save(context, null); saved = false; message = "Личный ключ удалён. Для общего доступа выбери ИИ STRAIN."
+                }
+                Text(if (mode == "rusapix") "Ключ из кабинета RusAPIX. Используется Gemini 3.8 Flash; расходы идут через твой аккаунт RusAPIX." else "Ключ из Google AI Studio. Запросы идут напрямую в Google и расходуют квоту твоего аккаунта.", color = Theme.textSecondary)
+            }
+        } else Text("ИИ выключен. Для включения выбери ИИ STRAIN или свой ключ.", color = Theme.textSecondary)
+        message?.let { Text(it, color = Theme.warning) }
     }
 }
 

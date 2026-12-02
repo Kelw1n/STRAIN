@@ -82,6 +82,8 @@ fun SettingsScreen(
     onOpenGuide: () -> Unit,
     contentPadding: PaddingValues
 ) {
+    var showAISettings by remember { mutableStateOf(false) }
+    if (showAISettings) GeminiKeySheet(onDismiss = { showAISettings = false })
     var showDelete by remember { mutableStateOf(false) }
     var showNewCycle by remember { mutableStateOf(false) }
 
@@ -105,6 +107,9 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "ai-settings") {
+            CardView { SecondaryButton("ИИ и API") { showAISettings = true } }
+        }
         item(key = "profiles") {
             CardView(Modifier.appearIn(0)) {
                 SectionLabel("Профили")

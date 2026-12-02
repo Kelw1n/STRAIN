@@ -12,6 +12,10 @@ import com.texasprogram.app.model.roundHalfUp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -67,7 +71,7 @@ object FoodRecognizer {
         data object Busy : Failure("Сервис Google сейчас занят. Попробуй ещё раз через минуту.")
         data object NothingFound : Failure("Еду на фото не нашёл. Сними поближе или при свете.")
         data object Unreadable : Failure("Не получилось разобрать ответ ИИ. Попробуй ещё раз.")
-        data class Network(val reason: String) : Failure("Нет связи с Google: $reason")
+        data class Network(val reason: String) : Failure("Сервис ИИ: $reason")
     }
 
     /// Модели нет по этому ключу — пробуем следующую.
@@ -88,6 +92,15 @@ object FoodRecognizer {
 
     /// Проверка ключа без фото — список моделей отвечает и на бесплатном ключе.
     suspend fun checkKey(key: String) {
+        if (key == "strain-default") {
+            if (SocialService.token == null) throw Failure.Network("Войди в профиль STRAIN для общего ИИ или выбери свой ключ.")
+            val (status, text) = bearer("GET", SocialService.serverUrl + "/v2/ai/status", "", null)
+            val data = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            if (status !in 200..299 || data?.get("available")?.jsonPrimitive?.booleanOrNull != true)
+                throw Failure.Network(data?.get("message")?.jsonPrimitive?.content ?: "Общий ИИ пока не настроен.")
+            return
+        }
+        if (key.startsWith("rusapix:")) { rusapixModel(key.removePrefix("rusapix:")); return }
         val (status, text) = send("GET", "$BASE/models?pageSize=1", key, null, 20_000)
         verify(status, text)
     }
@@ -147,6 +160,8 @@ object FoodRecognizer {
     }
 
     private suspend fun post(body: String, key: String): String {
+        if (key == "strain-default") return shared(body)
+        if (key.startsWith("rusapix:")) return rusapix(body, key.removePrefix("rusapix:"))
         var lastFailure: Failure = Failure.Busy
         for (model in models) {
             val (status, text) = send("POST", "$BASE/models/$model:generateContent", key, body, 90_000)
@@ -158,6 +173,73 @@ object FoodRecognizer {
             }
         }
         throw lastFailure
+    }
+
+    private suspend fun shared(body: String): String {
+        val account = SocialService.token ?: throw Failure.Network("Войди в профиль STRAIN для общего ИИ или выбери свой ключ в настройках.")
+        val (status, text) = bearer("POST", SocialService.serverUrl + "/v2/ai/generate", account, body)
+        if (SocialService.token != account) throw kotlinx.coroutines.CancellationException("Account changed")
+        if (status !in 200..299) {
+            val message = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+            throw Failure.Network(message ?: "Общий ИИ временно недоступен. Можно выбрать свой ключ в настройках.")
+        }
+        return responseText(text)
+    }
+
+    private suspend fun rusapixModel(key: String): String {
+        val (status, text) = bearer("GET", "https://rusapix.ru/v1/models", key, null)
+        if (status !in 200..299) throw Failure.Network("RusAPIX не принял ключ или временно недоступен.")
+        val ids = runCatching { json.parseToJsonElement(text).jsonObject["data"]?.jsonArray?.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.content } }.getOrNull().orEmpty()
+        return ids.firstOrNull { it.lowercase().filter { c -> c.isLetterOrDigit() }.endsWith("gemini38flash") }
+            ?: throw Failure.Network("Gemini 3.8 Flash отсутствует в списке моделей RusAPIX.")
+    }
+
+    private suspend fun rusapix(body: String, key: String): String {
+        val model = rusapixModel(key)
+        val original = json.parseToJsonElement(body).jsonObject
+        val messages = buildJsonArray {
+            val instruction = original["systemInstruction"]?.jsonObject?.get("parts")?.jsonArray?.joinToString("\n") { it.jsonObject["text"]?.jsonPrimitive?.content.orEmpty() }.orEmpty()
+            addJsonObject { put("role", "system"); put("content", instruction + "\nВерни только корректный JSON без Markdown по запрошенной схеме.") }
+            for (turn in original.getValue("contents").jsonArray) {
+                val item = turn.jsonObject
+                addJsonObject {
+                    put("role", if (item["role"]?.jsonPrimitive?.content == "model") "assistant" else "user")
+                    putJsonArray("content") {
+                        for (part in item.getValue("parts").jsonArray) {
+                            val value = part.jsonObject
+                            value["text"]?.let { text -> addJsonObject { put("type", "text"); put("text", text) } }
+                            value["inline_data"]?.jsonObject?.get("data")?.jsonPrimitive?.content?.let { data ->
+                                addJsonObject { put("type", "image_url"); putJsonObject("image_url") { put("url", "data:image/jpeg;base64,$data") } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val request = buildJsonObject { put("model", model); put("messages", messages); put("max_tokens", 8192); put("temperature", 0.2) }.toString()
+        val (status, text) = bearer("POST", "https://rusapix.ru/v1/chat/completions", key, request)
+        if (status !in 200..299) throw Failure.Network("RusAPIX не обработал запрос. Проверь баланс, лимиты и поддержку фотографий у модели.")
+        return runCatching { json.parseToJsonElement(text).jsonObject["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: throw Failure.NothingFound
+    }
+
+    private suspend fun bearer(method: String, url: String, key: String, body: String?): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 25000; connection.readTimeout = 100000
+            connection.setRequestProperty("Authorization", "Bearer $key")
+            connection.setRequestProperty("Content-Type", "application/json")
+            if (body != null) {
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                connection.doOutput = true; connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { it.write(bytes) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            status to stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        } catch (_: IOException) { throw Failure.Network("Нет соединения с сервисом ИИ.") }
+        finally { connection.disconnect() }
     }
 
     private suspend fun send(method: String, url: String, key: String, body: String?, timeout: Int): Pair<Int, String> =

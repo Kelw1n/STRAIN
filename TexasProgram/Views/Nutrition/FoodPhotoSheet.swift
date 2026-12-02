@@ -107,7 +107,7 @@ struct FoodPhotoSheet: View {
                 .foregroundStyle(.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if needsKey {
-                NutritionButton(title: "Вставить ключ Google", systemImage: "key.fill") { showingKey = true }
+                NutritionButton(title: "Настроить ИИ", systemImage: "key.fill") { showingKey = true }
             } else {
                 NutritionButton(title: "Попробовать ещё раз", systemImage: "arrow.clockwise") {
                     Task { await recognize() }

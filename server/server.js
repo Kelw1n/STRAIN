@@ -16,6 +16,7 @@ app.use(cors());
 
 // Тела запросов — JSON. Самое крупное поле API — 64 КБ (программы, тренировка),
 // фото и голосовые идут отдельно, без JSON. Мегабайта хватает с запасом.
+app.use('/v2/ai', express.json({ limit: '16mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // -----------------------------------------------------------------------------
@@ -29,7 +30,8 @@ app.get('/health', (req, res) => {
         social: !!process.env.DATABASE_URL,
         // Номер набора функций: проверка после выкладки ждёт именно его,
         // а не ответа ещё работающей старой версии.
-        api: 9,
+        api: 10,
+        sharedAI: !!process.env.STRAIN_AI_API_KEY,
         postModeration: true,
         profileShowcase: true,
         showcaseBadgeDragging: true

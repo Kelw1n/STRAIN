@@ -71,7 +71,7 @@ struct NutritionView: View {
                             .frame(width: 36, height: 36)
                             .background(Color.tone(0.14), in: Circle())
                     }
-                    .accessibilityLabel(L("Ключ Google для фото еды"))
+                    .accessibilityLabel(L("Настройки ИИ еды"))
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()

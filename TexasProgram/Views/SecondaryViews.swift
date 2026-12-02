@@ -166,6 +166,7 @@ struct SettingsView: View {
     let onDeleteProfile: () -> Void
     @Environment(\.modelContext) private var modelContext
     @State private var showPeaking = false
+    @State private var showAISettings = false
     @State private var showGuide = false
     @State private var showNewCycle = false
     @State private var showReset = false
@@ -215,6 +216,10 @@ struct SettingsView: View {
                     Text(L("У каждого профиля своя программа, максимумы, расписание и отметки."))
                 }
 
+                Section {
+                    Button { showAISettings = true } label: { Label(L("ИИ и API"), systemImage: "sparkles") }
+                }
+                .sheet(isPresented: $showAISettings) { GeminiKeySheet() }
                 Section(L("Имя профиля")) {
                     TextField(L("Твоё имя или псевдоним"), text: $profile.name)
                         .autocorrectionDisabled()

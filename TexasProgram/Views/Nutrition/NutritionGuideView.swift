@@ -104,132 +104,78 @@ struct NutritionGuideView: View {
 /// ключей телефона и уходит только в Google.
 struct GeminiKeySheet: View {
     @Environment(\.dismiss) private var dismiss
-    /// Ключ один на всё: и для фото еды, и для ИИ-тренера.
-    var title = "Ключ для фото еды"
-    var intro = "Фото разбирает ИИ Google Gemini по твоему ключу. Ключ бесплатный и хранится только на этом телефоне."
-
+    var title = "ИИ и API"
+    var intro = ""
+    @State private var mode = GeminiKeychain.mode
     @State private var key = ""
-    @State private var saved = GeminiKeychain.load() != nil
+    @State private var saved = GeminiKeychain.savedKey() != nil
     @State private var checking = false
     @State private var message: String?
     @State private var success = false
-
+    private let choices = ["strain", "rusapix", "google", "off"]
+    private func name(_ value: String) -> String {
+        switch value {
+        case "strain": return "ИИ STRAIN — по умолчанию"
+        case "rusapix": return "Свой ключ RusAPIX"
+        case "google": return "Свой ключ Google"
+        default: return "Выключен"
+        }
+    }
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        NutritionCaption(text: title, color: Theme.accent)
-                        Text(intro)
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color.ink.opacity(0.75))
-                            .fixedSize(horizontal: false, vertical: true)
-                        instruction(1, "Открой Google AI Studio и войди в Google-аккаунт.")
-                        instruction(2, "Нажми «Create API key» и скопируй ключ.")
-                        instruction(3, "Вставь его ниже и нажми «Проверить и сохранить».")
-                        if let url = URL(string: "https://aistudio.google.com/apikey") {
-                            Link(destination: url) {
-                                Label(L("Открыть Google AI Studio"), systemImage: "arrow.up.right.square")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Theme.accent)
-                            }
-                        }
+            Form {
+                Section {
+                    Picker(L("Источник ИИ"), selection: $mode) {
+                        ForEach(choices, id: \.self) { Text(L(name($0))).tag($0) }
                     }
-                    .nutritionCard()
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        NutritionCaption(text: saved ? "Ключ сохранён" : "Твой ключ")
-                        SecureField(saved ? L("Вставь новый, чтобы заменить") : "AIza…", text: $key)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.ink)
-                            .padding(.horizontal, 14)
-                            .frame(height: 50)
-                            .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        if let message {
-                            Text(message)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(success ? Theme.success : Theme.warning)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        NutritionButton(title: checking ? "Проверяю…" : "Проверить и сохранить", systemImage: "checkmark.seal.fill") {
-                            Task { await check() }
-                        }
-                        .disabled(checking || trimmed.isEmpty)
-                        .opacity(trimmed.isEmpty ? 0.5 : 1)
+                    .disabled(checking)
+                } footer: {
+                    Text(L("Одна настройка для ИИ-тренера, фото еды и сканера тренажёров. Личные ключи сохраняются на этом телефоне и используются только в выбранном режиме."))
+                }
+                if mode == "strain" {
+                    Section {
+                        Text(L("Gemini 3.8 Flash через RusAPIX. Войди в профиль STRAIN, чтобы пользоваться общим доступом. Свой ключ не требуется."))
+                        Button(L(checking ? "Проверяю…" : "Проверить доступность")) { Task { await check() } }.disabled(checking)
+                    } footer: { Text(L("Общий ключ хранится на сервере. До 60 запросов в сутки на аккаунт; доступ зависит от баланса и лимитов провайдера.")) }
+                } else if mode == "google" || mode == "rusapix" {
+                    Section {
+                        SecureField(saved ? L("Вставь новый ключ для замены") : L("API-ключ"), text: $key)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(checking)
+                        Button(L(checking ? "Проверяю…" : "Проверить и сохранить")) { Task { await check() } }
+                            .disabled(checking || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if saved {
-                            Button(role: .destructive) {
-                                GeminiKeychain.save(nil)
-                                saved = false
-                                success = false
-                                message = "Ключ удалён с телефона."
-                            } label: {
-                                Text(L("Удалить ключ"))
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Theme.record)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 44)
-                            }
+                            Button(L("Удалить личный ключ"), role: .destructive) {
+                                GeminiKeychain.save(nil); saved = false; message = "Личный ключ удалён. Для общего доступа выбери ИИ STRAIN."
+                            }.disabled(checking)
                         }
-                        Text(L("Если Google пишет, что страна не поддерживается, — включи VPN."))
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.ink.opacity(0.4))
-                            .fixedSize(horizontal: false, vertical: true)
+                    } footer: {
+                        Text(L(mode == "rusapix" ? "Ключ из кабинета RusAPIX. Используется Gemini 3.8 Flash; запросы расходуют баланс твоего аккаунта RusAPIX." : "Ключ из Google AI Studio. Запросы идут напрямую в Google и расходуют квоту твоего аккаунта."))
                     }
-                    .nutritionCard()
+                    Link(L(mode == "rusapix" ? "Открыть RusAPIX" : "Открыть Google AI Studio"), destination: URL(string: mode == "rusapix" ? "https://rusapix.ru/chat" : "https://aistudio.google.com/apikey")!)
+                } else {
+                    Text(L("ИИ выключен. Для включения выбери ИИ STRAIN или свой ключ."))
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
+                if let message { Text(L(message)).foregroundStyle(success ? Theme.success : Theme.warning) }
             }
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
-            .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle(L("Ключ Google"))
+            .navigationTitle(L("ИИ и API"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.disabled(checking) } }
+        }
+        .onChange(of: mode) { _, value in
+            GeminiKeychain.mode = value; key = ""; saved = GeminiKeychain.savedKey() != nil; message = nil
         }
     }
-
-    private var trimmed: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private func instruction(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("\(number).")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Theme.accent)
-            Text(text)
-                .font(.system(size: 14))
-                .foregroundStyle(Color.ink.opacity(0.75))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @MainActor
-    private func check() async {
-        let candidate = trimmed
-        guard !candidate.isEmpty else { return }
+    @MainActor private func check() async {
+        guard !checking else { return }
+        let selected = mode
+        let candidate = key.trimmingCharacters(in: .whitespacesAndNewlines)
         checking = true
         defer { checking = false }
         do {
-            try await FoodRecognizer.checkKey(candidate)
-            GeminiKeychain.save(candidate)
-            saved = true
-            success = true
-            key = ""
-            message = "Ключ работает и сохранён."
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        } catch {
-            success = false
-            message = (error as? FoodRecognizer.Failure)?.errorDescription ?? error.localizedDescription
-            UINotificationFeedbackGenerator().notificationOccurred(.error)
-        }
+            try await FoodRecognizer.checkKey(selected == "strain" ? "strain-default" : selected == "rusapix" ? "rusapix:" + candidate : candidate)
+            guard mode == selected else { return }
+            if selected != "strain" { GeminiKeychain.save(candidate); saved = true; key = "" }
+            success = true; message = "Подключение доступно."
+        } catch { success = false; message = error.localizedDescription }
     }
 }

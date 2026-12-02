@@ -244,11 +244,11 @@ enum GeminiKeychain {
     private static let service = "com.texasprogram.app.gemini"
     private static let account = "api-key"
 
-    static func load() -> String? {
+    private static func raw(_ slot: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: slot,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -259,11 +259,24 @@ enum GeminiKeychain {
         return key
     }
 
+    static var mode: String {
+        get { UserDefaults.standard.string(forKey: "ai_provider") ?? (raw(account) == nil ? "strain" : "google") }
+        set { UserDefaults.standard.set(newValue, forKey: "ai_provider") }
+    }
+    static func savedKey() -> String? { raw(mode == "rusapix" ? "api-key-rusapix" : account) }
+    static func load() -> String? {
+        switch mode {
+        case "strain": return "strain-default"
+        case "google": return raw(account)
+        case "rusapix": return raw("api-key-rusapix").map { "rusapix:" + $0 }
+        default: return nil
+        }
+    }
     static func save(_ key: String?) {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: mode == "rusapix" ? "api-key-rusapix" : account
         ]
         SecItemDelete(base as CFDictionary)
         guard let key = key?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty,
