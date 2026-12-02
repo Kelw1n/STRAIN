@@ -24,7 +24,7 @@ struct EquipmentScannerSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(L("Сними тренажёр целиком. Фото отправляется в Google Gemini для распознавания."))
+                    Text(L("Сними тренажёр целиком. Фото отправляется выбранному в настройках провайдеру ИИ для распознавания."))
                         .foregroundStyle(Color.ink.opacity(0.7))
                     HStack(alignment: .top, spacing: 10) {
                         if let front { preview(front, title: "Общий вид") }
@@ -209,7 +209,7 @@ struct EquipmentScannerSheet: View {
         guard let front, !working else { return }
         guard let key = GeminiKeychain.load() else {
             needsKey = true
-            failure = "Для сканера нужен ключ Google Gemini."
+            failure = "Для сканера выбери источник ИИ в настройках."
             return
         }
         working = true

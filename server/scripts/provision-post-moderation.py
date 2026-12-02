@@ -85,6 +85,13 @@ def deploy():
                 health = json.load(response)
             if health.get('api', 0) < 10 or health.get('showcaseBadgeDragging') is not True or health.get('profileShowcase') is not True or health.get('postModeration') is not True or health.get('social') is not True:
                 raise RuntimeError('Live backend has not enabled profile showcase')
+            if health.get('sharedAI'):
+                with urllib.request.urlopen(os.environ['SERVER_URL'].rstrip('/') + '/v2/ai/status', timeout=60) as response:
+                    ai = json.load(response)
+                if ai.get('available') is not True:
+                    print('::notice::Available Gemini models: ' + ', '.join(ai.get('availableModels', [])))
+                    raise RuntimeError('Shared AI provider or Gemini 3.8 Flash is unavailable; verify the Render AI configuration')
+                print('::notice::Shared AI provider is configured; model ' + str(ai.get('model', 'unknown')))
             print('::notice::Backend with profile showcase is live; health endpoint confirms API 10.')
             return
         if status in {'canceled', 'build_failed', 'update_failed', 'pre_deploy_failed', 'deactivated'}:

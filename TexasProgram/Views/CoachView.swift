@@ -186,15 +186,15 @@ struct CoachView: View {
 
     private var keyCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("Нужен ключ Google AI"))
+            Text(L("Настрой источник ИИ"))
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
-            Text(L("Тренер работает на ИИ Google Gemini по твоему бесплатному ключу. Если ключ уже есть для фото еды — он подойдёт."))
+            Text(L("Выбери общий ИИ STRAIN или свой ключ RusAPIX / Google в настройках."))
                 .font(.system(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .fixedSize(horizontal: false, vertical: true)
             Button { showingKey = true } label: {
-                Text(L("Вставить ключ"))
+                Text(L("Настроить ИИ"))
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.canvas)
                     .frame(maxWidth: .infinity, minHeight: 44)

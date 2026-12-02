@@ -4,6 +4,7 @@
 function registerAI(router, { wrap, requireViewer, q }) {
     const base = 'https://rusapix.ru/v1';
     let modelCache;
+    let geminiModels = [];
     let modelUntil = 0;
     let modelRequest;
     let lastFailure, failureUntil = 0;
@@ -20,7 +21,8 @@ function registerAI(router, { wrap, requireViewer, q }) {
             const response = await fetch(base + '/models', { headers: { Authorization: 'Bearer ' + process.env.STRAIN_AI_API_KEY }, signal: AbortSignal.timeout(20000) });
             if (!response.ok) throw failure(503, 'Не удалось получить модели общего ИИ.');
             const data = await response.json();
-            const ids = (data.data || []).map(x => x.id).filter(x => typeof x === 'string');
+            const ids = (data.data || []).map(x => x.id).filter(x => typeof x === 'string' && /^[A-Za-z0-9._:/-]{1,160}$/.test(x));
+            geminiModels = ids.filter(id => /gemini/i.test(id)).slice(0, 30);
             const found = process.env.STRAIN_AI_MODEL
                 ? ids.find(id => id === process.env.STRAIN_AI_MODEL)
                 : ids.find(id => id.toLowerCase().replace(/[^a-z0-9]/g, '').endsWith('gemini38flash'));
@@ -90,7 +92,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
     }
     router.get('/ai/status', wrap(async (req, res) => {
         try { res.json({ available: true, provider: 'RusAPIX', model: await model(), requiresAccount: true }); }
-        catch (error) { res.json({ available: false, provider: 'RusAPIX', requiresAccount: true, message: error.message }); }
+        catch (error) { res.json({ available: false, provider: 'RusAPIX', requiresAccount: true, message: error.message, availableModels: geminiModels }); }
     }));
     router.post('/ai/generate', wrap(async (req, res) => {
         const me = await requireViewer(req);

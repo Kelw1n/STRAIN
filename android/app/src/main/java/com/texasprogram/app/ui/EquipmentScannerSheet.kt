@@ -86,7 +86,7 @@ fun EquipmentScannerSheet(onDismiss: () -> Unit) {
         val key = GeminiKeyStore.load(context)
         if (key == null) {
             needsKey = true
-            failure = "Для сканера нужен ключ Google Gemini."
+            failure = "Для сканера выбери источник ИИ в настройках."
             return
         }
         working = true
@@ -110,7 +110,7 @@ fun EquipmentScannerSheet(onDismiss: () -> Unit) {
 
     NutritionSheet(title = "Что за тренажёр?", leading = "Закрыть", onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Сними тренажёр целиком. Фото отправляется в Google Gemini для распознавания.", color = Theme.textSecondary)
+            Text("Сними тренажёр целиком. Фото отправляется выбранному в настройках провайдеру ИИ для распознавания.", color = Theme.textSecondary)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 front?.let { EquipmentPhoto(it, "Общий вид", Modifier.weight(1f)) }
                 side?.let { EquipmentPhoto(it, "Фото сбоку", Modifier.weight(1f)) }

@@ -346,13 +346,13 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
 @Composable
 private fun CoachKeyCard(onKey: () -> Unit) {
     NutritionCard(spacing = 10.dp) {
-        Text("Нужен ключ Google AI", color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Настрой источник ИИ", color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Тренер работает на ИИ Google Gemini по твоему бесплатному ключу. Если ключ уже есть для фото еды — он подойдёт.",
+            "Выбери общий ИИ STRAIN или свой ключ RusAPIX / Google в настройках.",
             color = Theme.ink.copy(alpha = 0.6f),
             fontSize = 13.sp
         )
-        NutritionButton("Вставить ключ", onClick = onKey)
+        NutritionButton("Настроить ИИ", onClick = onKey)
     }
 }
 
