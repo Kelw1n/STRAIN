@@ -147,13 +147,13 @@ struct SupplementsCard: View {
         .contextMenu {
             Button { editing = item } label: { Label(L("Изменить"), systemImage: "pencil") }
             Button(role: .destructive) {
-                withAnimation(Motion.snappy) { store.deleteSupplement(item) }
+                withAnimation(Motion.snappy) { _ = store.deleteSupplement(item) }
             } label: {
                 Label(L("Удалить"), systemImage: "trash")
             }
         }
-        .accessibilityLabel("\(item.name), \(taken ? "выпито" : "не выпито")")
-        .accessibilityHint(L("Нажми, чтобы отметить. Удержи, чтобы изменить."))
+        .accessibilityLabel(Text("\(item.name), \(taken ? "выпито" : "не выпито")"))
+        .accessibilityHint(Text(L("Нажми, чтобы отметить. Удержи, чтобы изменить.")))
     }
 
     private func detail(_ item: Supplement, intake: SupplementIntake?) -> String {
