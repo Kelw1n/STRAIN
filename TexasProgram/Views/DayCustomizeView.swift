@@ -19,7 +19,7 @@ struct ExerciseDraft: Identifiable, Hashable {
     /// Запятая как разделитель: на русской раскладке цифровой клавиатуры она под рукой.
     var kilograms: Double? {
         let cleaned = weightText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        guard !cleaned.isEmpty, let value = Double(cleaned), value > 0 else { return nil }
+        guard let value = WeightFormat.input(cleaned), value > 0 else { return nil }
         return value
     }
 
@@ -391,7 +391,7 @@ private struct ExerciseFormView: View {
                     .padding(.vertical, 4)
                 }
                 .listRowBackground(draft.trimmedName.isEmpty ? Color.gray.opacity(0.3) : Theme.accent)
-                .disabled(draft.trimmedName.isEmpty)
+                .disabled(draft.trimmedName.isEmpty || (!draft.weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && WeightFormat.input(draft.weightText) == nil))
             } footer: {
                 Text(scope.explanation)
             }

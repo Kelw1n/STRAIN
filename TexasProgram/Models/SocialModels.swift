@@ -355,6 +355,8 @@ struct SocialMessage: Codable, Hashable, Identifiable, Sendable {
     let fromMe: Bool
     let createdAt: Double
     var read: Bool
+    /// Версия сообщения с сервера: поздний ответ не откатывает новую правку.
+    var updatedAt: Double?
     /// Удалено отправителем — приходит при обновлении переписки, чтобы пропасть и здесь.
     var deleted: Bool = false
     var reactions: [SocialReaction] = []
@@ -432,6 +434,7 @@ struct SocialMessage: Codable, Hashable, Identifiable, Sendable {
         fromMe = try c.decodeIfPresent(Bool.self, forKey: .fromMe) ?? false
         createdAt = try c.decodeIfPresent(Double.self, forKey: .createdAt) ?? 0
         read = try c.decodeIfPresent(Bool.self, forKey: .read) ?? false
+        updatedAt = try c.decodeIfPresent(Double.self, forKey: .updatedAt)
     }
 }
 
@@ -443,6 +446,8 @@ extension SocialMessage {
         var byId: [String: SocialMessage] = [:]
         for message in current { byId[message.id] = message }
         for message in incoming {
+            if let old = byId[message.id], let oldTime = old.updatedAt, let newTime = message.updatedAt,
+               newTime < oldTime { continue }
             if message.deleted {
                 byId[message.id] = nil
                 continue
@@ -452,7 +457,11 @@ extension SocialMessage {
                 updated.rowKey = local.key
             }
             // Ключ строки остаётся прежним, что бы ни пришло с сервера.
-            if let old = byId[message.id] { updated.rowKey = old.rowKey ?? message.rowKey ?? updated.rowKey }
+            if let old = byId[message.id] {
+                updated.rowKey = old.rowKey ?? message.rowKey ?? updated.rowKey
+                updated.read = old.read || message.read
+                updated.heard = old.heard || message.heard
+            }
             byId[message.id] = updated
         }
         return byId.values.sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt }

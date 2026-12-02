@@ -31,10 +31,12 @@ struct ChatTargetSheet: View {
     @State private var query = ""
     @State private var recent: [SocialUserShort] = []
     @State private var found: [SocialUserShort] = []
-    @State private var loading = true
+    @State private var recentLoading = true
+    @State private var searchLoading = false
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var shown: [SocialUserShort] { searching ? found : recent }
+    private var loading: Bool { searching ? searchLoading : recentLoading }
 
     var body: some View {
         NavigationStack {
@@ -81,18 +83,18 @@ struct ChatTargetSheet: View {
             }
             .task {
                 recent = await ChatRecipients.load()
-                loading = false
+                recentLoading = false
             }
             .task(id: query) {
-                guard searching else { found = []; return }
+                guard searching else { found = []; searchLoading = false; return }
+                searchLoading = true
                 // Ждём, пока допечатают, — не шлём запрос на каждую букву.
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled else { return }
-                loading = true
                 let users = (try? await SocialService.shared.searchUsers(SocialFormat.normalizedUsername(query))) ?? []
                 guard !Task.isCancelled else { return }
                 found = users.filter { !$0.isMe }
-                loading = false
+                searchLoading = false
             }
         }
         .presentationDetents([.medium, .large])

@@ -2,6 +2,10 @@ package com.texasprogram.app.model
 
 import kotlinx.serialization.Serializable
 
+/// Общие границы для настройки программ и полей активной тренировки.
+fun parseTrainingNumber(text: String, minimum: Double = 0.0, maximum: Double = 1000.0): Double? =
+    text.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it.isFinite() && it in minimum..maximum }
+
 enum class TrainingProgramKind(val title: String) {
     TEXAS("Техасский метод"),
     UPPER_LOWER("Верх / Низ"),

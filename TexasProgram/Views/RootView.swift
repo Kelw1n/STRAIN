@@ -433,11 +433,11 @@ struct SetupView: View {
     }
 
     private func value(_ text: String) -> Double {
-        Double(text.replacingOccurrences(of: ",", with: ".")) ?? 100
+        WeightFormat.input(text) ?? 0
     }
 
     private var validMaxes: Bool {
-        [squat, bench, deadlift].allSatisfy { (Double($0.replacingOccurrences(of: ",", with: ".")) ?? 0) > 0 }
+        [squat, bench, deadlift].allSatisfy { value($0) > 0 }
     }
 }
 
@@ -517,7 +517,7 @@ struct UpperLowerSetupView: View {
         }
     }
 
-    private func value(_ text: String) -> Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private func value(_ text: String) -> Double { WeightFormat.input(text) ?? 0 }
     private var validMaxes: Bool { [squat, bench, deadlift].allSatisfy { value($0) > 0 } }
 }
 
@@ -528,11 +528,11 @@ struct NumberField: View {
     @Binding var text: String
     var step: Double = 2.5
 
-    private var current: Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private var current: Double { WeightFormat.input(text) ?? 0 }
 
     private func apply(_ delta: Double) {
-        let next = max(0, current + delta)
-        text = next == next.rounded() ? String(Int(next)) : String(format: "%.1f", next)
+        let next = min(1000, max(0, current + delta))
+        text = WeightFormat.plain(next)
     }
 
     var body: some View {

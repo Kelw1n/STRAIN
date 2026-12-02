@@ -157,6 +157,7 @@ class AppStore private constructor(val context: Context) {
 
     /// Восстановление из копии: профиль с тем же идентификатором заменяется.
     fun restore(profile: ProgramProfile) {
+        com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(profile.id)
         profiles = profiles.filterNot { it.id == profile.id } + profile
         if (activeId.isEmpty()) activeId = profile.id
         persist()
@@ -169,6 +170,7 @@ class AppStore private constructor(val context: Context) {
     fun restoreAll(restored: List<ProgramProfile>) {
         if (restored.isEmpty()) return
         val ids = restored.map { it.id }.toSet()
+        ids.forEach(com.texasprogram.app.service.WorkoutSessionManager::forgetProfile)
         profiles = profiles.filterNot { it.id in ids } + restored
         activeId = restored.first().id
         persist()

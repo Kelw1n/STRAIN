@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.model.parseTrainingNumber
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +55,7 @@ fun EuthanasiaSetup(
     val maxima = remember { mutableStateMapOf<EuthanasiaPattern, String>() }
     val minutes = remember { mutableStateMapOf<EuthanasiaPattern, String>() }
 
-    fun number(text: String?) = text?.replace(',', '.')?.trim()?.toDoubleOrNull()?.takeIf { it > 0 }
+    fun number(text: String?) = text?.let { parseTrainingNumber(it) }?.takeIf { it > 0 }
 
     fun movement(pattern: EuthanasiaPattern): EuthanasiaMovement? {
         val max = number(maxima[pattern]) ?: return null

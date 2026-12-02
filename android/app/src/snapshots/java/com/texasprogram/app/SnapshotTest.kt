@@ -430,14 +430,14 @@ class SnapshotTest {
         paparazzi.snapshot("25b-supplement-new") {
             Screen {
                 CompositionLocalProvider(LocalNutritionSheetInline provides true) {
-                    SupplementSheet(original = null, onSave = {}, onDismiss = {})
+                    SupplementSheet(original = null, onSave = { true }, onDismiss = {})
                 }
             }
         }
         paparazzi.snapshot("25c-supplement-edit") {
             Screen {
                 CompositionLocalProvider(LocalNutritionSheetInline provides true) {
-                    SupplementSheet(original = magnesium, onSave = {}, onDelete = {}, onDismiss = {})
+                    SupplementSheet(original = magnesium, onSave = { true }, onDelete = { true }, onDismiss = {})
                 }
             }
         }

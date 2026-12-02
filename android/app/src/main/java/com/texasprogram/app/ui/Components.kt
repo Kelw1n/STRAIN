@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.model.parseTrainingNumber
+
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
@@ -524,11 +526,11 @@ fun WeightStepper(
     step: Double = 2.5,
     onTextChange: (String) -> Unit
 ) {
-    val current = text.replace(",", ".").toDoubleOrNull() ?: 0.0
+    val current = parseTrainingNumber(text) ?: 0.0
 
     fun apply(delta: Double) {
-        val next = (current + delta).coerceAtLeast(0.0)
-        onTextChange(if (next == kotlin.math.floor(next)) next.toInt().toString() else next.toString())
+        val next = (current + delta).coerceIn(0.0, 1000.0)
+        onTextChange(com.texasprogram.app.model.formatWeight(next))
     }
 
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -622,15 +624,17 @@ fun SecondaryButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     tint: Color = Theme.accent,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .pressable(onClick = onClick)
+            .pressable(enabled = enabled, onClick = onClick)
             .clip(RoundedCornerShape(12.dp))
             .background(tint.copy(alpha = 0.12f))
             .border(1.dp, tint.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .alphaIf(!enabled)
             .padding(vertical = 11.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically

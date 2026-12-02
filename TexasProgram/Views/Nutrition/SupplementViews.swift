@@ -260,8 +260,10 @@ struct SupplementSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let original: Supplement?
-    let onSave: (Supplement) -> Void
-    var onDelete: (() -> Void)?
+    let onSave: (Supplement) -> Bool
+    var onDelete: (() -> Bool)?
+    @State private var saveFailed = false
+    @State private var filled = false
 
     @State private var name = ""
     @State private var dose = ""
@@ -282,8 +284,7 @@ struct SupplementSheet: View {
                     reminderCard
                     if let onDelete {
                         Button(role: .destructive) {
-                            onDelete()
-                            dismiss()
+                            if onDelete() { dismiss() } else { saveFailed = true }
                         } label: {
                             Text(L("Удалить добавку"))
                                 .font(.system(size: 15, weight: .semibold))
@@ -316,6 +317,7 @@ struct SupplementSheet: View {
             }
         }
         .onAppear(perform: fill)
+        .alert(L("Не удалось сохранить дневник питания"), isPresented: $saveFailed) { Button(L("OK")) {} }
     }
 
     private var presetsCard: some View {
@@ -423,6 +425,8 @@ struct SupplementSheet: View {
     }
 
     private func fill() {
+        guard !filled else { return }
+        filled = true
         guard let original else { return }
         name = original.name
         dose = original.dose
@@ -441,8 +445,8 @@ struct SupplementSheet: View {
         item.dose = dose.trimmingCharacters(in: .whitespacesAndNewlines)
         item.slot = slot
         item.reminder = remind ? SupplementReminder(hour: parts.hour ?? 9, minute: parts.minute ?? 0) : nil
+        guard onSave(item) else { saveFailed = true; return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        onSave(item)
         dismiss()
     }
 }

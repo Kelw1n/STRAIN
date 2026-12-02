@@ -55,8 +55,11 @@ class VoiceRecorder(private val context: Context) {
 
     fun start(scope: CoroutineScope): Boolean {
         if (isRecording) return false
-        val target = File(context.cacheDir, "voice-message.m4a").also { it.delete() }
-        val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+        VoicePlayer.stop()
+        val target = File(context.cacheDir, "voice-${java.util.UUID.randomUUID()}.m4a")
+        val recorder = try {
+            if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+        } catch (_: RuntimeException) { return false }
         try {
             recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -70,7 +73,8 @@ class VoiceRecorder(private val context: Context) {
             focus = requestFocus(context, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE, AudioAttributes.USAGE_VOICE_COMMUNICATION)
             recorder.start()
         } catch (e: Exception) {
-            recorder.release()
+            runCatching { recorder.release() }
+            target.delete()
             abandonFocus(context, focus)
             focus = null
             return false
@@ -202,7 +206,7 @@ object VoicePlayer {
     }
 
     fun toggle(context: Context, voice: SocialVoice) {
-        if (playingId == voice.id) stop() else play(context, voice)
+        if (playingId == voice.id || loadingId == voice.id) stop() else play(context, voice)
     }
 
     /// Перемотка пальцем по волне: играет — сразу туда, не играет — с этого места.
@@ -253,8 +257,9 @@ object VoicePlayer {
                     return@launch
                 }
             }
+            var candidate: MediaPlayer? = null
             try {
-                val player = MediaPlayer()
+                val player = MediaPlayer().also { candidate = it }
                 player.setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -277,6 +282,9 @@ object VoicePlayer {
                 this@VoicePlayer.player = player
                 playingId = voice.id
             } catch (e: Exception) {
+                candidate?.let { runCatching { it.release() } }
+                abandonFocus(app, focus)
+                focus = null
                 file.delete()
                 failedId = voice.id
             }
@@ -298,7 +306,8 @@ object VoicePlayer {
     /// не оставит битый звук в кэше.
     private fun download(url: String, target: File) {
         target.parentFile?.mkdirs()
-        val partial = File(target.parentFile, target.name + ".part")
+        // Отменённая загрузка ещё может завершаться в IO, пока началась новая.
+        val partial = File.createTempFile("voice-", ".part", target.parentFile)
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000

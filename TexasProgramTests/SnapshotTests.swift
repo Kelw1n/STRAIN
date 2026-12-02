@@ -406,9 +406,9 @@ final class SnapshotTests: XCTestCase {
     }
 
     @MainActor func testSupplementSheet() throws {
-        try snap("23c-supplement-new") { SupplementSheet(original: nil, onSave: { _ in }) }
+        try snap("23c-supplement-new") { SupplementSheet(original: nil, onSave: { _ in true }) }
         let item = Supplement(name: "Магний", dose: "400 мг", slot: .evening, reminder: SupplementReminder(hour: 22, minute: 30))
-        try snap("23d-supplement-edit", height: 1500) { SupplementSheet(original: item, onSave: { _ in }, onDelete: {}) }
+        try snap("23d-supplement-edit", height: 1500) { SupplementSheet(original: item, onSave: { _ in true }, onDelete: { true }) }
     }
 
     @MainActor func testNutritionGuide() throws {

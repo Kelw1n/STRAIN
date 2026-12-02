@@ -77,6 +77,7 @@ final class SocialService {
     static let isPreviewBuild = Bundle.main.object(forInfoDictionaryKey: "STRAINPreview") as? Bool == true
 
     private(set) var token: String?
+    @ObservationIgnored private var accountGeneration = 0
     private(set) var me: SocialUser?
     /// Посты в очереди на отправку — их видно в ленте до того, как они уйдут.
     private(set) var outbox: [SocialPostDraft] = []
@@ -168,6 +169,7 @@ final class SocialService {
         requiresAuth: Bool = false,
         token tokenOverride: String? = nil
     ) async throws -> T {
+        let generation = accountGeneration
         guard var components = URLComponents(string: serverURL + "/v2" + path) else {
             throw SocialError(message: "Неверный адрес сервера")
         }
@@ -177,6 +179,7 @@ final class SocialService {
         var request = URLRequest(url: url)
         request.httpMethod = method
         let requestToken = tokenOverride ?? token
+        if requiresAuth, requestToken != token { throw CancellationError() }
         if let token = requestToken { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         else if requiresAuth { throw SocialError.signedOut }
         if let json {
@@ -194,7 +197,9 @@ final class SocialService {
             if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
             throw SocialError.offline
         }
-        if path == "/me", tokenOverride == nil, requestToken != token { throw CancellationError() }
+        // Ни один ответ прошлого аккаунта не должен менять экраны и кэши нового.
+        try Task.checkCancellation()
+        guard generation == accountGeneration else { throw CancellationError() }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let message = (try? JSONDecoder().decode(ErrorBody.self, from: body).error)
@@ -243,7 +248,10 @@ final class SocialService {
     /// Код из копии подхватываем молча, только если своего профиля ещё нет.
     func adoptBackupToken(_ code: String?) {
         guard token == nil, let code, !code.isEmpty else { return }
-        Task { try? await signIn(code: code) }
+        Task {
+            guard token == nil else { return }
+            try? await signIn(code: code)
+        }
     }
 
     func signOut() {
@@ -271,7 +279,18 @@ final class SocialService {
 
     private func setToken(_ value: String?) {
         if token != value {
+            accountGeneration += 1
             syncTask?.cancel()
+            liveTask?.cancel()
+            me = nil
+            unreadMessages = 0
+            unseenActivity = 0
+            challengeInvites = 0
+            liveFriends = []
+            together = SocialTogetherState()
+            lastLive = nil
+            typingSentAt = [:]
+            chatOffline = false
             for item in pendingMessages { ChatOutboxStore.remove(item.clientId) }
             pendingMessages = []
             pendingFailures = [:]
@@ -762,11 +781,11 @@ final class SocialService {
     /// Идущая тренировка — друзьям. Одинаковое не шлём чаще раза в пять минут:
     /// этого хватает, чтобы статус на сервере не протух.
     func reportLive(_ live: SocialLive?) {
-        guard !Self.isPreviewBuild, token != nil else { return }
+        guard !Self.isPreviewBuild, let account = token else { return }
         // Скрытая тренировка всё равно видна напарнику по совместной.
         let partnerOnly = !sharesLive && together.active != nil
         guard var live, sharesLive || partnerOnly else {
-            if lastLive != nil { Task { await clearLive() } }
+            if lastLive != nil { Task { if token == account { await clearLive() } } }
             return
         }
         if partnerOnly { live.partnerOnly = true }
@@ -776,8 +795,13 @@ final class SocialService {
         liveTask = Task { [weak self] in
             // Несколько отметок подряд — один запрос.
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard let self, !Task.isCancelled else { return }
-            let _: Empty? = try? await self.request("PUT", "/me/live", json: live, requiresAuth: true)
+            guard let self, !Task.isCancelled, self.token == account else { return }
+            do {
+                let _: Empty = try await self.request("PUT", "/me/live", json: live, requiresAuth: true, token: account)
+            } catch {
+                // Неудачная отправка не должна блокировать повтор на пять минут.
+                if !Task.isCancelled, self.token == account, self.lastLive?.live == live { self.lastLive = nil }
+            }
         }
     }
 

@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.model.parseTrainingNumber
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -245,7 +247,7 @@ fun NewCycleDialog(
     var bench by remember { mutableStateOf(formatWeight(suggested?.second ?: profile.bench5RM)) }
     var deadlift by remember { mutableStateOf(formatWeight(suggested?.third ?: profile.deadlift5RM)) }
 
-    fun number(text: String) = text.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 0 }
+    fun number(text: String) = parseTrainingNumber(text)?.takeIf { it > 0 }
     val isReady = number(squat) != null && number(bench) != null && number(deadlift) != null
 
     AlertDialog(

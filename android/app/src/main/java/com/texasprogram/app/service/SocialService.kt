@@ -109,6 +109,7 @@ object SocialService {
 
     var token by mutableStateOf<String?>(null)
         private set
+    private var accountGeneration = 0L
     var me by mutableStateOf<SocialUser?>(null)
         private set
     /// Посты в очереди на отправку — их видно в ленте до того, как они уйдут.
@@ -199,47 +200,54 @@ object SocialService {
         contentType: String? = null,
         requiresAuth: Boolean = false,
         useToken: String? = token
-    ): String = withContext(Dispatchers.IO) {
-        if (requiresAuth && useToken == null) throw SocialException("Сначала создай профиль STRAIN во вкладке «Профиль».", 401)
-        val connection = try {
-            URL(serverUrl + "/v2" + path).openConnection() as HttpURLConnection
-        } catch (e: Exception) {
-            throw SocialException("Неверный адрес сервера")
-        }
-        try {
-            connection.requestMethod = method
-            // Спящий бесплатный сервер просыпается до минуты.
-            connection.connectTimeout = 75_000
-            connection.readTimeout = 75_000
-            connection.setRequestProperty("Accept", "application/json")
-            useToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
-            val payload = body?.toByteArray(Charsets.UTF_8) ?: bytes
-            if (payload != null) {
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", if (body != null) "application/json; charset=utf-8" else contentType ?: "application/octet-stream")
-                connection.setFixedLengthStreamingMode(payload.size)
-                connection.outputStream.use { it.write(payload) }
+    ): String {
+        val generation = accountGeneration
+        if (requiresAuth && useToken != token) throw CancellationException("Account changed")
+        val result = withContext(Dispatchers.IO) {
+            if (requiresAuth && useToken == null) throw SocialException("Сначала создай профиль STRAIN во вкладке «Профиль».", 401)
+            val connection = try {
+                URL(serverUrl + "/v2" + path).openConnection() as HttpURLConnection
+            } catch (e: Exception) {
+                throw SocialException("Неверный адрес сервера")
             }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) {
-                val message = runCatching {
-                    json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content
-                }.getOrNull() ?: if (status == 503) "Сервер ленты ещё не настроен или перезапускается." else "Ошибка сервера ($status)"
-                throw SocialException(message, status)
+            try {
+                connection.requestMethod = method
+                // Спящий бесплатный сервер просыпается до минуты.
+                connection.connectTimeout = 75_000
+                connection.readTimeout = 75_000
+                connection.setRequestProperty("Accept", "application/json")
+                useToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+                val payload = body?.toByteArray(Charsets.UTF_8) ?: bytes
+                if (payload != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", if (body != null) "application/json; charset=utf-8" else contentType ?: "application/octet-stream")
+                    connection.setFixedLengthStreamingMode(payload.size)
+                    connection.outputStream.use { it.write(payload) }
+                }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (status !in 200..299) {
+                    val message = runCatching {
+                        json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content
+                    }.getOrNull() ?: if (status == 503) "Сервер ленты ещё не настроен или перезапускается." else "Ошибка сервера ($status)"
+                    throw SocialException(message, status)
+                }
+                text
+            } catch (e: SocialException) {
+                throw e
+            } catch (e: IOException) {
+                throw SocialException("Нет связи с сервером. Если ленту давно не открывали, сервер просыпается — попробуй через полминуты.")
+            } catch (e: RuntimeException) {
+                // Сбой внутри HttpURLConnection не должен ронять приложение.
+                throw SocialException("Не удалось связаться с сервером")
+            } finally {
+                connection.disconnect()
             }
-            text
-        } catch (e: SocialException) {
-            throw e
-        } catch (e: IOException) {
-            throw SocialException("Нет связи с сервером. Если ленту давно не открывали, сервер просыпается — попробуй через полминуты.")
-        } catch (e: RuntimeException) {
-            // Сбой внутри HttpURLConnection не должен ронять приложение.
-            throw SocialException("Не удалось связаться с сервером")
-        } finally {
-            connection.disconnect()
         }
+        // Проверяем на главном потоке, прежде чем ответ попадёт в состояние экранов.
+        if (generation != accountGeneration) throw CancellationException("Account changed")
+        return result
     }
 
     private inline fun <reified T> decode(text: String): T = try {
@@ -276,7 +284,7 @@ object SocialService {
     /// Код из копии подхватываем молча, только если своего профиля ещё нет.
     fun adoptBackupToken(code: String?) {
         if (token != null || code.isNullOrBlank()) return
-        scope.launch { runCatching { signIn(code) } }
+        scope.launch { if (token == null) runCatching { signIn(code) } }
     }
 
     fun signOut() {
@@ -303,7 +311,18 @@ object SocialService {
 
     private fun storeToken(value: String?) {
         if (token != value) {
+            accountGeneration++
             syncJob?.cancel()
+            liveJob?.cancel()
+            me = null
+            unreadMessages = 0
+            unseenActivity = 0
+            challengeInvites = 0
+            liveFriends = emptyList()
+            together = SocialTogetherState()
+            lastLive = null
+            typingSentAt.clear()
+            chatOffline = false
             pendingMessages.forEach { ChatOutboxStore.remove(it.clientId) }
             pendingMessages = emptyList()
             pendingFailures = emptyMap()
@@ -784,10 +803,11 @@ object SocialService {
     /// этого хватает, чтобы статус на сервере не протух.
     fun reportLive(live: SocialLive?) {
         if (isPreviewBuild || token == null) return
+        val account = token ?: return
         // Скрытая тренировка всё равно видна напарнику по совместной.
         val partnerOnly = !sharesLive && together.active != null
         if (live == null || !(sharesLive || partnerOnly)) {
-            if (lastLive != null) scope.launch { clearLive() }
+            if (lastLive != null) scope.launch { if (token == account) clearLive() }
             return
         }
         val sent = if (partnerOnly) live.copy(partnerOnly = true) else live
@@ -799,7 +819,9 @@ object SocialService {
         liveJob = scope.launch {
             // Несколько отметок подряд — один запрос.
             delay(1_500)
-            runCatching { call("PUT", "/me/live", body = json.encodeToString(SocialLive.serializer(), sent), requiresAuth = true) }
+            if (token != account) return@launch
+            runCatching { call("PUT", "/me/live", body = json.encodeToString(SocialLive.serializer(), sent), requiresAuth = true, useToken = account) }
+                .onFailure { if (it !is CancellationException && token == account && lastLive?.first == sent) lastLive = null }
         }
     }
 

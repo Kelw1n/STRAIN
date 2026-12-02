@@ -145,22 +145,24 @@ final class NutritionStore {
     var supplements: SupplementData { data.supplements ?? SupplementData() }
 
     /// Новая добавка или правка старой.
-    func saveSupplement(_ item: Supplement) {
+    @discardableResult
+    func saveSupplement(_ item: Supplement) -> Bool {
         var next = supplements
         if let index = next.items.firstIndex(where: { $0.id == item.id }) {
             next.items[index] = item
         } else {
             next.items.append(item)
         }
-        setSupplements(next)
+        return setSupplements(next)
     }
 
     /// Добавка уходит вместе со своими отметками.
-    func deleteSupplement(_ item: Supplement) {
+    @discardableResult
+    func deleteSupplement(_ item: Supplement) -> Bool {
         var next = supplements
         next.items.removeAll { $0.id == item.id }
         next.taken.removeAll { $0.supplementID == item.id }
-        setSupplements(next)
+        return setSupplements(next)
     }
 
     /// «Выпил» — или снять отметку, если нажал по ошибке.
@@ -170,9 +172,11 @@ final class NutritionStore {
         setSupplements(SupplementTracker.pruned(next, now: now, calendar: calendar))
     }
 
-    private func setSupplements(_ next: SupplementData) {
-        guard save({ $0.supplements = next.items.isEmpty && next.taken.isEmpty ? nil : next }) else { return }
+    @discardableResult
+    private func setSupplements(_ next: SupplementData) -> Bool {
+        guard save({ $0.supplements = next.items.isEmpty && next.taken.isEmpty ? nil : next }) else { return false }
         rescheduleReminders()
+        return true
     }
 
     /// Напоминания — по добавкам открытого профиля. Выпил всё до времени

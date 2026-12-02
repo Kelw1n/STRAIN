@@ -30,7 +30,7 @@ final class VoiceRecorder {
     private var recorder: AVAudioRecorder?
     private var timer: Timer?
     private var levels: [Double] = []
-    private let url = FileManager.default.temporaryDirectory.appendingPathComponent("voice-message.m4a")
+    private let url = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
 
     enum Permission { case granted, undetermined, denied }
 
@@ -49,6 +49,7 @@ final class VoiceRecorder {
     @discardableResult
     func start() -> Bool {
         guard !isRecording, permission == .granted else { return false }
+        VoicePlayer.shared.stop()
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
@@ -63,9 +64,15 @@ final class VoiceRecorder {
             try? FileManager.default.removeItem(at: url)
             let recorder = try AVAudioRecorder(url: url, settings: settings)
             recorder.isMeteringEnabled = true
-            guard recorder.record() else { return false }
+            guard recorder.record() else {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                try? FileManager.default.removeItem(at: url)
+                return false
+            }
             self.recorder = recorder
         } catch {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            try? FileManager.default.removeItem(at: url)
             return false
         }
         levels = []
@@ -153,6 +160,8 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
 
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private let cache = NSCache<NSString, NSData>()
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var playbackGeneration = 0
 
     private static func savedRate() -> Float {
         let saved = UserDefaults.standard.float(forKey: "voice_rate")
@@ -172,7 +181,7 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
     }
 
     func toggle(_ voice: SocialVoice) {
-        if playingId == voice.id {
+        if playingId == voice.id || loadingId == voice.id {
             stop()
         } else {
             play(voice)
@@ -183,7 +192,9 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
     func play(_ voice: SocialVoice, from fraction: Double = 0) {
         stop()
         failedId = nil
-        Task { await start(voice, from: fraction) }
+        let generation = playbackGeneration
+        loadingId = voice.id
+        loadTask = Task { await start(voice, from: fraction, generation: generation) }
     }
 
     /// Перемотка пальцем по волне: играет — сразу туда, не играет — с этого места.
@@ -205,31 +216,37 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
     }
 
     func stop() {
+        playbackGeneration += 1
+        loadTask?.cancel()
+        loadTask = nil
+        loadingId = nil
         player?.stop()
         player = nil
         playingId = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private func start(_ voice: SocialVoice, from fraction: Double) async {
+    private func start(_ voice: SocialVoice, from fraction: Double, generation: Int) async {
+        guard generation == playbackGeneration, !Task.isCancelled else { return }
+        defer { if generation == playbackGeneration { loadingId = nil; loadTask = nil } }
         let data: Data
         if let cached = cache.object(forKey: voice.id as NSString) {
             data = cached as Data
         } else {
             guard let url = SocialService.shared.voiceURL(voice.id) else { return }
-            loadingId = voice.id
-            defer { if loadingId == voice.id { loadingId = nil } }
             do {
                 let (body, response) = try await URLSession.shared.data(from: url)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                cache.setObject(body as NSData, forKey: voice.id as NSString)
+                guard generation == playbackGeneration, !Task.isCancelled else { return }
+                cache.totalCostLimit = 12 * 1024 * 1024
+                cache.setObject(body as NSData, forKey: voice.id as NSString, cost: body.count)
                 data = body
             } catch {
-                failedId = voice.id
+                if generation == playbackGeneration, !Task.isCancelled { failedId = voice.id }
                 return
             }
             // Пока качали, нажали на другое голосовое.
-            guard loadingId == voice.id else { return }
+            guard generation == playbackGeneration, !Task.isCancelled else { return }
         }
         do {
             let session = AVAudioSession.sharedInstance()
@@ -241,10 +258,11 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
             player.prepareToPlay()
             player.rate = rate
             if fraction > 0 && fraction < 0.98 { player.currentTime = fraction * player.duration }
-            player.play()
+            guard player.play() else { throw URLError(.cannotDecodeContentData) }
             self.player = player
             playingId = voice.id
         } catch {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             failedId = voice.id
         }
     }

@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.model.parseTrainingNumber
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -393,4 +395,4 @@ private fun UpperLowerSetup(
 }
 
 private fun parseWeight(text: String): Double =
-    text.replace(",", ".").toDoubleOrNull() ?: 0.0
+    parseTrainingNumber(text) ?: 0.0

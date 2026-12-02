@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.model.parseTrainingNumber
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -227,7 +229,7 @@ private fun CustomExerciseForm(
         mutableStateOf(existing?.weeklyIncrement?.takeIf { it != 0.0 }?.let { formatWeight(it) } ?: "")
     }
 
-    fun number(text: String) = text.replace(',', '.').trim().toDoubleOrNull()
+    fun number(text: String) = parseTrainingNumber(text, minimum = -1000.0)
     val sets = (setsText.toIntOrNull() ?: 3).coerceIn(1, 12)
 
     LazyColumn(
@@ -262,14 +264,16 @@ private fun CustomExerciseForm(
 
         item(key = "actions") {
             CardView(Modifier.appearIn(2)) {
-                GradientButton(if (existing == null) "Добавить" else "Сохранить", enabled = name.isNotBlank()) {
+                GradientButton(if (existing == null) "Добавить" else "Сохранить", enabled = name.isNotBlank()
+                    && (weight.isBlank() || parseTrainingNumber(weight) != null)
+                    && (increment.isBlank() || number(increment) != null)) {
                     onSave(
                         CustomExercise(
                             id = existing?.id ?: ("own-" + java.util.UUID.randomUUID().toString()),
                             name = name.trim(),
                             sets = sets,
                             reps = reps,
-                            kilograms = number(weight),
+                            kilograms = parseTrainingNumber(weight),
                             loadText = loadText.trim().ifBlank { null },
                             weeklyIncrement = number(increment) ?: 0.0
                         )

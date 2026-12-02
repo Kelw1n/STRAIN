@@ -19,7 +19,7 @@ struct FullBodySetupView: View {
 
     private func number(_ text: String) -> Double? {
         let cleaned = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        guard let value = Double(cleaned), value > 0 else { return nil }
+        guard let value = WeightFormat.input(cleaned), value > 0 else { return nil }
         return value
     }
 

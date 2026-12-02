@@ -48,6 +48,14 @@ enum BenchSetKind: String, Codable, Hashable, Sendable {
 /// Форматирование весов вынесено сюда: `Double.formatted` дорогой, и вызывать его
 /// на каждом кадре прокрутки нельзя. Все строки считаются один раз при сборке волны.
 enum WeightFormat {
+    /// Общая граница ввода совпадает с полями активной тренировки.
+    /// Infinity и огромные числа нельзя отдавать расчётам или JSON-хранилищу.
+    static func input(_ text: String, minimum: Double = 0, maximum: Double = 1000) -> Double? {
+        let cleaned = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Double(cleaned), value.isFinite, (minimum...maximum).contains(value) else { return nil }
+        return value
+    }
+
     /// Число без единиц. Половинки килограмма сохраняем: веса идут с шагом 2,5,
     /// и округление до целого показывало 53 кг вместо 52,5 — такой вес
     /// на штангу не собрать.

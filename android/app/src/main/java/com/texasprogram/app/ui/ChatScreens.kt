@@ -314,6 +314,8 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     val density = LocalDensity.current
     var user by remember { mutableStateOf<SocialUserShort?>(null) }
     val messages = remember { mutableStateListOf<SocialMessage>() }
+    val deletedMessageIDs = remember { mutableSetOf<String>() }
+    val reactingMessageIDs = remember { mutableSetOf<String>() }
     var older by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var draft by remember { mutableStateOf("") }
@@ -367,7 +369,8 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// Новое добавляется, изменённое заменяется, удалённое пропадает.
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
     fun applyChanges(incoming: List<SocialMessage>) {
-        val updated = SocialMessage.merged(messages, incoming)
+        deletedMessageIDs.addAll(incoming.filter { it.deleted }.map { it.id })
+        val updated = SocialMessage.merged(messages, incoming).filterNot { it.id in deletedMessageIDs }
         if (updated == messages.toList()) return
         messages.clear()
         messages.addAll(updated)
@@ -376,6 +379,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// Очередь отправила сообщение: та же строка, только часики сменились
     /// галочкой. Пузырь не пересоздаётся — ничего не мигает и не прыгает.
     fun confirm(clientId: String, sent: SocialMessage) {
+        if (sent.id in deletedMessageIDs) return
         val updated = SocialMessage.merged(messages.filter { it.id != "local-$clientId" }, listOf(sent.copy(rowKey = "local-$clientId")))
         messages.clear()
         messages.addAll(updated)
@@ -421,6 +425,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             SocialService.onMessageSent(username, null)
             VoicePlayer.onFinish = null
             recorder.cancel()
+            recorder.onLimit = null
             VoicePlayer.stop()
         }
     }
@@ -507,17 +512,23 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
 
     /// Реакция видна сразу; ответ сервера её подтверждает или откатывает.
     fun react(message: SocialMessage, emoji: String) {
-        if (message.isLocal) return
+        if (message.isLocal || message.id in reactingMessageIDs) return
         val index = messages.indexOfFirst { it.id == message.id }
         if (index < 0) return
+        reactingMessageIDs.add(message.id)
         val before = messages[index]
         messages[index] = before.copy(reactions = SocialReaction.toggled(before.reactions, emoji))
         scope.launch {
             try {
                 applyChanges(listOf(SocialService.react(message.id, emoji)))
             } catch (e: SocialException) {
-                applyChanges(listOf(before))
+                val current = messages.indexOfFirst { it.id == message.id }
+                if (current >= 0 && messages[current].updatedAt == before.updatedAt) {
+                    messages[current] = messages[current].copy(reactions = before.reactions)
+                }
                 error = e.message
+            } finally {
+                reactingMessageIDs.remove(message.id)
             }
         }
     }
@@ -558,14 +569,18 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             return
         }
         if (text.isEmpty() && original.image == null) return
-        messages[index] = messages[index].copy(text = text, edited = true)
+        val optimistic = messages[index].copy(text = text, edited = true)
+        messages[index] = optimistic
         cancelEditing()
         scope.launch {
             try {
                 applyChanges(listOf(SocialService.editMessage(original.id, text)))
                 error = null
             } catch (e: SocialException) {
-                applyChanges(listOf(original))
+                val current = messages.indexOfFirst { it.id == original.id }
+                if (current >= 0 && messages[current].text == text && messages[current].updatedAt == optimistic.updatedAt) {
+                    messages[current] = messages[current].copy(text = original.text, edited = original.edited)
+                }
                 if (draft.isEmpty() && editing == null && replyingTo == null && attachment == null) {
                     editing = original
                     draft = text
@@ -647,6 +662,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         scope.launch {
             try {
                 SocialService.deleteMessage(message.id)
+                deletedMessageIDs.add(message.id)
                 messages.removeAll { it.id == message.id }
             } catch (e: SocialException) {
                 error = e.message

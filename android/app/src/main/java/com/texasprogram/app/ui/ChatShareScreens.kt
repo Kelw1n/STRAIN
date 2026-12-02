@@ -57,6 +57,8 @@ import com.texasprogram.app.model.SocialUserShort
 import com.texasprogram.app.service.RuPlural
 import com.texasprogram.app.service.SocialService
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 // MARK: - Кому отправить
 
@@ -82,25 +84,29 @@ fun ChatTargetSheet(title: String, onDismiss: () -> Unit, onPick: (SocialUserSho
     var query by remember { mutableStateOf("") }
     val recent = remember { mutableStateListOf<SocialUserShort>() }
     val found = remember { mutableStateListOf<SocialUserShort>() }
-    var loading by remember { mutableStateOf(true) }
+    var recentLoading by remember { mutableStateOf(true) }
+    var searchLoading by remember { mutableStateOf(false) }
     val searching = query.isNotBlank()
+    val loading = if (searching) searchLoading else recentLoading
 
     LaunchedEffect(Unit) {
         recent.addAll(chatRecipients())
-        loading = false
+        recentLoading = false
     }
     LaunchedEffect(query) {
         if (!searching) {
             found.clear()
+            searchLoading = false
             return@LaunchedEffect
         }
+        searchLoading = true
         // Ждём, пока допечатают, — не шлём запрос на каждую букву.
         delay(300)
-        loading = true
         val users = runCatching { SocialService.searchUsers(SocialFormat.normalizedUsername(query)) }.getOrDefault(emptyList())
+        currentCoroutineContext().ensureActive()
         found.clear()
         found.addAll(users.filter { !it.isMe })
-        loading = false
+        searchLoading = false
     }
 
     ModalBottomSheet(

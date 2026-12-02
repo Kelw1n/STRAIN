@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.model.parseTrainingNumber
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +51,7 @@ fun FullBodySetup(
     var deadlift by remember { mutableStateOf("100") }
     val chosen = remember { mutableStateMapOf<AdditionalExerciseCategory, String>() }
 
-    fun number(text: String) = text.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 0 }
+    fun number(text: String) = parseTrainingNumber(text)?.takeIf { it > 0 }
     val isReady = number(squat) != null && number(bench) != null && number(deadlift) != null
 
     LazyColumn(

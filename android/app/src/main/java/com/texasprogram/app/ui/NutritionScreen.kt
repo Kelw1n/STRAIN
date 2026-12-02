@@ -123,8 +123,8 @@ class NutritionActions(private val store: NutritionStore?) {
     fun choose(goal: NutritionGoal, maintenance: Nutrients) = store?.choose(goal, maintenance)
     fun apply(norm: Nutrients, note: String) = store?.apply(norm, note)
     fun resetPlan() = store?.resetPlan()
-    fun saveSupplement(item: com.texasprogram.app.model.Supplement) = store?.saveSupplement(item)
-    fun deleteSupplement(item: com.texasprogram.app.model.Supplement) = store?.deleteSupplement(item)
+    fun saveSupplement(item: com.texasprogram.app.model.Supplement) = store?.saveSupplement(item) ?: false
+    fun deleteSupplement(item: com.texasprogram.app.model.Supplement) = store?.deleteSupplement(item) ?: false
     fun toggleSupplement(item: com.texasprogram.app.model.Supplement, day: LocalDate) = store?.toggleSupplement(item, day)
 }
 

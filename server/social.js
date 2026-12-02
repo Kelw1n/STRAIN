@@ -1118,7 +1118,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     }
 
     const messageView = (row, me) => (row.deleted_at
-        ? { id: row.id, deleted: true, fromMe: row.sender === me.id, createdAt: new Date(row.created_at).getTime(), text: '' }
+        ? { id: row.id, deleted: true, fromMe: row.sender === me.id, createdAt: new Date(row.created_at).getTime(), updatedAt: new Date(row.updated_at || row.created_at).getTime(), text: '' }
         : {
             id: row.id,
             // Свой clientId — чтобы приложение узнало сообщение из своей очереди
@@ -1132,6 +1132,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             workout: chatWorkoutOf(row.workout),
             fromMe: row.sender === me.id,
             createdAt: new Date(row.created_at).getTime(),
+            updatedAt: new Date(row.updated_at || row.created_at).getTime(),
             read: row.read_at !== null,
             heard: !!row.heard_at,
             edited: !!row.edited_at,

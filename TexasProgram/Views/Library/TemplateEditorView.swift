@@ -293,12 +293,11 @@ private struct TemplateNumberField: View {
     }
 
     private func parse(_ text: String) -> Double {
-        let value = Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0
-        return value.isFinite ? max(0, value) : 0
+        WeightFormat.input(text, maximum: decimal ? 1000 : 999) ?? 0
     }
 
     private func format(_ value: Double) -> String {
-        guard value > 0 else { return "" }
+        guard value.isFinite, value > 0, value <= (decimal ? 1000 : 999) else { return "" }
         return decimal ? WeightFormat.plain(value) : String(Int(value))
     }
 }

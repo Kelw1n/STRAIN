@@ -234,10 +234,13 @@ fun AmountField(
                 BasicTextField(
                     value = text,
                     onValueChange = { input ->
-                        val cleaned = input.filter { it.isDigit() || it == ',' || it == '.' }.take(8)
-                        text = cleaned
-                        val parsed = parseAmount(cleaned)
-                        if (parsed != value) onValueChange(parsed)
+                        val cleaned = input.replace(',', '.')
+                        if (cleaned.length <= 8 && cleaned.all { it.isDigit() || it == '.' }
+                            && cleaned.count { it == '.' } <= 1) {
+                            text = input
+                            val parsed = parseAmount(cleaned)
+                            if (parsed != value) onValueChange(parsed)
+                        }
                     },
                     singleLine = true,
                     textStyle = TextStyle(color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold),

@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.model.parseTrainingNumber
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +59,7 @@ data class ExerciseDraft(
     val trimmedName: String get() = name.trim()
 
     val kilograms: Double?
-        get() = weightText.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 0 }
+        get() = parseTrainingNumber(weightText)?.takeIf { it > 0 }
 
     val load: String? get() = loadText.trim().ifBlank { null }
 }
@@ -334,7 +336,8 @@ private fun ExerciseForm(
             CardView(Modifier.appearIn(2)) {
                 SecondaryButton(
                     if (draft.target != null || draft.existingEdit != null) "Сохранить изменения" else "Добавить упражнение",
-                    icon = Icons.Filled.Check
+                    icon = Icons.Filled.Check,
+                    enabled = value.trimmedName.isNotEmpty() && (value.weightText.isBlank() || parseTrainingNumber(value.weightText) != null)
                 ) { onSave(value.copy(sets = sets)) }
 
                 if (draft.target != null || draft.existingEdit != null) {

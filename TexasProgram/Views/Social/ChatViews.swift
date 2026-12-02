@@ -176,6 +176,8 @@ struct ChatView: View {
     @State private var highlighted: String?
     /// С этого времени сервера спрашиваем изменения.
     @State private var serverTime: Double?
+    @State private var deletedMessageIDs: Set<String> = []
+    @State private var reactingMessageIDs: Set<String> = []
     @State private var otherTyping = false
     @State private var lastSeen: Double?
     @State private var live: SocialLive?
@@ -375,6 +377,7 @@ struct ChatView: View {
             social.onMessageSent(in: username, nil)
             VoicePlayer.shared.onFinish = nil
             recorder.cancel()
+            recorder.onLimit = nil
             VoicePlayer.shared.stop()
         }
         .task {
@@ -717,7 +720,8 @@ struct ChatView: View {
     /// Новое добавляется, изменённое заменяется, удалённое пропадает.
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
     private func apply(_ incoming: [SocialMessage], animated: Bool = true) {
-        let updated = SocialMessage.merged(messages, with: incoming)
+        deletedMessageIDs.formUnion(incoming.filter(\.deleted).map(\.id))
+        let updated = SocialMessage.merged(messages, with: incoming).filter { !deletedMessageIDs.contains($0.id) }
         guard updated != messages else { return }
         if animated {
             withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages = updated }
@@ -731,6 +735,7 @@ struct ChatView: View {
     /// Очередь отправила сообщение: та же строка, только часики сменились
     /// галочкой. Без анимации — пузырь не пересоздаётся и переписка не дёргается.
     private func confirm(clientId: String, with sent: SocialMessage) {
+        guard !deletedMessageIDs.contains(sent.id) else { return }
         var confirmed = sent
         confirmed.rowKey = "local-" + clientId
         let updated = SocialMessage.merged(messages.filter { $0.id != "local-" + clientId }, with: [confirmed])
@@ -828,15 +833,22 @@ struct ChatView: View {
 
     /// Реакция видна сразу; ответ сервера её подтверждает или откатывает.
     private func react(_ message: SocialMessage, _ emoji: String) {
-        guard !message.isLocal, let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        guard !message.isLocal, !reactingMessageIDs.contains(message.id),
+              let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        reactingMessageIDs.insert(message.id)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         let before = messages[index]
         withAnimation(Motion.bouncy) { messages[index].reactions = SocialReaction.toggled(before.reactions, emoji) }
         Task {
+            defer { reactingMessageIDs.remove(message.id) }
             do {
                 apply([try await social.react(message.id, emoji: emoji)])
             } catch {
-                apply([before])
+                // Откат реакции не должен возвращать удалённое сообщение или старый текст.
+                if let current = messages.firstIndex(where: { $0.id == message.id }),
+                   messages[current].updatedAt == before.updatedAt {
+                    messages[current].reactions = before.reactions
+                }
                 self.error = error.socialMessage
             }
         }
@@ -914,7 +926,11 @@ struct ChatView: View {
                 apply([try await social.editMessage(original.id, text: text)], animated: false)
                 error = nil
             } catch {
-                apply([original])
+                if let current = messages.firstIndex(where: { $0.id == original.id }),
+                   messages[current].text == text, messages[current].updatedAt == optimistic.updatedAt {
+                    messages[current].text = original.text
+                    messages[current].edited = original.edited
+                }
                 if draft.isEmpty && editing == nil && replyingTo == nil && attachment == nil {
                     editing = original
                     draft = text
@@ -956,6 +972,7 @@ struct ChatView: View {
         Task {
             do {
                 try await social.deleteMessage(message.id)
+                deletedMessageIDs.insert(message.id)
                 UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
                 withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages.removeAll { $0.id == message.id } }
             } catch {

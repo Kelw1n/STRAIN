@@ -344,6 +344,11 @@ enum BackupService {
             context.rollback()
             throw error
         }
+        // Сессия содержит старые подходы и снимок отмены. После импорта она
+        // иначе могла записать их поверх только что восстановленной истории.
+        for snapshot in archive.profiles {
+            if let id = UUID(uuidString: snapshot.id) { WorkoutSessionManager.shared.forgetProfile(id) }
+        }
         for (id, data) in nutritionUpdates { try NutritionStore.write(data, for: id) }
         return archive.profiles.count
     }

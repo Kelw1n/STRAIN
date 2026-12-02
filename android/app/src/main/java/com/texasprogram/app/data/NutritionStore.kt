@@ -129,17 +129,17 @@ class NutritionStore(private val directory: File) {
     val supplements: SupplementData get() = data.supplements ?: SupplementData()
 
     /// Новая добавка или правка старой.
-    fun saveSupplement(item: Supplement) {
+    fun saveSupplement(item: Supplement): Boolean {
         val current = supplements
         val items = if (current.items.any { it.id == item.id }) current.items.map { if (it.id == item.id) item else it }
         else current.items + item
-        setSupplements(current.copy(items = items))
+        return setSupplements(current.copy(items = items))
     }
 
     /// Добавка уходит вместе со своими отметками.
-    fun deleteSupplement(item: Supplement) {
+    fun deleteSupplement(item: Supplement): Boolean {
         val current = supplements
-        setSupplements(SupplementData(current.items.filterNot { it.id == item.id }, current.taken.filterNot { it.supplementId == item.id }))
+        return setSupplements(SupplementData(current.items.filterNot { it.id == item.id }, current.taken.filterNot { it.supplementId == item.id }))
     }
 
     /// «Выпил» — или снять отметку, если нажал по ошибке.
@@ -147,10 +147,10 @@ class NutritionStore(private val directory: File) {
         setSupplements(SupplementTracker.pruned(SupplementTracker.toggle(item, day, supplements, now, zone), now, zone))
     }
 
-    private fun setSupplements(next: SupplementData) {
-        if (save(data.copy(supplements = if (next.items.isEmpty() && next.taken.isEmpty()) null else next))) {
-            rescheduleReminders()
-        }
+    private fun setSupplements(next: SupplementData): Boolean {
+        if (!save(data.copy(supplements = if (next.items.isEmpty() && next.taken.isEmpty()) null else next))) return false
+        rescheduleReminders()
+        return true
     }
 
     /// Напоминания — по добавкам открытого профиля. Выпил всё до времени

@@ -243,7 +243,9 @@ data class SocialMessage(
     val workout: SocialChatWorkout? = null,
     /// Ключ строки на экране. У своего сообщения — тот, что был до ответа сервера:
     /// подтверждённое сообщение не пересоздаётся и не мигает в переписке.
-    @kotlinx.serialization.Transient val rowKey: String? = null
+    @kotlinx.serialization.Transient val rowKey: String? = null,
+    /// Версия с сервера: запоздавший ответ не откатывает новую правку.
+    val updatedAt: Double? = null
 ) {
     /// У своего сообщения ключ строки — от clientId: им же помечен пузырь,
     /// пока сообщение ждало отправки, и строка остаётся той же.
@@ -276,6 +278,8 @@ data class SocialMessage(
             val byId = LinkedHashMap<String, SocialMessage>()
             for (message in current) byId[message.id] = message
             for (message in incoming) {
+                val oldVersion = byId[message.id]?.updatedAt
+                if (oldVersion != null && message.updatedAt != null && message.updatedAt < oldVersion) continue
                 if (message.deleted) {
                     byId.remove(message.id)
                     continue
@@ -285,7 +289,11 @@ data class SocialMessage(
                 if (local != null) updated = updated.copy(rowKey = local.key)
                 // Ключ строки остаётся прежним, что бы ни пришло с сервера.
                 val old = byId[message.id]
-                if (old != null) updated = updated.copy(rowKey = old.rowKey ?: message.rowKey ?: updated.rowKey)
+                if (old != null) updated = updated.copy(
+                    rowKey = old.rowKey ?: message.rowKey ?: updated.rowKey,
+                    read = old.read || message.read,
+                    heard = old.heard || message.heard
+                )
                 byId[message.id] = updated
             }
             return byId.values.sortedWith(compareBy({ it.createdAt }, { it.id }))

@@ -327,12 +327,13 @@ private val SupplementSlot.icon: ImageVector
 @Composable
 fun SupplementSheet(
     original: Supplement?,
-    onSave: (Supplement) -> Unit,
-    onDelete: (() -> Unit)? = null,
+    onSave: (Supplement) -> Boolean,
+    onDelete: (() -> Boolean)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val haptics = rememberHapticEngine()
+    var saveFailed by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(original?.name.orEmpty()) }
     var dose by remember { mutableStateOf(original?.dose.orEmpty()) }
     var slot by remember { mutableStateOf(original?.slot ?: SupplementSlot.MORNING) }
@@ -351,9 +352,8 @@ fun SupplementSheet(
         actionEnabled = trimmed.isNotEmpty(),
         onAction = { close ->
             if (trimmed.isNotEmpty()) {
-                haptics.success()
                 val base = original ?: Supplement(name = trimmed)
-                onSave(
+                val saved = onSave(
                     base.copy(
                         name = trimmed,
                         dose = dose.trim(),
@@ -361,10 +361,11 @@ fun SupplementSheet(
                         reminder = if (remind) SupplementReminder(hour, minute) else null
                     )
                 )
-                close()
+                if (saved) { haptics.success(); close() } else { saveFailed = true }
             }
         }
     ) { close ->
+        if (saveFailed) Text("Не удалось сохранить дневник питания. Данные остались в форме.", color = Theme.record)
         if (original == null) {
             NutritionCard(spacing = 10.dp) {
                 NutritionCaption("Частые")
@@ -482,8 +483,7 @@ fun SupplementSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pressable {
-                        onDelete()
-                        close()
+                        if (onDelete()) close() else saveFailed = true
                     }
                     .padding(vertical = 14.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
