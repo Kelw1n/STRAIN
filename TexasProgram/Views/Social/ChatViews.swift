@@ -735,10 +735,11 @@ struct ChatView: View {
     /// Очередь отправила сообщение: та же строка, только часики сменились
     /// галочкой. Без анимации — пузырь не пересоздаётся и переписка не дёргается.
     private func confirm(clientId: String, with sent: SocialMessage) {
-        guard !deletedMessageIDs.contains(sent.id) else { return }
+        if sent.deleted { deletedMessageIDs.insert(sent.id) }
         var confirmed = sent
         confirmed.rowKey = "local-" + clientId
         let updated = SocialMessage.merged(messages.filter { $0.id != "local-" + clientId }, with: [confirmed])
+            .filter { !deletedMessageIDs.contains($0.id) }
         var quiet = Transaction()
         quiet.disablesAnimations = true
         withTransaction(quiet) { messages = updated }

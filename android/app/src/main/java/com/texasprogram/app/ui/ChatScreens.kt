@@ -379,8 +379,9 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// Очередь отправила сообщение: та же строка, только часики сменились
     /// галочкой. Пузырь не пересоздаётся — ничего не мигает и не прыгает.
     fun confirm(clientId: String, sent: SocialMessage) {
-        if (sent.id in deletedMessageIDs) return
+        if (sent.deleted) deletedMessageIDs.add(sent.id)
         val updated = SocialMessage.merged(messages.filter { it.id != "local-$clientId" }, listOf(sent.copy(rowKey = "local-$clientId")))
+            .filterNot { it.id in deletedMessageIDs }
         messages.clear()
         messages.addAll(updated)
     }
