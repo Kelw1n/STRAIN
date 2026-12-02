@@ -1,6 +1,18 @@
 name: Publish backend
 on:
   workflow_dispatch:
+    inputs:
+      ai_setup:
+        description: Encrypted AI key setup or normal deployment
+        type: choice
+        options: [deploy, public-key, configure]
+        default: deploy
+      ai_salt:
+        description: One-use public setup nonce
+        default: ''
+      ai_payload:
+        description: Encrypted setup payload (never a plaintext key)
+        default: ''
   push:
     branches: ["main"]
     paths: ["server/**", ".github/workflows/backend.yml"]
@@ -19,5 +31,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Locate existing backend
         run: python3 server/scripts/provision-post-moderation.py locate
+      - name: Configure AI secret in Render
+        if: inputs.ai_setup == 'public-key' || inputs.ai_setup == 'configure'
+        env:
+          AI_SETUP_ACTION: ${{ inputs.ai_setup }}
+          AI_SETUP_SALT: ${{ inputs.ai_salt }}
+          AI_SETUP_PAYLOAD: ${{ inputs.ai_payload }}
+        run: node server/scripts/configure-ai.cjs
       - name: Deploy backend and verify health
+        if: inputs.ai_setup != 'public-key' && inputs.ai_setup != 'configure'
         run: python3 server/scripts/provision-post-moderation.py deploy
