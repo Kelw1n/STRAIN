@@ -13,21 +13,29 @@ async function main() {
     const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
     const balance = await fetch(base + '/balance', { headers, signal: AbortSignal.timeout(15000) });
     console.log('::notice::RusAPIX balance authorization HTTP ' + balance.status);
-    const prompt = 'Return only this JSON: {"text":"ok","actions":[]}';
-    for (const array of [false, true]) {
-        const start = Date.now();
-        try {
-            const response = await fetch(base + '/chat/completions', {
-                method: 'POST', headers, signal: AbortSignal.timeout(40000),
-                body: JSON.stringify({ model: 'google/gemini-3.8-flash', messages: [{ role: 'user', content: array ? [{ type: 'text', text: prompt }] : prompt }], max_tokens: 1024, temperature: 0.2, stream: false })
-            });
-            const mime = response.headers.get('content-type') || '';
-            const text = await response.text();
-            let data; try { data = JSON.parse(text); } catch {}
-            const content = data?.choices?.[0]?.message?.content;
-            const detail = { format: array ? 'parts' : 'text', status: response.status, seconds: Math.round((Date.now() - start) / 1000), mime, responseBytes: text.length, answerType: typeof content, answerChars: typeof content === 'string' ? content.length : 0, finish: data?.choices?.[0]?.finish_reason || null, errorPresent: !!data?.error };
-            console.log('::notice::AI generation probe ' + JSON.stringify(detail));
-        } catch { console.log('::notice::AI generation probe ' + (array ? 'parts' : 'text') + ': network timeout/error after ' + Math.round((Date.now() - start) / 1000) + ' seconds'); }
-    }
+    const fs = require('node:fs');
+    const source = fs.readFileSync('TexasProgram/Models/Coach.swift', 'utf8');
+    const system = source.match(/static let system = """([\s\S]*?)"""/)?.[1];
+    if (!system) throw new Error('Coach schema missing');
+    // Synthetic profile at the same context limit as the actual trainer. No user data.
+    const context = ('Программа: Техасский метод. Присед: 100 кг, жим: 80 кг, тяга: 130 кг. Тренировка: 3 подхода по 5 повторений, усилие 7 из 10.\n').repeat(100).slice(0, 9000);
+    const start = Date.now();
+    try {
+        const response = await fetch(base + '/chat/completions', {
+            method: 'POST', headers, signal: AbortSignal.timeout(50000),
+            body: JSON.stringify({ model: 'google/gemini-3.8-flash', messages: [
+                { role: 'system', content: system + '\nДАННЫЕ:\n' + context },
+                { role: 'user', content: [{ type: 'text', text: 'Как мне прогрессировать в жиме? Ответь кратко в формате JSON из инструкции.' }] }
+            ], max_tokens: 4096, temperature: 0.2, stream: false })
+        });
+        const raw = await response.text();
+        let data; try { data = JSON.parse(raw); } catch {}
+        const content = data?.choices?.[0]?.message?.content;
+        let answer; try { answer = JSON.parse((content || '').replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch {}
+        const good = response.ok && typeof answer?.text === 'string' && Array.isArray(answer?.actions);
+        console.log('::notice::Coach generation diagnostic ' + JSON.stringify({ status: response.status, seconds: Math.round((Date.now() - start) / 1000), contextChars: context.length, responseChars: typeof content === 'string' ? content.length : 0, coachJSON: good, finish: data?.choices?.[0]?.finish_reason || null }));
+        if (!good) process.exitCode = 1;
+    } catch { console.log('::error::Coach generation did not finish within the client deadline or connection was lost'); process.exitCode = 1; }
+
 }
 main().catch(() => { console.error('::error::AI operational diagnostic failed; private response bodies omitted'); process.exitCode = 1; });
