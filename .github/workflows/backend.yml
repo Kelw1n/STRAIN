@@ -5,7 +5,7 @@ on:
       ai_setup:
         description: Encrypted AI key setup or normal deployment
         type: choice
-        options: [deploy, public-key, configure]
+        options: [deploy, public-key, configure, diagnose]
         default: deploy
       ai_salt:
         description: One-use public setup nonce
@@ -38,6 +38,9 @@ jobs:
           AI_SETUP_SALT: ${{ inputs.ai_salt }}
           AI_SETUP_PAYLOAD: ${{ inputs.ai_payload }}
         run: node server/scripts/configure-ai.cjs
+      - name: Diagnose AI generation
+        if: inputs.ai_setup == 'diagnose'
+        run: node server/scripts/diagnose-ai.cjs
       - name: Deploy backend and verify health
-        if: inputs.ai_setup != 'public-key' && inputs.ai_setup != 'configure'
+        if: inputs.ai_setup != 'public-key' && inputs.ai_setup != 'configure' && inputs.ai_setup != 'diagnose'
         run: python3 server/scripts/provision-post-moderation.py deploy
