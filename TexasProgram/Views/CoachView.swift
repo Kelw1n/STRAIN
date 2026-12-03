@@ -76,6 +76,7 @@ struct CoachView: View {
     var startReview = false
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var messages: [CoachMessage] = []
     @State private var draft = ""
     @State private var thinking = false
@@ -86,6 +87,7 @@ struct CoachView: View {
     @State private var hasKey = GeminiKeychain.load() != nil
     @State private var confirmClear = false
     @State private var startedReview = false
+    @State private var followingLatest = true
 
     var body: some View {
         NavigationStack {
@@ -97,6 +99,7 @@ struct CoachView: View {
                         ForEach(messages) { message in
                             CoachBubble(message: message, profile: profile) { index in apply(index, in: message) }
                                 .id(message.id)
+                                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                         }
                         if thinking {
                             HStack(spacing: 8) {
@@ -126,18 +129,24 @@ struct CoachView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
+                    .conversationContentBounds(in: "coachScroll")
                 }
+                .conversationScrollPosition($followingLatest, in: "coachScroll")
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: messages.count) { _, _ in
-                    withAnimation(Motion.smooth) { proxy.scrollTo("bottom", anchor: .bottom) }
+                .defaultScrollAnchor(.bottom)
+                .onChange(of: messages.count) { oldCount, _ in
+                    guard followingLatest || messages.last?.role == .user || oldCount == 0 else { return }
+                    if oldCount == 0 { proxy.scrollTo("bottom", anchor: .bottom) }
+                    else { withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { proxy.scrollTo("bottom", anchor: .bottom) } }
                 }
                 .onChange(of: thinking) { _, _ in
-                    withAnimation(Motion.smooth) { proxy.scrollTo("bottom", anchor: .bottom) }
+                    guard followingLatest else { return }
+                    withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { proxy.scrollTo("bottom", anchor: .bottom) }
                 }
                 .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
             }
             .background(Color.canvas.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 CoachComposer(draft: $draft, thinking: thinking) { question in
                     Task { await ask(question) }
                 }
@@ -149,6 +158,7 @@ struct CoachView: View {
                     Menu {
                         Button { showingKey = true } label: { Label(L("Настройки ИИ"), systemImage: "key") }
                         Button(role: .destructive) { confirmClear = true } label: { Label(L("Очистить переписку"), systemImage: "trash") }
+                            .disabled(thinking)
                     } label: {
                         Image(systemName: "ellipsis.circle").foregroundStyle(.ink)
                     }
@@ -242,7 +252,9 @@ struct CoachView: View {
         error = nil
         lastQuestion = question
         if !retry {
-            messages.append(CoachMessage(role: .user, text: question, reviewWeek: review))
+            withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
+                messages.append(CoachMessage(role: .user, text: question, reviewWeek: review))
+            }
             CoachHistory.write(messages, for: profile.profileID)
         }
         thinking = true
@@ -259,7 +271,7 @@ struct CoachView: View {
             let reply = Coach.parse(raw)
             let actions = reply.actions.filter { Coach.resolve($0, profile: profile) != nil }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            withAnimation(Motion.snappy) {
+            withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
                 messages.append(CoachMessage(role: .coach, text: reply.text, actions: actions, reviewWeek: review))
             }
             CoachHistory.write(messages, for: profile.profileID)
@@ -287,60 +299,72 @@ struct CoachView: View {
 /// но читает его только поле: набор буквы перерисовывает его одно, а не всю
 /// переписку с разбором разметки каждого ответа тренера.
 private struct CoachComposer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var draft: String
     let thinking: Bool
     var onAsk: (String) -> Void
     @FocusState private var focused: Bool
 
+    private var canSend: Bool {
+        !thinking && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         VStack(spacing: 8) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Coach.quickQuestions, id: \.self) { question in
-                        Button { onAsk(L(question)) } label: {
-                            Text(question)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.ink)
-                                .padding(.horizontal, 12)
-                                .frame(height: 32)
-                                .background(Color.tone(0.16), in: Capsule())
+            if !focused {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Coach.quickQuestions, id: \.self) { question in
+                            Button { onAsk(L(question)) } label: {
+                                Text(question)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(.ink)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(Color.tone(0.16), in: Capsule())
+                            }
+                            .buttonStyle(.pressable)
+                            .disabled(thinking)
                         }
-                        .buttonStyle(.pressable)
-                        .disabled(thinking)
                     }
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
+                .scrollIndicators(.hidden)
+                .transition(.opacity)
             }
-            .scrollIndicators(.hidden)
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
                 TextField(L("Спроси тренера"), text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($focused)
-                    .font(.system(size: 16))
+                    .font(.body)
                     .foregroundStyle(.ink)
+                    .textInputAutocapitalization(.sentences)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(.vertical, 11)
+                    .frame(minHeight: 44)
+                    .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.ink.opacity(0.08), lineWidth: 0.5) }
+                    .accessibilityLabel(L("Спроси тренера"))
                 Button {
                     let question = draft
                     draft = ""
                     onAsk(question)
                 } label: {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(.canvas)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.accent, in: Circle())
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(canSend ? Color.canvas : Color.ink.opacity(0.4))
+                        .frame(width: 44, height: 44)
+                        .background(canSend ? Color.ink : Color.tone(0.13), in: Circle())
                 }
-                .buttonStyle(.pressable)
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || thinking)
-                .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || thinking ? 0.4 : 1)
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .accessibilityLabel(L("Отправить"))
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
         }
         .padding(.top, 8)
         .padding(.bottom, 8)
-        .background(.ultraThinMaterial)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: focused)
     }
 }
 

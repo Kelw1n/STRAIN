@@ -51,13 +51,14 @@ import com.texasprogram.app.service.RestTimer
 @Composable
 fun RebrnRestTimerCard(
     timer: RestTimer,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visible: Boolean = timer.isRunning
 ) {
     val haptics = rememberHapticEngine()
     val shape = RoundedCornerShape(26.dp)
 
     AnimatedVisibility(
-        visible = timer.isRunning,
+        visible = visible,
         enter = slideInVertically(Motion.sheet()) { it / 2 } + fadeIn(),
         exit = slideOutVertically(Motion.sheet()) { it / 2 } + fadeOut(),
         modifier = modifier

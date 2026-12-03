@@ -188,6 +188,7 @@ struct ChatView: View {
     @State private var micCancelled = false
     @State private var micDrag: CGFloat = 0
     @State private var hint: String?
+    @State private var followingLatest = true
 
     private var social: SocialService { .shared }
     private static let cancelDistance: CGFloat = 110
@@ -274,18 +275,25 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .animation(Motion.snappy, value: otherTyping)
+                .conversationContentBounds(in: "chatScroll")
+                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: otherTyping)
             }
+            .conversationScrollPosition($followingLatest, in: "chatScroll")
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             // Одна прокрутка на новое сообщение и той же пружиной, что и сам пузырь.
             // Подтверждение сервера ключ не меняет — второй прокрутки нет.
-            .onChange(of: messages.last?.key) { _, key in
-                guard let key else { return }
+            .onChange(of: messages.last?.key) { oldKey, key in
+                let ownMessage = messages.last?.fromMe == true && messages.contains { $0.key == oldKey }
+                guard let key, followingLatest || ownMessage || oldKey == nil else { return }
+                if oldKey == nil {
+                    proxy.scrollTo(key, anchor: .bottom)
+                    return
+                }
                 withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { proxy.scrollTo(key, anchor: .bottom) }
             }
             .onChange(of: otherTyping) { _, value in
-                if value { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo("typing", anchor: .bottom) } }
+                if value && followingLatest { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo("typing", anchor: .bottom) } }
             }
         }
         // The footer reserves space for messages and follows the keyboard as one surface.
@@ -774,7 +782,7 @@ struct ChatView: View {
             absorb(page)
             older = page.olderCursor
             // Первая загрузка — сразу на месте, без вылетающих пузырей.
-            apply(page.messages, animated: !messages.contains { !$0.isLocal })
+            apply(page.messages, animated: messages.contains { !$0.isLocal })
             error = nil
         } catch {
             if let message = error.socialMessage { self.error = message }
@@ -1298,18 +1306,18 @@ extension AnyTransition {
     /// Своё сообщение вылетает из поля ввода: снизу справа, с лёгким отскоком.
     static var ownMessage: AnyTransition {
         .asymmetric(
-            insertion: .scale(scale: 0.45, anchor: .bottomTrailing)
-                .combined(with: .offset(y: 26))
+            insertion: .scale(scale: 0.96, anchor: .bottomTrailing)
+                .combined(with: .offset(y: 8))
                 .combined(with: .opacity),
-            removal: .scale(scale: 0.6).combined(with: .opacity)
+            removal: .opacity
         )
     }
 
     /// Сообщение друга проявляется слева, от его стороны переписки.
     static var incomingMessage: AnyTransition {
         .asymmetric(
-            insertion: .scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity),
-            removal: .scale(scale: 0.6).combined(with: .opacity)
+            insertion: .scale(scale: 0.96, anchor: .bottomLeading).combined(with: .opacity),
+            removal: .opacity
         )
     }
 }

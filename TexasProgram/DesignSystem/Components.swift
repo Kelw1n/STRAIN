@@ -1,5 +1,47 @@
 import SwiftUI
 
+private struct ConversationScrollMetrics: Equatable {
+    var bottom: CGFloat?
+    var viewport: CGFloat?
+}
+
+private struct ConversationScrollMetricsKey: PreferenceKey {
+    static var defaultValue: ConversationScrollMetrics { ConversationScrollMetrics() }
+    static func reduce(value: inout ConversationScrollMetrics, nextValue: () -> ConversationScrollMetrics) {
+        let next = nextValue()
+        value.bottom = next.bottom ?? value.bottom
+        value.viewport = next.viewport ?? value.viewport
+    }
+}
+
+extension View {
+    /// Bounds of the content, measured in its conversation's visible scroll area.
+    func conversationContentBounds(in space: String) -> some View {
+        background {
+            GeometryReader { geometry in
+                Color.clear.preference(key: ConversationScrollMetricsKey.self, value: ConversationScrollMetrics(
+                    bottom: geometry.frame(in: .named(space)).maxY
+                ))
+            }
+        }
+    }
+
+    /// Track proximity without storing a changing scroll offset in the screen state.
+    func conversationScrollPosition(_ followingLatest: Binding<Bool>, in space: String) -> some View {
+        coordinateSpace(name: space)
+            .background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: ConversationScrollMetricsKey.self, value: ConversationScrollMetrics(viewport: geometry.size.height))
+                }
+            }
+            .onPreferenceChange(ConversationScrollMetricsKey.self) { metrics in
+                if let bottom = metrics.bottom, let height = metrics.viewport {
+                    followingLatest.wrappedValue = bottom <= height + 100
+                }
+            }
+    }
+}
+
 // MARK: - Карточка
 
 struct CardView<Content: View>: View {

@@ -15,6 +15,7 @@ struct CommunityView: View {
     @State private var error: String?
     @State private var path = NavigationPath()
     @State private var ratingVersion = 0
+    @State private var searchID = UUID()
 
     private var social: SocialService { .shared }
 
@@ -62,7 +63,7 @@ struct CommunityView: View {
         .onTabReselect(.community) {
             if path.isEmpty { TabReselection.shared.scrollToTop(.community) } else { path = NavigationPath() }
         }
-        .task(id: query) {
+        .task(id: [query, social.me?.id ?? ""]) {
             // Небольшая пауза: не дёргаем сервер на каждую букву.
             try? await Task.sleep(nanoseconds: query.isEmpty ? 0 : 350_000_000)
             guard !Task.isCancelled else { return }
@@ -150,12 +151,19 @@ struct CommunityView: View {
     }
 
     private func search() async {
+        let requestID = UUID()
+        let requestedQuery = query
+        let accountID = social.me?.id
+        searchID = requestID
         loading = true
-        defer { loading = false }
+        defer { if searchID == requestID { loading = false } }
         do {
-            people = try await social.searchUsers(SocialFormat.normalizedUsername(query)).filter { !$0.isMe }
+            let found = try await social.searchUsers(SocialFormat.normalizedUsername(requestedQuery)).filter { !$0.isMe }
+            guard !Task.isCancelled, searchID == requestID, query == requestedQuery, social.me?.id == accountID else { return }
+            people = found
             error = nil
         } catch {
+            guard !Task.isCancelled, searchID == requestID, query == requestedQuery, social.me?.id == accountID else { return }
             self.error = error.socialMessage
         }
     }

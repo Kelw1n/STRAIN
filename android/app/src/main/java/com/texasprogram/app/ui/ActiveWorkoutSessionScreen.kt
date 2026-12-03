@@ -683,8 +683,9 @@ fun ActiveWorkoutSessionScreen(
         }
 
         // Карточка отдыха в стиле REBRN
-        if (!keyboardVisible) RebrnRestTimerCard(
+        RebrnRestTimerCard(
             timer = restTimer,
+            visible = restTimer.isRunning && !keyboardVisible,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomInset + 12.dp)

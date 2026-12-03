@@ -66,6 +66,8 @@ import com.texasprogram.app.model.SocialUserShort
 import com.texasprogram.app.service.SocialException
 import com.texasprogram.app.service.SocialService
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /// Экраны, на которые ведут переходы из ленты, друзей и профиля.
@@ -477,21 +479,28 @@ fun CommunityScreen(profile: ProgramProfile, contentPadding: PaddingValues, onCr
     val people = remember { mutableStateListOf<SocialUserShort>() }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var searchGeneration by remember { mutableIntStateOf(0) }
 
     suspend fun search() {
+        val generation = ++searchGeneration
+        val requestedQuery = query
+        val accountID = SocialService.me?.id
         loading = true
         try {
-            val found = SocialService.searchUsers(SocialFormat.normalizedUsername(query)).filterNot { it.isMe }
+            val found = SocialService.searchUsers(SocialFormat.normalizedUsername(requestedQuery)).filterNot { it.isMe }
+            currentCoroutineContext().ensureActive()
+            if (generation != searchGeneration || query != requestedQuery || SocialService.me?.id != accountID) return
             people.clear()
             people.addAll(found)
             error = null
         } catch (e: SocialException) {
-            error = e.message
+            if (generation == searchGeneration && query == requestedQuery && SocialService.me?.id == accountID) error = e.message
+        } finally {
+            if (generation == searchGeneration) loading = false
         }
-        loading = false
     }
 
-    LaunchedEffect(query, SocialService.isSignedIn) {
+    LaunchedEffect(query, SocialService.me?.id) {
         // Небольшая пауза: не дёргаем сервер на каждую букву.
         if (query.isNotEmpty()) delay(350)
         search()

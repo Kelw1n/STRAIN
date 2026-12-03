@@ -55,8 +55,8 @@ struct ActiveWorkoutSessionView: View {
                 }
             }
             .overlay(alignment: .top) { recordBanner }
-            .animation(Motion.sheet, value: restTimer.isRunning)
-            .animation(Motion.sheet, value: sessionManager.showingZeroSetsAlert)
+            .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: restTimer.isRunning && !editingNumbers)
+            .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: sessionManager.showingZeroSetsAlert)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
             .onPreferenceChange(WorkoutNumberFocusKey.self) { editingNumbers = $0 }

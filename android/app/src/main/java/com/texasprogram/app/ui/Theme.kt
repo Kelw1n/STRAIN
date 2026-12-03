@@ -184,6 +184,7 @@ object Motion {
     fun <T> bouncy(): SpringSpec<T> = spring(dampingRatio = 0.78f, stiffness = stiffnessFor(0.34))
     fun <T> sheet(): SpringSpec<T> = spring(dampingRatio = 0.94f, stiffness = stiffnessFor(0.34))
     fun <T> reorder(): SpringSpec<T> = spring(dampingRatio = 0.86f, stiffness = stiffnessFor(0.26))
+    fun <T> chat(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = stiffnessFor(0.32))
     fun <T> press() = tween<T>(90, easing = LinearOutSlowInEasing)
     fun <T> release() = tween<T>(160, easing = LinearOutSlowInEasing)
 

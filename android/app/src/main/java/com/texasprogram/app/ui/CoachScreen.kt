@@ -2,6 +2,12 @@ package com.texasprogram.app.ui
 
 import com.texasprogram.app.service.L
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -32,6 +41,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,14 +50,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.data.GeminiKeyStore
@@ -59,6 +70,10 @@ import com.texasprogram.app.model.CoachMessage
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.service.FoodRecognizer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -123,6 +138,7 @@ fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, 
 @Composable
 fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, startReview: Boolean = false, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHapticEngine()
     val directory = remember { CoachHistory.directory(context.filesDir) }
@@ -138,6 +154,10 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
     // Профиль на момент нажатия «Применить»: сброс веса считается от свежих максимумов.
     var current by remember { mutableStateOf(profile) }
     val listState = rememberLazyListState()
+    var historyLoaded by remember { mutableStateOf(false) }
+    var followingLatest by remember { mutableStateOf(true) }
+    var previousLastID by remember { mutableStateOf<String?>(null) }
+    val openedAt = remember { System.currentTimeMillis() }
 
     fun save() = CoachHistory.write(directory, profile.id, messages.toList())
 
@@ -146,6 +166,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
         if (question.isEmpty() || thinking) return
         val key = GeminiKeyStore.load(context)
         if (key == null) {
+            if (review == null && !retry && draft.isEmpty()) draft = question
             showingKey = true
             return
         }
@@ -163,6 +184,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                 // Последние реплики: первой должна идти реплика человека.
                 val turns = messages.takeLast(16).map { (if (it.isUser) "user" else "model") to it.text }.dropWhile { it.first == "model" }
                 val reply = Coach.parse(FoodRecognizer.converse(system, turns, key))
+                currentCoroutineContext().ensureActive()
                 val actions = reply.actions.filter { Coach.resolve(it, current) != null }
                 haptics.success()
                 messages.add(CoachMessage(role = "coach", text = reply.text, actions = actions, reviewWeek = review))
@@ -195,11 +217,31 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
 
     LaunchedEffect(Unit) {
         messages.addAll(withContext(Dispatchers.IO) { CoachHistory.read(directory, profile.id) })
+        historyLoaded = true
         if (startReview) ask(L(Coach.REVIEW_PROMPT), review = Coach.reviewWeek())
     }
-    LaunchedEffect(messages.size, thinking) {
-        val count = listState.layoutInfo.totalItemsCount
-        if (count > 0) listState.animateScrollToItem(count - 1)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect {
+                val layout = listState.layoutInfo
+                val last = layout.visibleItemsInfo.lastOrNull()
+                if (last != null) followingLatest = last.index >= layout.totalItemsCount - 1 &&
+                    last.offset + last.size <= layout.viewportEndOffset + with(density) { 100.dp.roundToPx() }
+            }
+    }
+    LaunchedEffect(messages.lastOrNull()?.id, thinking, error, hasKey, historyLoaded) {
+        if (!historyLoaded) return@LaunchedEffect
+        val last = messages.lastOrNull()
+        val initial = previousLastID == null
+        val ownMessage = last?.isUser == true && last.id != previousLastID && messages.any { it.id == previousLastID }
+        previousLastID = last?.id
+        if (!followingLatest && !ownMessage && !initial) return@LaunchedEffect
+        // Wait for this composition's rows, rather than scrolling to the previous layout's last item.
+        val count = (if (!hasKey) 1 else 0) + (if (messages.isEmpty()) 1 else 0) + messages.size +
+            (if (thinking) 1 else 0) + (if (messages.isNotEmpty() && !thinking) 1 else 0) +
+            (if (error != null) 1 else 0) + 1
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == count }
+        if (initial) listState.scrollToItem(count - 1) else listState.animateScrollToItem(count - 1)
     }
 
     LaunchedEffect(profile) { current = profile }
@@ -228,7 +270,10 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
             if (!hasKey) item(key = "key") { CoachKeyCard { showingKey = true } }
             if (messages.isEmpty()) item(key = "intro") { CoachIntro() }
             items(messages, key = { it.id }) { message ->
-                CoachBubble(message, current) { index -> apply(message, index) }
+                Box(Modifier.animateItem(
+                    fadeInSpec = if (message.epochMillis >= openedAt) tween(180) else null,
+                    placementSpec = Motion.chat(), fadeOutSpec = tween(120)
+                )) { CoachBubble(message, current) { index -> apply(message, index) } }
             }
             if (thinking) {
                 item(key = "thinking") {
@@ -276,60 +321,68 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                     }
                 }
             }
+            item(key = "bottom") { Spacer(Modifier.height(4.dp)) }
         }
         // Быстрые вопросы и поле ввода.
-        Column(Modifier.fillMaxWidth().background(Theme.tone(0xFF0E0E0E)).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimatedVisibility(
+                visible = !keyboardVisible,
+                enter = fadeIn(tween(160)) + expandVertically(Motion.snappy(), expandFrom = Alignment.Bottom),
+                exit = fadeOut(tween(120)) + shrinkVertically(Motion.snappy(), shrinkTowards = Alignment.Bottom)
             ) {
-                Coach.quickQuestions.forEach { question ->
-                    Box(
-                        Modifier
-                            .height(32.dp)
-                            .pressable(enabled = !thinking) { ask(L(question)) }
-                            .clip(CircleShape)
-                            .background(Theme.tone(0xFF292929))
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(question, color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Coach.quickQuestions.forEach { question ->
+                        Box(
+                            Modifier
+                                .height(32.dp)
+                                .pressable(enabled = !thinking) { ask(L(question)) }
+                                .clip(CircleShape)
+                                .background(Theme.tone(0xFF292929))
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(question, color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Theme.tone(0xFF212121))
-                        .padding(horizontal = 14.dp, vertical = 11.dp)
-                ) {
-                    if (draft.isEmpty()) Text("Спроси тренера", color = Theme.ink.copy(alpha = 0.4f), fontSize = 16.sp)
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = { draft = it.take(1000) },
-                        maxLines = 5,
-                        textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp),
-                        cursorBrush = SolidColor(Theme.accent),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val inputStyle = MaterialTheme.typography.bodyLarge.copy(color = Theme.ink)
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(1000) },
+                    maxLines = 5,
+                    textStyle = inputStyle,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    cursorBrush = SolidColor(Theme.accent),
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(24.dp)).background(Theme.tone(0xFF222222))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (draft.isEmpty()) Text("Спроси тренера", style = inputStyle, color = Theme.ink.copy(alpha = 0.45f))
+                            inner()
+                        }
+                    }
+                )
                 val canSend = draft.isNotBlank() && !thinking
                 Box(
                     Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .pressable(enabled = canSend) {
                             val question = draft
                             draft = ""
                             ask(question)
                         }
                         .clip(CircleShape)
-                        .background(Theme.accent.copy(alpha = if (canSend) 1f else 0.4f)),
+                        .background(if (canSend) Theme.ink else Theme.tone(0xFF303030)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.ArrowUpward, contentDescription = "Отправить", tint = Theme.canvas, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.ArrowUpward, contentDescription = "Отправить", tint = if (canSend) Theme.canvas else Theme.ink.copy(alpha = 0.4f))
                 }
             }
         }

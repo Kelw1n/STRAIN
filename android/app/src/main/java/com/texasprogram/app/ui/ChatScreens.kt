@@ -144,6 +144,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -163,6 +164,8 @@ import com.texasprogram.app.model.SocialUserShort
 import com.texasprogram.app.service.SocialException
 import com.texasprogram.app.service.SocialService
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -316,6 +319,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     val messages = remember { mutableStateListOf<SocialMessage>() }
     val deletedMessageIDs = remember { mutableSetOf<String>() }
     val reactingMessageIDs = remember { mutableSetOf<String>() }
+    var loadingOlder by remember { mutableStateOf(false) }
     var older by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var draft by remember { mutableStateOf("") }
@@ -344,6 +348,8 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     var live by remember { mutableStateOf<SocialLive?>(null) }
     val listState = rememberLazyListState()
     // Голосовое: запись, сдвиг пальца влево (отмена) и подсказка над полем.
+    var followingLatest by remember { mutableStateOf(true) }
+    var previousLastKey by remember { mutableStateOf<String?>(null) }
     val haptics = rememberHapticEngine()
     val recorder = remember { VoiceRecorder(context.applicationContext) }
     val micDrag = remember { Animatable(0f) }
@@ -495,10 +501,26 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         if (draft.isNotBlank() && editing == null) SocialService.sendTyping(username)
     }
 
-    // Новое сообщение или «печатает» — список доезжает до низа.
+    // Следим за прокруткой, а не за ростом списка: входящее не прерывает чтение истории.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect {
+                val layout = listState.layoutInfo
+                val last = layout.visibleItemsInfo.lastOrNull()
+                if (last != null) followingLatest = last.index >= layout.totalItemsCount - 1 &&
+                    last.offset + last.size <= layout.viewportEndOffset + with(density) { 100.dp.roundToPx() }
+            }
+    }
+
     LaunchedEffect(messages.lastOrNull()?.key, otherTyping) {
+        val last = messages.lastOrNull() ?: return@LaunchedEffect
+        val initial = previousLastKey == null
+        val ownMessage = last.key != previousLastKey && last.fromMe && messages.any { it.key == previousLastKey }
+        previousLastKey = last.key
+        if (!followingLatest && !ownMessage && !initial) return@LaunchedEffect
         val count = (if (older != null) 1 else 0) + messages.size + (if (otherTyping) 1 else 0)
-        if (messages.isNotEmpty()) listState.animateScrollToItem(count - 1)
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == count }
+        if (initial) listState.scrollToItem(count - 1) else listState.animateScrollToItem(count - 1)
     }
 
     fun reply(message: SocialMessage) {
@@ -727,17 +749,23 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 if (older != null) {
                     item(key = "older") {
                         Text(
-                            "Ранние сообщения",
+                            if (loadingOlder) "Загрузка…" else "Ранние сообщения",
                             color = Theme.accent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).pressable {
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).pressable(enabled = !loadingOlder) {
                                 val cursor = older ?: return@pressable
+                                loadingOlder = true
                                 scope.launch {
-                                    runCatching { SocialService.messages(username, before = cursor) }.onSuccess { page ->
+                                    try {
+                                        val page = SocialService.messages(username, before = cursor)
                                         older = page.nextCursor ?: page.next?.toString()
                                         applyChanges(page.messages)
+                                    } catch (e: SocialException) {
+                                        error = e.message
+                                    } finally {
+                                        loadingOlder = false
                                     }
                                 }
                             }
@@ -1744,15 +1772,15 @@ private fun MicButton(
 private fun Modifier.bubblePop(play: Boolean, fromMe: Boolean): Modifier = composed {
     val progress = remember { Animatable(if (play) 0f else 1f) }
     LaunchedEffect(Unit) {
-        if (progress.value < 1f) progress.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
+        if (progress.value < 1f) progress.animateTo(1f, Motion.chat())
     }
     graphicsLayer {
         val p = progress.value
         transformOrigin = TransformOrigin(if (fromMe) 1f else 0f, 1f)
-        val scale = 0.5f + 0.5f * p
+        val scale = 0.96f + 0.04f * p
         scaleX = scale
         scaleY = scale
         alpha = p.coerceIn(0f, 1f)
-        translationY = (1f - p) * 26.dp.toPx()
+        translationY = (1f - p) * 8.dp.toPx()
     }
 }
