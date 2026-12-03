@@ -163,7 +163,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
 
     fun ask(raw: String, review: String? = null, retry: Boolean = false) {
         val question = raw.trim()
-        if (question.isEmpty() || thinking) return
+        if (question.isEmpty() || thinking || !historyLoaded) return
         val key = GeminiKeyStore.load(context)
         if (key == null) {
             if (review == null && !retry && draft.isEmpty()) draft = question
@@ -339,7 +339,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                         Box(
                             Modifier
                                 .height(32.dp)
-                                .pressable(enabled = !thinking) { ask(L(question)) }
+                                .pressable(enabled = !thinking && historyLoaded) { ask(L(question)) }
                                 .clip(CircleShape)
                                 .background(Theme.tone(0xFF292929))
                                 .padding(horizontal = 12.dp),
@@ -369,7 +369,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                         }
                     }
                 )
-                val canSend = draft.isNotBlank() && !thinking
+                val canSend = draft.isNotBlank() && !thinking && historyLoaded
                 Box(
                     Modifier
                         .size(48.dp)
