@@ -98,7 +98,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
         const me = await requireViewer(req);
         let acquired = false, reserved = false, delivered = false;
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 90000);
+        const timeout = setTimeout(() => controller.abort(), 45000);
         res.on('close', () => { if (!res.writableEnded) controller.abort(); });
         try {
             const selected = await model();
@@ -107,7 +107,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
             await slot(controller.signal); acquired = true;
             const response = await fetch(base + '/chat/completions', {
                 method: 'POST', headers: { Authorization: 'Bearer ' + process.env.STRAIN_AI_API_KEY, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ model: selected, messages: turns, temperature: 0.2, max_tokens: 8192 }), signal: controller.signal
+                body: JSON.stringify({ model: selected, messages: turns, temperature: 0.2, max_tokens: Math.min(4096, Math.max(256, Number(req.body?.generationConfig?.maxOutputTokens) || 4096)), stream: false }), signal: controller.signal
             });
             if (!response.ok) throw failure(response.status === 429 ? 429 : 503, response.status === 429 ? 'Лимит провайдера ИИ исчерпан. Попробуй позже или выбери свой ключ.' : 'Общий ИИ временно недоступен. Попробуй позже или выбери свой ключ.');
             const reply = await response.json();

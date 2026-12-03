@@ -129,6 +129,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
     val messages = remember { mutableStateListOf<CoachMessage>() }
     var draft by remember { mutableStateOf("") }
     var thinking by remember { mutableStateOf(false) }
+    var responseJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var lastQuestion by remember { mutableStateOf<String?>(null) }
     var showingKey by remember { mutableStateOf(false) }
@@ -155,7 +156,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
             save()
         }
         thinking = true
-        scope.launch {
+        responseJob = scope.launch {
             try {
                 val nutrition = withContext(Dispatchers.IO) { NutritionStore.read(NutritionStore.directory(context), profile.id) }
                 val system = Coach.system + Coach.languageNote + "\n\nДАННЫЕ:\n" + Coach.context(current, nutrition)
@@ -168,6 +169,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                 save()
                 lastQuestion = null
             } catch (e: CancellationException) {
+                error = "Запрос отменён. Можно повторить."
                 throw e
             } catch (e: FoodRecognizer.Failure.NothingFound) {
                 error = "Тренер не ответил. Попробуй ещё раз."
@@ -175,6 +177,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                 error = e.message ?: "Не получилось спросить тренера."
             } finally {
                 thinking = false
+                responseJob = null
             }
         }
     }
@@ -231,6 +234,8 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                 item(key = "thinking") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircularProgressIndicator(color = Theme.ink, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        Text("Отменить", color = Theme.accent, fontSize = 13.sp,
+                            modifier = Modifier.pressable { responseJob?.cancel() }.padding(8.dp))
                         Text("Тренер думает…", color = Theme.ink.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }

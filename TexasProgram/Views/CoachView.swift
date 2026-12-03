@@ -79,6 +79,7 @@ struct CoachView: View {
     @State private var messages: [CoachMessage] = []
     @State private var draft = ""
     @State private var thinking = false
+    @State private var responseTask: Task<String, Error>?
     @State private var error: String?
     @State private var lastQuestion: String?
     @State private var showingKey = false
@@ -100,6 +101,8 @@ struct CoachView: View {
                         if thinking {
                             HStack(spacing: 8) {
                                 ProgressView().tint(.ink)
+                                Button(L("Отменить")) { responseTask?.cancel() }
+                                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
                                 Text(L("Тренер думает…"))
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(Color.ink.opacity(0.6))
@@ -174,6 +177,7 @@ struct CoachView: View {
                     intro: "Тренер отвечает через ИИ Google Gemini по твоему ключу — тому же, что и для фото еды. Ключ бесплатный и хранится только на этом телефоне."
                 )
             }
+            .onDisappear { responseTask?.cancel() }
             .task {
                 messages = CoachHistory.read(profile.profileID)
                 if startReview && !startedReview {
@@ -242,13 +246,16 @@ struct CoachView: View {
             CoachHistory.write(messages, for: profile.profileID)
         }
         thinking = true
-        defer { thinking = false }
+        defer { thinking = false; responseTask = nil }
         let system = Coach.system + Coach.languageNote + "\n\nДАННЫЕ:\n" + Coach.context(for: profile, nutrition: NutritionStore.read(profile.profileID))
         // Последние реплики: первой должна идти реплика человека.
         var turns = messages.suffix(16).map { (role: $0.role == .user ? "user" : "model", text: $0.text) }
         while turns.first?.role == "model" { turns.removeFirst() }
         do {
-            let raw = try await FoodRecognizer.converse(system: system, turns: turns, key: key)
+            let pending = Task { try await FoodRecognizer.converse(system: system, turns: turns, key: key) }
+            responseTask = pending
+            let raw = try await pending.value
+            try Task.checkCancellation()
             let reply = Coach.parse(raw)
             let actions = reply.actions.filter { Coach.resolve($0, profile: profile) != nil }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -260,7 +267,7 @@ struct CoachView: View {
         } catch FoodRecognizer.Failure.nothingFound {
             error = "Тренер не ответил. Попробуй ещё раз."
         } catch is CancellationError {
-            return
+            error = "Запрос отменён. Можно повторить."
         } catch {
             self.error = error.localizedDescription
         }

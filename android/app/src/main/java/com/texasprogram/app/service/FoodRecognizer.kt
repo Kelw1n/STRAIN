@@ -29,6 +29,17 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.ByteArrayOutputStream
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -186,12 +197,17 @@ object FoodRecognizer {
         return responseText(text)
     }
 
+    private val modelCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
     private suspend fun rusapixModel(key: String): String {
+        val fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        modelCache[fingerprint]?.takeIf { it.second > System.currentTimeMillis() }?.let { return it.first }
         val (status, text) = bearer("GET", "https://rusapix.ru/v1/models", key, null)
         if (status !in 200..299) throw Failure.Network("RusAPIX не принял ключ или временно недоступен.")
         val ids = runCatching { json.parseToJsonElement(text).jsonObject["data"]?.jsonArray?.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.content } }.getOrNull().orEmpty()
-        return ids.firstOrNull { it.lowercase().filter { c -> c.isLetterOrDigit() }.endsWith("gemini38flash") }
+        val selected = ids.firstOrNull { it.lowercase().filter { c -> c.isLetterOrDigit() }.endsWith("gemini38flash") }
             ?: throw Failure.Network("Gemini 3.8 Flash отсутствует в списке моделей RusAPIX.")
+        modelCache[fingerprint] = selected to (System.currentTimeMillis() + 600000)
+        return selected
     }
 
     private suspend fun rusapix(body: String, key: String): String {
@@ -216,30 +232,44 @@ object FoodRecognizer {
                 }
             }
         }
-        val request = buildJsonObject { put("model", model); put("messages", messages); put("max_tokens", 8192); put("temperature", 0.2) }.toString()
+        val configured = original["generationConfig"]?.jsonObject?.get("maxOutputTokens")?.jsonPrimitive?.content?.toIntOrNull() ?: 4096
+        val request = buildJsonObject { put("model", model); put("messages", messages); put("max_tokens", configured.coerceIn(256, 4096)); put("temperature", 0.2); put("stream", false) }.toString()
         val (status, text) = bearer("POST", "https://rusapix.ru/v1/chat/completions", key, request)
         if (status !in 200..299) throw Failure.Network("RusAPIX не обработал запрос. Проверь баланс, лимиты и поддержку фотографий у модели.")
         return runCatching { json.parseToJsonElement(text).jsonObject["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: throw Failure.NothingFound
     }
 
-    private suspend fun bearer(method: String, url: String, key: String, body: String?): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = method
-            connection.connectTimeout = 25000; connection.readTimeout = 100000
-            connection.setRequestProperty("Authorization", "Bearer $key")
-            connection.setRequestProperty("Content-Type", "application/json")
-            if (body != null) {
-                val bytes = body.toByteArray(Charsets.UTF_8)
-                connection.doOutput = true; connection.setFixedLengthStreamingMode(bytes.size)
-                connection.outputStream.use { it.write(bytes) }
+    private val bearerClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(50, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS).callTimeout(50, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false).build()
+
+    private suspend fun bearer(method: String, url: String, key: String, body: String?): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
+        val request = Request.Builder().url(url)
+            .header("Authorization", "Bearer $key").header("Accept", "application/json")
+            .method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        val client = if (method == "GET") bearerClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build() else bearerClient
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(Failure.Network(
+                    if (e is java.io.InterruptedIOException) "Провайдер ИИ не ответил вовремя. Повтори запрос или выбери другой источник ИИ."
+                    else "Соединение с провайдером оборвалось. Повтори запрос. Для RusAPIX можно также выбрать общий ИИ STRAIN."
+                ))
             }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            status to stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        } catch (_: IOException) { throw Failure.Network("Нет соединения с сервисом ИИ.") }
-        finally { connection.disconnect() }
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        val result = it.code to it.body?.string().orEmpty()
+                        if (continuation.isActive) continuation.resume(result)
+                    }
+                } catch (_: IOException) {
+                    if (continuation.isActive) continuation.resumeWithException(Failure.Network("Ответ ИИ оборвался при загрузке. Повтори запрос."))
+                }
+            }
+        })
     }
 
     private suspend fun send(method: String, url: String, key: String, body: String?, timeout: Int): Pair<Int, String> =

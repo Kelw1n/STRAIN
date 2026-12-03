@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import UIKit
 
 /// Продукт, который ИИ нашёл на фото. До добавления в дневник его можно поправить.
@@ -109,6 +110,19 @@ enum FoodRecognizer {
     }
 
     private static func post(_ body: [String: Any], key: String, session: URLSession) async throws -> String {
+        try await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask { try await performPost(body, key: key, session: session) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: 65_000_000_000)
+                throw Failure.network("ИИ не ответил за минуту. Повтори запрос или выбери другой источник ИИ.")
+            }
+            defer { group.cancelAll() }
+            guard let result = try await group.next() else { throw Failure.unreadable }
+            return result
+        }
+    }
+
+    private static func performPost(_ body: [String: Any], key: String, session: URLSession) async throws -> String {
         if key == "strain-default" { return try await shared(body, session: session) }
         if key.hasPrefix("rusapix:") { return try await rusapix(body, key: String(key.dropFirst(8)), session: session) }
         let payload = try JSONSerialization.data(withJSONObject: body)
@@ -151,8 +165,20 @@ enum FoodRecognizer {
         return try responseText(data)
     }
 
+    private actor ModelCache {
+        static let shared = ModelCache()
+        private var values: [String: (String, Date)] = [:]
+        func get(_ key: String) -> String? {
+            guard let entry = values[key], entry.1 > Date() else { values[key] = nil; return nil }
+            return entry.0
+        }
+        func put(_ model: String, for key: String) { values[key] = (model, Date().addingTimeInterval(600)) }
+    }
+
     private static func rusapixModel(_ key: String, session: URLSession) async throws -> String {
-        var request = URLRequest(url: URL(string: "https://rusapix.ru/v1/models")!, timeoutInterval: 25)
+        let fingerprint = Data(SHA256.hash(data: Data(key.utf8))).base64EncodedString()
+        if let model = await ModelCache.shared.get(fingerprint) { return model }
+        var request = URLRequest(url: URL(string: "https://rusapix.ru/v1/models")!, timeoutInterval: 15)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         let (data, response) = try await send(request, session: session)
         guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
@@ -163,6 +189,7 @@ enum FoodRecognizer {
         guard let model = ids.first(where: { $0.lowercased().filter { $0.isLetter || $0.isNumber }.hasSuffix("gemini38flash") }) else {
             throw Failure.network("Gemini 3.8 Flash отсутствует в списке моделей RusAPIX.")
         }
+        await ModelCache.shared.put(model, for: fingerprint)
         return model
     }
 
@@ -185,7 +212,8 @@ enum FoodRecognizer {
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": model, "messages": messages, "max_tokens": 8192, "temperature": 0.2])
+        let configured = (body["generationConfig"] as? [String: Any])?["maxOutputTokens"] as? Int ?? 4096
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": model, "messages": messages, "max_tokens": min(4096, max(256, configured)), "temperature": 0.2, "stream": false])
         let (data, response) = try await send(request, session: session)
         guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
             throw Failure.network("RusAPIX не обработал запрос. Проверь баланс, лимиты и поддержку фотографий у модели.")
@@ -201,10 +229,24 @@ enum FoodRecognizer {
 
     private static func send(_ request: URLRequest, session: URLSession) async throws -> (Data, URLResponse) {
         do {
-            return try await session.data(for: request)
+            return try await withThrowingTaskGroup(of: (Data, URLResponse).self) { group in
+                group.addTask { try await session.data(for: request) }
+                group.addTask {
+                    let seconds = request.httpMethod == "GET" || request.httpMethod == nil ? 15 : 50
+                    try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
+                    throw Failure.network("Провайдер ИИ не ответил вовремя. Повтори запрос или выбери другой источник ИИ.")
+                }
+                defer { group.cancelAll() }
+                guard let result = try await group.next() else { throw Failure.unreadable }
+                return result
+            }
         } catch let error as URLError {
-            if error.code == .cancelled { throw CancellationError() }
-            throw Failure.network(error.localizedDescription)
+            switch error.code {
+            case .cancelled: throw CancellationError()
+            case .networkConnectionLost: throw Failure.network("Соединение с провайдером оборвалось. Повтори запрос. Для RusAPIX можно также выбрать общий ИИ STRAIN.")
+            case .timedOut: throw Failure.network("Провайдер ИИ не ответил вовремя. Повтори запрос или выбери другой источник ИИ.")
+            default: throw Failure.network(error.localizedDescription)
+            }
         }
     }
 
