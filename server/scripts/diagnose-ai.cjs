@@ -15,7 +15,7 @@ async function main() {
     console.log('::notice::RusAPIX balance authorization HTTP ' + balance.status);
     const fs = require('node:fs');
     const source = fs.readFileSync('TexasProgram/Models/Coach.swift', 'utf8');
-    const system = source.match(/static let system = """([\s\S]*?)"""/)?.[1];
+    const system = source.match(/static let system = """([\s\S]*?)"""/)?.[1]?.replace(/\\\r?\n\s*/g, ' ');
     if (!system) throw new Error('Coach schema missing');
     // Synthetic profile at the same context limit as the actual trainer. No user data.
     const context = ('Программа: Техасский метод. Присед: 100 кг, жим: 80 кг, тяга: 130 кг. Тренировка: 3 подхода по 5 повторений, усилие 7 из 10.\n').repeat(100).slice(0, 9000);
@@ -32,7 +32,7 @@ async function main() {
         let data; try { data = JSON.parse(raw); } catch {}
         const content = data?.choices?.[0]?.message?.content;
         let answer; try { answer = JSON.parse((content || '').replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch {}
-        const good = response.ok && typeof answer?.text === 'string' && Array.isArray(answer?.actions);
+        const good = response.ok && typeof (answer?.reply ?? answer?.text) === 'string' && Array.isArray(answer?.actions);
         console.log('::notice::Coach generation diagnostic ' + JSON.stringify({ status: response.status, seconds: Math.round((Date.now() - start) / 1000), contextChars: context.length, responseChars: typeof content === 'string' ? content.length : 0, coachJSON: good, finish: data?.choices?.[0]?.finish_reason || null }));
         if (!good) process.exitCode = 1;
     } catch { console.log('::error::Coach generation did not finish within the client deadline or connection was lost'); process.exitCode = 1; }
