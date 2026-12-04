@@ -782,7 +782,9 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 }
                 // Ключ строки, а не id: своё сообщение после ответа сервера остаётся
                 // той же строкой. Новое вылетает, удалённое тает, соседи съезжаются.
-                itemsIndexed(messages, key = { _, message -> message.key }) { index, message ->
+                itemsIndexed(messages, key = { _, message -> message.key }, contentType = { _, message ->
+                    when { message.invite != null -> "invite"; message.voice != null -> "voice"; else -> "message" }
+                }) { index, message ->
                     Column(
                         Modifier
                             .animateItem(fadeInSpec = null, placementSpec = Motion.snappy(), fadeOutSpec = tween(180))
@@ -1770,8 +1772,10 @@ private fun MicButton(
 /// Новое сообщение вылетает: своё — из поля ввода снизу справа, друга — слева,
 /// с лёгким отскоком. Только слоем: соседи не перекомпоновываются.
 private fun Modifier.bubblePop(play: Boolean, fromMe: Boolean): Modifier = composed {
-    val progress = remember { Animatable(if (play) 0f else 1f) }
+    var shown by rememberSaveable { mutableStateOf(!play) }
+    val progress = remember { Animatable(if (shown) 1f else 0f) }
     LaunchedEffect(Unit) {
+        shown = true
         if (progress.value < 1f) progress.animateTo(1f, Motion.chat())
     }
     graphicsLayer {

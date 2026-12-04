@@ -508,7 +508,7 @@ fun SegmentedControl(
                     color = Theme.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -614,7 +614,8 @@ fun GradientButton(
             Icon(icon, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(20.dp))
             Text("  ", fontSize = 16.sp)
         }
-        Text(text, color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp))
     }
 }
 
@@ -643,7 +644,8 @@ fun SecondaryButton(
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
             Text("  ", fontSize = 13.sp)
         }
-        Text(text, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp))
     }
 }
 

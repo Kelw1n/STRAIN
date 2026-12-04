@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -311,29 +312,9 @@ fun GoalSheet(profile: ProgramProfile, onSave: (ProgramProfile) -> Unit, onDismi
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SheetLabel("ДНИ ТРЕНИРОВОК")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RuDate.weekOrder.forEach { weekday ->
-                        val on = weekday in days
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .pressable {
-                                    haptics.light()
-                                    days = if (on) days - weekday else days + weekday
-                                }
-                                .selectionFill(on, Theme.accent, Theme.tone(0xFF262626), CircleShape)
-                                .clip(CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                RuDate.short(weekday).uppercase(),
-                                color = if (on) Theme.ink else Theme.ink.copy(alpha = 0.65f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                ChipRow(RuDate.weekOrder.map { it to RuDate.short(it).uppercase() }, days) { weekday ->
+                    haptics.light()
+                    days = if (weekday in days) days - weekday else days + weekday
                 }
                 Text(
                     if (ready) "${RuPlural.word(need, "тренировка", "тренировки", "тренировок").let { "$need $it" }} в неделю — столько же дней в программе."
@@ -504,11 +485,11 @@ private fun <T> ChipRow(options: List<Pair<T, String>>, selected: Set<T>, onSele
             val on = value in selected
             Box(
                 Modifier
-                    .height(34.dp)
+                    .heightIn(min = 44.dp)
                     .pressable { onSelect(value) }
                     .clip(CircleShape)
                     .background(if (on) Theme.accent else Theme.tone(0xFF2A2A2A))
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(title, color = if (on) Theme.canvas else Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

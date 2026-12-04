@@ -33,8 +33,37 @@ enum class PlanEditScope(val title: String) {
     val explanation: String
         get() = when (this) {
             SINGLE -> "Изменится только эта тренировка. Остальные недели останутся как были."
-            EVERY_WEEK -> "Изменится этот день во всех неделях программы. Правка останется навсегда, пока её не убрать."
+            EVERY_WEEK -> "Изменится этот день начиная с выбранной недели. Завершённые тренировки и их записи сохранятся."
         }
+}
+
+/** Commit only upcoming occurrences of a draft operation; retain past edits and all recorded sets. */
+fun ProgramProfile.hasSamePlanSettings(other: ProgramProfile): Boolean {
+    fun key(profile: ProgramProfile) = with(profile) {
+        listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core,
+            back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, customProgram, fullBodyLevel,
+            euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, skipped)
+    }
+    return key(this) == key(other)
+}
+
+fun ProgramProfile.restrictedPlanEdits(before: List<PlanEdit>, after: List<PlanEdit>, week: Int, day: Int, scope: PlanEditScope): List<PlanEdit> {
+    val allWeeks = generatedPlan.weeks.map { it.number }
+    val affected = allWeeks.filter {
+        (if (scope == PlanEditScope.SINGLE) it == week else it >= week) && !isCompleted(it, day)
+    }.toSet()
+    if (affected.isEmpty()) return before
+    val retained = before.mapNotNull { edit ->
+        if (edit in after) edit else {
+            val weeks = allWeeks.filter { edit.matches(it, edit.day, edit.isPeaking) && it !in affected }
+            if (weeks.isEmpty()) null else edit.copy(includedWeeks = weeks)
+        }
+    }
+    val added = after.filterNot { it in before }.mapNotNull { edit ->
+        val weeks = allWeeks.filter { it in affected && edit.matches(it, day, isPeaking) }
+        if (weeks.isEmpty()) null else edit.copy(includedWeeks = weeks)
+    }
+    return retained + added
 }
 
 /// Пользовательская правка дня программы.

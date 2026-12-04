@@ -1476,6 +1476,67 @@ final class ProgramProfile {
 
     // MARK: - Свои упражнения
 
+    func hasSamePlanSettings(as other: ProgramProfile) -> Bool {
+        var own = planInputs
+        var theirs = other.planInputs
+        own.edits = []
+        theirs.edits = []
+        return own == theirs
+    }
+
+    /// Detached editing state; never inserted into SwiftData. Only planEdits are committed.
+    func planEditingCopy() -> ProgramProfile {
+        let copy = ProgramProfile(input: input, name: name)
+        copy.profileID = profileID
+        copy.programKindRaw = programKindRaw
+        copy.customProgram = customProgram
+        copy.fullBodyLevelRaw = fullBodyLevelRaw
+        copy.euthanasiaInput = euthanasiaInput
+        copy.peakingActive = peakingActive
+        copy.peakSquat5RM = peakSquat5RM
+        copy.peakBench5RM = peakBench5RM
+        copy.peakDeadlift5RM = peakDeadlift5RM
+        copy.cycleNumber = cycleNumber
+        copy.cycleStartedAt = cycleStartedAt
+        copy.skipped = skipped
+        copy.liftReports = liftReports
+        copy.autoregulationEnabled = autoregulationEnabled
+        copy.weightSteps = weightSteps
+        copy.defaultWeightStep = defaultWeightStep
+        copy.completedDayKeys = completedDayKeys
+        copy.planEdits = planEdits
+        return copy
+    }
+
+    /// Limit a draft operation to upcoming, unfinished occurrences. Keep historical edits and logs.
+    func restrictedPlanEdits(before: [PlanEdit], after: [PlanEdit], week: Int, day: Int, scope: PlanEditScope) -> [PlanEdit] {
+        let allWeeks = generatedPlan.weeks.map(\.number)
+        let affected = Set(allWeeks.filter {
+            (scope == .single ? $0 == week : $0 >= week) && !isCompleted(week: $0, day: day)
+        })
+        guard !affected.isEmpty else { return before }
+        var result: [PlanEdit] = []
+        for edit in before {
+            if after.contains(edit) { result.append(edit); continue }
+            let retained = allWeeks.filter {
+                edit.matches(week: $0, day: edit.day, isPeaking: edit.isPeaking) && !affected.contains($0)
+            }
+            if !retained.isEmpty {
+                var historical = edit
+                historical.includedWeeks = retained
+                result.append(historical)
+            }
+        }
+        for edit in after where !before.contains(edit) {
+            var upcoming = edit
+            upcoming.includedWeeks = allWeeks.filter {
+                affected.contains($0) && edit.matches(week: $0, day: day, isPeaking: isPeaking)
+            }
+            if upcoming.includedWeeks?.isEmpty == false { result.append(upcoming) }
+        }
+        return result
+    }
+
     /// Порядок упражнений дня. Пустой список убирает свою перестановку.
     func setOrder(_ ids: [String], week: Int, day: Int, scope: PlanEditScope) {
         let peaking = isPeaking
@@ -2073,7 +2134,7 @@ fileprivate struct PlanInputs: Equatable {
     let fullBodyLevel: String
     let euthanasia: EuthanasiaInput?
     let custom: CustomProgram?
-    let edits: [PlanEdit]
+    var edits: [PlanEdit]
     let skipped: [SkippedWorkout]
     let reports: [LiftReport]
     let autoregulation: Bool

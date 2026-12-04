@@ -318,7 +318,7 @@ fun FeedScreen(
             } else if (posts.isEmpty() && !loading) {
                 item(key = "empty") { FeedEmpty(feedScope, onFindPeople) }
             }
-            items(posts, key = { it.id }) { post ->
+            items(posts, key = { it.id }, contentType = { "post" }) { post ->
                 // Новый пост проявляется, удалённый тает, остальные плавно съезжаются.
                 Column(Modifier.animateItem(fadeInSpec = tween(260), placementSpec = Motion.snappy(), fadeOutSpec = tween(180))) {
                     PostCard(

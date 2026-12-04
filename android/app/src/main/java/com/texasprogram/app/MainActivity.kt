@@ -792,14 +792,17 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
             if (target != null) {
                 val (week, dayNumber) = target
                 Box(Modifier.fillMaxSize().background(Theme.base)) {
+                    var editorCloseRequest by remember(target) { mutableIntStateOf(0) }
                     DayCustomizeScreen(
-                        profile = profile,
+                        sourceProfile = profile,
                         week = week,
                         dayNumber = dayNumber,
                         onUpdate = { updated -> store.update(updated.id) { updated } },
-                        contentPadding = screenPadding(bottomExtra = 32.dp)
+                        contentPadding = screenPadding(bottomExtra = 32.dp),
+                        closeRequest = editorCloseRequest,
+                        onClose = { customizing = null }
                     )
-                    CloseButton(Modifier.align(Alignment.TopEnd)) { customizing = null }
+                    CloseButton(Modifier.align(Alignment.TopEnd)) { editorCloseRequest++ }
                 }
             }
         }

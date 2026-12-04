@@ -1,5 +1,24 @@
 import SwiftUI
 
+@Observable
+private final class WorkoutNumberNavigation {
+    struct Request: Equatable { let id = UUID(); let field: String }
+    var order: [String] = []
+    var active: String?
+    var request: Request?
+
+    func canMove(_ delta: Int) -> Bool {
+        guard let active, let index = order.firstIndex(of: active) else { return false }
+        return order.indices.contains(index + delta)
+    }
+    func move(_ delta: Int) {
+        guard let active, let index = order.firstIndex(of: active), order.indices.contains(index + delta) else { return }
+        let next = order[index + delta]
+        self.active = next
+        request = Request(field: next)
+    }
+}
+
 // MARK: - Экран активной тренировки
 
 struct ActiveWorkoutSessionView: View {
@@ -12,6 +31,13 @@ struct ActiveWorkoutSessionView: View {
     @State private var reorder = ExerciseReorder()
     @State private var addingExercises = false
     @State private var editingNumbers = false
+    @State private var numberNavigation = WorkoutNumberNavigation()
+
+    private var numberFieldIDs: [String] {
+        sessionManager.exercises.flatMap { exercise in
+            exercise.sets.flatMap { ["\($0.id)-weight", "\($0.id)-reps"] }
+        }
+    }
 
     /// Своя тренировка вне программы — в неё можно добавлять упражнения по ходу.
     private var isFree: Bool { workout.week == ProgramProfile.freeWeek }
@@ -38,6 +64,10 @@ struct ActiveWorkoutSessionView: View {
                     .onChange(of: reorder.draggingID) { _, id in
                         guard let id else { return }
                         withAnimation(Motion.sheet) { proxy.scrollTo(id, anchor: .center) }
+                    }
+                    .onChange(of: numberNavigation.active) { _, field in
+                        guard let field else { return }
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo(field, anchor: .center) }
                     }
                 }
                 .background(Color.canvas.ignoresSafeArea())
@@ -87,6 +117,18 @@ struct ActiveWorkoutSessionView: View {
                 Button(L("2.5 мин (02:30)")) { sessionManager.setRestDuration(150) }
                 Button(L("3 мин (03:00)")) { sessionManager.setRestDuration(180) }
                 Button(L("4 мин (04:00)")) { sessionManager.setRestDuration(240) }
+            }
+        }
+        .environment(numberNavigation)
+        .onChange(of: numberFieldIDs, initial: true) { _, fields in
+            numberNavigation.order = fields
+            if let active = numberNavigation.active, !fields.contains(active) { dismissNumberKeyboard() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { notification in
+            guard let field = notification.object as? UITextField,
+                  field.keyboardType == .decimalPad || field.keyboardType == .numberPad else { return }
+            DispatchQueue.main.async { [weak field] in
+                if field?.isFirstResponder == true { field?.selectAll(nil) }
             }
         }
     }
@@ -155,7 +197,12 @@ struct ActiveWorkoutSessionView: View {
                 .buttonStyle(.pressable)
                 .accessibilityLabel(L("Свернуть тренировку"))
 
-                SessionClock(size: 26)
+                if editingNumbers {
+                    HStack(spacing: 0) {
+                        numberArrow("chevron.up", delta: -1, label: "Предыдущее поле")
+                        numberArrow("chevron.down", delta: 1, label: "Следующее поле")
+                    }
+                } else { SessionClock(size: 26) }
             }
         }
 
@@ -197,6 +244,14 @@ struct ActiveWorkoutSessionView: View {
     }
 
     // MARK: - Плашка рекорда
+
+    private func numberArrow(_ icon: String, delta: Int, label: String) -> some View {
+        Button { numberNavigation.move(delta) } label: {
+            Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 44, height: 44)
+        }
+        .disabled(!numberNavigation.canMove(delta))
+        .accessibilityLabel(L(label))
+    }
 
     @ViewBuilder
     private var recordBanner: some View {
@@ -774,6 +829,7 @@ private struct SetRowView: View {
     let profile: ProgramProfile
 
     @Environment(RestTimer.self) private var restTimer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var manager: WorkoutSessionManager { .shared }
 
     /// Насколько строку смахнули влево (≤ 0) и ширина строки.
@@ -804,44 +860,60 @@ private struct SetRowView: View {
     }
 
     private var rowContent: some View {
-        HStack(spacing: 8) {
-            numberMenu
-
-            // «БЫЛО»: нажал — подставилось то, что было в прошлый раз.
-            Button {
-                withAnimation(Motion.snappy) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
-            } label: {
-                Text(set.previousText)
-                    .font(.system(size: 12, weight: .medium, design: Theme.fontDesign))
-                    .foregroundStyle(Color.ink.opacity(set.previous == nil ? 0.25 : 0.45))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: 62, height: 44)
-                    .contentShape(Rectangle())
+        Group {
+            if (rowWidth > 0 && rowWidth < 300) || dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 8) {
+                    HStack(spacing: 12) { numberMenu; previousButton; Spacer(); checkButton }
+                    HStack(spacing: 8) {
+                        VStack { Text(L("Вес, кг")).font(.caption).foregroundStyle(.secondary); weightInput }
+                        VStack { Text(L("Повторы")).font(.caption).foregroundStyle(.secondary); repsInput }
+                    }
+                }
+            } else {
+                HStack(spacing: 8) { numberMenu; previousButton; weightInput; repsInput; checkButton }
             }
-            .buttonStyle(.pressable)
-            .disabled(set.previous == nil)
-            .accessibilityLabel(set.previous == nil ? L("Прошлого раза нет") : L("Подставить прошлый раз: \(set.previousText)"))
+        }
+    }
 
-            SetNumberField(
-                value: set.weight,
-                isDecimal: true,
-                isDone: set.isDone,
-                accessibilityName: "Вес, подход \(position + 1)"
-            ) { value in
-                manager.setWeight(value, exIdx: exerciseIndex, sIdx: position, profile: profile)
-            }
+    private var previousButton: some View {
+        // «БЫЛО»: нажал — подставилось то, что было в прошлый раз.
+        Button {
+            withAnimation(Motion.snappy) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
+        } label: {
+            Text(set.previousText)
+                .font(.system(size: 12, weight: .medium, design: Theme.fontDesign))
+                .foregroundStyle(Color.ink.opacity(set.previous == nil ? 0.25 : 0.45))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 62, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .disabled(set.previous == nil)
+        .accessibilityLabel(set.previous == nil ? L("Прошлого раза нет") : L("Подставить прошлый раз: \(set.previousText)"))
+    }
 
-            SetNumberField(
-                value: Double(set.reps),
-                isDecimal: false,
-                isDone: set.isDone,
-                accessibilityName: "Повторы, подход \(position + 1)"
-            ) { value in
-                manager.setReps(Int(value), exIdx: exerciseIndex, sIdx: position, profile: profile)
-            }
+    private var weightInput: some View {
+        SetNumberField(
+            fieldID: "\(set.id)-weight",
+            value: set.weight,
+            isDecimal: true,
+            isDone: set.isDone,
+            accessibilityName: "Вес, подход \(position + 1)"
+        ) { value in
+            manager.setWeight(value, exIdx: exerciseIndex, sIdx: position, profile: profile)
+        }
+    }
 
-            checkButton
+    private var repsInput: some View {
+        SetNumberField(
+            fieldID: "\(set.id)-reps",
+            value: Double(set.reps),
+            isDecimal: false,
+            isDone: set.isDone,
+            accessibilityName: "Повторы, подход \(position + 1)"
+        ) { value in
+            manager.setReps(Int(value), exIdx: exerciseIndex, sIdx: position, profile: profile)
         }
     }
 
@@ -1196,6 +1268,8 @@ private struct WarmUpRow: View {
 /// поле сразу заполнялось бы старым числом и вписать новое было нельзя.
 /// В модель уходит каждое число, которое удалось разобрать.
 private struct SetNumberField: View {
+    @Environment(WorkoutNumberNavigation.self) private var navigation
+    let fieldID: String
     let value: Double
     let isDecimal: Bool
     let isDone: Bool
@@ -1218,7 +1292,7 @@ private struct SetNumberField: View {
         }))
             .keyboardType(isDecimal ? .decimalPad : .numberPad)
             .multilineTextAlignment(.center)
-            .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+            .font(.body.weight(.bold))
             .monospacedDigit()
             .foregroundStyle(isDone || focused ? Color.ink : Color.ink.opacity(0.6))
             .focused($focused)
@@ -1228,6 +1302,10 @@ private struct SetNumberField: View {
             .overlay(shape.strokeBorder(Theme.accent, lineWidth: 1.5).opacity(focused ? 1 : 0))
             .animation(.easeOut(duration: 0.15), value: focused)
             .accessibilityLabel(accessibilityName)
+            .id(fieldID)
+            .onChange(of: navigation.request) { _, request in
+                if request?.field == fieldID { focused = true }
+            }
             .onAppear { text = Self.format(value, decimal: isDecimal) }
             .onChange(of: value) { _, newValue in
                 if !focused { text = Self.format(newValue, decimal: isDecimal) }
@@ -1236,6 +1314,8 @@ private struct SetNumberField: View {
                 if let parsed = Self.parse(newText, decimal: isDecimal), parsed != value { onCommit(parsed) }
             }
             .onChange(of: focused) { _, isFocused in
+                if isFocused { navigation.active = fieldID }
+                else if navigation.active == fieldID { navigation.active = nil }
                 // Ушли из поля пустым — показываем то, что в модели.
                 if !isFocused { text = Self.format(value, decimal: isDecimal) }
             }

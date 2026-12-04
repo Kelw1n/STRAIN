@@ -1,7 +1,10 @@
 package com.texasprogram.app.ui
 
 import com.texasprogram.app.model.parseTrainingNumber
+import com.texasprogram.app.model.restrictedPlanEdits
+import com.texasprogram.app.model.hasSamePlanSettings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +28,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,14 +73,82 @@ data class ExerciseDraft(
 /// Настройка одного дня программы: нажать на любое упражнение для правки/удаления или добавить своё.
 @Composable
 fun DayCustomizeScreen(
-    profile: ProgramProfile,
+    sourceProfile: ProgramProfile,
     week: Int,
     dayNumber: Int,
     onUpdate: (ProgramProfile) -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    closeRequest: Int = 0,
+    onClose: () -> Unit = {}
 ) {
-    var scope by remember { mutableStateOf(PlanEditScope.EVERY_WEEK) }
-    var draft by remember { mutableStateOf<ExerciseDraft?>(null) }
+    var profile by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(sourceProfile) }
+    var baseline by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(sourceProfile.planEdits) }
+    var undoHistory by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<List<List<PlanEdit>>>(emptyList()) }
+    var savedUndo by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<List<PlanEdit>?>(null) }
+    var reviewing by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(false) }
+    var confirmingExit by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(false) }
+    var saveError by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<String?>(null) }
+    var scope by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(PlanEditScope.EVERY_WEEK) }
+    var draft by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<ExerciseDraft?>(null) }
+    val changed = profile.planEdits != baseline
+    val canCommit = sourceProfile.planEdits == baseline && sourceProfile.completedDayKeys == profile.completedDayKeys &&
+        sourceProfile.hasSamePlanSettings(profile)
+
+    fun updateDraft(candidate: ProgramProfile) {
+        val edits = sourceProfile.restrictedPlanEdits(profile.planEdits, candidate.planEdits, week, dayNumber, scope)
+        if (edits == profile.planEdits) return
+        undoHistory = undoHistory + listOf(profile.planEdits)
+        // Existing mutators may clean up set logs. A plan draft changes only planEdits.
+        profile = profile.copy(planEdits = edits)
+    }
+
+    fun requestClose() {
+        when {
+            reviewing -> reviewing = false
+            draft != null -> draft = null
+            changed -> confirmingExit = true
+            else -> onClose()
+        }
+    }
+    BackHandler { requestClose() }
+    LaunchedEffect(closeRequest) { if (closeRequest > 0) requestClose() }
+
+    if (confirmingExit) AlertDialog(
+        onDismissRequest = { confirmingExit = false },
+        title = { Text("Закрыть без сохранения?") },
+        text = { Text("Черновик изменений будет удалён. Сохранённая программа останется прежней.") },
+        confirmButton = { TextButton(onClick = onClose) { Text("Удалить черновик", color = Theme.record) } },
+        dismissButton = { TextButton(onClick = { confirmingExit = false }) { Text("Продолжить") } }
+    )
+    if (saveError != null) AlertDialog(
+        onDismissRequest = { saveError = null }, title = { Text("План изменился") },
+        text = { Text(saveError.orEmpty()) },
+        confirmButton = { TextButton(onClick = { saveError = null }) { Text("Понятно") } }
+    )
+
+    val comparisons = remember(profile.planEdits, sourceProfile) {
+        val before = sourceProfile.workoutPlan
+        profile.workoutPlan.weeks.mapNotNull { item ->
+            val old = before.weeks.firstOrNull { it.number == item.number }?.days?.firstOrNull { it.number == dayNumber }?.exercises.orEmpty()
+            val next = item.days.firstOrNull { it.number == dayNumber }?.exercises.orEmpty()
+            if (old == next) null else Triple(item.number, old, next)
+        }
+    }
+    if (reviewing) {
+        DayPlanReview(comparisons, contentPadding, onBack = { reviewing = false }, onSave = {
+            if (!canCommit) {
+                reviewing = false
+                saveError = "План изменился на другом экране. Закрой редактор и открой его заново — черновик не перезапишет новые данные."
+            } else {
+                savedUndo = sourceProfile.planEdits
+                onUpdate(sourceProfile.copy(planEdits = profile.planEdits))
+                baseline = profile.planEdits
+                undoHistory = emptyList()
+                reviewing = false
+            }
+        })
+        return
+    }
 
     val generated = profile.generatedExercises(week, dayNumber)
     val dayEdits = profile.edits(week, dayNumber)
@@ -91,7 +165,7 @@ fun DayCustomizeScreen(
                 if (value.trimmedName.isNotEmpty()) {
                     val target = value.target
                     if (target != null) {
-                        onUpdate(
+                        updateDraft(
                             profile.replaceExercise(
                                 target, value.trimmedName, value.sets, value.reps,
                                 value.kilograms, value.load, week, dayNumber, scope
@@ -100,14 +174,14 @@ fun DayCustomizeScreen(
                     } else if (value.existingEdit != null) {
                         // Редактирование уже добавленного упражнения: заменяем старый edit на новый
                         val withoutOld = profile.removeEdit(value.existingEdit)
-                        onUpdate(
+                        updateDraft(
                             withoutOld.addExercise(
                                 value.trimmedName, value.sets, value.reps,
                                 value.kilograms, value.load, week, dayNumber, scope
                             )
                         )
                     } else {
-                        onUpdate(
+                        updateDraft(
                             profile.addExercise(
                                 value.trimmedName, value.sets, value.reps,
                                 value.kilograms, value.load, week, dayNumber, scope
@@ -121,15 +195,15 @@ fun DayCustomizeScreen(
                 val target = current.target
                 val edit = current.existingEdit
                 if (edit != null) {
-                    onUpdate(profile.removeEdit(edit))
+                    updateDraft(profile.removeEdit(edit))
                 } else if (target != null) {
-                    onUpdate(profile.hideExercise(target, week, dayNumber, scope))
+                    updateDraft(profile.hideExercise(target, week, dayNumber, scope))
                 }
                 draft = null
             },
             onReset = if (current.existingEdit != null) {
                 {
-                    onUpdate(profile.removeEdit(current.existingEdit))
+                    updateDraft(profile.removeEdit(current.existingEdit))
                     draft = null
                 }
             } else null
@@ -143,6 +217,33 @@ fun DayCustomizeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "title") { ScreenTitle("Настройка упражнений") }
+
+        item(key = "draft") {
+            CardView {
+                Text("Неделя $week · День $dayNumber", color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Изменения пока в черновике. Перед сохранением покажем результат для следующих тренировок.", color = Theme.textSecondary, fontSize = 14.sp)
+                if (undoHistory.isNotEmpty()) SecondaryButton("Отменить последнюю правку", icon = Icons.Filled.Undo) {
+                    profile = profile.copy(planEdits = undoHistory.last())
+                    undoHistory = undoHistory.dropLast(1)
+                }
+                if (savedUndo != null && !changed) SecondaryButton("Отменить сохранение", icon = Icons.Filled.Undo) {
+                    if (!canCommit) saveError = "План уже изменился. Открой редактор заново, чтобы не потерять новые правки."
+                    else savedUndo?.let { previous ->
+                        onUpdate(sourceProfile.copy(planEdits = previous))
+                        profile = profile.copy(planEdits = previous)
+                        baseline = previous
+                        savedUndo = null
+                    }
+                }
+                GradientButton("Просмотреть изменения", enabled = changed && comparisons.isNotEmpty()) { reviewing = true }
+            }
+        }
+        if (sourceProfile.isCompleted(week, dayNumber)) {
+            item(key = "completed") {
+                CardView { Text("Тренировка завершена. Для изменения программы открой следующий незавершённый день.", color = Theme.warning, fontSize = 16.sp) }
+            }
+            return@LazyColumn
+        }
 
         item(key = "scope") {
             CardView(Modifier.appearIn(0)) {
@@ -167,7 +268,7 @@ fun DayCustomizeScreen(
                             draft = ExerciseDraft(
                                 target = exercise,
                                 existingEdit = currentEdit,
-                                name = currentEdit?.name ?: exercise.name,
+                                name = currentEdit?.name?.takeIf { it.isNotBlank() } ?: exercise.name,
                                 sets = currentEdit?.sets ?: exercise.sets.coerceAtLeast(1),
                                 reps = currentEdit?.reps ?: exercise.reps,
                                 weightText = currentEdit?.kilograms?.let { formatWeight(it) } ?: weightText(exercise),
@@ -215,7 +316,7 @@ fun DayCustomizeScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         IconAction(Icons.Filled.Delete, "Удалить", Theme.record) {
-                            onUpdate(profile.removeEdit(edit))
+                            updateDraft(profile.removeEdit(edit))
                         }
                     }
                 }
@@ -229,7 +330,7 @@ fun DayCustomizeScreen(
             item(key = "reset") {
                 CardView(Modifier.appearIn(3)) {
                     SecondaryButton("Вернуть день как было", icon = Icons.Filled.Undo, tint = Theme.record) {
-                        onUpdate(profile.removeEdits(week, dayNumber))
+                        updateDraft(profile.removeEdits(week, dayNumber))
                     }
                     Text(
                         "Уберёт все правки этого дня и вернёт оригинальные упражнения программы.",
@@ -238,6 +339,42 @@ fun DayCustomizeScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DayPlanReview(
+    comparisons: List<Triple<Int, List<ExercisePrescription>, List<ExercisePrescription>>>,
+    contentPadding: PaddingValues, onBack: () -> Unit, onSave: () -> Unit
+) {
+    LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item(key = "title") { ScreenTitle("Изменения плана") }
+        item(key = "summary") {
+            Text("Изменится тренировок: ${comparisons.size}. Записанные подходы и завершённые дни сохранятся.", color = Theme.textSecondary, fontSize = 15.sp)
+            SecondaryButton("Назад к редактированию", onClick = onBack)
+        }
+        items(comparisons.size, key = { comparisons[it].first }) { index ->
+            val (week, before, after) = comparisons[index]
+            CardView {
+                Text("Неделя $week", color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Было", color = Theme.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                PlanExerciseSummary(before)
+                Text("Станет", color = Theme.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                PlanExerciseSummary(after)
+            }
+        }
+        item(key = "save") { GradientButton("Сохранить в план", enabled = comparisons.isNotEmpty(), onClick = onSave) }
+    }
+}
+
+@Composable
+private fun PlanExerciseSummary(exercises: List<ExercisePrescription>) {
+    if (exercises.isEmpty()) Text("Нет упражнений", color = Theme.textSecondary)
+    exercises.forEach { exercise ->
+        Column {
+            Text(exercise.name, color = Theme.ink, fontSize = 16.sp)
+            Text(subtitle(exercise), color = Theme.textSecondary, fontSize = 13.sp)
         }
     }
 }
@@ -259,7 +396,7 @@ private fun ProgramExerciseRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                edit?.name ?: exercise.name,
+                edit?.name?.takeIf { it.isNotBlank() } ?: exercise.name,
                 color = if (hidden) Theme.textTertiary else Theme.textPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,

@@ -36,6 +36,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -108,6 +109,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1225,47 +1230,57 @@ private fun SetRowContent(
     highlighted: Boolean,
     actions: SessionActions
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        SetNumber(set, position, exIndex, isCurrent, canDelete, highlighted, actions)
-
-        // «БЫЛО»: нажал — подставилось то, что было в прошлый раз.
-        Box(
-            Modifier
-                .width(62.dp)
-                .height(44.dp)
-                .pressable(enabled = set.previous != null) { actions.previous(exIndex, position) }
-                .clip(RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = set.previousText,
-                color = Theme.ink.copy(alpha = if (set.previous == null) 0.25f else 0.45f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Clip
-            )
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 300.dp || density.fontScale > 1.3f
+        if (compact) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SetNumber(set, position, exIndex, isCurrent, canDelete, highlighted, actions)
+                    PreviousSetButton(set, exIndex, position, actions)
+                    Spacer(Modifier.weight(1f))
+                    CheckButton(done = set.isDone) { actions.toggle(exIndex, position) }
+                }
+                SetInputPair(set, exIndex, position, actions, showLabels = true)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SetNumber(set, position, exIndex, isCurrent, canDelete, highlighted, actions)
+                PreviousSetButton(set, exIndex, position, actions)
+                SetInputPair(set, exIndex, position, actions, Modifier.weight(1f))
+                CheckButton(done = set.isDone) { actions.toggle(exIndex, position) }
+            }
         }
+    }
+}
 
-        SetNumberField(
-            value = set.weight,
-            decimal = true,
-            isDone = set.isDone,
-            modifier = Modifier.weight(1f)
-        ) { value -> actions.weight(exIndex, position, value) }
+@Composable
+private fun PreviousSetButton(set: ActiveSetState, exIndex: Int, position: Int, actions: SessionActions) {
+    Box(Modifier.width(62.dp).heightIn(min = 48.dp)
+        .pressable(enabled = set.previous != null) { actions.previous(exIndex, position) }
+        .clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Text(set.previousText, color = Theme.ink.copy(alpha = if (set.previous == null) 0.25f else 0.45f),
+            fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Clip)
+    }
+}
 
-        SetNumberField(
-            value = set.reps.toDouble(),
-            decimal = false,
-            isDone = set.isDone,
-            modifier = Modifier.weight(1f)
-        ) { value -> actions.reps(exIndex, position, value.toInt()) }
-
-        CheckButton(done = set.isDone) { actions.toggle(exIndex, position) }
+@Composable
+private fun SetInputPair(set: ActiveSetState, exIndex: Int, position: Int, actions: SessionActions,
+    modifier: Modifier = Modifier, showLabels: Boolean = false) {
+    val repsFocus = remember(set.id) { FocusRequester() }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            if (showLabels) Text("Вес, кг", color = Theme.textSecondary, fontSize = 13.sp)
+            SetNumberField(value = set.weight, decimal = true, isDone = set.isDone,
+                label = "Вес, подход ${position + 1}", nextFocus = repsFocus, modifier = Modifier.fillMaxWidth()
+            ) { actions.weight(exIndex, position, it) }
+        }
+        Column(Modifier.weight(1f)) {
+            if (showLabels) Text("Повторы", color = Theme.textSecondary, fontSize = 13.sp)
+            SetNumberField(value = set.reps.toDouble(), decimal = false, isDone = set.isDone,
+                label = "Повторы, подход ${position + 1}", focus = repsFocus, modifier = Modifier.fillMaxWidth()
+            ) { actions.reps(exIndex, position, it.toInt()) }
+        }
     }
 }
 
@@ -1529,6 +1544,9 @@ private fun SetNumberField(
     value: Double,
     decimal: Boolean,
     isDone: Boolean,
+    label: String,
+    nextFocus: FocusRequester? = null,
+    focus: FocusRequester? = null,
     modifier: Modifier = Modifier,
     onCommit: (Double) -> Unit
 ) {
@@ -1568,15 +1586,18 @@ private fun SetNumberField(
         ),
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
-            imeAction = ImeAction.Done
+            imeAction = if (nextFocus != null) ImeAction.Next else ImeAction.Done
         ),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        keyboardActions = KeyboardActions(onNext = { nextFocus?.requestFocus() }, onDone = { focusManager.clearFocus() }),
         cursorBrush = SolidColor(Theme.accent),
         modifier = modifier
-            .height(44.dp)
+            .heightIn(min = 48.dp)
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .semantics { contentDescription = label }
             .background(if (focused) FieldFocused else FieldColor, shape)
             .border(1.5.dp, if (focused) Theme.accent else Color.Transparent, shape)
             .onFocusChanged { state ->
+                if (!focused && state.isFocused) text = text.copy(selection = TextRange(0, text.text.length))
                 if (focused && !state.isFocused) {
                     // Ушли из поля пустым — показываем то, что в модели.
                     val formatted = formatNumber(currentValue, decimal)
@@ -1585,7 +1606,7 @@ private fun SetNumberField(
                 focused = state.isFocused
             },
         decorationBox = { inner ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { inner() }
+            Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) { inner() }
         }
     )
 }

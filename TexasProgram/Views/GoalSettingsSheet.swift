@@ -13,6 +13,7 @@ struct GoalSettingsSheet: View {
     @State private var ownTimes = false
     @State private var dayTimes: [Int: Date] = [:]
     @State private var offsets: Set<Int> = [0]
+    @ScaledMetric(relativeTo: .body) private var weekdayWidth = 44
 
     // Дни недели с понедельника: ПН(2) … СБ(7), ВС(1).
     private let weekdaysList: [(label: String, index: Int)] = [
@@ -32,7 +33,7 @@ struct GoalSettingsSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         sectionTitle("ДНИ ТРЕНИРОВОК")
 
-                        HStack(spacing: 8) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: weekdayWidth), spacing: 8)], spacing: 8) {
                             ForEach(weekdaysList, id: \.index) { item in
                                 let isSelected = selectedDays.contains(item.index)
                                 Button {
@@ -44,16 +45,17 @@ struct GoalSettingsSheet: View {
                                     }
                                 } label: {
                                     Text(item.label)
-                                        .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                                        .font(.subheadline.weight(.bold))
                                         .foregroundStyle(isSelected ? .ink : Color.ink.opacity(0.65))
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 48)
+                                        .frame(minHeight: weekdayWidth)
                                         .background(
                                             Circle()
                                                 .fill(isSelected ? Theme.accent : Color.tone(0.16))
                                         )
                                 }
                                 .buttonStyle(.pressable)
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
 

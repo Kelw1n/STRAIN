@@ -16,10 +16,12 @@ struct StreakCalendarSheet: View {
         let trainingWeekdays = Set(profile.weekdays)
         let isCurrentMonth = calendar.isDate(month, equalTo: today, toGranularity: .month)
 
+        ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
                 Text(Self.monthTitle(month, calendar: calendar))
-                    .font(.system(size: 26, weight: .heavy, design: Theme.fontDesign))
+                    .font(.title2.weight(.heavy))
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.ink)
                     .contentTransition(.opacity)
                 Spacer()
@@ -27,9 +29,16 @@ struct StreakCalendarSheet: View {
                 arrow("chevron.right", label: "Следующий месяц", enabled: !isCurrentMonth) { shift(1) }
             }
 
-            HStack(spacing: 40) {
+            ViewThatFits(in: .horizontal) {
+            HStack(spacing: 24) {
                 stat("Твоя серия", "\(streak.weeks) \(RuPlural.word(streak.weeks, "неделя", "недели", "недель"))")
                 stat("Тренировок в серии", "\(streak.workouts)")
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 16) {
+                stat("Твоя серия", "\(streak.weeks) \(RuPlural.word(streak.weeks, "неделя", "недели", "недель"))")
+                stat("Тренировок в серии", "\(streak.workouts)")
+            }
             }
 
             VStack(spacing: 10) {
@@ -64,14 +73,15 @@ struct StreakCalendarSheet: View {
             Spacer(minLength: 0)
 
             Text(L("Неделя засчитана, если в ней была хотя бы одна тренировка. Начатая неделя серию не обрывает: у тебя есть время до воскресенья."))
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 22)
         .padding(.top, 28)
         .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        }
         .background(Color.tone(0.07).ignoresSafeArea())
         .navigationTitle(L("Серия активности"))
         .navigationBarTitleDisplayMode(.inline)
@@ -86,10 +96,10 @@ struct StreakCalendarSheet: View {
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.ink.opacity(0.55))
             Text(value)
-                .font(.system(size: 24, weight: .heavy, design: Theme.fontDesign))
+                .font(.title2.weight(.heavy))
                 .foregroundStyle(.ink)
                 .contentTransition(.numericText())
         }

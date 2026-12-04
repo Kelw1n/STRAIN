@@ -9,7 +9,16 @@ struct ExerciseHistoryView: View {
     @Bindable var profile: ProgramProfile
     let name: String
 
-    private var points: [ExerciseHistoryPoint] { profile.fullHistory(forExerciseNamed: name) }
+    var body: some View {
+        // Build history once. Summary, chart and lazy rows share the same result.
+        ExerciseHistoryContent(profile: profile, name: name, points: profile.fullHistory(forExerciseNamed: name))
+    }
+}
+
+private struct ExerciseHistoryContent: View {
+    @Bindable var profile: ProgramProfile
+    let name: String
+    let points: [ExerciseHistoryPoint]
 
     var body: some View {
         ScrollView {
