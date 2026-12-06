@@ -273,7 +273,7 @@ struct DayCustomizeView: View {
                 }
                 .buttonStyle(PressableStyle(scale: 0.985))
                 .swipeActions {
-                    Button(role: .destructive) { profile.removeEdit(item) } label: {
+                    Button(role: .destructive) { change { profile.removeEdit(item) } } label: {
                         Label(L("Удалить"), systemImage: "trash")
                     }
                 }
@@ -477,10 +477,13 @@ struct DayCustomizeView: View {
     }
 
     private func deleteDraft(_ value: ExerciseDraft) {
-        if let existing = value.existingEdit {
-            profile.removeEdit(existing)
-        } else if let target = value.target {
+        if let target = value.target {
+            if let existing = value.existingEdit {
+                profile.removeEdit(existing)
+            }
             profile.hideExercise(target, week: week, day: day.number, scope: scope)
+        } else if let existing = value.existingEdit {
+            profile.removeEdit(existing)
         }
     }
 
@@ -514,8 +517,6 @@ private struct ExerciseFormView: View {
     let onSave: (ExerciseDraft) -> Void
     let onDelete: (() -> Void)?
 
-    @Environment(\.dismiss) private var dismiss
-
     private var isReplacing: Bool { draft.target != nil }
 
     var body: some View {
@@ -542,7 +543,6 @@ private struct ExerciseFormView: View {
             Section {
                 Button {
                     onSave(draft)
-                    dismiss()
                 } label: {
                     HStack {
                         Spacer()
@@ -563,7 +563,6 @@ private struct ExerciseFormView: View {
                 Section {
                     Button(role: .destructive) {
                         onDelete?()
-                        dismiss()
                     } label: {
                         HStack {
                             Spacer()

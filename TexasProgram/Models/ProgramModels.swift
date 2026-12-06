@@ -593,6 +593,11 @@ final class ProgramProfile {
     /// Максимумы приходят снаружи: основная программа считается от свежего
     /// пятиповторного теста, а не от пересчёта прошлого результата.
     func startNewCycle(squat: Double, bench: Double, deadlift: Double, now: Date = Date()) {
+        var names = pastExerciseNames ?? [:]
+        for exercise in workoutPlan.weeks.flatMap(\.days).flatMap(\.exercises) where exercise.id != exercise.name {
+            names[exercise.id] = exercise.name
+        }
+        if !names.isEmpty { pastExerciseNames = names }
         for index in skipped.indices where skipped[index].cycleNumber == nil && belongsToCurrentCycle(skipped[index]) {
             skipped[index].cycleNumber = cycleNumber
         }

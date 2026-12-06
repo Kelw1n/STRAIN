@@ -88,7 +88,7 @@ function sendMedia(req, res, row) {
     res.status(206).set('Content-Range', `bytes ${start}-${end}/${bytes.length}`).send(bytes.subarray(start, end + 1));
 }
 function badgePositions(value, selected, strict = false) {
-    const result = {};
+    const result = Object.create(null);
     const invalid = () => { if (strict) throw new Error('Неверное положение награды'); };
     if (!value || typeof value !== 'object' || Array.isArray(value)) { invalid(); return result; }
     const allowed = new Set(Array.isArray(selected) ? selected : []);

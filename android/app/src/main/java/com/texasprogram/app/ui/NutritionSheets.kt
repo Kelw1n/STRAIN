@@ -15,12 +15,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -37,7 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,6 +50,7 @@ import com.texasprogram.app.model.Nutrients
 import com.texasprogram.app.model.newNutritionId
 import com.texasprogram.app.model.roundHalfUp
 import com.texasprogram.app.service.FoodRecognizer
+import com.texasprogram.app.service.L
 import com.texasprogram.app.service.RecognizedFood
 import com.texasprogram.app.service.RecognizedMeal
 import kotlinx.coroutines.CancellationException
@@ -572,11 +570,11 @@ fun GeminiKeySheet(
             finally { checking = false }
         }
     }
-    NutritionSheet(title = "ИИ и API", onDismiss = onDismiss, action = "Готово", onAction = { close -> if (!checking) close() }) {
+    NutritionSheet(title = "ИИ и API", onDismiss = onDismiss, leading = null, action = "Готово", onAction = { close -> if (!checking) close() }) {
         NutritionCard {
             NutritionCaption("Источник ИИ")
             choices.forEach { (value, label) ->
-                SecondaryButton((if (mode == value) "✓ " else "") + label, enabled = !checking) {
+                SecondaryButton((if (mode == value) "✓ " else "") + L(label), enabled = !checking) {
                     GeminiKeyStore.setMode(context, value); mode = value
                     key = ""; saved = GeminiKeyStore.savedKey(context) != null; message = null
                 }
@@ -600,13 +598,5 @@ fun GeminiKeySheet(
             }
         } else Text("ИИ выключен. Для включения выбери ИИ STRAIN или свой ключ.", color = Theme.textSecondary)
         message?.let { Text(it, color = Theme.warning) }
-    }
-}
-
-@Composable
-private fun KeyInstruction(number: Int, text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("$number.", color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text(text, color = Theme.ink.copy(alpha = 0.75f), fontSize = 14.sp, modifier = Modifier.weight(1f))
     }
 }

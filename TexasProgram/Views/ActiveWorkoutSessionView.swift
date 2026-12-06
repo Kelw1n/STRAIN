@@ -1308,7 +1308,9 @@ private struct SetNumberField: View {
             }
             .onAppear { text = Self.format(value, decimal: isDecimal) }
             .onChange(of: value) { _, newValue in
-                if !focused { text = Self.format(newValue, decimal: isDecimal) }
+                if !focused || Self.parse(text, decimal: isDecimal) != newValue {
+                    text = Self.format(newValue, decimal: isDecimal)
+                }
             }
             .onChange(of: text) { _, newText in
                 if let parsed = Self.parse(newText, decimal: isDecimal), parsed != value { onCommit(parsed) }

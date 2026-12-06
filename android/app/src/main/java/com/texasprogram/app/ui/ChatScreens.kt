@@ -512,7 +512,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             }
     }
 
-    LaunchedEffect(messages.lastOrNull()?.key, otherTyping) {
+    LaunchedEffect(messages.lastOrNull()?.key, messages.size, older, otherTyping) {
         val last = messages.lastOrNull() ?: return@LaunchedEffect
         val initial = previousLastKey == null
         val ownMessage = last.key != previousLastKey && last.fromMe && messages.any { it.key == previousLastKey }

@@ -17,7 +17,7 @@ const isoWeek = (date) => {
 
 test('лента, профили, подписки, фото и комментарии', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
     const social = createSocial({ databaseUrl: url });
-    await social.pool().query('DROP TABLE IF EXISTS challenge_members, challenges, weekly_stats, messages, together, comments, likes, posts, images, voices, follows, users CASCADE');
+    await social.pool().query('DROP TABLE IF EXISTS post_moderation_log, post_moderator_grants, ai_usage, profile_media, challenge_members, challenges, weekly_stats, messages, together, comments, likes, posts, images, voices, follows, users CASCADE');
     await social.init();
 
     const app = express();

@@ -12,6 +12,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
     const waiting = [];
     const starts = [];
     const usage = new Map();
+    let pumpTimer = null;
     const failure = (status, message) => Object.assign(new Error(message), { status });
     async function model() {
         if (!process.env.STRAIN_AI_API_KEY) throw failure(503, 'Общий ИИ STRAIN пока не настроен. Можно выбрать свой ключ в настройках.');
@@ -37,17 +38,20 @@ function registerAI(router, { wrap, requireViewer, q }) {
         if (!Array.isArray(body?.contents) || !body.contents.length || body.contents.length > 20) throw failure(400, 'Неверный запрос ИИ');
         let size = 0, photos = 0;
         const result = [];
-        const instruction = body.systemInstruction?.parts?.map(p => p.text || '').join('\n') || '';
+        const rawParts = body.systemInstruction?.parts;
+        if (rawParts !== undefined && !Array.isArray(rawParts)) throw failure(400, 'Неверный запрос ИИ');
+        const instruction = (rawParts || []).map(p => (typeof p?.text === 'string' ? p.text : '')).join('\n');
         size += instruction.length;
         result.push({ role: 'system', content: instruction + '\nВерни только корректный JSON без Markdown, следуя запрошенной схеме.' });
         for (const turn of body.contents) {
-            if (!['user', 'model'].includes(turn.role) || !Array.isArray(turn.parts)) throw failure(400, 'Неверный запрос ИИ');
+            if (!turn || typeof turn !== 'object' || !['user', 'model'].includes(turn.role) || !Array.isArray(turn.parts)) throw failure(400, 'Неверный запрос ИИ');
             const content = [];
             for (const part of turn.parts) {
+                if (!part || typeof part !== 'object') continue;
                 if (typeof part.text === 'string') { size += part.text.length; content.push({ type: 'text', text: part.text }); }
                 const image = part.inline_data;
                 if (image) {
-                    if (turn.role !== 'user' || ++photos > 4 || image.mime_type !== 'image/jpeg' || typeof image.data !== 'string' || image.data.length > 3360000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(image.data)) throw failure(400, 'Фото слишком большое или не поддерживается');
+                    if (turn.role !== 'user' || ++photos > 4 || image.mime_type !== 'image/jpeg' || typeof image.data !== 'string' || image.data.length > 3360000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data)) throw failure(400, 'Фото слишком большое или не поддерживается');
                     content.push({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.data } });
                 }
             }
@@ -69,6 +73,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
         value.count++; value.last = now; usage.set(user, value);
     }
     async function slot(signal) {
+        if (signal.aborted) throw failure(408, 'Запрос отменён');
         if (waiting.length >= 12) throw failure(429, 'ИИ занят. Попробуй немного позже.');
         await new Promise((resolve, reject) => {
             const entry = { resolve, reject, signal };
@@ -88,7 +93,10 @@ function registerAI(router, { wrap, requireViewer, q }) {
             if (entry.signal.aborted) { entry.reject(failure(408, 'Запрос отменён')); continue; }
             active++; starts.push(Date.now()); entry.resolve();
         }
-        if (waiting.length && active < 3) setTimeout(pump, 1000).unref();
+        if (waiting.length && active < 3 && !pumpTimer) {
+            pumpTimer = setTimeout(() => { pumpTimer = null; pump(); }, 1000);
+            pumpTimer.unref();
+        }
     }
     router.get('/ai/status', wrap(async (req, res) => {
         try { res.json({ available: true, provider: 'RusAPIX', model: await model(), requiresAccount: true }); }
@@ -96,7 +104,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
     }));
     router.post('/ai/generate', wrap(async (req, res) => {
         const me = await requireViewer(req);
-        let acquired = false, reserved = false, delivered = false;
+        let acquired = false, reserved = false, delivered = false, sentUpstream = false, upstreamFailed = false;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 45000);
         res.on('close', () => { if (!res.writableEnded) controller.abort(); });
@@ -105,14 +113,21 @@ function registerAI(router, { wrap, requireViewer, q }) {
             const turns = messages(req.body);
             await take(me.id); reserved = true;
             await slot(controller.signal); acquired = true;
+            sentUpstream = true;
             const response = await fetch(base + '/chat/completions', {
                 method: 'POST', headers: { Authorization: 'Bearer ' + process.env.STRAIN_AI_API_KEY, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ model: selected, messages: turns, temperature: 0.2, max_tokens: Math.min(4096, Math.max(256, Number(req.body?.generationConfig?.maxOutputTokens) || 4096)), stream: false }), signal: controller.signal
             });
-            if (!response.ok) throw failure(response.status === 429 ? 429 : 503, response.status === 429 ? 'Лимит провайдера ИИ исчерпан. Попробуй позже или выбери свой ключ.' : 'Общий ИИ временно недоступен. Попробуй позже или выбери свой ключ.');
+            if (!response.ok) {
+                upstreamFailed = true;
+                throw failure(response.status === 429 ? 429 : 503, response.status === 429 ? 'Лимит провайдера ИИ исчерпан. Попробуй позже или выбери свой ключ.' : 'Общий ИИ временно недоступен. Попробуй позже или выбери свой ключ.');
+            }
             const reply = await response.json();
             const text = reply.choices?.[0]?.message?.content;
-            if (typeof text !== 'string' || !text.trim()) throw failure(502, 'ИИ не вернул ответ. Попробуй ещё раз.');
+            if (typeof text !== 'string' || !text.trim()) {
+                upstreamFailed = true;
+                throw failure(502, 'ИИ не вернул ответ. Попробуй ещё раз.');
+            }
             delivered = true;
             res.json({ candidates: [{ content: { parts: [{ text }] } }] });
         } catch (error) {
@@ -120,7 +135,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
         } finally {
             clearTimeout(timeout);
             if (acquired) { active--; pump(); }
-            if (reserved && !delivered) await q('UPDATE ai_usage SET requests = GREATEST(0, requests - 1) WHERE user_id = $1 AND day = CURRENT_DATE', [me.id]).catch(() => {});
+            if (reserved && !delivered && (!sentUpstream || upstreamFailed)) await q('UPDATE ai_usage SET requests = GREATEST(0, requests - 1) WHERE user_id = $1 AND day = CURRENT_DATE', [me.id]).catch(() => {});
         }
     }));
 }

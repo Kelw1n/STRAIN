@@ -198,7 +198,16 @@ class NutritionStore(private val directory: File) {
             encodeDefaults = true
         }
 
-        fun file(directory: File, profileId: String): File = File(directory, "$profileId.json")
+        private val safeIdPattern = Regex("^[A-Za-z0-9._-]+$")
+
+        private fun safeProfileName(profileId: String): String =
+            if (safeIdPattern.matches(profileId) && !profileId.contains("..")) profileId
+            else android.util.Base64.encodeToString(
+                profileId.toByteArray(Charsets.UTF_8),
+                android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+            )
+
+        fun file(directory: File, profileId: String): File = File(directory, "${safeProfileName(profileId)}.json")
 
         fun read(directory: File, profileId: String): NutritionData? = runCatching {
             readDiary(directory, profileId)

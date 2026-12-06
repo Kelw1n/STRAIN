@@ -26,6 +26,8 @@ Payload/
 .DS_Store
 Thumbs.db
 .agents/
+__pycache__/
+*.pyc
 
 # Сервер
 server/node_modules/

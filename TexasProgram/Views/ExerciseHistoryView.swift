@@ -96,11 +96,12 @@ private struct ExerciseHistoryContent: View {
 
     /// План линией, факт точками: видно и то, что назначено, и то, что вышло.
     private var chart: some View {
-        CardView {
-            Text(L(points.contains { $0.archiveKey != nil } ? "Вес по тренировкам" : "Вес по неделям")).font(.title3.weight(.bold))
+        let acrossCycles = points.contains { $0.archiveKey != nil }
+        return CardView {
+            Text(L(acrossCycles ? "Вес по тренировкам" : "Вес по неделям")).font(.title3.weight(.bold))
             Chart {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
-                    let position = points.contains { $0.archiveKey != nil } ? index + 1 : point.week
+                    let position = acrossCycles ? index + 1 : point.week
                     if let planned = point.planned {
                         LineMark(
                             x: .value("Тренировка", position),
@@ -129,9 +130,17 @@ private struct ExerciseHistoryContent: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: Array(Set(points.map(\.week))).sorted()) { value in
-                    AxisValueLabel {
-                        if let week = value.as(Int.self) { Text("\(week)").font(.caption2) }
+                if acrossCycles {
+                    AxisMarks(values: .automatic(desiredCount: min(points.count, 8))) { value in
+                        AxisValueLabel {
+                            if let session = value.as(Int.self) { Text("\(session)").font(.caption2) }
+                        }
+                    }
+                } else {
+                    AxisMarks(values: Array(Set(points.map(\.week))).sorted()) { value in
+                        AxisValueLabel {
+                            if let week = value.as(Int.self) { Text("\(week)").font(.caption2) }
+                        }
                     }
                 }
             }
@@ -253,7 +262,7 @@ struct ExerciseHistoryList: View {
     }
 
     private func subtitle(for name: String) -> String {
-        let points = profile.history(forExerciseNamed: name)
+        let points = profile.fullHistory(forExerciseNamed: name)
         guard let best = points.map(\.best).max() else { return "нет записей" }
         return "\(points.count) трен. · лучший \(WeightFormat.kilogramsPrecise(best))"
     }

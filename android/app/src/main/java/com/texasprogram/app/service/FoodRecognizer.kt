@@ -246,9 +246,14 @@ object FoodRecognizer {
         .retryOnConnectionFailure(false).build()
 
     private suspend fun bearer(method: String, url: String, key: String, body: String?): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
-        val request = Request.Builder().url(url)
-            .header("Authorization", "Bearer $key").header("Accept", "application/json")
-            .method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        val request = try {
+            Request.Builder().url(url)
+                .header("Authorization", "Bearer $key").header("Accept", "application/json")
+                .method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        } catch (e: IllegalArgumentException) {
+            if (continuation.isActive) continuation.resumeWithException(Failure.Network("Ключ содержит недопустимые символы."))
+            return@suspendCancellableCoroutine
+        }
         val client = if (method == "GET") bearerClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build() else bearerClient
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }

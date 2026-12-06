@@ -148,6 +148,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
     var responseJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var lastQuestion by remember { mutableStateOf<String?>(null) }
+    var lastReview by remember { mutableStateOf<String?>(null) }
     var showingKey by remember { mutableStateOf(false) }
     var hasKey by remember { mutableStateOf(GeminiKeyStore.load(context) != null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -173,6 +174,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
         error = null
         lastQuestion = question
         if (!retry) {
+            lastReview = review
             messages.add(CoachMessage(role = "user", text = question, reviewWeek = review))
             save()
         }
@@ -190,6 +192,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                 messages.add(CoachMessage(role = "coach", text = reply.text, actions = actions, reviewWeek = review))
                 save()
                 lastQuestion = null
+                lastReview = null
             } catch (e: CancellationException) {
                 error = "Запрос отменён. Можно повторить."
                 throw e
@@ -229,7 +232,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                     last.offset + last.size <= layout.viewportEndOffset + with(density) { 100.dp.roundToPx() }
             }
     }
-    LaunchedEffect(messages.lastOrNull()?.id, thinking, error, hasKey, historyLoaded) {
+    LaunchedEffect(messages.lastOrNull()?.id, messages.size, thinking, error, hasKey, historyLoaded) {
         if (!historyLoaded) return@LaunchedEffect
         val last = messages.lastOrNull()
         val initial = previousLastID == null
@@ -315,7 +318,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                                 color = Theme.accent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.pressable { ask(question, retry = true) }
+                                modifier = Modifier.pressable { ask(question, review = lastReview, retry = true) }
                             )
                         }
                     }

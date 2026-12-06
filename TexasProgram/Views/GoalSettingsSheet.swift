@@ -13,7 +13,7 @@ struct GoalSettingsSheet: View {
     @State private var ownTimes = false
     @State private var dayTimes: [Int: Date] = [:]
     @State private var offsets: Set<Int> = [0]
-    @ScaledMetric(relativeTo: .body) private var weekdayWidth = 44
+    @ScaledMetric(relativeTo: .body) private var weekdayWidth: CGFloat = 44
 
     // Дни недели с понедельника: ПН(2) … СБ(7), ВС(1).
     private let weekdaysList: [(label: String, index: Int)] = [

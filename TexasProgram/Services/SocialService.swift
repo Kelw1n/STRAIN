@@ -190,17 +190,39 @@ final class SocialService {
             request.httpBody = data
         }
 
-        let (body, response): (Data, URLResponse)
-        do {
-            (body, response) = try await session.data(for: request)
-        } catch {
-            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-            throw SocialError.offline
+        let attempts = method == "GET" ? 3 : 1
+        var lastBody = Data()
+        var lastStatus = 0
+        var lastFailedNetwork = false
+
+        for attempt in 1...attempts {
+            try Task.checkCancellation()
+            guard generation == accountGeneration else { throw CancellationError() }
+            if attempt > 1 {
+                try await Task.sleep(nanoseconds: UInt64(2 * (attempt - 1)) * 1_000_000_000)
+                try Task.checkCancellation()
+                guard generation == accountGeneration else { throw CancellationError() }
+            }
+            do {
+                let (data, response) = try await session.data(for: request)
+                try Task.checkCancellation()
+                guard generation == accountGeneration else { throw CancellationError() }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                lastBody = data
+                lastStatus = code
+                lastFailedNetwork = false
+                if method == "GET", [502, 503, 504].contains(code), attempt < attempts { continue }
+                break
+            } catch {
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                lastFailedNetwork = true
+                if attempt < attempts { continue }
+                throw SocialError.offline
+            }
         }
-        // Ни один ответ прошлого аккаунта не должен менять экраны и кэши нового.
-        try Task.checkCancellation()
-        guard generation == accountGeneration else { throw CancellationError() }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if lastFailedNetwork { throw SocialError.offline }
+        let body = lastBody
+        let status = lastStatus
         guard (200..<300).contains(status) else {
             let message = (try? JSONDecoder().decode(ErrorBody.self, from: body).error)
                 ?? (status == 503 ? "Сервер ленты ещё не настроен или перезапускается." : "Ошибка сервера (\(status))")

@@ -426,7 +426,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const { Pool } = require('pg');
         // Без connectionTimeoutMillis запрос при недоступной базе висит, пока
         // не оборвётся TCP, и держит телефон с крутилкой.
-        pool = new Pool({ connectionString: databaseUrl, max: 5, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 20_000 });
+        pool = new Pool({ connectionString: databaseUrl, max: 5, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 30_000 });
         pool.on('error', (error) => console.error('Postgres pool error:', error.message));
     }
 
@@ -549,9 +549,15 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             cover: row.cover_id,
             avatarMotion: row.avatar_motion || null,
             coverMotion: row.cover_motion || null,
-            featuredBadges: Array.isArray(row.featured_badges) ? row.featured_badges.filter(id => badgesOf(row.achievements).some(b => b.id === id && b.level > 0)).slice(0, 3) : [],
+            featuredBadges: (() => {
+                const earned = badgesOf(row.achievements);
+                return Array.isArray(row.featured_badges) ? row.featured_badges.filter(id => earned.some(b => b.id === id && b.level > 0)).slice(0, 3) : [];
+            })(),
             profileAccent: profileShowcase.accents.has(row.profile_accent) ? row.profile_accent : 'orange',
-            badgePositions: profileShowcase.badgePositions(row.badge_positions, row.featured_badges),
+            badgePositions: profileShowcase.badgePositions(
+                row.badge_positions,
+                Array.isArray(row.featured_badges) ? row.featured_badges.filter(id => badgesOf(row.achievements).some(b => b.id === id && b.level > 0)).slice(0, 3) : []
+            ),
             programs: programsOf(row.programs),
             achievements: badgesOf(row.achievements),
             records: recordsOf(row.records),
@@ -756,9 +762,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             if (!profileShowcase.accents.has(body.profileAccent)) throw new HttpError(400, 'Неизвестный цвет профиля');
             set('profile_accent', body.profileAccent);
         }
+        const nextAchievements = body.achievements !== undefined ? badgesOf(jsonLimited(body.achievements, 16_000, [])) : badgesOf(me.achievements);
         if (body.featuredBadges !== undefined) {
             if (!Array.isArray(body.featuredBadges) || body.featuredBadges.length > 3) throw new HttpError(400, 'Можно выбрать до трёх наград');
-            const earned = new Set(badgesOf(me.achievements).filter(b => b.level > 0).map(b => b.id));
+            const earned = new Set(nextAchievements.filter(b => b.level > 0).map(b => b.id));
             const chosen = [...new Set(body.featuredBadges)];
             if (chosen.some(id => typeof id !== 'string' || !earned.has(id))) throw new HttpError(400, 'Выбери награды из своих достижений');
             set('featured_badges', JSON.stringify(chosen));
@@ -770,7 +777,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             } catch (error) { throw new HttpError(400, error.message); }
         }
         if (body.programs !== undefined) set('programs', JSON.stringify(programsOf(jsonLimited(body.programs, 64_000, []))));
-        if (body.achievements !== undefined) set('achievements', JSON.stringify(badgesOf(jsonLimited(body.achievements, 16_000, []))), true);
+        if (body.achievements !== undefined) set('achievements', JSON.stringify(nextAchievements), true);
         if (body.heatmap !== undefined) set('heatmap', JSON.stringify(heatmapOf(body.heatmap)), true);
         if (body.records !== undefined) set('records', JSON.stringify(recordsOf(jsonLimited(body.records, 16_000, []))), true);
         if (stats !== undefined) set('stats', JSON.stringify(stats), true);
@@ -778,6 +785,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         params.push(me.id);
         const [updated] = await q(`UPDATE users SET ${sets.join(', ')} WHERE id = $${params.length} RETURNING *`, params);
         if (stats !== undefined) await rememberWeek(updated, updated.stats);
+        if (me.avatar_id && me.avatar_id !== updated.avatar_id) await dropImageIfUnused(me.avatar_id).catch(() => {});
+        if (me.cover_id && me.cover_id !== updated.cover_id) await dropImageIfUnused(me.cover_id).catch(() => {});
         const oldMotion = [me.avatar_motion, me.cover_motion].filter(Boolean);
         if (oldMotion.length) await q(`DELETE FROM profile_media m WHERE m.id = ANY($1)
             AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_motion = m.id OR u.cover_motion = m.id)`, [oldMotion]);
@@ -1003,10 +1012,12 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             ]
         );
         // Повтор той же публикации (обрыв связи после отправки) возвращает уже созданный пост.
-        const id = inserted[0]
-            ? inserted[0].id
-            : (await q('SELECT id FROM posts WHERE user_id = $1 AND client_id = $2', [me.id, clientId]))[0].id;
-        const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, id]);
+        const existing = inserted[0]
+            ? inserted[0]
+            : (await q('SELECT id FROM posts WHERE user_id = $1 AND client_id = $2', [me.id, clientId]))[0];
+        if (!existing) throw new HttpError(409, 'Публикация уже удалена');
+        const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, existing.id]);
+        if (!rows[0]) throw new HttpError(409, 'Публикация уже удалена');
         res.status(inserted[0] ? 201 : 200).json(postView(rows[0]));
     }));
 
@@ -1206,10 +1217,19 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     router.get('/chats', wrap(async (req, res) => {
         const me = await requireViewer(req);
         const rows = await q(
-            `SELECT DISTINCT ON (other) other, m.*
+            `SELECT DISTINCT ON (other) other, m.*,
+                    r.id AS reply_id, r.text AS reply_text, r.image AS reply_image, r.voice AS reply_voice,
+                    r.sender AS reply_sender, r.deleted_at IS NOT NULL AS reply_deleted,
+                    t.status AS t_status, t.created_at AS t_created, t.responded_at AS t_responded,
+                    t.inviter_done AS t_inviter_done, t.invitee_done AS t_invitee_done,
+                    v.duration_ms AS v_duration, v.waveform AS v_waveform, f.username AS forward_username
              FROM (SELECT *, CASE WHEN sender = $1 THEN recipient ELSE sender END AS other
                    FROM messages WHERE (sender = $1 OR recipient = $1) AND deleted_at IS NULL) m
-             ORDER BY other, created_at DESC`,
+             LEFT JOIN messages r ON r.id = m.reply_to
+             LEFT JOIN together t ON t.id = m.together
+             LEFT JOIN voices v ON v.id = m.voice
+             LEFT JOIN users f ON f.id = m.forward_from
+             ORDER BY other, m.created_at DESC, m.id DESC`,
             [me.id]
         );
         if (rows.length === 0) return res.json({ chats: [], unread: 0 });
@@ -1372,8 +1392,12 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         );
         typing.delete(`${me.id}:${other.id}`);
         // Повтор отправки после обрыва связи возвращает уже созданное сообщение.
-        const id = inserted[0] ? inserted[0].id : (await q('SELECT id FROM messages WHERE sender = $1 AND client_id = $2', [me.id, clientId]))[0].id;
-        const row = (await q(`${MESSAGE_SELECT} WHERE m.id = $1`, [id]))[0];
+        const existing = inserted[0]
+            ? inserted[0]
+            : (await q('SELECT id FROM messages WHERE sender = $1 AND client_id = $2', [me.id, clientId]))[0];
+        if (!existing) throw new HttpError(409, 'Сообщение уже удалено');
+        const row = (await q(`${MESSAGE_SELECT} WHERE m.id = $1`, [existing.id]))[0];
+        if (!row) throw new HttpError(409, 'Сообщение уже удалено');
         res.status(inserted[0] ? 201 : 200).json(messageView(row, me));
     }));
 

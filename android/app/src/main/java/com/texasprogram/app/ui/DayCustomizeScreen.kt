@@ -194,10 +194,12 @@ fun DayCustomizeScreen(
             onDelete = {
                 val target = current.target
                 val edit = current.existingEdit
-                if (edit != null) {
+                if (target != null) {
+                    var next = if (edit != null) profile.removeEdit(edit) else profile
+                    next = next.hideExercise(target, week, dayNumber, scope)
+                    updateDraft(next)
+                } else if (edit != null) {
                     updateDraft(profile.removeEdit(edit))
-                } else if (target != null) {
-                    updateDraft(profile.hideExercise(target, week, dayNumber, scope))
                 }
                 draft = null
             },
@@ -351,8 +353,10 @@ private fun DayPlanReview(
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item(key = "title") { ScreenTitle("Изменения плана") }
         item(key = "summary") {
-            Text("Изменится тренировок: ${comparisons.size}. Записанные подходы и завершённые дни сохранятся.", color = Theme.textSecondary, fontSize = 15.sp)
-            SecondaryButton("Назад к редактированию", onClick = onBack)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Изменится тренировок: ${comparisons.size}. Записанные подходы и завершённые дни сохранятся.", color = Theme.textSecondary, fontSize = 15.sp)
+                SecondaryButton("Назад к редактированию", onClick = onBack)
+            }
         }
         items(comparisons.size, key = { comparisons[it].first }) { index ->
             val (week, before, after) = comparisons[index]

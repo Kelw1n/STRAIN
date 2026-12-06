@@ -54,17 +54,27 @@ object CoachHistory {
     const val LIMIT = 80
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    private val safeIdPattern = Regex("^[A-Za-z0-9._-]+$")
+
+    private fun safeProfileName(profileId: String): String =
+        if (safeIdPattern.matches(profileId) && !profileId.contains("..")) profileId
+        else android.util.Base64.encodeToString(
+            profileId.toByteArray(Charsets.UTF_8),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+
     fun directory(base: File): File = File(base, "coach")
 
     fun read(directory: File, profileId: String): List<CoachMessage> = runCatching {
-        json.decodeFromString<List<CoachMessage>>(File(directory, "$profileId.json").readText())
+        json.decodeFromString<List<CoachMessage>>(File(directory, "${safeProfileName(profileId)}.json").readText())
     }.getOrDefault(emptyList())
 
     fun write(directory: File, profileId: String, messages: List<CoachMessage>) {
         runCatching {
             directory.mkdirs()
-            val target = File(directory, "$profileId.json")
-            val temp = File(directory, "$profileId.json.tmp")
+            val name = safeProfileName(profileId)
+            val target = File(directory, "$name.json")
+            val temp = File(directory, "$name.json.tmp")
             temp.writeText(json.encodeToString(messages.takeLast(LIMIT)))
             if (!temp.renameTo(target)) {
                 target.writeText(temp.readText())
@@ -74,7 +84,7 @@ object CoachHistory {
     }
 
     fun delete(directory: File, profileId: String) {
-        File(directory, "$profileId.json").delete()
+        File(directory, "${safeProfileName(profileId)}.json").delete()
     }
 }
 

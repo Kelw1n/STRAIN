@@ -201,7 +201,11 @@ object AppUpdater {
             state = State.Downloading(release, 0f)
             try {
                 withContext(Dispatchers.IO) {
-                    fetchFile(APK_URL, file) { progress -> state = State.Downloading(release, progress) }
+                    fetchFile(APK_URL, file) { progress ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            if (state is State.Downloading) state = State.Downloading(release, progress)
+                        }
+                    }
                 }
                 // Скачалось именно наше приложение, а не страница ошибки.
                 val info = app.packageManager.getPackageArchiveInfo(file.path, 0)

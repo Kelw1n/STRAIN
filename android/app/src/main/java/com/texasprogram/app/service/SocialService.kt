@@ -203,47 +203,55 @@ object SocialService {
     ): String {
         val generation = accountGeneration
         if (requiresAuth && useToken != token) throw CancellationException("Account changed")
+        val attempts = if (method == "GET") 3 else 1
         val result = withContext(Dispatchers.IO) {
             if (requiresAuth && useToken == null) throw SocialException("Сначала создай профиль STRAIN во вкладке «Профиль».", 401)
-            val connection = try {
-                URL(serverUrl + "/v2" + path).openConnection() as HttpURLConnection
-            } catch (e: Exception) {
-                throw SocialException("Неверный адрес сервера")
-            }
-            try {
-                connection.requestMethod = method
-                // Спящий бесплатный сервер просыпается до минуты.
-                connection.connectTimeout = 75_000
-                connection.readTimeout = 75_000
-                connection.setRequestProperty("Accept", "application/json")
-                useToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
-                val payload = body?.toByteArray(Charsets.UTF_8) ?: bytes
-                if (payload != null) {
-                    connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", if (body != null) "application/json; charset=utf-8" else contentType ?: "application/octet-stream")
-                    connection.setFixedLengthStreamingMode(payload.size)
-                    connection.outputStream.use { it.write(payload) }
+            val payload = body?.toByteArray(Charsets.UTF_8) ?: bytes
+            for (attempt in 1..attempts) {
+                if (attempt > 1) delay(2_000L * (attempt - 1))
+                if (generation != accountGeneration) throw CancellationException("Account changed")
+                val connection = try {
+                    URL(serverUrl + "/v2" + path).openConnection() as HttpURLConnection
+                } catch (e: Exception) {
+                    throw SocialException("Неверный адрес сервера")
                 }
-                val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) {
-                    val message = runCatching {
-                        json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content
-                    }.getOrNull() ?: if (status == 503) "Сервер ленты ещё не настроен или перезапускается." else "Ошибка сервера ($status)"
-                    throw SocialException(message, status)
+                try {
+                    connection.requestMethod = method
+                    // Спящий бесплатный сервер просыпается до минуты.
+                    connection.connectTimeout = 75_000
+                    connection.readTimeout = 75_000
+                    connection.setRequestProperty("Accept", "application/json")
+                    useToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+                    if (payload != null) {
+                        connection.doOutput = true
+                        connection.setRequestProperty("Content-Type", if (body != null) "application/json; charset=utf-8" else contentType ?: "application/octet-stream")
+                        connection.setFixedLengthStreamingMode(payload.size)
+                        connection.outputStream.use { it.write(payload) }
+                    }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    if (status in setOf(502, 503, 504) && attempt < attempts) continue
+                    if (status !in 200..299) {
+                        val message = runCatching {
+                            json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content
+                        }.getOrNull() ?: if (status == 503) "Сервер ленты ещё не настроен или перезапускается." else "Ошибка сервера ($status)"
+                        throw SocialException(message, status)
+                    }
+                    return@withContext text
+                } catch (e: SocialException) {
+                    throw e
+                } catch (e: IOException) {
+                    if (attempt < attempts) continue
+                    throw SocialException("Нет связи с сервером. Если ленту давно не открывали, сервер просыпается — попробуй через полминуты.")
+                } catch (e: RuntimeException) {
+                    // Сбой внутри HttpURLConnection не должен ронять приложение.
+                    throw SocialException("Не удалось связаться с сервером")
+                } finally {
+                    connection.disconnect()
                 }
-                text
-            } catch (e: SocialException) {
-                throw e
-            } catch (e: IOException) {
-                throw SocialException("Нет связи с сервером. Если ленту давно не открывали, сервер просыпается — попробуй через полминуты.")
-            } catch (e: RuntimeException) {
-                // Сбой внутри HttpURLConnection не должен ронять приложение.
-                throw SocialException("Не удалось связаться с сервером")
-            } finally {
-                connection.disconnect()
             }
+            throw SocialException("Нет связи с сервером. Если ленту давно не открывали, сервер просыпается — попробуй через полминуты.")
         }
         // Проверяем на главном потоке, прежде чем ответ попадёт в состояние экранов.
         if (generation != accountGeneration) throw CancellationException("Account changed")
@@ -712,7 +720,7 @@ object SocialService {
             val data = withContext(Dispatchers.IO) { ChatOutboxStore.photo(item.clientId) }
                 ?: throw SocialException("Фото потерялось — отправь его заново", 400)
             if (!shouldSend()) return null
-            item = item.copy(uploadedImage = uploadImage(data))
+            item = item.copy(uploadedImage = uploadImage(data, accountToken))
             if (!shouldSend()) return null
             savePending(item)
         }
@@ -721,7 +729,7 @@ object SocialService {
             val data = withContext(Dispatchers.IO) { ChatOutboxStore.voice(item.clientId) }
                 ?: throw SocialException("Запись потерялась — запиши заново", 400)
             if (!shouldSend()) return null
-            item = item.copy(uploadedVoice = uploadVoice(data, voice.durationMs, voice.waveform).id)
+            item = item.copy(uploadedVoice = uploadVoice(data, voice.durationMs, voice.waveform, accountToken).id)
             if (!shouldSend()) return null
             savePending(item)
         }
@@ -883,15 +891,15 @@ object SocialService {
     private data class ImageResponse(val id: String)
 
     /// Звук голосового (AAC в m4a); длительность и волна — в адресе.
-    suspend fun uploadVoice(m4a: ByteArray, durationMs: Int, waveform: String): SocialVoice =
+    suspend fun uploadVoice(m4a: ByteArray, durationMs: Int, waveform: String, useToken: String? = token): SocialVoice =
         decode<SocialVoice>(
-            call("POST", "/voices?durationMs=$durationMs&waveform=$waveform", bytes = m4a, contentType = "audio/mp4", requiresAuth = true)
+            call("POST", "/voices?durationMs=$durationMs&waveform=$waveform", bytes = m4a, contentType = "audio/mp4", requiresAuth = true, useToken = useToken)
         )
 
     fun voiceUrl(id: String): String = "$serverUrl/v2/voices/$id"
 
-    suspend fun uploadImage(jpeg: ByteArray): String =
-        decode<ImageResponse>(call("POST", "/images", bytes = jpeg, contentType = "image/jpeg", requiresAuth = true)).id
+    suspend fun uploadImage(jpeg: ByteArray, useToken: String? = token): String =
+        decode<ImageResponse>(call("POST", "/images", bytes = jpeg, contentType = "image/jpeg", requiresAuth = true, useToken = useToken)).id
 
     fun saveBadgePositions(positions: Map<String, ShowcaseBadgePosition>, onSaved: () -> Unit = {}, onFailure: (String) -> Unit) {
         val account = token ?: return
