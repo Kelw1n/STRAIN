@@ -327,7 +327,7 @@ function limitParam(value, fallback, max) {
 
 function imageIds(value) {
     if (!Array.isArray(value)) return [];
-    return value.filter((id) => typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)).slice(0, 5);
+    return [...new Set(value.filter((id) => typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)))].slice(0, 5);
 }
 
 // Карта тренировок: «2026-10-28» и до 400 цифр 0–4. Иное — карты нет.
@@ -341,7 +341,7 @@ function heatmapOf(value) {
 function jsonLimited(value, maxBytes, fallback) {
     if (value === undefined || value === null) return fallback;
     const raw = JSON.stringify(value);
-    if (raw.length > maxBytes) throw new HttpError(413, 'Слишком много данных');
+    if (Buffer.byteLength(raw, 'utf8') > maxBytes) throw new HttpError(413, 'Слишком много данных');
     return value;
 }
 
@@ -454,7 +454,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             await client.query('COMMIT');
             return result;
         } catch (error) {
-            await client.query('ROLLBACK');
+            await client.query('ROLLBACK').catch(() => {});
             throw error;
         } finally {
             client.release();
@@ -470,6 +470,9 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // Приложения шлют профиль не чаще раза в три секунды и только с изменениями,
     // а запрос — до сотни килобайт: предел ловит зациклившийся клиент.
     const profileLimit = limiter(600, 60 * 60 * 1000);
+    const searchLimit = limiter(60, 60 * 1000);
+    const actionLimit = limiter(300, 60 * 60 * 1000);
+    const typingLimit = limiter(120, 60 * 1000);
 
     // Все маршруты раздела ждут готовую базу.
     router.use(async (req, res, next) => {
@@ -490,7 +493,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const header = req.get('authorization') || '';
         const match = header.match(/^Bearer\s+([a-f0-9]{64})$/i);
         if (!match) return null;
-        const me = (await q(`SELECT ${columns} FROM users WHERE token_hash = $1`, [hashToken(match[1])]))[0];
+        const me = (await q(`SELECT ${columns} FROM users WHERE token_hash = $1`, [hashToken(match[1].toLowerCase())]))[0];
         if (!me) return null;
         if (Date.now() - new Date(me.last_seen).getTime() > LAST_SEEN_STEP_MS) {
             const [fresh] = await q('UPDATE users SET last_seen = now() WHERE id = $1 RETURNING last_seen', [me.id]);
@@ -516,7 +519,11 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         });
     };
 
-    require('./ai').registerAI(router, { wrap, requireViewer, q });
+    const authBeforeRaw = (req, res, next) => requireViewer(req)
+        .then((me) => { req.viewer = me; next(); })
+        .catch((error) => res.status(error.status || 401).json({ error: error.message || 'Нужно войти в профиль STRAIN' }));
+
+    require('./ai').registerAI(router, { wrap, requireViewer, q, limiter });
 
     // MARK: Профиль в ответе
 
@@ -804,6 +811,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.get('/users', wrap(async (req, res) => {
         const me = await viewer(req);
+        searchLimit(me ? me.id : req.ip);
         const query = text(req.query.q, 24).toLowerCase().replace(/^@/, '');
         const rows = query
             ? await q(
@@ -836,6 +844,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // кто заходил недавно. Себя не показываем: свои и так во вкладке «Мои».
     router.get('/programs', wrap(async (req, res) => {
         const me = await viewer(req);
+        searchLimit(me ? me.id : req.ip);
         const query = text(req.query.q, 40).toLowerCase();
         const rows = await q(
             `SELECT ${SHORT}, programs FROM users
@@ -879,6 +888,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.post('/users/:username/follow', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const user = await userByName(req.params.username);
         if (user.id === me.id) throw new HttpError(400, 'Нельзя подписаться на себя');
         await q('INSERT INTO follows (follower, followee) VALUES ($1, $2) ON CONFLICT DO NOTHING', [me.id, user.id]);
@@ -887,6 +897,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.delete('/users/:username/follow', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const user = await userByName(req.params.username);
         await q('DELETE FROM follows WHERE follower = $1 AND followee = $2', [me.id, user.id]);
         res.json(await userView(user, me));
@@ -906,12 +917,27 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         res.type(row.mime).send(row.data);
     }
 
-    router.post('/images', express.raw({ type: ['image/jpeg', 'image/png', 'image/heic', 'image/webp'], limit: MAX_IMAGE_BYTES }), wrap(async (req, res) => {
-        const me = await requireViewer(req);
+    function validImageBytes(data, mime) {
+        if (!Buffer.isBuffer(data) || data.length === 0) return false;
+        if (mime === 'image/jpeg') return data.length >= 2 && data[0] === 0xff && data[1] === 0xd8;
+        if (mime === 'image/png') return data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47;
+        if (mime === 'image/webp') return data.length >= 12 && data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP';
+        if (mime === 'image/heic') return data.length >= 12 && data.toString('ascii', 4, 8) === 'ftyp';
+        return false;
+    }
+
+    router.post('/images', authBeforeRaw, express.raw({ type: ['image/jpeg', 'image/png', 'image/heic', 'image/webp'], limit: MAX_IMAGE_BYTES }), wrap(async (req, res) => {
+        const me = req.viewer || await requireViewer(req);
         imageLimit(me.id);
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'Пустое фото');
+        const mime = mediaType(req);
+        if (!validImageBytes(req.body, mime)) throw new HttpError(400, 'Неподдерживаемый формат фото');
         const id = newId();
-        await q('INSERT INTO images (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, me.id, mediaType(req), req.body]);
+        await q('INSERT INTO images (id, owner, mime, data) VALUES ($1, $2, $3, $4)', [id, me.id, mime, req.body]);
+        await q(`DELETE FROM images i WHERE i.owner = $1 AND i.created_at < now() - interval '1 hour'
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.image = i.id)
+            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_id = i.id OR u.cover_id = i.id)
+            AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.photos ? i.id)`, [me.id]);
         res.status(201).json({ id });
     }));
 
@@ -923,8 +949,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     }));
 
     // Анимации доступны только для профиля; в ленту отправляется статичный постер.
-    router.post('/profile-media', express.raw({ type: ['image/gif', 'video/mp4'], limit: profileShowcase.MAX_BYTES }), wrap(async (req, res) => {
-        const me = await requireViewer(req);
+    router.post('/profile-media', authBeforeRaw, express.raw({ type: ['image/gif', 'video/mp4'], limit: profileShowcase.MAX_BYTES }), wrap(async (req, res) => {
+        const me = req.viewer || await requireViewer(req);
         imageLimit(me.id);
         const mime = mediaType(req);
         try { profileShowcase.validateMedia(req.body, mime, Number(req.query.durationMs)); }
@@ -945,8 +971,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // MARK: Голосовые
 
     // Длительность и волна — в адресе: тело запроса целиком занято звуком.
-    router.post('/voices', express.raw({ type: ['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac'], limit: MAX_VOICE_BYTES }), wrap(async (req, res) => {
-        const me = await requireViewer(req);
+    router.post('/voices', authBeforeRaw, express.raw({ type: ['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac'], limit: MAX_VOICE_BYTES }), wrap(async (req, res) => {
+        const me = req.viewer || await requireViewer(req);
         voiceLimit(me.id);
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'Пустое голосовое');
         const durationMs = Math.round(Number(req.query.durationMs));
@@ -958,6 +984,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             'INSERT INTO voices (id, owner, mime, duration_ms, waveform, data) VALUES ($1, $2, $3, $4, $5, $6)',
             [id, me.id, mediaType(req), durationMs, waveform, req.body]
         );
+        await q(`DELETE FROM voices v WHERE v.owner = $1 AND v.created_at < now() - interval '1 hour'
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.voice = v.id)`, [me.id]);
         res.status(201).json({ id, durationMs, waveform });
     }));
 
@@ -981,17 +1009,18 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             if (owned.length !== photos.length) throw new HttpError(400, 'Фото не найдено');
         }
         const effort = number(body.effort, 1, 10);
+        const workout = workoutOf(jsonLimited(body.workout, 64_000, {}));
         // Совместная тренировка — пост «вместе с»; напарник отмечается закончившим.
         let partner = null;
+        let togetherSession = null;
         if (body.together) {
-            const session = (await q(
+            togetherSession = (await q(
                 `SELECT * FROM together WHERE id = $1 AND (inviter = $2 OR invitee = $2)
                  AND status IN ('accepted', 'ended') AND responded_at > $3`,
                 [String(body.together), me.id, new Date(Date.now() - 2 * TOGETHER_TTL_MS)]
-            ))[0];
-            if (session) {
-                partner = session.inviter === me.id ? session.invitee : session.inviter;
-                await markDone(session, me);
+            ))[0] || null;
+            if (togetherSession) {
+                partner = togetherSession.inviter === me.id ? togetherSession.invitee : togetherSession.inviter;
             }
         }
         const inserted = await q(
@@ -1007,10 +1036,11 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
                 Math.round(number(body.sets, 0, 1000) || 0),
                 effort === null ? null : Math.round(effort),
                 JSON.stringify(photos),
-                JSON.stringify(workoutOf(jsonLimited(body.workout, 64_000, {}))),
+                JSON.stringify(workout),
                 partner
             ]
         );
+        if (inserted[0] && togetherSession) await markDone(togetherSession, me);
         // Повтор той же публикации (обрыв связи после отправки) возвращает уже созданный пост.
         const existing = inserted[0]
             ? inserted[0]
@@ -1049,6 +1079,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.post('/posts/:id/like', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         await q('INSERT INTO likes (post_id, user_id) SELECT id, $2 FROM posts WHERE id = $1 ON CONFLICT DO NOTHING', [req.params.id, me.id]);
         const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, req.params.id]);
         if (!rows[0]) throw new HttpError(404, 'Пост удалён');
@@ -1057,6 +1088,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.delete('/posts/:id/like', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         await q('DELETE FROM likes WHERE post_id = $1 AND user_id = $2', [req.params.id, me.id]);
         const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, req.params.id]);
         if (!rows[0]) throw new HttpError(404, 'Пост удалён');
@@ -1262,11 +1294,13 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.post('/chats/:username/typing', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        typingLimit(me.id);
         const other = await userByName(req.params.username, 'id');
         typing.set(`${me.id}:${other.id}`, Date.now());
         if (typing.size > 5000) {
             const now = Date.now();
             for (const [key, at] of typing) if (now - at > TYPING_TTL_MS) typing.delete(key);
+            if (typing.size > 5000) typing.clear();
         }
         res.json({ success: true });
     }));
@@ -1313,11 +1347,14 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
              ORDER BY ${order} LIMIT $3`,
             params
         );
-        await q(
-            `UPDATE messages SET read_at = now(), updated_at = now()
-             WHERE sender = $1 AND recipient = $2 AND read_at IS NULL AND deleted_at IS NULL`,
-            [other.id, me.id]
-        );
+        if (!before && !olderCursor) {
+            await q(
+                `UPDATE messages SET read_at = now(), updated_at = now()
+                 WHERE sender = $1 AND recipient = $2 AND read_at IS NULL AND deleted_at IS NULL`,
+                [other.id, me.id]
+            );
+        }
+        const responseTime = Date.now();
         const moreChanges = pagedChanges && rows.length > limit;
         if (moreChanges) rows.pop();
         const last = rows[rows.length - 1];
@@ -1331,8 +1368,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             changeCursor: moreChanges ? writeCursor(last.change_time, last.id) : null,
             // С запасом: часы базы и сервера могут чуть расходиться, а повтор
             // уже полученного приложение просто заменит тем же.
-            serverTime: serverTime - SINCE_OVERLAP_MS,
-            typing: serverTime - typedAt < TYPING_TTL_MS,
+            serverTime: responseTime - SINCE_OVERLAP_MS,
+            typing: responseTime - typedAt < TYPING_TTL_MS,
             lastSeen: new Date(other.last_seen).getTime(),
             live: liveView(other)
         });
@@ -1404,6 +1441,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // Реакция на сообщение: одна от человека, повтор той же — снимает её.
     router.post('/messages/:id/react', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const emoji = req.body && req.body.emoji ? String(req.body.emoji) : null;
         if (emoji && !REACTIONS.has(emoji)) throw new HttpError(400, 'Такой реакции нет');
         // Одним UPDATE: прочитать, поменять и записать целиком — значит потерять
@@ -1470,6 +1508,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // Статус идущей тренировки: что за тренировка, какое упражнение и сколько подходов.
     router.put('/me/live', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const body = req.body || {};
         const live = {
             title: text(body.title, 80),
@@ -1685,6 +1724,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.post('/together/:id/accept', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const row = await sessionFor(req, me);
         if (row.invitee !== me.id) throw new HttpError(403, 'Принять может только приглашённый');
         const users = [row.inviter, row.invitee];
@@ -1705,15 +1745,18 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             return accepted;
         });
         const inviter = (await q(`SELECT ${SHORT} FROM users WHERE id = $1`, [row.inviter]))[0];
+        if (!inviter) throw new HttpError(404, 'Пользователь не найден');
         res.json(togetherView(updated, me, inviter));
     }));
 
     // Отказ, отмена своего приглашения или выход из совместной тренировки.
     router.post('/together/:id/:action(decline|cancel|leave|done)', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const row = await sessionFor(req, me);
         const status = togetherStatus(row);
         const action = req.params.action;
+        let touched = false;
         if (action === 'decline' || action === 'cancel') {
             const actor = action === 'decline' ? row.invitee : row.inviter;
             if (actor !== me.id) throw new HttpError(409, 'Приглашение уже неактуально');
@@ -1724,12 +1767,16 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
                 [row.id, result, new Date(Date.now() - INVITE_TTL_MS)]
             );
             if (!updated) throw new HttpError(409, 'Приглашение уже неактуально');
+            touched = true;
         } else if (action === 'leave') {
-            if (status === 'accepted') await q("UPDATE together SET status = 'ended' WHERE id = $1", [row.id]);
+            if (status === 'accepted') {
+                await q("UPDATE together SET status = 'ended' WHERE id = $1", [row.id]);
+                touched = true;
+            }
         } else if (status === 'accepted') {
             await markDone(row, me);
         }
-        await touchInvite(row.id);
+        if (touched) await touchInvite(row.id);
         res.json({ success: true });
     }));
 
@@ -1849,7 +1896,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     async function challengeFor(req, me) {
         const row = (await q(
             `SELECT c.* FROM challenges c JOIN challenge_members m ON m.challenge_id = c.id
-             WHERE c.id = $1 AND m.user_id = $2`,
+             WHERE c.id = $1 AND m.user_id = $2 AND m.status IN ('invited', 'joined')`,
             [req.params.id, me.id]
         ))[0];
         if (!row) throw new HttpError(404, 'Челлендж не найден');
@@ -1881,17 +1928,28 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const now = Date.now();
         const start = Number.isFinite(requested) && requested > now - 2 * DAY_MS && requested < now + 7 * DAY_MS ? requested : now;
         const id = newId();
-        const [row] = await q(
-            'INSERT INTO challenges (id, owner, kind, weeks, starts_at, ends_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-            [id, me.id, kind, weeks, new Date(start), new Date(start + weeks * 7 * DAY_MS)]
-        );
-        // Создатель и приглашённые — одним запросом, а не по запросу на человека.
-        await q(
-            `INSERT INTO challenge_members (challenge_id, user_id, status)
-             SELECT $1, member, CASE WHEN member = $2 THEN 'joined' ELSE 'invited' END FROM unnest($3::text[]) AS member
-             ON CONFLICT DO NOTHING`,
-            [id, me.id, [me.id, ...invited.map((user) => user.id)]]
-        );
+        const client = await pool.connect();
+        let row;
+        try {
+            await client.query('BEGIN');
+            row = (await client.query(
+                'INSERT INTO challenges (id, owner, kind, weeks, starts_at, ends_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+                [id, me.id, kind, weeks, new Date(start), new Date(start + weeks * 7 * DAY_MS)]
+            )).rows[0];
+            // Создатель и приглашённые — одним запросом, а не по запросу на человека.
+            await client.query(
+                `INSERT INTO challenge_members (challenge_id, user_id, status)
+                 SELECT $1, member, CASE WHEN member = $2 THEN 'joined' ELSE 'invited' END FROM unnest($3::text[]) AS member
+                 ON CONFLICT DO NOTHING`,
+                [id, me.id, [me.id, ...invited.map((user) => user.id)]]
+            );
+            await client.query('COMMIT');
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
         res.status(201).json((await challengeViews([row], me))[0]);
     }));
 
@@ -1910,6 +1968,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     router.post('/challenges/:id/:action(join|decline|leave)', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const row = await challengeFor(req, me);
         const action = req.params.action;
         if (action === 'join') {
@@ -1929,6 +1988,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // идущим челленджам. Закончившийся принимает счёт ещё сутки.
     router.put('/challenges/scores', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const scores = Array.isArray(req.body && req.body.scores) ? req.body.scores.slice(0, 40) : [];
         // Все счета одним UPDATE; один челлендж дважды — побеждает последний, как раньше.
         const latest = new Map();

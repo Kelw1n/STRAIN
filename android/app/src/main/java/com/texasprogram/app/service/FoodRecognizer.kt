@@ -174,8 +174,11 @@ object FoodRecognizer {
         if (key == "strain-default") return shared(body)
         if (key.startsWith("rusapix:")) return rusapix(body, key.removePrefix("rusapix:"))
         var lastFailure: Failure = Failure.Busy
+        val deadline = System.currentTimeMillis() + 65_000L
         for (model in models) {
-            val (status, text) = send("POST", "$BASE/models/$model:generateContent", key, body, 90_000)
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0L) break
+            val (status, text) = send("POST", "$BASE/models/$model:generateContent", key, body, remaining.coerceIn(5_000L, 50_000L).toInt())
             try {
                 verify(status, text)
                 return responseText(text)
@@ -247,8 +250,9 @@ object FoodRecognizer {
 
     private suspend fun bearer(method: String, url: String, key: String, body: String?): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
         val request = try {
-            Request.Builder().url(url)
-                .header("Authorization", "Bearer $key").header("Accept", "application/json")
+            Request.Builder().url(url).apply {
+                if (key.isNotBlank()) header("Authorization", "Bearer $key")
+            }.header("Accept", "application/json")
                 .method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         } catch (e: IllegalArgumentException) {
             if (continuation.isActive) continuation.resumeWithException(Failure.Network("Ключ содержит недопустимые символы."))

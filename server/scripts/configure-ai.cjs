@@ -16,12 +16,15 @@ async function main() {
     const payload = JSON.parse(Buffer.from(process.env.AI_SETUP_PAYLOAD || '', 'base64').toString('utf8'));
     const shared = receiver.computeSecret(Buffer.from(payload.publicKey, 'base64'));
     const encryptionKey = crypto.hkdfSync('sha256', shared, Buffer.from(salt, 'hex'), Buffer.from('strain-ai-setup-v1'), 32);
-    const decipher = crypto.createDecipheriv('aes-256-gcm', encryptionKey, Buffer.from(payload.iv, 'base64'));
+    const iv = Buffer.from(payload.iv, 'base64');
+    const tag = Buffer.from(payload.tag, 'base64');
+    if (iv.length !== 12 || tag.length !== 16) throw new Error('Invalid cipher parameters');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', encryptionKey, iv);
     decipher.setAAD(Buffer.from(salt));
-    decipher.setAuthTag(Buffer.from(payload.tag, 'base64'));
+    decipher.setAuthTag(tag);
     const key = Buffer.concat([decipher.update(Buffer.from(payload.ciphertext, 'base64')), decipher.final()]).toString('utf8');
     if (!key.startsWith('sk-') || key.length > 300 || /[\r\n]/.test(key)) throw new Error('Invalid provider key');
-    console.log('::add-mask::' + key);
+    console.log('::add-mask::' + key.replace(/%/g, '%25'));
     const service = process.env.RENDER_SERVICE_ID;
     if (!service) throw new Error('Existing Render service was not located');
     const response = await fetch('https://api.render.com/v1/services/' + encodeURIComponent(service) + '/env-vars/STRAIN_AI_API_KEY', {

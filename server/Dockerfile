@@ -7,18 +7,16 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install production dependencies
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 # Copy application source
 COPY *.js ./
 
-# Create data directory
-RUN mkdir -p /app/data
-
 # Expose port (Render uses 10000 by default)
-EXPOSE 10000 3000
+EXPOSE 10000
 
 ENV NODE_ENV=production
+USER node
 
 # Start server
 CMD ["node", "server.js"]

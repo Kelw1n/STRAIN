@@ -21,6 +21,8 @@ jobs:
   test:
     # Тесты и сборка на Xcode 16: проверяют, что запасной путь без iOS 26 SDK компилируется.
     if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
     # Упавшие тесты должны краснить проверку: раньше сборка с ошибкой
     # компиляции выглядела зелёной.
     runs-on: macos-15

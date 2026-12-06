@@ -156,7 +156,7 @@ CATALOG = [
     ("smith sumo squat", "sumo_squat", "Приседания сумо в Смите", "glutes", "smith"),
     ("lever standing calf raise", "standing_calf_raise", "Подъём на носки стоя", "calves", "machine"),
     ("lever seated calf raise", "seated_calf_raise", "Подъём на носки сидя", "calves", "machine"),
-    ("sled 45в° calf press", "leg_press_calf", "Подъём на носки в жиме ногами", "calves", "machine"),
+    ("sled 45° calf press", "leg_press_calf", "Подъём на носки в жиме ногами", "calves", "machine"),
     # Пресс
     ("crunch floor", "crunch", "Скручивания", "abs", "body"),
     ("cable kneeling crunch", "cable_crunch", "Скручивания на блоке стоя на коленях", "abs", "cable"),

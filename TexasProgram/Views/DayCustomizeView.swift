@@ -554,7 +554,7 @@ private struct ExerciseFormView: View {
                     .padding(.vertical, 4)
                 }
                 .listRowBackground(draft.trimmedName.isEmpty ? Color.gray.opacity(0.3) : Theme.accent)
-                .disabled(draft.trimmedName.isEmpty || (!draft.weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && WeightFormat.input(draft.weightText) == nil))
+                .disabled(draft.trimmedName.isEmpty || (!draft.weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.kilograms == nil))
             } footer: {
                 Text(scope.explanation)
             }

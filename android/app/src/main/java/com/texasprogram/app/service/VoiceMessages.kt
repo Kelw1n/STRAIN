@@ -239,6 +239,15 @@ object VoicePlayer {
         runCatching { player.playbackParams = player.playbackParams.setSpeed(rate) }
     }
 
+    private val safeVoiceId = Regex("^[A-Za-z0-9._-]+$")
+
+    private fun safeVoiceFileName(id: String): String =
+        if (safeVoiceId.matches(id) && !id.contains("..")) id
+        else android.util.Base64.encodeToString(
+            id.toByteArray(Charsets.UTF_8),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+
     /// С начала или с места на волне, от 0 до 1.
     fun play(context: Context, voice: SocialVoice, from: Float = 0f) {
         stop()
@@ -247,7 +256,7 @@ object VoicePlayer {
         appContext = app
         loadRate(app)
         job = scope.launch {
-            val file = File(File(app.cacheDir, "voices"), "${voice.id}.m4a")
+            val file = File(File(app.cacheDir, "voices"), "${safeVoiceFileName(voice.id)}.m4a")
             if (!file.exists()) {
                 loadingId = voice.id
                 val loaded = withContext(Dispatchers.IO) { runCatching { download(SocialService.voiceUrl(voice.id), file) }.isSuccess }
@@ -314,7 +323,21 @@ object VoicePlayer {
         }
         try {
             if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
-            connection.inputStream.use { input -> partial.outputStream().use { input.copyTo(it) } }
+            val maxVoiceBytes = 5 * 1024 * 1024
+            if (connection.contentLengthLong > maxVoiceBytes) throw IOException("Голосовое слишком большое")
+            connection.inputStream.use { input ->
+                partial.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > maxVoiceBytes) throw IOException("Голосовое слишком большое")
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
             if (!partial.renameTo(target)) throw IOException("Не удалось сохранить звук")
         } finally {
             connection.disconnect()

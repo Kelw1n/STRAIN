@@ -1,7 +1,7 @@
 {
   "name": "strain-backend",
   "version": "2.0.0",
-  "description": "Backend API for STRAIN: feed, profiles, comments (Postgres) and legacy bro tracker",
+  "description": "Backend API for STRAIN: feed, profiles, chats, shared AI proxy (Postgres)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

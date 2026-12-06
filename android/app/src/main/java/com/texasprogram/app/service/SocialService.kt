@@ -1161,9 +1161,16 @@ object SocialService {
 
         fun update(item: ChatPending) {
             val dir = folder(item.clientId).apply { mkdirs() }
+            val target = File(dir, "pending.json")
             val temp = File(dir, "pending.json.tmp")
-            temp.writeText(json.encodeToString(item))
-            temp.renameTo(File(dir, "pending.json"))
+            try {
+                temp.writeText(json.encodeToString(item))
+                if (!temp.renameTo(target)) {
+                    target.writeText(temp.readText())
+                }
+            } finally {
+                temp.delete()
+            }
         }
 
         fun photo(id: String): ByteArray? = File(folder(id), "photo.jpg").takeIf { it.exists() }?.readBytes()

@@ -72,12 +72,14 @@ function validateMedia(data, mime, durationMs) {
 
 function sendMedia(req, res, row) {
     const bytes = row.data;
-    res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Accept-Ranges', 'bytes');
     res.type(row.mime);
     const range = req.get('range');
-    if (!range) return res.send(bytes);
+    if (!range) {
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        return res.send(bytes);
+    }
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);
     if (!match || (!match[1] && !match[2])) return res.status(416).set('Content-Range', `bytes */${bytes.length}`).end();
     const suffix = !match[1];
@@ -85,6 +87,7 @@ function sendMedia(req, res, row) {
     const end = suffix || !match[2] ? bytes.length - 1 : Math.min(Number(match[2]), bytes.length - 1);
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= bytes.length || end < start)
         return res.status(416).set('Content-Range', `bytes */${bytes.length}`).end();
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.status(206).set('Content-Range', `bytes ${start}-${end}/${bytes.length}`).send(bytes.subarray(start, end + 1));
 }
 function badgePositions(value, selected, strict = false) {

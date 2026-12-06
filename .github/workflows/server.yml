@@ -8,6 +8,9 @@ on:
     paths: ["server/**", ".github/workflows/server.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     if: github.event_name == 'pull_request'

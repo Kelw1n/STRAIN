@@ -11,6 +11,9 @@ on:
       - "TexasProgramTests/SnapshotTests.swift"
       - "android/app/src/snapshots/**"
 
+permissions:
+  contents: read
+
 jobs:
   ios:
     runs-on: macos-15

@@ -122,7 +122,10 @@ struct ActiveWorkoutSessionView: View {
         .environment(numberNavigation)
         .onChange(of: numberFieldIDs, initial: true) { _, fields in
             numberNavigation.order = fields
-            if let active = numberNavigation.active, !fields.contains(active) { dismissNumberKeyboard() }
+            if let active = numberNavigation.active, !fields.contains(active) {
+                numberNavigation.active = nil
+                dismissNumberKeyboard()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { notification in
             guard let field = notification.object as? UITextField,

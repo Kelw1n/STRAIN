@@ -1,7 +1,13 @@
 'use strict';
 
+const express = require('express');
+
 // Общий ключ остаётся на сервере. Клиенты присылают только запрос модели.
-function registerAI(router, { wrap, requireViewer, q }) {
+function registerAI(router, { wrap, requireViewer, q, limiter }) {
+    const statusLimit = limiter ? limiter(30, 60 * 1000) : () => {};
+    const authBeforeJson = (req, res, next) => requireViewer(req)
+        .then((me) => { req.viewer = me; next(); })
+        .catch((error) => res.status(error.status || 401).json({ error: error.message || 'Нужно войти в профиль STRAIN' }));
     const base = 'https://rusapix.ru/v1';
     let modelCache;
     let geminiModels = [];
@@ -63,14 +69,14 @@ function registerAI(router, { wrap, requireViewer, q }) {
     async function take(user) {
         const now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
         for (const [id, value] of usage) if (value.day !== day) usage.delete(id);
-        const value = usage.get(user) || { day, count: 0, last: 0 };
+        const value = usage.get(user) || { day, last: 0 };
         if (now - value.last < 3000) throw failure(429, 'Лимит ИИ STRAIN: до 60 запросов в сутки. Можно использовать свой ключ.');
         value.last = now; usage.set(user, value);
         const rows = await q(`INSERT INTO ai_usage (user_id, day, requests) VALUES ($1, CURRENT_DATE, 1)
             ON CONFLICT (user_id, day) DO UPDATE SET requests = ai_usage.requests + 1
             WHERE ai_usage.requests < 60 RETURNING requests`, [user]);
         if (!rows.length) throw failure(429, 'Дневной лимит ИИ STRAIN исчерпан. Можно использовать свой ключ.');
-        value.count++; value.last = now; usage.set(user, value);
+        value.last = now; usage.set(user, value);
     }
     async function slot(signal) {
         if (signal.aborted) throw failure(408, 'Запрос отменён');
@@ -99,11 +105,12 @@ function registerAI(router, { wrap, requireViewer, q }) {
         }
     }
     router.get('/ai/status', wrap(async (req, res) => {
+        statusLimit(req.ip);
         try { res.json({ available: true, provider: 'RusAPIX', model: await model(), requiresAccount: true }); }
         catch (error) { res.json({ available: false, provider: 'RusAPIX', requiresAccount: true, message: error.message, availableModels: geminiModels }); }
     }));
-    router.post('/ai/generate', wrap(async (req, res) => {
-        const me = await requireViewer(req);
+    router.post('/ai/generate', authBeforeJson, express.json({ limit: '16mb' }), wrap(async (req, res) => {
+        const me = req.viewer || await requireViewer(req);
         let acquired = false, reserved = false, delivered = false, sentUpstream = false, upstreamFailed = false;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 45000);
@@ -111,6 +118,7 @@ function registerAI(router, { wrap, requireViewer, q }) {
         try {
             const selected = await model();
             const turns = messages(req.body);
+            if (waiting.length >= 12) throw failure(429, 'ИИ занят. Попробуй немного позже.');
             await take(me.id); reserved = true;
             await slot(controller.signal); acquired = true;
             sentUpstream = true;

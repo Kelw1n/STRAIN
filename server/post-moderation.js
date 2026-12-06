@@ -38,7 +38,7 @@ async function deletePost(pool, postId, actorId) {
         await client.query('COMMIT');
         return deleted;
     } catch (error) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         throw error;
     } finally {
         client.release();
@@ -67,7 +67,7 @@ async function grantPostModeration(pool, { requestId, username }) {
         await client.query('COMMIT');
         return user;
     } catch (error) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         throw error;
     } finally {
         client.release();

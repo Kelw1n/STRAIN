@@ -38,6 +38,7 @@ object AppUpdater {
     /// Свёрнутое и снова открытое приложение проверяет не чаще раза в шесть часов.
     private const val RECHECK_MS = 6 * 60 * 60 * 1000L
     private const val SEEN_KEY = "seen_version"
+    private const val MAX_APK_BYTES = 100L * 1024 * 1024
 
     /// Одна версия в истории: номер, когда вышла и что в ней нового.
     @Serializable
@@ -289,6 +290,7 @@ object AppUpdater {
         try {
             if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
             val total = connection.contentLengthLong
+            if (total > MAX_APK_BYTES) throw IOException("Файл обновления слишком большой")
             if (total <= 0) onProgress(-1f)
             connection.inputStream.use { input ->
                 partial.outputStream().use { output ->
@@ -298,8 +300,9 @@ object AppUpdater {
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
-                        output.write(buffer, 0, read)
                         loaded += read
+                        if (loaded > MAX_APK_BYTES) throw IOException("Файл обновления слишком большой")
+                        output.write(buffer, 0, read)
                         if (total > 0) {
                             val percent = (loaded * 100 / total).toInt()
                             if (percent != lastPercent) {

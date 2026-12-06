@@ -60,9 +60,10 @@ object CSVExport {
     private fun number(value: Double): String =
         String.format(java.util.Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.').replace('.', ',')
 
-    /// Точка с запятой и кавычки внутри названия сломали бы разбор.
+    /// Точка с запятой, кавычки и ведущие символы формул нейтрализуются для Excel.
     private fun escape(text: String): String {
-        if (!text.contains(SEPARATOR) && !text.contains("\"") && !text.contains("\n") && !text.contains("\r")) return text
-        return "\"" + text.replace("\"", "\"\"") + "\""
+        val safe = if (text.isNotEmpty() && text[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) "'" + text else text
+        if (!safe.contains(SEPARATOR) && !safe.contains("\"") && !safe.contains("\n") && !safe.contains("\r")) return safe
+        return "\"" + safe.replace("\"", "\"\"") + "\""
     }
 }

@@ -15,9 +15,10 @@ app.disable('x-powered-by');
 app.use(cors());
 
 // Тела запросов — JSON. Самое крупное поле API — 64 КБ (программы, тренировка),
-// фото и голосовые идут отдельно, без JSON. Мегабайта хватает с запасом.
-app.use('/v2/ai', express.json({ limit: '16mb' }));
-app.use(express.json({ limit: '1mb' }));
+// фото и голосовые идут отдельно, без JSON. Мегабайта хватает с запасом,
+// а 16 МБ для /v2/ai/generate разбирается только после проверки аккаунта.
+const json1mb = express.json({ limit: '1mb' });
+app.use((req, res, next) => (req.path === '/v2/ai/generate' ? next() : json1mb(req, res, next)));
 
 // -----------------------------------------------------------------------------
 // Health Check
@@ -78,10 +79,20 @@ if (require.main === module) {
         (error) => console.error('Social: database init failed:', error.message)
     );
 
-    app.listen(PORT, '0.0.0.0', () => {
+    const httpServer = app.listen(PORT, '0.0.0.0', () => {
         console.log(`STRAIN Backend running on port ${PORT}`);
         console.log(`Health check: http://localhost:${PORT}/health`);
     });
+
+    const shutdown = () => {
+        httpServer.close(() => {
+            const pool = social.pool();
+            Promise.resolve(pool ? pool.end() : null).finally(() => process.exit(0));
+        });
+        setTimeout(() => process.exit(0), 10_000).unref();
+    };
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
 }
 
 module.exports = { app, social };

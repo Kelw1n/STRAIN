@@ -314,6 +314,7 @@ extension L10n {
 final class LocalizedDateFormat {
     private let ru: String
     private let en: String
+    private let lock = NSLock()
     private var cached: (english: Bool, formatter: DateFormatter)?
 
     /// `ru` и `en` — шаблоны DateFormatter: «d MMM yyyy» и «MMM d, yyyy».
@@ -323,6 +324,8 @@ final class LocalizedDateFormat {
     }
 
     func string(from date: Date) -> String {
+        lock.lock()
+        defer { lock.unlock() }
         let english = L10n.isEnglish
         if let cached, cached.english == english { return cached.formatter.string(from: date) }
         let formatter = DateFormatter()

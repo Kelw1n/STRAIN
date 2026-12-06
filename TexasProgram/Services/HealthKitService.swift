@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import Observation
 
 /// Сервис взаимодействия с Apple Health (HealthKit).
 ///
@@ -13,8 +14,15 @@ public final class HealthKitService {
 
     /// Включена ли интеграция пользователем в настройках приложения.
     public var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "healthkit_sync_enabled") }
-        set { UserDefaults.standard.set(newValue, forKey: "healthkit_sync_enabled") }
+        get {
+            access(keyPath: \.isEnabled)
+            return UserDefaults.standard.bool(forKey: "healthkit_sync_enabled")
+        }
+        set {
+            withMutation(keyPath: \.isEnabled) {
+                UserDefaults.standard.set(newValue, forKey: "healthkit_sync_enabled")
+            }
+        }
     }
 
     /// Есть ли «Здоровье» на устройстве (на iPhone есть, на iPad до iPadOS 17 — нет).

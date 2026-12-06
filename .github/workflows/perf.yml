@@ -15,6 +15,9 @@ on:
       - ".github/workflows/perf.yml"
       - "android/perf/**"
 
+permissions:
+  contents: read
+
 jobs:
   perf:
     runs-on: ubuntu-latest

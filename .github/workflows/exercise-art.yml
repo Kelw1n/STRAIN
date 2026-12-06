@@ -55,13 +55,20 @@ jobs:
             python3 - >> "$GITHUB_OUTPUT" <<'PY'
           import json
           r = json.load(open("tools/exercise-art/ai/request.json"))
-          print("keys=" + str(r.get("keys", "pilot")))
-          print("model=" + str(r.get("model", "gemini-2.5-flash-image")))
+          def clean(val):
+              return str(val).replace("\r", " ").replace("\n", " ")
+          print("keys=" + clean(r.get("keys", "pilot")))
+          print("model=" + clean(r.get("model", "gemini-2.5-flash-image")))
           print("force=" + ("true" if r.get("force") else "false"))
-          print("reference=" + str(r.get("reference", "")))
+          print("reference=" + clean(r.get("reference", "")))
           PY
           else
-            { echo "keys=$KEYS"; echo "model=$MODEL"; echo "force=$FORCE"; echo "reference=$REFERENCE"; } >> "$GITHUB_OUTPUT"
+            python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import os
+          for key, env_key in [("keys", "KEYS"), ("model", "MODEL"), ("force", "FORCE"), ("reference", "REFERENCE")]:
+              val = os.environ.get(env_key, "").replace("\r", " ").replace("\n", " ")
+              print(f"{key}={val}")
+          PY
           fi
       - name: Generate
         env:

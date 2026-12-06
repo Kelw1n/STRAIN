@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Key
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -546,6 +548,7 @@ fun GeminiKeySheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(GeminiKeyStore.mode(context)) }
     var key by remember { mutableStateOf("") }
@@ -595,6 +598,13 @@ fun GeminiKeySheet(
                     GeminiKeyStore.save(context, null); saved = false; message = "Личный ключ удалён. Для общего доступа выбери ИИ STRAIN."
                 }
                 Text(if (mode == "rusapix") "Ключ из кабинета RusAPIX. Используется Gemini 3.8 Flash; расходы идут через твой аккаунт RusAPIX." else "Ключ из Google AI Studio. Запросы идут напрямую в Google и расходуют квоту твоего аккаунта.", color = Theme.textSecondary)
+                NutritionButton(
+                    if (mode == "rusapix") "Открыть RusAPIX" else "Открыть Google AI Studio",
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                    primary = false
+                ) {
+                    uriHandler.openUri(if (mode == "rusapix") "https://rusapix.ru" else "https://aistudio.google.com/apikey")
+                }
             }
         } else Text("ИИ выключен. Для включения выбери ИИ STRAIN или свой ключ.", color = Theme.textSecondary)
         message?.let { Text(it, color = Theme.warning) }

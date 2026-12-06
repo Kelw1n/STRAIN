@@ -8,13 +8,24 @@ async function main() {
     const variables = await envResponse.json();
     const key = variables.find(x => x.envVar?.key === 'STRAIN_AI_API_KEY')?.envVar?.value;
     if (!key) throw new Error('AI key missing');
-    console.log('::add-mask::' + key);
+    console.log('::add-mask::' + key.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'));
     const base = 'https://rusapix.ru/v1';
     const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
     const balance = await fetch(base + '/balance', { headers, signal: AbortSignal.timeout(15000) });
     console.log('::notice::RusAPIX balance authorization HTTP ' + balance.status);
+    let selectedModel = variables.find(x => x.envVar?.key === 'STRAIN_AI_MODEL')?.envVar?.value?.trim();
+    if (!selectedModel) {
+        const modelsRes = await fetch(base + '/models', { headers, signal: AbortSignal.timeout(15000) });
+        if (modelsRes.ok) {
+            const modelsData = await modelsRes.json();
+            const ids = (modelsData.data || []).map(x => x.id).filter(x => typeof x === 'string');
+            selectedModel = ids.find(id => id.toLowerCase().replace(/[^a-z0-9]/g, '').endsWith('gemini38flash'));
+        }
+    }
+    selectedModel = selectedModel || 'google/gemini-3.8-flash';
     const fs = require('node:fs');
-    const source = fs.readFileSync('TexasProgram/Models/Coach.swift', 'utf8');
+    const path = require('node:path');
+    const source = fs.readFileSync(path.resolve(__dirname, '../../TexasProgram/Models/Coach.swift'), 'utf8');
     const system = source.match(/static let system = """([\s\S]*?)"""/)?.[1]?.replace(/\\\r?\n\s*/g, ' ');
     if (!system) throw new Error('Coach schema missing');
     // Synthetic profile at the same context limit as the actual trainer. No user data.
@@ -23,7 +34,7 @@ async function main() {
     try {
         const response = await fetch(base + '/chat/completions', {
             method: 'POST', headers, signal: AbortSignal.timeout(50000),
-            body: JSON.stringify({ model: 'google/gemini-3.8-flash', messages: [
+            body: JSON.stringify({ model: selectedModel, messages: [
                 { role: 'system', content: system + '\nДАННЫЕ:\n' + context },
                 { role: 'user', content: [{ type: 'text', text: 'Как мне прогрессировать в жиме? Ответь кратко в формате JSON из инструкции.' }] }
             ], max_tokens: 4096, temperature: 0.2, stream: false })

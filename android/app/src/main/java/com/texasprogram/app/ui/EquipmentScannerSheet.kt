@@ -132,7 +132,7 @@ fun EquipmentScannerSheet(onDismiss: () -> Unit) {
                     Text("Распознаю тренажёр…", color = Theme.ink)
                 }
             } else if (needsKey) {
-                NutritionButton("Настроить ключ Gemini") { showingKey = true }
+                NutritionButton("Настроить ИИ") { showingKey = true }
             } else if (front != null && result == null) {
                 NutritionButton(if (side == null) "Распознать тренажёр" else "Уточнить по двум фото", onClick = ::scan)
             }

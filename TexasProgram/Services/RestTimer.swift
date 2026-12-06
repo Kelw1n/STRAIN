@@ -27,8 +27,15 @@ final class RestTimer {
 
     /// Включён ли звуковой сигнал и отсчёт таймера.
     var isSoundEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: "rest_timer_sound_enabled") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "rest_timer_sound_enabled") }
+        get {
+            access(keyPath: \.isSoundEnabled)
+            return UserDefaults.standard.object(forKey: "rest_timer_sound_enabled") as? Bool ?? true
+        }
+        set {
+            withMutation(keyPath: \.isSoundEnabled) {
+                UserDefaults.standard.set(newValue, forKey: "rest_timer_sound_enabled")
+            }
+        }
     }
 
     /// Почему не завелась Live Activity. Пусто — активность создана.
