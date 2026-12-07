@@ -18,7 +18,11 @@ app.use(cors());
 // фото и голосовые идут отдельно, без JSON. Мегабайта хватает с запасом,
 // а 16 МБ для /v2/ai/generate разбирается только после проверки аккаунта.
 const json1mb = express.json({ limit: '1mb' });
-app.use((req, res, next) => (req.path === '/v2/ai/generate' ? next() : json1mb(req, res, next)));
+app.use((req, res, next) => (
+    req.path === '/v2/ai/generate' || (req.path === '/v2/me/backup' && req.method === 'PUT')
+        ? next()
+        : json1mb(req, res, next)
+));
 
 // -----------------------------------------------------------------------------
 // Health Check
@@ -35,7 +39,9 @@ app.get('/health', (req, res) => {
         sharedAI: !!process.env.STRAIN_AI_API_KEY,
         postModeration: true,
         profileShowcase: true,
-        showcaseBadgeDragging: true
+        showcaseBadgeDragging: true,
+        cloudBackup: true,
+        coverPresets: true
     });
 });
 

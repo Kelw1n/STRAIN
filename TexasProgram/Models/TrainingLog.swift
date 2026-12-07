@@ -44,6 +44,17 @@ struct BodyWeightEntry: Codable, Equatable, Hashable, Identifiable, Sendable {
     var id: Date { date }
 }
 
+/// Замеры обхватов тела в сантиметрах: талия, грудь, бицепс, бедро.
+struct BodyMeasurementEntry: Codable, Equatable, Hashable, Identifiable, Sendable {
+    var date: Date
+    var waist: Double?
+    var chest: Double?
+    var biceps: Double?
+    var thigh: Double?
+
+    var id: Date { date }
+}
+
 /// Одна тренировка в истории упражнения.
 struct ExerciseHistoryPoint: Identifiable, Equatable, Sendable {
     let week: Int

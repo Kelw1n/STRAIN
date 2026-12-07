@@ -133,13 +133,47 @@ object ExerciseArt {
             BitmapFactory.decodeFile(custom.path)
         } else {
             val id = drawables[key(name)] ?: drawables.getValue("generic")
-            cache.get("res:$id") ?: BitmapFactory.decodeResource(context.resources, id)?.also {
-                it.prepareToDraw()
-                cache.put("res:$id", it)
+            cache.get("res:$id") ?: BitmapFactory.decodeResource(context.resources, id)?.let { decoded ->
+                val cleaned = stripLightBackdrop(decoded)
+                if (cleaned !== decoded) decoded.recycle()
+                cleaned.prepareToDraw()
+                cache.put("res:$id", cleaned)
+                cleaned
             }
         }
         bitmap?.let { cache.put(key, it) }
         return bitmap
+    }
+
+    /// Убирает светло-серый студийный фон со встроенных иллюстраций, чтобы в тёмной теме не светился квадрат.
+    private fun stripLightBackdrop(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        if (w <= 0 || h <= 0) return source
+        val argb = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
+        val pixels = IntArray(w * h)
+        argb.getPixels(pixels, 0, w, 0, 0, w, h)
+        for (i in pixels.indices) {
+            val px = pixels[i]
+            val a = (px ushr 24) and 0xFF
+            if (a < 10) continue
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val hi = maxOf(r, g, b)
+            val lo = minOf(r, g, b)
+            if (hi > 188 && (hi - lo) < 24) {
+                pixels[i] = 0
+            } else if (hi > 170 && (hi - lo) < 22) {
+                val factor = (188 - hi) / 18f
+                val na = (a * factor).toInt().coerceIn(0, 255)
+                pixels[i] = (na shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        if (argb !== source) argb.recycle()
+        return out
     }
 
     /// Сохраняет свою картинку квадратом 480×480: больше на экране не нужно,

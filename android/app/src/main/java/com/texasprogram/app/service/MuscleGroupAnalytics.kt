@@ -1,7 +1,10 @@
 package com.texasprogram.app.service
 
+import com.texasprogram.app.model.ExerciseLibrary
+import com.texasprogram.app.model.LibraryExercise
 import com.texasprogram.app.model.historyWeeks
 import com.texasprogram.app.model.ProgramProfile
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 enum class MuscleCategory(val displayName: String, val shortName: String) {
@@ -164,5 +167,77 @@ object MuscleGroupAnalytics {
         }
 
         return MuscleAnalyticsResult(items, radarValues, subtitle)
+    }
+}
+
+data class WeeklyMuscleItem(val id: String, val title: String, val sets: Int)
+
+/// Сколько рабочих подходов выполнено по каждой группе мышц за последние 7 дней.
+object WeeklyMuscleVolume {
+    private val groups = listOf(
+        "chest" to "Грудь",
+        "back" to "Спина",
+        "legs" to "Ноги",
+        "shoulders" to "Плечи",
+        "arms" to "Руки",
+        "abs" to "Пресс"
+    )
+
+    fun calculate(profile: ProgramProfile, today: LocalDate = LocalDate.now()): List<WeeklyMuscleItem> {
+        val cutoff = today.toEpochDay() - 6
+        val recentKeys = profile.completionLog.filter { it.epochDay >= cutoff }.map { it.key }.toSet()
+        val counts = HashMap<String, Int>()
+        if (recentKeys.isEmpty()) return ordered(counts)
+
+        val idToName = HashMap<String, String>()
+        for (week in profile.historyWeeks) {
+            for (day in week.days) {
+                for (ex in day.exercises) {
+                    ex.id?.let { idToName[it] = ex.name }
+                    idToName[ex.name] = ex.name
+                }
+            }
+        }
+        for (edit in profile.planEdits) {
+            edit.targetKey?.let { idToName[it] = edit.name }
+            idToName[edit.id] = edit.name
+        }
+        profile.pastExerciseNames?.forEach { (k, v) -> idToName[k] = v }
+
+        for ((key, _) in profile.setLog) {
+            val parts = key.split("|")
+            if (parts.size < 2) continue
+            if (parts[0] !in recentKeys) continue
+            val exId = parts[1]
+            val name = idToName[exId] ?: exId
+            val bucket = classify(name, profile.customExercises)
+            counts[bucket] = (counts[bucket] ?: 0) + 1
+        }
+        return ordered(counts)
+    }
+
+    private fun ordered(counts: Map<String, Int>): List<WeeklyMuscleItem> =
+        groups.map { (id, title) -> WeeklyMuscleItem(id, title, counts[id] ?: 0) }
+
+    private fun classify(name: String, custom: List<LibraryExercise>): String {
+        ExerciseLibrary.find(name, custom)?.let { lib ->
+            when (lib.group) {
+                "chest" -> return "chest"
+                "back" -> return "back"
+                "quads", "hamstrings", "glutes", "calves" -> return "legs"
+                "shoulders" -> return "shoulders"
+                "biceps", "triceps", "forearms" -> return "arms"
+                "abs" -> return "abs"
+            }
+        }
+        val lower = name.lowercase()
+        if ("пресс" in lower || "скруч" in lower || "планк" in lower || "ног в висе" in lower) return "abs"
+        return when (MuscleCategory.categorize(name)) {
+            MuscleCategory.CHEST -> "chest"
+            MuscleCategory.BACK -> "back"
+            MuscleCategory.LEGS -> "legs"
+            MuscleCategory.SHOULDERS -> "shoulders"
+            MuscleCategory.ARMS -> "arms"
+        }
     }
 }

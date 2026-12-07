@@ -96,9 +96,56 @@ final class ExerciseArt {
         let path = Bundle.main.path(forResource: id, ofType: "png")
             ?? Bundle.main.path(forResource: id, ofType: "png", inDirectory: "Exercises")
             ?? Bundle.main.path(forResource: id, ofType: "png", inDirectory: "Resources/Exercises")
-        guard let path, let image = UIImage(contentsOfFile: path) else { return nil }
+        guard let path, let raw = UIImage(contentsOfFile: path) else { return nil }
+        let image = Self.stripLightBackdrop(raw)
         cache.setObject(image, forKey: id as NSString)
         return image
+    }
+
+    /// Убирает светло-серый фон встроенных иконок, чтобы они органично ложились на тёмные карточки.
+    private static func stripLightBackdrop(_ image: UIImage) -> UIImage {
+        guard let cg = image.cgImage else { return image }
+        let width = cg.width, height = cg.height
+        guard width > 0, height > 0 else { return image }
+        let bytesPerPixel = 4
+        let bytesPerRow = width * bytesPerPixel
+        var pixels = [UInt8](repeating: 0, count: height * bytesPerRow)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                data: &pixels,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+              )
+        else { return image }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Int(pixels[offset])
+            let g = Int(pixels[offset + 1])
+            let b = Int(pixels[offset + 2])
+            let a = Int(pixels[offset + 3])
+            guard a > 0 else { continue }
+            let hi = max(r, max(g, b))
+            let lo = min(r, min(g, b))
+            if hi > 188 && (hi - lo) < 24 {
+                let factor: Int
+                if lo >= 205 {
+                    factor = 0
+                } else {
+                    factor = ((205 - lo) * 255) / 17
+                }
+                let newAlpha = (a * factor) / 255
+                pixels[offset] = UInt8((r * factor) / 255)
+                pixels[offset + 1] = UInt8((g * factor) / 255)
+                pixels[offset + 2] = UInt8((b * factor) / 255)
+                pixels[offset + 3] = UInt8(newAlpha)
+            }
+        }
+        guard let out = ctx.makeImage() else { return image }
+        return UIImage(cgImage: out, scale: image.scale, orientation: image.imageOrientation)
     }
 
     // MARK: - Своя картинка

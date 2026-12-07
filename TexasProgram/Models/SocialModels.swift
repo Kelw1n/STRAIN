@@ -118,6 +118,7 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
     var cover: String?
     var avatarMotion: String?
     var coverMotion: String?
+    var coverPreset: String? = nil
     var featuredBadges: [String] = []
     var profileAccent: String = "orange"
     var badgePositions: [String: ShowcaseBadgePosition] = [:]
@@ -161,6 +162,7 @@ struct SocialUser: Codable, Hashable, Identifiable, Sendable {
         cover = try c.decodeIfPresent(String.self, forKey: .cover)
         avatarMotion = try c.decodeIfPresent(String.self, forKey: .avatarMotion)
         coverMotion = try c.decodeIfPresent(String.self, forKey: .coverMotion)
+        coverPreset = try c.decodeIfPresent(String.self, forKey: .coverPreset)
         featuredBadges = try c.decodeIfPresent([String].self, forKey: .featuredBadges) ?? []
         profileAccent = try c.decodeIfPresent(String.self, forKey: .profileAccent) ?? "orange"
         badgePositions = (try? c.decodeIfPresent([String: ShowcaseBadgePosition].self, forKey: .badgePositions)) ?? [:]

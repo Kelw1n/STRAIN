@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,23 +21,29 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.AdditionalExerciseCategory
@@ -53,6 +61,9 @@ import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.TrainingLevel
 import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.model.UpperLowerInput
+import com.texasprogram.app.service.L
+import com.texasprogram.app.service.RuDate
+import com.texasprogram.app.service.RuPlural
 
 @Composable
 fun OnboardingScreen(
@@ -66,8 +77,26 @@ fun OnboardingScreen(
     switchingProgram: Boolean = false
 ) {
     var selected by remember { mutableStateOf<TrainingProgramKind?>(null) }
-    androidx.activity.compose.BackHandler(enabled = switchingProgram) {
-        if (selected != null) selected = null else onCancel()
+    var createdProfile by remember { mutableStateOf<ProgramProfile?>(null) }
+    val showScheduleStep = !switchingProgram && !canCancel
+    val finishOrAdvance: (ProgramProfile) -> Unit = { built ->
+        if (showScheduleStep) createdProfile = built else onSave(built)
+    }
+    androidx.activity.compose.BackHandler(enabled = switchingProgram || createdProfile != null) {
+        if (createdProfile != null) createdProfile = null
+        else if (selected != null) selected = null
+        else onCancel()
+    }
+
+    val draft = createdProfile
+    if (draft != null) {
+        OnboardingScheduleStep(
+            profile = draft,
+            contentPadding = contentPadding,
+            onBack = { createdProfile = null },
+            onFinish = onSave
+        )
+        return
     }
 
     AnimatedContent(
@@ -86,22 +115,136 @@ fun OnboardingScreen(
         when (kind) {
             null -> ProgramSelection(canCancel, onCancel, contentPadding, onRestore, restoreMessage, switchingProgram) { selected = it }
             TrainingProgramKind.TEXAS -> TexasSetup(contentPadding, onBack = { selected = null }) {
-                onSave(ProgramProfile.texas(it))
+                finishOrAdvance(ProgramProfile.texas(it))
             }
             TrainingProgramKind.UPPER_LOWER -> UpperLowerSetup(contentPadding, onBack = { selected = null }) {
-                onSave(ProgramProfile.upperLower(it))
+                finishOrAdvance(ProgramProfile.upperLower(it))
             }
             TrainingProgramKind.FULL_BODY -> FullBodySetup(contentPadding, onBack = { selected = null }) { input, level ->
-                onSave(ProgramProfile.fullBody(input, level))
+                finishOrAdvance(ProgramProfile.fullBody(input, level))
             }
             TrainingProgramKind.PRO_TEXAS -> TexasSetup(contentPadding, onBack = { selected = null }) {
-                onSave(ProgramProfile.proTexas(it))
+                finishOrAdvance(ProgramProfile.proTexas(it))
             }
             TrainingProgramKind.EUTHANASIA -> EuthanasiaSetup(contentPadding, onBack = { selected = null }) {
-                onSave(ProgramProfile.euthanasia(it))
+                finishOrAdvance(ProgramProfile.euthanasia(it))
             }
             TrainingProgramKind.CUSTOM -> CustomProgramBuilder(contentPadding, onBack = { selected = null }) {
-                onSave(ProgramProfile.custom(it))
+                finishOrAdvance(ProgramProfile.custom(it))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingScheduleStep(
+    profile: ProgramProfile,
+    contentPadding: PaddingValues,
+    onBack: () -> Unit,
+    onFinish: (ProgramProfile) -> Unit
+) {
+    val need = profile.trainingDayCount
+    var weekdays by remember(profile.id) { mutableStateOf(profile.weekdays) }
+    var reminders by remember { mutableStateOf(true) }
+    var reminderHour by remember { mutableIntStateOf(19) }
+    var reminderMinute by remember { mutableIntStateOf(0) }
+    val ready = weekdays.size == need
+
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        item(key = "bar") { TopBar("Расписание", onBack = onBack) }
+        item(key = "head") {
+            ScreenHeader(
+                "ШАГ 3 ИЗ 3",
+                "Дни тренировок",
+                L("Выбери дни недели для тренировок:") + " $need ${RuPlural.word(need, "день", "дня", "дней")}.",
+                Modifier.appearIn(0)
+            )
+        }
+        item(key = "weekdays") {
+            CardView(Modifier.appearIn(1), spacing = 12.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RuDate.weekOrder.forEach { day ->
+                        val active = day in weekdays
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) Theme.accent else Theme.surfaceSoft)
+                                .pressable {
+                                    weekdays = when {
+                                        active -> weekdays - day
+                                        weekdays.size < need -> weekdays + day
+                                        else -> weekdays
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                RuDate.short(day).uppercase(),
+                                color = if (active) Theme.canvas else Theme.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                if (!ready) {
+                    Text(
+                        L("Выбрано") + " ${weekdays.size} / $need",
+                        color = Theme.warning,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+        item(key = "reminders") {
+            CardView(Modifier.appearIn(2), spacing = 12.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Напоминать о тренировке", color = Theme.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("В выбранные дни недели", color = Theme.textSecondary, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = reminders,
+                        onCheckedChange = { reminders = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)
+                    )
+                }
+                if (reminders) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Время напоминания", color = Theme.textPrimary, fontSize = 14.sp)
+                        Spacer(Modifier.weight(1f))
+                        StepButton("−") { reminderHour = (reminderHour + 23) % 24 }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "%02d:%02d".format(reminderHour, reminderMinute),
+                            color = Theme.textPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        StepButton("+") { reminderHour = (reminderHour + 1) % 24 }
+                    }
+                }
+            }
+        }
+        item(key = "cta") {
+            GradientButton("Начать тренировки", Modifier.appearIn(3), icon = Icons.Filled.Check, enabled = ready) {
+                val ordered = RuDate.weekOrder.filter { it in weekdays }
+                onFinish(
+                    profile.copy(
+                        scheduleWeekdays = if (ordered.size == need) ordered else profile.weekdays,
+                        reminderEnabled = reminders,
+                        reminderHour = reminderHour,
+                        reminderMinute = reminderMinute
+                    )
+                )
             }
         }
     }

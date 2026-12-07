@@ -29,6 +29,8 @@ struct ActiveExerciseState: Identifiable, Equatable, Codable {
     var sets: [ActiveSetState]
     /// Лучший вес до этой тренировки — от него считается рекорд.
     var bestBefore: Double = 0
+    /// Лучший расчётный 1ПМ до этой тренировки.
+    var bestEstimateBefore: Double = 0
     /// В сессиях, сохранённых до появления галочек разминки, поля нет.
     var completedWarmUp: Set<WarmUp.Step>? = nil
 
@@ -37,7 +39,10 @@ struct ActiveExerciseState: Identifiable, Equatable, Codable {
     }
 
     func beatsRecord(_ set: ActiveSetState) -> Bool {
-        bestBefore > 0 && set.weight > bestBefore && set.reps > 0
+        guard set.weight > 0 && set.reps > 0 else { return false }
+        if bestBefore > 0 && set.weight > bestBefore { return true }
+        let estimate = PersonalRecords.estimate(weight: set.weight, reps: set.reps)
+        return bestEstimateBefore > 0 && estimate > bestEstimateBefore
     }
 }
 
@@ -96,6 +101,8 @@ final class WorkoutSessionManager {
         let id = UUID()
         let exercise: String
         let weight: Double
+        var reps: Int = 0
+        var estimate: Double = 0
     }
 
     var replaceTitle: String {
@@ -305,6 +312,7 @@ final class WorkoutSessionManager {
             .filter { !($0.week == workout.week && $0.day == workout.day.number) }
         let last = history.last { !$0.entries.isEmpty }?.entries ?? []
         let best = history.map(\.best).max() ?? 0
+        let bestEst = history.flatMap(\.entries).map { PersonalRecords.estimate(weight: $0.weight, reps: $0.reps) }.max() ?? 0
         let plannedWeight = override ?? plannedWeight(for: presc, profile: profile, workout: workout, last: last)
         let plannedReps = overrideReps ?? presc.plannedReps ?? 10
         let waveSets = presc.benchSession.flatMap { session in
@@ -340,7 +348,8 @@ final class WorkoutSessionManager {
             prescription: presc,
             restSeconds: rest ?? (presc.benchSession != nil ? 180 : profile.defaultRestSeconds),
             sets: sets,
-            bestBefore: best
+            bestBefore: best,
+            bestEstimateBefore: bestEst
         )
     }
 
@@ -519,7 +528,8 @@ final class WorkoutSessionManager {
             let isRecord = ex.beatsRecord(set)
             exercises[exIdx].sets[sIdx].isRecord = isRecord
             if isRecord {
-                lastRecord = RecordNotice(exercise: ex.prescription.name, weight: set.weight)
+                let est = PersonalRecords.estimate(weight: set.weight, reps: set.reps)
+                lastRecord = RecordNotice(exercise: ex.prescription.name, weight: set.weight, reps: set.reps, estimate: est)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } else {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -611,6 +621,17 @@ final class WorkoutSessionManager {
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx) else { return }
         exercises[exIdx].sets[sIdx].reps = max(0, reps)
         rerecordIfDone(exIdx: exIdx, sIdx: sIdx, profile: profile)
+        save()
+    }
+
+    /// Быстрая корректировка веса следующего невыполненного (или последнего) подхода в одно касание.
+    func adjustActiveSetWeight(exIdx: Int, delta: Double, profile: ProgramProfile) {
+        guard exercises.indices.contains(exIdx), !exercises[exIdx].sets.isEmpty else { return }
+        let sIdx = exercises[exIdx].sets.firstIndex(where: { !$0.isDone }) ?? (exercises[exIdx].sets.count - 1)
+        let next = min(1000, max(0, ((exercises[exIdx].sets[sIdx].weight + delta) * 4).rounded() / 4))
+        exercises[exIdx].sets[sIdx].weight = next
+        rerecordIfDone(exIdx: exIdx, sIdx: sIdx, profile: profile)
+        UISelectionFeedbackGenerator().selectionChanged()
         save()
     }
 

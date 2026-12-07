@@ -91,9 +91,13 @@ data class ProgramProfile(
     val liftReports: List<LiftReport> = emptyList(),
     /// Заметка к тренировке: ключ дня плана.
     val workoutNotes: Map<String, String> = emptyMap(),
+    /// Липкие заметки к конкретным упражнениям (техника, настройки тренажёра), по нормализованному названию.
+    val exerciseNotes: Map<String, String> = emptyMap(),
     val pastExerciseNames: Map<String, String>? = null,
     /// Замеры веса тела, по одному на дату.
     val bodyWeightLog: List<BodyWeightEntry> = emptyList(),
+    /// Обхваты тела (талия, грудь, бицепс, бедро), по одному на дату.
+    val bodyMeasurements: List<BodyMeasurementEntry> = emptyList(),
     /// Опыт за места в законченных челленджах: один раз за каждый челлендж.
     val challengeAwards: List<ChallengeAward> = emptyList(),
     /// Свои упражнения библиотеки.
@@ -430,6 +434,14 @@ data class ProgramProfile(
         return copy(workoutNotes = if (trimmed.isEmpty()) workoutNotes - key else workoutNotes + (key to trimmed))
     }
 
+    fun exerciseNote(name: String): String = exerciseNotes[weightStepKey(name)] ?: ""
+
+    fun withExerciseNote(name: String, text: String): ProgramProfile {
+        val key = weightStepKey(name)
+        val trimmed = text.trim()
+        return copy(exerciseNotes = if (trimmed.isEmpty()) exerciseNotes - key else exerciseNotes + (key to trimmed))
+    }
+
     /// Неделя, на которой человек сейчас: первая, где остались незакрытые дни.
     ///
     /// Считаем по отметкам, а не по календарю. Пропущенная пятница не должна
@@ -646,6 +658,32 @@ data class ProgramProfile(
     /// Удаляет замер за этот день — ошибся цифрой, а второй замер за день уже не нужен.
     fun removeBodyWeight(epochDay: Long): ProgramProfile =
         copy(bodyWeightLog = bodyWeightLog.filterNot { it.epochDay == epochDay })
+
+    val bodyMeasurementSeries: List<BodyMeasurementEntry>
+        get() = bodyMeasurements.sortedBy { it.epochDay }
+
+    val latestBodyMeasurement: BodyMeasurementEntry?
+        get() = bodyMeasurementSeries.lastOrNull()
+
+    fun recordBodyMeasurement(
+        waist: Double?,
+        chest: Double?,
+        biceps: Double?,
+        thigh: Double?,
+        today: LocalDate = LocalDate.now()
+    ): ProgramProfile {
+        val w = waist?.takeIf { it > 0 }
+        val c = chest?.takeIf { it > 0 }
+        val b = biceps?.takeIf { it > 0 }
+        val t = thigh?.takeIf { it > 0 }
+        if (w == null && c == null && b == null && t == null) return this
+        val day = today.toEpochDay()
+        val rest = bodyMeasurements.filterNot { it.epochDay == day }
+        return copy(bodyMeasurements = rest + BodyMeasurementEntry(day, w, c, b, t))
+    }
+
+    fun removeBodyMeasurement(epochDay: Long): ProgramProfile =
+        copy(bodyMeasurements = bodyMeasurements.filterNot { it.epochDay == epochDay })
 
     /// Изменение веса за последние дни: от замера на начало окна (или самого
     /// раннего внутри него) до последнего. Один замер — сравнивать не с чем.
@@ -957,6 +995,17 @@ data class ProgramProfile(
         val prefix = "$dayKey|"
         return setLog.entries.sumOf { (key, entry) -> if (key.startsWith(prefix)) entry.reps * entry.weight else 0.0 }
     }
+
+    /// Тоннаж последней завершённой тренировки с записями — для сравнения в итогах.
+    val lastWorkoutTonnage: Double?
+        get() {
+            val ordered = completionLog.sortedByDescending { it.epochDay }
+            for (item in ordered) {
+                val total = tonnage(item.key)
+                if (total > 0) return total
+            }
+            return null
+        }
 
     /// Недели подряд, закрытые полностью.
     ///

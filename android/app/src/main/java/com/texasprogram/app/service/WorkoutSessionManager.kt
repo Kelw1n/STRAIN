@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.texasprogram.app.model.ExercisePrescription
 import com.texasprogram.app.model.LoadPrescription
+import com.texasprogram.app.model.PersonalRecords
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.undoSwaps
 import com.texasprogram.app.model.swapExercise
@@ -79,6 +80,8 @@ data class ActiveExerciseState(
     val sets: List<ActiveSetState>,
     /// Лучший вес до этой тренировки — от него считается рекорд.
     val bestBefore: Double = 0.0,
+    /// Лучший расчётный максимум по Эпли до этой тренировки.
+    val bestEstimateBefore: Double = 0.0,
     val completedWarmUp: Set<WarmUp.Step> = emptySet()
 ) {
     val key: String get() = prescription.key
@@ -86,12 +89,23 @@ data class ActiveExerciseState(
     val warmUpSteps: List<WarmUp.Step>
         get() = WarmUp.steps(prescription.name, sets.maxOfOrNull { it.weight } ?: 0.0)
 
-    fun beatsRecord(set: ActiveSetState): Boolean =
-        bestBefore > 0 && set.weight > bestBefore && set.reps > 0
+    fun beatsRecord(set: ActiveSetState): Boolean {
+        if (set.reps <= 0 || set.weight <= 0) return false
+        if (bestBefore <= 0 && bestEstimateBefore <= 0) return false
+        val est = PersonalRecords.estimate(set.weight, set.reps)
+        return (bestBefore > 0 && set.weight > bestBefore) ||
+            (bestEstimateBefore > 0 && est > bestEstimateBefore + 0.5)
+    }
 }
 
 @Immutable
-data class RecordNotice(val id: Long, val exercise: String, val weight: Double)
+data class RecordNotice(
+    val id: Long,
+    val exercise: String,
+    val weight: Double,
+    val reps: Int = 0,
+    val estimate: Double = 0.0
+)
 
 // MARK: - Сохранение на диск
 
@@ -112,6 +126,7 @@ private data class SavedExercise(
     val key: String,
     val restSeconds: Int,
     val bestBefore: Double,
+    val bestEstimateBefore: Double = 0.0,
     val sets: List<SavedSet>,
     val completedWarmUp: Set<WarmUp.Step> = emptySet(),
     val prescription: ExercisePrescription? = null
@@ -351,6 +366,8 @@ object WorkoutSessionManager {
             .filterNot { it.week == workout.week && it.day == workout.day.number }
         val last = history.lastOrNull { it.entries.isNotEmpty() }?.entries.orEmpty()
         val best = history.maxOfOrNull { it.best } ?: 0.0
+        val bestEst = history.flatMap { it.entries }
+            .maxOfOrNull { PersonalRecords.estimate(it.weight, it.reps) } ?: 0.0
         val planned = weight ?: plannedWeight(presc, profile, workout, last)
         val reps = repsOverride ?: presc.plannedReps ?: 10
         val waveSets = presc.benchSession?.let { session ->
@@ -382,7 +399,8 @@ object WorkoutSessionManager {
             prescription = presc,
             restSeconds = rest ?: if (presc.benchSession != null) 180 else profile.defaultRestSeconds,
             sets = sets,
-            bestBefore = best
+            bestBefore = best,
+            bestEstimateBefore = bestEst
         )
     }
 
@@ -624,7 +642,15 @@ object WorkoutSessionManager {
                 workout.week, workout.day.number, ex.prescription, done.index, done.reps, done.weight,
                 completedCount = updatedEx.doneCount
             ))
-            if (isRecord) lastRecord = RecordNotice(nextId(), ex.prescription.name, done.weight)
+            if (isRecord) {
+                lastRecord = RecordNotice(
+                    id = nextId(),
+                    exercise = ex.prescription.name,
+                    weight = done.weight,
+                    reps = done.reps,
+                    estimate = PersonalRecords.estimate(done.weight, done.reps)
+                )
+            }
             restTimer?.start(
                 seconds = ex.restSeconds.toLong(),
                 exerciseName = ex.prescription.name,
@@ -691,6 +717,17 @@ object WorkoutSessionManager {
 
     fun setReps(value: Int, exIdx: Int, sIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
         val set = updateSet(exIdx, sIdx) { it.copy(reps = value.coerceIn(0, 999)) } ?: return
+        rerecordIfDone(exIdx, sIdx, set, profile, onUpdateProfile)
+        save()
+    }
+
+    /// Быстрая корректировка веса следующего невыполненного (или последнего) подхода в одно касание.
+    fun adjustActiveSetWeight(exIdx: Int, delta: Double, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        val ex = exercises.getOrNull(exIdx) ?: return
+        if (ex.sets.isEmpty()) return
+        val sIdx = ex.sets.indexOfFirst { !it.isDone }.takeIf { it >= 0 } ?: (ex.sets.size - 1)
+        val next = (kotlin.math.round((ex.sets[sIdx].weight + delta) * 4.0) / 4.0).coerceIn(0.0, 1000.0)
+        val set = updateSet(exIdx, sIdx) { it.copy(weight = next) } ?: return
         rerecordIfDone(exIdx, sIdx, set, profile, onUpdateProfile)
         save()
     }
@@ -879,6 +916,7 @@ object WorkoutSessionManager {
                     key = ex.key,
                     restSeconds = ex.restSeconds,
                     bestBefore = ex.bestBefore,
+                    bestEstimateBefore = ex.bestEstimateBefore,
                     sets = ex.sets.map { SavedSet(it.id, it.index, it.previous, it.weight, it.reps, it.isDone, it.isRecord, it.countOnly) },
                     completedWarmUp = ex.completedWarmUp,
                     prescription = ex.prescription
@@ -960,6 +998,7 @@ object WorkoutSessionManager {
                 restSeconds = saved.restSeconds,
                 sets = saved.sets.map { ActiveSetState(nextId(), it.index, it.previous, it.weight, it.reps, it.isDone, it.isRecord, it.countOnly) },
                 bestBefore = saved.bestBefore,
+                bestEstimateBefore = saved.bestEstimateBefore,
                 completedWarmUp = saved.completedWarmUp
             )
         }

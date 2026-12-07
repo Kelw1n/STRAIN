@@ -26,6 +26,7 @@ private struct TabScreen<Content: View>: View, Equatable {
 struct MainTabView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(RestTimer.self) private var restTimer
+    @Query(sort: [SortDescriptor(\ProgramProfile.createdAt)]) private var profiles: [ProgramProfile]
     @Bindable var profile: ProgramProfile
     @State private var selectedTab: MainTabItem = .today
     @State private var showingSettings = false
@@ -320,6 +321,7 @@ struct MainTabView: View {
             await SocialService.shared.refreshMe()
             guard !Task.isCancelled else { return }
             SocialService.shared.scheduleSync(from: profile)
+            SocialService.shared.maybeAutoBackup(profiles: profiles, activeProfileID: profile.profileID)
             await SocialService.shared.refreshUnread()
             guard !Task.isCancelled else { return }
             // Счёт в челленджах — по тренировкам, сделанным с прошлого запуска.

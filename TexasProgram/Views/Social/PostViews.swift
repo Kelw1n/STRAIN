@@ -47,8 +47,8 @@ struct PostCardView: View {
             PostMedia(post: post, onTap: onOpen)
 
             if !post.photos.isEmpty {
-                if showsWorkout {
-                    PostWorkoutSummary(workout: post.workout, limit: 4)
+                if showsWorkout && !post.workout.exercises.isEmpty {
+                    PostWorkoutSummary(workout: post.workout, limit: 3)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onOpen)
                 }
@@ -253,6 +253,14 @@ struct PostWorkoutSummary: View {
                             .foregroundStyle(Color.ink.opacity(0.45))
                     }
                     Spacer()
+                    if exercise.hasRecord {
+                        Text("PR")
+                            .font(.system(size: 10, weight: .black, design: Theme.fontDesign))
+                            .foregroundStyle(.canvas)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.warning, in: Capsule())
+                    }
                     if let best = exercise.best {
                         Text(best.text)
                             .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))

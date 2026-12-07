@@ -325,7 +325,8 @@ fun FeedScreen(
                         post = post,
                         onOpen = { navigator.push(SocialRoute.Post(post)) },
                         onOpenAuthor = { navigator.push(SocialRoute.User(post.author.username)) },
-                        onChange = { replace(post.id, it) }
+                        onChange = { replace(post.id, it) },
+                        showsWorkout = true
                     )
                     HorizontalDivider(color = Theme.ink.copy(alpha = 0.07f))
                 }

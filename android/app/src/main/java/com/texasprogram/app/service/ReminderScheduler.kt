@@ -146,6 +146,7 @@ class ReminderBootReceiver : BroadcastReceiver() {
         nutrition.read(nutrition.directory(context), profile.id)?.supplements?.let {
             SupplementReminders.reschedule(context, it)
         }
+        SocialNotifier.schedule(context)
     }
 }
 

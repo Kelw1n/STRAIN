@@ -69,14 +69,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ExerciseLibrary
+import com.texasprogram.app.model.LoadPrescription
+import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.model.goalWeek
 import com.texasprogram.app.model.isProgramFinished
+import com.texasprogram.app.service.L
 import com.texasprogram.app.service.L10n
 import com.texasprogram.app.service.RuPlural
 import com.texasprogram.app.service.ScheduledWorkout
 import com.texasprogram.app.service.WorkoutSessionManager
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @Composable
 fun WorkoutHubScreen(
@@ -470,6 +474,8 @@ private fun TodaysWorkoutPreviewCard(
     onStart: (() -> Unit)?
 ) {
     val exercises = remember(profile, workout) { profile.exercises(workout) }
+    val totalSets = remember(exercises) { exercises.sumOf { maxOf(it.sets, 1) } }
+    val estMinutes = remember(totalSets) { maxOf(15, (((totalSets * 3.5) / 5.0).roundToInt()) * 5) }
 
     Column(
         modifier = Modifier
@@ -480,24 +486,47 @@ private fun TodaysWorkoutPreviewCard(
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = L10n.tr(subtitle).uppercase(),
+                    color = Theme.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                )
+                Text(
+                    text = workout.fullTitle,
+                    color = Theme.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Text(
-                text = L10n.tr(subtitle).uppercase(),
-                color = Theme.accent,
-                fontSize = 11.sp,
+                text = "~$estMinutes " + L("мин"),
+                color = Theme.ink.copy(alpha = 0.65f),
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            )
-            Text(
-                text = workout.fullTitle,
-                color = Theme.ink,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Theme.ink.copy(alpha = 0.08f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
             )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             exercises.forEach { ex ->
+                val setsLabel = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps
+                val targetWeight = (ex.load as? LoadPrescription.Kilograms)?.value
+                    ?: profile.accessoryHint(ex, workout.week, workout.day.number)?.weight
+                val detailLabel = if (targetWeight != null && targetWeight > 0) {
+                    "$setsLabel · ${formatWeight(targetWeight)} ${L("кг")}"
+                } else {
+                    setsLabel
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -522,16 +551,18 @@ private fun TodaysWorkoutPreviewCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps,
-                        color = Theme.ink.copy(alpha = 0.5f),
+                        text = detailLabel,
+                        color = Theme.ink.copy(alpha = 0.65f),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
         if (onStart != null) {
+            Spacer(Modifier.height(4.dp))
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
                     .background(Theme.ink).clickable(enabled = canStart, onClick = onStart).padding(vertical = 8.dp),

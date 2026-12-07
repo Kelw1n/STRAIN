@@ -569,7 +569,7 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             // Обложка — от края до края экрана, сквозь боковые отступы списка.
             Box(Modifier.bleed(16.dp).fillMaxWidth().height(contentPadding.calculateTopPadding() + 230.dp)) {
-                ProfileCover(user.cover, Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp), motionId = user.coverMotion, blendsWithBackground = true)
+                ProfileCover(user.cover, Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp), motionId = user.coverMotion, preset = user.coverPreset, blendsWithBackground = true)
                 ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
                     user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent,
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), positions = positions,
@@ -616,9 +616,18 @@ private fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, cons
     layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
 }
 
-/// Обложка профиля: своё фото или фирменный узор STRAIN.
+fun coverPresetColors(key: String?): List<Color> = when (key) {
+    "ember" -> listOf(Color(0xFF7A2914), Color(0xFF1F0F0D))
+    "midnight" -> listOf(Color(0xFF1F305C), Color(0xFF0D1224))
+    "steel" -> listOf(Color(0xFF3D424D), Color(0xFF14171C))
+    "aurora" -> listOf(Color(0xFF175242), Color(0xFF0D1A24))
+    "gold" -> listOf(Color(0xFF6B4D14), Color(0xFF1F170A))
+    else -> listOf(Theme.accent.copy(alpha = 0.35f), Theme.canvas)
+}
+
+/// Обложка профиля: своё фото, готовая тема или фирменный узор STRAIN.
 @Composable
-fun ProfileCover(imageId: String?, modifier: Modifier = Modifier, motionId: String? = null, blendsWithBackground: Boolean = false) {
+fun ProfileCover(imageId: String?, modifier: Modifier = Modifier, motionId: String? = null, preset: String? = null, blendsWithBackground: Boolean = false) {
     val fade = if (blendsWithBackground) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -627,6 +636,12 @@ fun ProfileCover(imageId: String?, modifier: Modifier = Modifier, motionId: Stri
     Box(modifier.then(fade).clip(RoundedCornerShape(bottomStart = 0.dp, bottomEnd = 0.dp))) {
         if (imageId != null) {
             RemoteImage(imageId, Modifier.fillMaxSize(), ContentScale.Crop)
+        } else if (preset != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.linearGradient(coverPresetColors(preset)))
+            )
         } else {
             Column(
                 Modifier.fillMaxSize().background(Theme.canvas).padding(top = 12.dp),
@@ -848,6 +863,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
     var showBody by rememberSaveable { mutableStateOf(me?.showBody ?: true) }
     var featuredBadges by rememberSaveable { mutableStateOf(me?.featuredBadges.orEmpty()) }
     var profileAccent by rememberSaveable { mutableStateOf(me?.profileAccent ?: "orange") }
+    var coverPreset by rememberSaveable { mutableStateOf(me?.coverPreset) }
     var badgePositions by remember { mutableStateOf(me?.badgePositions.orEmpty()) }
     var saving by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
@@ -871,7 +887,8 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                 val id = SocialService.uploadImage(prepared.poster)
                 if (SocialService.token != account) return@launch
                 SocialService.update(if (avatar) SocialService.ProfilePatch(avatar = id, avatarMotion = motion ?: "")
-                    else SocialService.ProfilePatch(cover = id, coverMotion = motion ?: ""))
+                    else SocialService.ProfilePatch(cover = id, coverMotion = motion ?: "", clearCoverPreset = true))
+                if (!avatar) coverPreset = null
             } catch (e: SocialException) {
                 error = e.message
             } finally {
@@ -916,6 +933,8 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                                         showBody = showBody,
                                         featuredBadges = featuredBadges,
                                         profileAccent = profileAccent,
+                                        coverPreset = coverPreset,
+                                        clearCoverPreset = coverPreset == null && me?.coverPreset != null,
                                         badgePositions = badgePositions.filterKeys { it in featuredBadges },
                                         weightKg = profile.latestBodyWeight
                                     )
@@ -935,13 +954,14 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
             Box(Modifier.fillMaxWidth().height(210.dp)) {
                 // Тонкая рамка: чёрная обложка на чёрном фоне иначе сливается с экраном.
                 ProfileCover(
-                    me?.cover,
+                    if (coverPreset != null && me?.coverPreset != coverPreset) null else me?.cover,
                     Modifier
                         .fillMaxWidth()
                         .height(160.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp)),
-                    motionId = me?.coverMotion
+                    motionId = if (coverPreset != null && me?.coverPreset != coverPreset) null else me?.coverMotion,
+                    preset = coverPreset
                 )
                 Row(
                     Modifier
@@ -1011,7 +1031,15 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
             }
         }
         item {
-            ShowcaseEditor(me?.achievements.orEmpty(), featuredBadges, { featuredBadges = it }, profileAccent, { profileAccent = it })
+            ShowcaseEditor(
+                badges = me?.achievements.orEmpty(),
+                selected = featuredBadges,
+                onSelected = { featuredBadges = it },
+                accent = profileAccent,
+                onAccent = { profileAccent = it },
+                coverPreset = coverPreset,
+                onCoverPreset = { coverPreset = it }
+            )
             if (me?.cover != null) TextButton(enabled = !uploading && !saving, onClick = {
                 val account = SocialService.token ?: return@TextButton
                 uploading = true

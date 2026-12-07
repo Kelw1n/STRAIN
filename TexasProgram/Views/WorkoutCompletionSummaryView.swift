@@ -35,6 +35,9 @@ struct WorkoutCompletionSummaryView: View {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     VStack(spacing: 20) {
+                        // НАГРАДНАЯ СВОДКА ТРЕНИРОВКИ
+                        summaryHeroSection
+
                         // ФОТО (0/5)
                         photoVideoSection
 
@@ -129,6 +132,96 @@ struct WorkoutCompletionSummaryView: View {
             pickerHours = durationSeconds / 3600
             pickerMinutes = (durationSeconds % 3600) / 60
         }
+    }
+
+    // MARK: - Наградная сводка
+
+    private var summaryHeroSection: some View {
+        let tonnage = sessionManager.totalTonnage
+        let setsCount = sessionManager.totalCompletedSets
+        let prSets = sessionManager.exercises.flatMap { ex in
+            ex.sets.filter(\.isRecord).map { (name: ex.prescription.name, weight: $0.weight, reps: $0.reps) }
+        }
+        let prevTonnage = profile.lastWorkoutTonnage
+        let delta = prevTonnage.map { tonnage - $0 }
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Theme.accent)
+                    Text(L("Тренировка выполнена"))
+                        .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
+                }
+                Spacer()
+                if !prSets.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "trophy.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(L("\(prSets.count) PR"))
+                            .font(.system(size: 12, weight: .heavy, design: Theme.fontDesign))
+                    }
+                    .foregroundStyle(.canvas)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Theme.accent, in: Capsule())
+                }
+            }
+
+            HStack(spacing: 12) {
+                heroMetric(title: L("Объём"), value: tonnage > 0 ? WeightFormat.kilograms(tonnage) : L("—"))
+                heroMetric(title: L("Подходы"), value: "\(setsCount)")
+                heroMetric(title: L("Время"), value: formatDuration(durationSeconds))
+            }
+
+            if let delta, abs(delta) >= 5 {
+                let sign = delta > 0 ? "+" : "−"
+                Text(L("\(sign)\(WeightFormat.kilograms(abs(delta))) к прошлой тренировке"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(delta > 0 ? Theme.success : Color.ink.opacity(0.55))
+            }
+
+            if !prSets.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(prSets.prefix(3).enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 6) {
+                            Image(systemName: "trophy.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.accent)
+                            Text("\(item.name) · \(WeightFormat.kilogramsPrecise(item.weight)) × \(item.reps)")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.ink)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(prSets.isEmpty ? Color.ink.opacity(0.06) : Theme.accent.opacity(0.35), lineWidth: 1)
+        )
+    }
+
+    private func heroMetric(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                .foregroundStyle(.ink)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.ink.opacity(0.5))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Секция Фото

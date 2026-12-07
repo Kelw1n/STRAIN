@@ -9,9 +9,12 @@ import android.graphics.Matrix
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.exifinterface.media.ExifInterface
+import com.texasprogram.app.data.BackupService
+import com.texasprogram.app.data.NutritionStore
 import com.texasprogram.app.model.SocialVoice
 import com.texasprogram.app.model.ChallengeKind
 import com.texasprogram.app.model.ChallengeScoreUpdate
@@ -150,6 +153,10 @@ object SocialService {
     /// Видно ли друзьям, что идёт тренировка.
     var sharesLive by mutableStateOf(true)
         private set
+    var autoCloudBackupEnabled by mutableStateOf(true)
+        private set
+    var lastCloudBackupAt by mutableLongStateOf(0L)
+        private set
 
     /// Последняя загруженная лента: при переходе между вкладками она видна сразу,
     /// а свежая подгружается без пустого экрана со спиннером.
@@ -169,6 +176,8 @@ object SocialService {
         appContext = context.applicationContext
         token = prefs().getString("token", null)
         sharesLive = prefs().getBoolean("share_live", true)
+        autoCloudBackupEnabled = prefs().getBoolean("social_auto_cloud_backup", true)
+        lastCloudBackupAt = prefs().getLong("social_last_cloud_backup_at", 0L)
         reloadPostQueue()
         pendingMessages = ChatOutboxStore.loadAll()
         // Связь вернулась — неотправленное уходит само.
@@ -199,7 +208,8 @@ object SocialService {
         bytes: ByteArray? = null,
         contentType: String? = null,
         requiresAuth: Boolean = false,
-        useToken: String? = token
+        useToken: String? = token,
+        background: Boolean = false
     ): String {
         val generation = accountGeneration
         if (requiresAuth && useToken != token) throw CancellationException("Account changed")
@@ -221,6 +231,7 @@ object SocialService {
                     connection.connectTimeout = 75_000
                     connection.readTimeout = 75_000
                     connection.setRequestProperty("Accept", "application/json")
+                    if (background) connection.setRequestProperty("X-Background-Poll", "1")
                     useToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
                     if (payload != null) {
                         connection.doOutput = true
@@ -367,6 +378,8 @@ object SocialService {
         val showBody: Boolean? = null,
         val avatar: String? = null,
         val cover: String? = null,
+        val coverPreset: String? = null,
+        val clearCoverPreset: Boolean = false,
         val avatarMotion: String? = null,
         val coverMotion: String? = null,
         val featuredBadges: List<String>? = null,
@@ -387,6 +400,7 @@ object SocialService {
             showBody?.let { map["showBody"] = JsonPrimitive(it) }
             avatar?.let { map["avatar"] = JsonPrimitive(it) }
             cover?.let { map["cover"] = JsonPrimitive(it) }
+            if (clearCoverPreset) map["coverPreset"] = JsonNull else coverPreset?.let { map["coverPreset"] = JsonPrimitive(it) }
             avatarMotion?.let { map["avatarMotion"] = JsonPrimitive(it) }
             coverMotion?.let { map["coverMotion"] = JsonPrimitive(it) }
             featuredBadges?.let { map["featuredBadges"] = JsonArray(it.map(::JsonPrimitive)) }
@@ -500,6 +514,17 @@ object SocialService {
         return list
     }
 
+    @Serializable
+    data class SocialBadges(
+        val messages: Int = 0,
+        val activity: Int = 0,
+        val invites: Int = 0,
+        val challenges: Int = 0
+    )
+
+    suspend fun fetchBadges(background: Boolean = false): SocialBadges =
+        decode(call("GET", "/badges", requiresAuth = true, background = background))
+
     /// Сколько непрочитанных сообщений и новой активности — для точек на вкладках.
     suspend fun refreshUnread() {
         if (token == null) {
@@ -507,15 +532,83 @@ object SocialService {
             unseenActivity = 0
             return
         }
-        runCatching { decode<JsonObject>(call("GET", "/badges")) }
+        runCatching { fetchBadges() }
             .onSuccess {
-                unreadMessages = it["messages"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
-                unseenActivity = it["activity"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
-                challengeInvites = it["challenges"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                unreadMessages = it.messages
+                unseenActivity = it.activity
+                challengeInvites = it.challenges
                 // Приглашения и совместную тренировку спрашиваем, только когда они есть.
-                val invites = it["invites"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
-                if (invites > 0 || together.active != null || together.outgoing.isNotEmpty() || together.incoming.isNotEmpty()) refreshTogether()
+                if (it.invites > 0 || together.active != null || together.outgoing.isNotEmpty() || together.incoming.isNotEmpty()) refreshTogether()
             }
+    }
+
+    // MARK: Облачная копия тренировок
+
+    @Serializable
+    data class CloudBackupMeta(
+        val exists: Boolean? = null,
+        val updatedAt: Double? = null,
+        val bytes: Int = 0
+    )
+
+    @Serializable
+    data class CloudBackupPayload(
+        val updatedAt: Double = 0.0,
+        val bytes: Int = 0,
+        val data: String = ""
+    )
+
+    fun setAutoCloudBackup(enabled: Boolean) {
+        autoCloudBackupEnabled = enabled
+        if (::appContext.isInitialized) prefs().edit().putBoolean("social_auto_cloud_backup", enabled).apply()
+    }
+
+    private fun saveLastCloudBackupAt(ts: Long) {
+        lastCloudBackupAt = ts
+        if (::appContext.isInitialized) prefs().edit().putLong("social_last_cloud_backup_at", ts).apply()
+    }
+
+    suspend fun uploadCloudBackup(rawJson: String): CloudBackupMeta {
+        val meta = decode<CloudBackupMeta>(call("PUT", "/me/backup", body = rawJson, requiresAuth = true))
+        meta.updatedAt?.toLong()?.let(::saveLastCloudBackupAt)
+        return meta
+    }
+
+    suspend fun fetchCloudBackupMeta(): CloudBackupMeta {
+        val meta = decode<CloudBackupMeta>(call("GET", "/me/backup?meta=1", requiresAuth = true))
+        meta.updatedAt?.toLong()?.let(::saveLastCloudBackupAt)
+        return meta
+    }
+
+    suspend fun downloadCloudBackup(): CloudBackupPayload =
+        decode(call("GET", "/me/backup", requiresAuth = true))
+
+    suspend fun deleteCloudBackup() {
+        call("DELETE", "/me/backup", requiresAuth = true)
+        saveLastCloudBackupAt(0L)
+    }
+
+    fun maybeAutoBackup(context: Context, profiles: List<ProgramProfile>, activeProfileId: String?) {
+        if (!::appContext.isInitialized) init(context)
+        if (!isSignedIn || !autoCloudBackupEnabled || profiles.isEmpty() || isPreviewBuild) return
+        if (profiles.none { it.setLog.isNotEmpty() || it.completionLog.isNotEmpty() }) return
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastCloudBackupAt < 24L * 60 * 60 * 1000) return
+        val app = context.applicationContext
+        scope.launch {
+            runCatching {
+                val raw = withContext(Dispatchers.Default) {
+                    val dir = NutritionStore.directory(app)
+                    BackupService.export(
+                        profiles = profiles,
+                        socialToken = null,
+                        activeProfileId = activeProfileId,
+                        nutrition = { id -> NutritionStore.read(dir, id) }
+                    )
+                }
+                uploadCloudBackup(raw)
+            }
+        }
     }
 
     // MARK: Совместная тренировка

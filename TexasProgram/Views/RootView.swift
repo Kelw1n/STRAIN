@@ -90,6 +90,7 @@ struct ProgramOnboardingView: View {
     var switchingProgram = false
     let onSave: (ProgramProfile) -> Void
     @State private var selectedProgram: TrainingProgramKind?
+    @State private var draftProfile: ProgramProfile?
 
     private var forward: AnyTransition {
         .asymmetric(
@@ -98,40 +99,165 @@ struct ProgramOnboardingView: View {
         )
     }
 
+    private func completeStepTwo(_ profile: ProgramProfile) {
+        if !canCancel && !switchingProgram {
+            draftProfile = profile
+        } else {
+            onSave(profile)
+        }
+    }
+
     var body: some View {
         Group {
-            switch selectedProgram {
-            case .texas:
-                SetupView(onBack: { selectedProgram = nil }) { onSave(ProgramProfile(input: $0)) }
-                    .transition(forward)
-            case .upperLower:
-                UpperLowerSetupView(onBack: { selectedProgram = nil }) { onSave(ProgramProfile(upperLowerInput: $0)) }
-                    .transition(forward)
-            case .fullBody:
-                FullBodySetupView(onBack: { selectedProgram = nil }) { input, level in
-                    onSave(ProgramProfile(fullBodyInput: input, level: level))
-                }
+            if let draft = draftProfile {
+                OnboardingScheduleView(
+                    profile: draft,
+                    onBack: { draftProfile = nil },
+                    onFinish: { onSave(draft) }
+                )
                 .transition(forward)
-            case .proTexas:
-                // Продвинутый техас считается от того же 5ПМ, что и классический,
-                // поэтому экран ввода тот же.
-                SetupView(onBack: { selectedProgram = nil }) { onSave(ProgramProfile(proTexasInput: $0)) }
+            } else {
+                switch selectedProgram {
+                case .texas:
+                    SetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(input: $0)) }
+                        .transition(forward)
+                case .upperLower:
+                    UpperLowerSetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(upperLowerInput: $0)) }
+                        .transition(forward)
+                case .fullBody:
+                    FullBodySetupView(onBack: { selectedProgram = nil }) { input, level in
+                        completeStepTwo(ProgramProfile(fullBodyInput: input, level: level))
+                    }
                     .transition(forward)
-            case .euthanasia:
-                EuthanasiaSetupView(onBack: { selectedProgram = nil }) { onSave(ProgramProfile(euthanasia: $0)) }
-                    .transition(forward)
-            case .custom:
-                CustomProgramBuilderView(onBack: { selectedProgram = nil }) { onSave(ProgramProfile(customProgram: $0)) }
-                    .transition(forward)
-            case nil:
-                ProgramSelectionView(selection: $selectedProgram, canCancel: canCancel, onCancel: onCancel, onRestore: onRestore, switchingProgram: switchingProgram)
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .leading).combined(with: .opacity),
-                        removal: .move(edge: .leading).combined(with: .opacity)
-                    ))
+                case .proTexas:
+                    // Продвинутый техас считается от того же 5ПМ, что и классический,
+                    // поэтому экран ввода тот же.
+                    SetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(proTexasInput: $0)) }
+                        .transition(forward)
+                case .euthanasia:
+                    EuthanasiaSetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(euthanasia: $0)) }
+                        .transition(forward)
+                case .custom:
+                    CustomProgramBuilderView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(customProgram: $0)) }
+                        .transition(forward)
+                case nil:
+                    ProgramSelectionView(selection: $selectedProgram, canCancel: canCancel, onCancel: onCancel, onRestore: onRestore, switchingProgram: switchingProgram)
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .leading).combined(with: .opacity),
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        ))
+                }
             }
         }
         .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: selectedProgram)
+        .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: draftProfile != nil)
+    }
+}
+
+private struct OnboardingScheduleView: View {
+    let profile: ProgramProfile
+    let onBack: () -> Void
+    let onFinish: () -> Void
+
+    @State private var weekdays: [Int] = []
+    @State private var reminders = true
+    @State private var reminderTime = Calendar.current.date(bySettingHour: 19, minute: 0, second: 0, of: Date()) ?? Date()
+
+    private var need: Int { profile.trainingDayCount }
+    private var ready: Bool { weekdays.count == need }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L("ШАГ 3 ИЗ 3"))
+                            .font(.system(size: 12, weight: .bold))
+                            .tracking(1.2)
+                            .foregroundStyle(Theme.accent)
+                        Text(L("Дни тренировок"))
+                            .font(.system(size: 30, weight: .bold, design: Theme.fontDesign))
+                        Text(L("Выбери \(need) \(RuPlural.word(need, "день", "дня", "дней")) недели. Поменять график можно в любой момент."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(spacing: 12) {
+                        HStack(spacing: 8) {
+                            ForEach(RuDate.weekOrder, id: \.self) { day in
+                                let selected = weekdays.contains(day)
+                                Button {
+                                    if selected {
+                                        weekdays.removeAll { $0 == day }
+                                    } else if weekdays.count < need {
+                                        weekdays.append(day)
+                                    }
+                                } label: {
+                                    Text(RuDate.short(weekday: day).uppercased())
+                                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                        .foregroundStyle(selected ? .canvas : .ink)
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .background(selected ? Theme.accent : Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.pressable)
+                            }
+                        }
+                        if !ready {
+                            Text(L("Выбрано \(weekdays.count) из \(need)"))
+                                .font(.caption)
+                                .foregroundStyle(Theme.warning)
+                        }
+                    }
+                    .padding(16)
+                    .background(Color.tone(0.086), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle(L("Напоминать о тренировке"), isOn: $reminders)
+                            .font(.subheadline.weight(.semibold))
+                            .tint(Theme.accent)
+                        if reminders {
+                            DatePicker(L("Время напоминания"), selection: $reminderTime, displayedComponents: .hourAndMinute)
+                                .font(.subheadline)
+                        }
+                    }
+                    .padding(16)
+                    .background(Color.tone(0.086), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                    Button {
+                        let ordered = RuDate.weekOrder.filter { weekdays.contains($0) }
+                        profile.scheduleWeekdays = ordered.count == need ? ordered : profile.weekdays
+                        profile.reminderEnabled = reminders
+                        let comps = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
+                        profile.reminderHour = comps.hour ?? 19
+                        profile.reminderMinute = comps.minute ?? 0
+                        if reminders {
+                            ReminderScheduler.reschedule(for: profile)
+                        }
+                        onFinish()
+                    } label: {
+                        Label(L("Начать тренировки"), systemImage: "checkmark.circle.fill")
+                    }
+                    .buttonStyle(.gradientProminent)
+                    .disabled(!ready)
+                    .opacity(ready ? 1 : 0.5)
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 28)
+            }
+            .scrollIndicators(.hidden)
+            .screenBackground()
+            .navigationTitle(L("Расписание"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onBack) { Label(L("Назад"), systemImage: "chevron.left") }
+                        .buttonStyle(.pressable)
+                }
+            }
+            .onAppear {
+                if weekdays.isEmpty { weekdays = profile.weekdays }
+            }
+        }
     }
 }
 

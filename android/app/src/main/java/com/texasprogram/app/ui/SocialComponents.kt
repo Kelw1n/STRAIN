@@ -6,11 +6,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -88,21 +94,53 @@ fun RemoteImage(id: String?, modifier: Modifier = Modifier, contentScale: Conten
         ImagePlaceholder(modifier, loading = false)
         return
     }
-    // Лёгкий AsyncImage, а не SubcomposeAsyncImage: тот на каждое фото строил
-    // отдельный кусок интерфейса со спиннером — в ленте это рывки прокрутки.
-    AsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = contentScale,
-        placeholder = PlaceholderPainter,
-        error = PlaceholderPainter,
-        modifier = modifier
-    )
+    var loading by remember(url) { mutableStateOf(true) }
+    var failed by remember(url) { mutableStateOf(false) }
+    Box(modifier) {
+        if (loading || failed) {
+            ShimmerImagePlaceholder(Modifier.fillMaxSize(), loading = loading && !failed)
+        }
+        // Лёгкий AsyncImage, а не SubcomposeAsyncImage: тот на каждое фото строил
+        // отдельный кусок интерфейса со спиннером — в ленте это рывки прокрутки.
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = contentScale,
+            onLoading = { loading = true; failed = false },
+            onSuccess = { loading = false; failed = false },
+            onError = { loading = false; failed = true },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
 }
 
-/// Ровная подложка, пока фото грузится: без анимации, ничего не перерисовывает.
-private val PlaceholderPainter: androidx.compose.ui.graphics.painter.Painter
-    get() = androidx.compose.ui.graphics.painter.ColorPainter(Theme.tone(0xFF1F1F22))
+@Composable
+private fun ShimmerImagePlaceholder(modifier: Modifier, loading: Boolean) {
+    if (!loading) {
+        ImagePlaceholder(modifier, loading = false)
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val shift by transition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Restart),
+        label = "shimmerShift"
+    )
+    val base = Theme.tone(0xFF1C1C20)
+    val peak = Theme.tone(0xFF2B2B31)
+    Box(
+        modifier.background(
+            Brush.linearGradient(
+                colorStops = arrayOf(
+                    (shift - 0.35f).coerceIn(0f, 1f) to base,
+                    shift.coerceIn(0f, 1f) to peak,
+                    (shift + 0.35f).coerceIn(0f, 1f) to base
+                )
+            )
+        )
+    )
+}
 
 @Composable
 private fun ImagePlaceholder(modifier: Modifier, loading: Boolean) {

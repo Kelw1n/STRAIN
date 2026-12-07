@@ -8,22 +8,22 @@ struct ExerciseThumb: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+        let custom = ExerciseArt.shared.hasCustomImage(for: name)
         Group {
             if let image = ExerciseArt.shared.image(for: name) {
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFill()
+                    .aspectRatio(contentMode: custom ? .fill : .fit)
+                    .padding(custom ? 0 : size * 0.08)
             } else {
-                Color.tone(0.85)
-                    .overlay {
-                        Image(systemName: "dumbbell.fill")
-                            .font(.system(size: size * 0.42, weight: .semibold))
-                            .foregroundStyle(Color.tone(0.4))
-                    }
+                Image(systemName: "dumbbell.fill")
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(Color.ink.opacity(0.45))
             }
         }
         .frame(width: size, height: size)
+        .background(Color.tone(0.15), in: shape)
         .clipShape(shape)
         .accessibilityHidden(true)
     }

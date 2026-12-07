@@ -25,6 +25,7 @@ struct TexasProgramApp: App {
         if L10n.isEnglish {
             DispatchQueue.global(qos: .userInitiated).async { _ = L10n.tr("Сегодня") }
         }
+        SocialNotifier.shared.register()
     }
 
     var body: some Scene {
@@ -51,11 +52,15 @@ struct TexasProgramApp: App {
             case .active:
                 restTimer.refresh()
                 SocialService.shared.flushOutbox()
-                Task { await SocialService.shared.refreshUnread() }
+                Task {
+                    await SocialService.shared.refreshUnread()
+                    await SocialNotifier.shared.checkAndNotify(background: false)
+                }
                 Task { await AppUpdater.shared.check() }
             case .background:
                 // Свёрнутое приложение iOS может выгрузить — тренировку пишем сразу.
                 WorkoutSessionManager.shared.writeNow()
+                SocialNotifier.shared.scheduleRefresh()
             default:
                 break
             }

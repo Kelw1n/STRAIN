@@ -34,17 +34,23 @@ import com.texasprogram.app.service.FullBodyLevel
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,14 +63,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.texasprogram.app.data.AppStore
+import com.texasprogram.app.data.BackupService
+import com.texasprogram.app.data.NutritionStore
 import com.texasprogram.app.model.AdditionalExerciseCategory
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ScheduleMode
 import com.texasprogram.app.model.TrainingLevel
 import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.model.formatWeight
+import com.texasprogram.app.service.L
 import com.texasprogram.app.service.RuDate
+import com.texasprogram.app.service.SocialException
+import com.texasprogram.app.service.SocialNotifier
+import com.texasprogram.app.service.SocialService
 import com.texasprogram.app.service.UpperLowerCalculator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsScreen(
@@ -341,6 +360,42 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "social-notifications") {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var socialNotify by remember { mutableStateOf(SocialNotifier.isEnabled(context)) }
+            val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+            CardView(Modifier.appearIn(5)) {
+                SectionLabel("Уведомления друзей")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Сообщения и приглашения", color = Theme.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Периодическая фоновая проверка новых сообщений и приглашений без сторонних сервисов.",
+                            color = Theme.textTertiary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = socialNotify,
+                        onCheckedChange = { enabled ->
+                            socialNotify = enabled
+                            SocialNotifier.setEnabled(context, enabled)
+                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context,
+                                    android.Manifest.permission.POST_NOTIFICATIONS
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) {
+                                runCatching { askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                            }
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)
+                    )
+                }
+            }
+        }
+
         item(key = "appearance") {
             CardView(Modifier.appearIn(5)) {
                 SectionLabel("Оформление")
@@ -565,6 +620,10 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "cloud-backup") {
+            CloudBackupCard(profiles = profiles, activeProfileId = profile.id)
+        }
+
         item(key = "backup") {
             CardView(Modifier.appearIn(7)) {
                 SectionLabel("Резервная копия")
@@ -775,7 +834,7 @@ fun NumberRow(title: String, value: Double, onChange: (Double) -> Unit) {
 }
 
 @Composable
-private fun StepButton(symbol: String, onClick: () -> Unit) {
+internal fun StepButton(symbol: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(30.dp)
@@ -837,4 +896,161 @@ private fun android.content.Context.findActivity(): android.app.Activity? {
         current = current.baseContext
     }
     return null
+}
+
+@Composable
+private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
+
+    LaunchedEffect(SocialService.isSignedIn) {
+        if (SocialService.isSignedIn) {
+            runCatching { SocialService.fetchCloudBackupMeta() }
+        }
+    }
+
+    CardView(Modifier.appearIn(7)) {
+        SectionLabel("Облачная копия STRAIN")
+        if (!SocialService.isSignedIn) {
+            Text(
+                "Войди в профиль STRAIN во вкладке «Профиль», чтобы сохранять тренировочные данные в облако и переносить их между устройствами без файла.",
+                color = Theme.textSecondary,
+                fontSize = 12.sp
+            )
+            return@CardView
+        }
+
+        val lastTs = SocialService.lastCloudBackupAt
+        if (lastTs > 0L) {
+            val formatted = remember(lastTs) {
+                Instant.ofEpochMilli(lastTs)
+                    .atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+            }
+            Text(
+                L("Последняя копия:") + " $formatted",
+                color = Theme.textSecondary,
+                fontSize = 12.sp
+            )
+        } else {
+            Text(
+                "Копия в облаке пока не создавалась.",
+                color = Theme.textTertiary,
+                fontSize = 12.sp
+            )
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Автосохранение раз в день", color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Фоном после входа в приложение", color = Theme.textTertiary, fontSize = 11.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Switch(
+                checked = SocialService.autoCloudBackupEnabled,
+                onCheckedChange = { SocialService.setAutoCloudBackup(it) },
+                colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)
+            )
+        }
+
+        SecondaryButton(
+            if (busy) "Подожди…" else "Сохранить в облако",
+            icon = Icons.Filled.Upload
+        ) {
+            if (busy) return@SecondaryButton
+            busy = true
+            status = null
+            isError = false
+            scope.launch {
+                try {
+                    val raw = withContext(Dispatchers.Default) {
+                        val dir = NutritionStore.directory(context)
+                        BackupService.export(profiles, socialToken = null, activeProfileId = activeProfileId) { id ->
+                            NutritionStore.read(dir, id)
+                        }
+                    }
+                    SocialService.uploadCloudBackup(raw)
+                    status = "Копия сохранена в облаке"
+                } catch (e: SocialException) {
+                    status = e.message ?: "Не удалось сохранить копию"
+                    isError = true
+                } catch (_: Exception) {
+                    status = "Не удалось сохранить копию"
+                    isError = true
+                } finally {
+                    busy = false
+                }
+            }
+        }
+
+        SecondaryButton("Восстановить из облака", icon = Icons.Filled.Download) {
+            if (!busy) confirmRestore = true
+        }
+
+        status?.let { message ->
+            Text(message, color = if (isError) Theme.record else Theme.success, fontSize = 12.sp)
+        }
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            containerColor = Theme.dialog,
+            title = { Text("Восстановить из облака?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Локальные профили будут заменены данными из последней облачной копии STRAIN.",
+                    color = Theme.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestore = false
+                    busy = true
+                    status = null
+                    isError = false
+                    scope.launch {
+                        try {
+                            val payload = SocialService.downloadCloudBackup()
+                            val store = AppStore.get(context)
+                            val archive = withContext(Dispatchers.Default) {
+                                BackupService.matchExistingProfiles(BackupService.parse(payload.data), store.profiles)
+                            }
+                            val restored = archive.profiles.map { BackupService.profile(it) }
+                            if (restored.isEmpty()) {
+                                status = "В облачной копии нет профилей"
+                                isError = true
+                            } else {
+                                store.restoreAll(restored)
+                                withContext(Dispatchers.IO) {
+                                    BackupService.restoreNutrition(archive, NutritionStore.directory(context))
+                                }
+                                NutritionStore.get(context).reload()
+                                status = "Восстановлено профилей: ${restored.size}"
+                            }
+                        } catch (e: SocialException) {
+                            status = e.message ?: "Не удалось загрузить копию"
+                            isError = true
+                        } catch (_: Exception) {
+                            status = "Не удалось загрузить копию"
+                            isError = true
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) {
+                    Text("Восстановить", color = Theme.accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }) {
+                    Text("Отмена", color = Theme.textSecondary)
+                }
+            }
+        )
+    }
 }

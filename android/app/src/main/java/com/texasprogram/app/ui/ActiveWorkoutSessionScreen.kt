@@ -139,6 +139,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.formatTonnage
 import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.service.ActiveExerciseState
 import com.texasprogram.app.service.ActiveSetState
@@ -390,6 +391,18 @@ private class SessionActions(
         haptics.light()
         manager.changeWeightStep(step, ex, it, update)
     }
+
+    fun adjustWeight(ex: Int, delta: Double) = withProfile {
+        haptics.light()
+        manager.adjustActiveSetWeight(ex, delta, it, update)
+    }
+
+    fun exerciseNote(name: String): String = profile()?.exerciseNote(name).orEmpty()
+
+    fun setExerciseNote(name: String, note: String) = withProfile {
+        haptics.success()
+        update(it.withExerciseNote(name, note))
+    }
 }
 
 // MARK: - Перестановка упражнений
@@ -623,6 +636,8 @@ fun ActiveWorkoutSessionScreen(
                 }
             )
 
+            SessionProgressStrip()
+
             // Совместная тренировка: что сейчас делает напарник. Над списком,
             // чтобы не сбивать перетаскивание упражнений.
             PartnerStrip(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -850,6 +865,55 @@ private fun CircleIconButton(icon: ImageVector, description: String, onClick: ()
     }
 }
 
+@Composable
+private fun SessionProgressStrip() {
+    val done = WorkoutSessionManager.totalCompletedSets
+    val total = maxOf(WorkoutSessionManager.totalSetsCount, 1)
+    val fraction by animateFloatAsState(
+        targetValue = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+        animationSpec = Motion.snappy(),
+        label = "sessionProgress"
+    )
+    val tonnage = WorkoutSessionManager.totalTonnage
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "$done/$total " + L("подходов"),
+                color = Theme.ink.copy(alpha = 0.55f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (tonnage > 0) formatTonnage(tonnage) else "0 " + L("кг"),
+                color = if (tonnage > 0) Theme.accent else Theme.ink.copy(alpha = 0.45f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Theme.ink.copy(alpha = 0.08f))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Theme.accent)
+            )
+        }
+    }
+}
+
 // MARK: - Карточка упражнения
 
 /// Значения на входе, без профиля: при вводе цифры перерисуется только
@@ -951,8 +1015,46 @@ private fun ExerciseHeader(
     var menuExpanded by remember { mutableStateOf(false) }
     var stepMenuExpanded by remember { mutableStateOf(false) }
     var grouping by remember { mutableStateOf(false) }
+    var editingNote by remember { mutableStateOf(false) }
     val name = exercise.prescription.name
+    val savedNote = actions.exerciseNote(name)
     if (grouping) SupersetSelectionDialog(exercise.key, actions) { grouping = false }
+    if (editingNote) {
+        var noteDraft by remember(name, savedNote) { mutableStateOf(savedNote) }
+        AlertDialog(
+            onDismissRequest = { editingNote = false },
+            containerColor = Theme.tone(0xFF1C1C1F),
+            title = { Text(L("Заметка к упражнению"), color = Theme.ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(name, color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { if (it.length <= 240) noteDraft = it },
+                        placeholder = { Text(L("Хват, высота скамьи, ощущения...")) },
+                        minLines = 2,
+                        maxLines = 4,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Theme.ink,
+                            unfocusedTextColor = Theme.ink,
+                            focusedBorderColor = Theme.accent,
+                            unfocusedBorderColor = Theme.ink.copy(alpha = 0.2f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    actions.setExerciseNote(name, noteDraft)
+                    editingNote = false
+                }) { Text(L("Сохранить"), color = Theme.accent, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingNote = false }) { Text(L("Отмена"), color = Theme.ink.copy(alpha = 0.7f)) }
+            }
+        )
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -978,6 +1080,19 @@ private fun ExerciseHeader(
             if (!compact && exercise.prescription.supersetID != null) {
                 val groups = WorkoutSessionManager.exercises.mapNotNull { it.prescription.supersetID }.distinct()
                 Text("Суперсет ${groups.indexOf(exercise.prescription.supersetID) + 1}", color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (!compact && savedNote.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .pressable { editingNote = true }
+                        .background(Theme.accent.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Filled.Notes, null, tint = Theme.accent, modifier = Modifier.size(12.dp))
+                    Text(savedNote, color = Theme.ink.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (!compact) {
                 // Отдых — под названием, как в REBRN: справа он отнимал место,
@@ -1045,6 +1160,10 @@ private fun ExerciseHeader(
                     MenuItem("Добавить подход", Icons.Filled.Add) {
                         menuExpanded = false
                         actions.addSet(index)
+                    }
+                    MenuItem(if (savedNote.isEmpty()) "Заметка к упражнению" else "Изменить заметку", Icons.Filled.Notes) {
+                        menuExpanded = false
+                        editingNote = true
                     }
                     // Тренажёр занят — похожее упражнение с весом по истории.
                     MenuItem("Заменить упражнение", Icons.Filled.SwapHoriz) {
@@ -1139,29 +1258,55 @@ private fun SetsTable(exercise: ActiveExerciseState, exIndex: Int, actions: Sess
             }
         }
 
+        val step = actions.step(exercise.prescription.name)
         Row(
-            Modifier
-                .padding(top = 4.dp)
-                .fillMaxWidth()
-                .pressable {
-                    actions.addSet(exIndex)
-                    justAdded = WorkoutSessionManager.exercises.getOrNull(exIndex)?.sets?.lastOrNull()?.id
-                    val hints = context.getSharedPreferences(HINTS, Context.MODE_PRIVATE)
-                    val shown = hints.getInt(HINT_DELETE_SET, 0)
-                    if (shown < 3) {
-                        showsHint = true
-                        hints.edit().putInt(HINT_DELETE_SET, shown + 1).apply()
-                    }
-                }
-                .background(FieldColor, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
-                .padding(vertical = 11.dp),
-            horizontalArrangement = Arrangement.Center,
+            Modifier.padding(top = 4.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.Add, null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Добавить подход", color = Theme.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Box(
+                Modifier
+                    .pressable { actions.adjustWeight(exIndex, -step) }
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FieldColor)
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("−${formatWeight(step)}", color = Theme.ink.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(
+                Modifier
+                    .weight(1f)
+                    .pressable {
+                        actions.addSet(exIndex)
+                        justAdded = WorkoutSessionManager.exercises.getOrNull(exIndex)?.sets?.lastOrNull()?.id
+                        val hints = context.getSharedPreferences(HINTS, Context.MODE_PRIVATE)
+                        val shown = hints.getInt(HINT_DELETE_SET, 0)
+                        if (shown < 3) {
+                            showsHint = true
+                            hints.edit().putInt(HINT_DELETE_SET, shown + 1).apply()
+                        }
+                    }
+                    .background(FieldColor, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .padding(vertical = 11.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Add, null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Добавить подход", color = Theme.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Box(
+                Modifier
+                    .pressable { actions.adjustWeight(exIndex, step) }
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FieldColor)
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("+${formatWeight(step)}", color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
         }
 
         AnimatedVisibility(
@@ -1666,8 +1811,25 @@ private fun RecordBanner(record: RecordNotice?, modifier: Modifier = Modifier) {
             }
             Column {
                 Text("Новый рекорд", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                val detail = buildString {
+                    append(notice.exercise)
+                    append(" · ")
+                    append(formatWeight(notice.weight))
+                    if (notice.reps > 0) {
+                        append(" × ")
+                        append(notice.reps)
+                    } else {
+                        append(" ")
+                        append(L("кг"))
+                    }
+                    if (notice.estimate > 0) {
+                        append(" · ~")
+                        append(formatWeight(notice.estimate))
+                        append(" 1RM")
+                    }
+                }
                 Text(
-                    "${notice.exercise} · ${formatWeight(notice.weight)} кг",
+                    detail,
                     color = Theme.ink.copy(alpha = 0.65f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,

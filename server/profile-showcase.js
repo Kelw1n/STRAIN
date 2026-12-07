@@ -1,9 +1,11 @@
 // Profile-only animated media. Feed avatars continue to use lightweight JPEG posters.
 const MAX_BYTES = 8 * 1024 * 1024;
 const accents = new Set(['orange', 'violet', 'blue', 'mint', 'gold']);
+const coverPresets = new Set(['ember', 'midnight', 'steel', 'aurora', 'gold']);
 const schema = `
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_motion TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cover_motion TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cover_preset TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS featured_badges JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_accent TEXT NOT NULL DEFAULT 'orange';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS badge_positions JSONB NOT NULL DEFAULT '{}';
@@ -103,4 +105,4 @@ function badgePositions(value, selected, strict = false) {
     }
     return result;
 }
-module.exports = { schema, MAX_BYTES, accents, validateMedia, sendMedia, badgePositions };
+module.exports = { schema, MAX_BYTES, accents, coverPresets, validateMedia, sendMedia, badgePositions };

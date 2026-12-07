@@ -88,6 +88,7 @@ data class SocialUser(
     val showBody: Boolean = true,
     val avatar: String? = null,
     val cover: String? = null,
+    val coverPreset: String? = null,
     val avatarMotion: String? = null,
     val coverMotion: String? = null,
     val featuredBadges: List<String> = emptyList(),

@@ -48,8 +48,10 @@ struct ProfileSnapshot: Codable, Equatable, Sendable {
     var autoregulationEnabled: Bool?
     var liftReports: [LiftReportSnapshot]?
     var workoutNotes: [String: String]?
+    var exerciseNotes: [String: String]? = nil
     var pastExerciseNames: [String: String]? = nil
     var bodyWeightLog: [BodyWeightEntry]?
+    var bodyMeasurements: [BodyMeasurementSnapshot]? = nil
     /// Шаг прибавки по упражнениям. Необязательное: в старых копиях его нет.
     var weightSteps: [String: Double]?
     var defaultWeightStep: Double?
@@ -97,6 +99,14 @@ struct SkippedSnapshot: Codable, Equatable, Sendable {
     var epochDay: Int?
     var holdsProgression: Bool
     var cycleNumber: Int?
+}
+
+struct BodyMeasurementSnapshot: Codable, Equatable, Sendable {
+    var date: String
+    var waist: Double?
+    var chest: Double?
+    var biceps: Double?
+    var thigh: Double?
 }
 
 /// Значения перечислений в копии: iOS пишет русскую подпись («Средний»),
@@ -287,8 +297,18 @@ enum BackupService {
                 LiftReportSnapshot(key: $0.key, lift: $0.lift, outcome: $0.outcome, date: $0.date, epochDay: epochDay($0.date))
             },
             workoutNotes: profile.workoutNotes,
+            exerciseNotes: profile.exerciseNotes.isEmpty ? nil : profile.exerciseNotes,
             pastExerciseNames: profile.pastExerciseNames,
             bodyWeightLog: profile.bodyWeightLog,
+            bodyMeasurements: profile.bodyMeasurements.isEmpty ? nil : profile.bodyMeasurements.map {
+                BodyMeasurementSnapshot(
+                    date: String(format: "%04d-%02d-%02d",
+                                 Calendar.current.component(.year, from: $0.date),
+                                 Calendar.current.component(.month, from: $0.date),
+                                 Calendar.current.component(.day, from: $0.date)),
+                    waist: $0.waist, chest: $0.chest, biceps: $0.biceps, thigh: $0.thigh
+                )
+            },
             weightSteps: profile.weightSteps,
             defaultWeightStep: profile.defaultWeightStep,
             stallDismissed: profile.stallDismissed,
@@ -420,8 +440,17 @@ enum BackupService {
             LiftReport(key: $0.key, lift: $0.lift, outcome: $0.outcome, date: $0.date ?? $0.epochDay.map(date) ?? .now)
         }
         result.workoutNotes = snapshot.workoutNotes ?? [:]
+        result.exerciseNotes = snapshot.exerciseNotes ?? [:]
         result.pastExerciseNames = snapshot.pastExerciseNames
         result.bodyWeightLog = snapshot.bodyWeightLog ?? []
+        result.bodyMeasurements = (snapshot.bodyMeasurements ?? []).compactMap { item in
+            let parts = item.date.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3 else { return nil }
+            var comps = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)
+            comps.calendar = local
+            guard let parsed = comps.date else { return nil }
+            return BodyMeasurementEntry(date: parsed, waist: item.waist, chest: item.chest, biceps: item.biceps, thigh: item.thigh)
+        }
         result.weightSteps = snapshot.weightSteps ?? [:]
         result.defaultWeightStep = snapshot.defaultWeightStep ?? AccessoryHint.step
         result.stallDismissed = snapshot.stallDismissed ?? [:]

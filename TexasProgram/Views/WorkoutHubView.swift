@@ -257,8 +257,12 @@ struct WorkoutHubView: View {
     }
 
     private func todaysWorkoutPreview(workout: ScheduledWorkout, subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
+        let exercises = profile.exercises(for: workout)
+        let totalSets = exercises.reduce(0) { $0 + max($1.sets, 1) }
+        let estMinutes = max(15, Int((Double(totalSets) * 3.5 / 5.0).rounded()) * 5)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L(subtitle).uppercased())
                         .font(.system(size: 11, weight: .bold))
@@ -269,11 +273,24 @@ struct WorkoutHubView: View {
                         .foregroundStyle(.ink)
                 }
                 Spacer()
+                Text(L("~\(estMinutes) мин"))
+                    .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(Color.ink.opacity(0.65))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.ink.opacity(0.08), in: Capsule())
             }
 
-            let exercises = profile.exercises(for: workout)
             VStack(spacing: 8) {
                 ForEach(exercises) { ex in
+                    let setsLabel = ex.sets > 0 ? "\(ex.sets) × \(ex.reps)" : ex.reps
+                    let targetWeight: String? = {
+                        if case .kilograms(let w) = ex.load { return WeightFormat.kilogramsPrecise(w) }
+                        if let hint = profile.accessoryHint(for: ex, week: workout.week, day: workout.day.number)?.weight {
+                            return WeightFormat.kilogramsPrecise(hint)
+                        }
+                        return nil
+                    }()
                     HStack(spacing: 12) {
                         Image(systemName: ex.supersetID == nil ? "dumbbell.fill" : "link")
                             .font(.system(size: 13))
@@ -285,11 +302,12 @@ struct WorkoutHubView: View {
                             .foregroundStyle(.ink)
                             .lineLimit(1)
 
-                        Spacer()
+                        Spacer(minLength: 8)
 
-                        Text(ex.sets > 0 ? "\(ex.sets) × \(ex.reps)" : ex.reps)
+                        Text(targetWeight.map { "\(setsLabel) · \($0)" } ?? setsLabel)
                             .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(Color.ink.opacity(0.65))
+                            .lineLimit(1)
                     }
                     .padding(.vertical, 4)
                 }
@@ -309,6 +327,7 @@ struct WorkoutHubView: View {
                 }
                 .buttonStyle(PressableStyle(scale: 0.99))
                 .disabled(editing)
+                .padding(.top, 10)
             }
         }
         .padding(18)

@@ -11,6 +11,11 @@ struct BodyWeightScreen: View {
 
     @State private var input = ""
     @State private var isSyncingHealth = false
+    @State private var showingMeasurements = false
+    @State private var waistInput = ""
+    @State private var chestInput = ""
+    @State private var bicepsInput = ""
+    @State private var thighInput = ""
     @FocusState private var typing: Bool
 
     private var series: [BodyWeightEntry] { profile.bodyWeightSeries }
@@ -23,6 +28,7 @@ struct BodyWeightScreen: View {
                     entryCard
                     if series.count > 1 { chartCard }
                     if profile.latestBodyWeight != nil { ratioCard }
+                    measurementsCard
                     if !series.isEmpty { historyCard }
                 }
                 .padding(.horizontal, 16)
@@ -45,6 +51,7 @@ struct BodyWeightScreen: View {
                     Button(L("Готово")) { typing = false }
                 }
             }
+        .sheet(isPresented: $showingMeasurements) { measurementSheet }
         }
     }
 
@@ -300,6 +307,130 @@ struct BodyWeightScreen: View {
         }
         .padding(18)
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    // MARK: Обхваты тела
+
+    private var measurementsCard: some View {
+        let items = profile.bodyMeasurementSeries
+        let latest = items.last
+        let prev = items.dropLast().last
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(L("Обхваты тела"))
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.ink)
+                Spacer()
+                Button {
+                    waistInput = latest?.waist.map { WeightFormat.plain($0) } ?? ""
+                    chestInput = latest?.chest.map { WeightFormat.plain($0) } ?? ""
+                    bicepsInput = latest?.biceps.map { WeightFormat.plain($0) } ?? ""
+                    thighInput = latest?.thigh.map { WeightFormat.plain($0) } ?? ""
+                    showingMeasurements = true
+                } label: {
+                    Text(latest == nil ? L("Записать") : L("Обновить"))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.canvas)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Theme.accent, in: Capsule())
+                }
+                .buttonStyle(.pressable)
+            }
+
+            if let latest {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    measurementTile("Талия", latest.waist, prev?.waist)
+                    measurementTile("Грудь", latest.chest, prev?.chest)
+                    measurementTile("Бицепс", latest.biceps, prev?.biceps)
+                    measurementTile("Бедро", latest.thigh, prev?.thigh)
+                }
+                Text(L("Последний замер: \(RuDate.dayMonth(latest.date))"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.ink.opacity(0.45))
+            } else {
+                Text(L("Отслеживай талию, грудь, бицепс и бедро — на сушке и наборе обхваты виднее весов."))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ink.opacity(0.5))
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func measurementTile(_ title: String, _ value: Double?, _ previous: Double?) -> some View {
+        let delta = (value != nil && previous != nil) ? (value! - previous!) : nil
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(L(title))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.ink.opacity(0.5))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value.map { "\(WeightFormat.decimal($0)) см" } ?? "—")
+                    .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+                if let delta, abs(delta) >= 0.1 {
+                    Text((delta > 0 ? "+" : "−") + WeightFormat.decimal(abs(delta)))
+                        .font(.system(size: 11, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var measurementSheet: some View {
+        NavigationStack {
+            Form {
+                Section(L("Обхваты в сантиметрах")) {
+                    measurementField("Талия, см", text: $waistInput)
+                    measurementField("Грудь, см", text: $chestInput)
+                    measurementField("Бицепс, см", text: $bicepsInput)
+                    measurementField("Бедро, см", text: $thighInput)
+                }
+            }
+            .navigationTitle(L("Обхваты тела"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("Отмена")) { showingMeasurements = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Сохранить")) {
+                        profile.recordBodyMeasurement(
+                            waist: parseCm(waistInput),
+                            chest: parseCm(chestInput),
+                            biceps: parseCm(bicepsInput),
+                            thigh: parseCm(thighInput)
+                        )
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        showingMeasurements = false
+                    }
+                    .font(.body.weight(.bold))
+                    .disabled([waistInput, chestInput, bicepsInput, thighInput].allSatisfy { parseCm($0) == nil })
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func measurementField(_ title: String, text: Binding<String>) -> some View {
+        HStack {
+            Text(L(title))
+            Spacer()
+            TextField("—", text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 90)
+        }
+    }
+
+    private func parseCm(_ raw: String) -> Double? {
+        let cleaned = raw.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+        guard let v = Double(cleaned), v > 10, v < 300 else { return nil }
+        return v
     }
 
     // MARK: Действия

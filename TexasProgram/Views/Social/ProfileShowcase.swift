@@ -278,6 +278,15 @@ struct ShowcaseEditor: View {
     let badges: [SocialBadge]
     @Binding var selected: [String]
     @Binding var accent: String
+    @Binding var coverPreset: String?
+    private let coverPresets: [(id: String?, title: String)] = [
+        (nil, "Узор"),
+        ("ember", "Огонь"),
+        ("midnight", "Ночь"),
+        ("steel", "Сталь"),
+        ("aurora", "Неон"),
+        ("gold", "Золото")
+    ]
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L("Витрина атлета")).font(.headline).foregroundStyle(.ink)
@@ -291,6 +300,29 @@ struct ShowcaseEditor: View {
                     .accessibilityLabel(L("Цвет профиля: \(["orange": "Оранжевый", "violet": "Фиолетовый", "blue": "Голубой", "mint": "Мятный", "gold": "Золотой"][key] ?? key)"))
                 }
             }
+            Text(L("Тема обложки")).font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(coverPresets, id: \.title) { preset in
+                        let active = coverPreset == preset.id
+                        Button { coverPreset = preset.id } label: {
+                            HStack(spacing: 6) {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(LinearGradient(colors: ProfileCover.presetColors(preset.id ?? ""), startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 20, height: 20)
+                                Text(L(preset.title))
+                                    .font(.caption.weight(.bold))
+                            }
+                            .foregroundStyle(.ink)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(active ? Color.showcase(accent).opacity(0.2) : Color.tone(0.10), in: Capsule())
+                            .overlay(Capsule().strokeBorder(active ? Color.showcase(accent) : .clear, lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }.scrollIndicators(.hidden)
             Text(L("Награды рядом с аватаркой · \(selected.count)/3")).font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
             if badges.isEmpty { Text(L("Полученные награды появятся здесь.")).font(.footnote).foregroundStyle(.secondary) }
             ScrollView(.horizontal) {

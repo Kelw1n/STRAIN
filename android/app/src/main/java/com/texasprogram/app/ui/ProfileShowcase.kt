@@ -286,8 +286,25 @@ private fun ShowcaseBadgeBubble(badge: SocialBadge, point: ShowcaseBadgePosition
     }
 }
 
+private val coverPresetItems = listOf(
+    null to "Узор",
+    "ember" to "Огонь",
+    "midnight" to "Ночь",
+    "steel" to "Сталь",
+    "aurora" to "Неон",
+    "gold" to "Золото"
+)
+
 @Composable
-fun ShowcaseEditor(badges: List<SocialBadge>, selected: List<String>, onSelected: (List<String>) -> Unit, accent: String, onAccent: (String) -> Unit) {
+fun ShowcaseEditor(
+    badges: List<SocialBadge>,
+    selected: List<String>,
+    onSelected: (List<String>) -> Unit,
+    accent: String,
+    onAccent: (String) -> Unit,
+    coverPreset: String? = null,
+    onCoverPreset: (String?) -> Unit = {}
+) {
     Column(Modifier.fillMaxWidth().background(Theme.tone(0xFF161617), RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Витрина атлета", color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,6 +313,30 @@ fun ShowcaseEditor(badges: List<SocialBadge>, selected: List<String>, onSelected
                     Box(Modifier.size(28.dp).background(showcaseColor(key), CircleShape), contentAlignment = Alignment.Center) {
                         if (accent == key) Icon(Icons.Filled.Check, "Выбранный цвет", tint = Color.Black, modifier = Modifier.size(14.dp))
                     }
+                }
+            }
+        }
+        Text("Тема обложки", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(coverPresetItems, key = { it.second }) { (id, title) ->
+                val active = coverPreset == id
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(if (active) showcaseColor(accent).copy(alpha = 0.2f) else Theme.tone(0xFF242426))
+                        .border(1.5.dp, if (active) showcaseColor(accent) else Color.Transparent, CircleShape)
+                        .clickable { onCoverPreset(id) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(18.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Brush.linearGradient(coverPresetColors(id)))
+                    )
+                    Text(com.texasprogram.app.service.L(title), color = Theme.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

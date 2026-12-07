@@ -167,7 +167,8 @@ final class SocialService {
         data: Data? = nil,
         contentType: String? = nil,
         requiresAuth: Bool = false,
-        token tokenOverride: String? = nil
+        token tokenOverride: String? = nil,
+        background: Bool = false
     ) async throws -> T {
         let generation = accountGeneration
         guard var components = URLComponents(string: serverURL + "/v2" + path) else {
@@ -178,6 +179,7 @@ final class SocialService {
 
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if background { request.setValue("1", forHTTPHeaderField: "X-Background-Poll") }
         let requestToken = tokenOverride ?? token
         if requiresAuth, requestToken != token { throw CancellationError() }
         if let token = requestToken { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -343,6 +345,8 @@ final class SocialService {
         var cover: String?
         var avatarMotion: String?
         var coverMotion: String?
+        var coverPreset: String?
+        var clearCoverPreset = false
         var featuredBadges: [String]?
         var profileAccent: String?
         var badgePositions: [String: ShowcaseBadgePosition]?
@@ -353,7 +357,7 @@ final class SocialService {
         var stats: SocialWeekStats?
 
         enum CodingKeys: String, CodingKey {
-            case username, bio, heightCm, weightKg, showBody, avatar, cover, avatarMotion, coverMotion, featuredBadges, profileAccent, badgePositions, programs, achievements, records, heatmap, stats
+            case username, bio, heightCm, weightKg, showBody, avatar, cover, avatarMotion, coverMotion, coverPreset, featuredBadges, profileAccent, badgePositions, programs, achievements, records, heatmap, stats
         }
 
         func encode(to encoder: Encoder) throws {
@@ -367,6 +371,7 @@ final class SocialService {
             try c.encodeIfPresent(cover, forKey: .cover)
             try c.encodeIfPresent(avatarMotion, forKey: .avatarMotion)
             try c.encodeIfPresent(coverMotion, forKey: .coverMotion)
+            if clearCoverPreset { try c.encodeNil(forKey: .coverPreset) } else { try c.encodeIfPresent(coverPreset, forKey: .coverPreset) }
             try c.encodeIfPresent(featuredBadges, forKey: .featuredBadges)
             try c.encodeIfPresent(profileAccent, forKey: .profileAccent)
             try c.encodeIfPresent(badgePositions, forKey: .badgePositions)
@@ -518,12 +523,21 @@ final class SocialService {
         return list
     }
 
-    /// Сколько непрочитанных — для точки на вкладке «Друзья».
+    struct SocialBadges: Decodable {
+        let messages: Int
+        let activity: Int
+        let invites: Int?
+        let challenges: Int?
+    }
+
+    func fetchBadges(background: Bool = false) async throws -> SocialBadges {
+        try await request("GET", "/badges", requiresAuth: true, background: background)
+    }
+
     /// Сколько непрочитанных сообщений и новой активности — для точек на вкладках.
     func refreshUnread() async {
         guard token != nil else { unreadMessages = 0; unseenActivity = 0; return }
-        struct Badges: Decodable { let messages: Int; let activity: Int; let invites: Int?; let challenges: Int? }
-        if let value: Badges = try? await request("GET", "/badges") {
+        if let value = try? await fetchBadges() {
             unreadMessages = value.messages
             unseenActivity = value.activity
             challengeInvites = value.challenges ?? 0
@@ -532,6 +546,60 @@ final class SocialService {
                 await refreshTogether()
             }
         }
+    }
+
+    // MARK: Облачная копия тренировок
+
+    struct CloudBackupMeta: Decodable, Sendable {
+        let exists: Bool?
+        let updatedAt: Double?
+        let bytes: Int
+    }
+
+    struct CloudBackupPayload: Decodable, Sendable {
+        let updatedAt: Double
+        let bytes: Int
+        let data: String
+    }
+
+    var autoCloudBackupEnabled: Bool {
+        get { access(keyPath: \.autoCloudBackupEnabled); return UserDefaults.standard.object(forKey: "social_auto_cloud_backup") as? Bool ?? true }
+        set { withMutation(keyPath: \.autoCloudBackupEnabled) { UserDefaults.standard.set(newValue, forKey: "social_auto_cloud_backup") } }
+    }
+
+    var lastCloudBackupAt: Double {
+        get { access(keyPath: \.lastCloudBackupAt); return UserDefaults.standard.double(forKey: "social_last_cloud_backup_at") }
+        set { withMutation(keyPath: \.lastCloudBackupAt) { UserDefaults.standard.set(newValue, forKey: "social_last_cloud_backup_at") } }
+    }
+
+    func uploadCloudBackup(_ data: Data) async throws -> CloudBackupMeta {
+        let meta: CloudBackupMeta = try await request("PUT", "/me/backup", data: data, contentType: "application/json", requiresAuth: true)
+        if let updatedAt = meta.updatedAt { lastCloudBackupAt = updatedAt }
+        return meta
+    }
+
+    func fetchCloudBackupMeta() async throws -> CloudBackupMeta {
+        let meta: CloudBackupMeta = try await request("GET", "/me/backup", query: [URLQueryItem(name: "meta", value: "1")], requiresAuth: true)
+        if let updatedAt = meta.updatedAt { lastCloudBackupAt = updatedAt }
+        return meta
+    }
+
+    func downloadCloudBackup() async throws -> CloudBackupPayload {
+        try await request("GET", "/me/backup", requiresAuth: true)
+    }
+
+    func deleteCloudBackup() async throws {
+        let _: Empty = try await request("DELETE", "/me/backup", requiresAuth: true)
+        lastCloudBackupAt = 0
+    }
+
+    func maybeAutoBackup(profiles: [ProgramProfile], activeProfileID: UUID?) {
+        guard isSignedIn, autoCloudBackupEnabled, !profiles.isEmpty else { return }
+        guard profiles.contains(where: { !$0.setLog.isEmpty || !$0.completionLog.isEmpty }) else { return }
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        guard nowMs - lastCloudBackupAt > 24 * 60 * 60 * 1000 else { return }
+        guard let data = try? BackupService.export(profiles, activeProfileID: activeProfileID, socialToken: nil) else { return }
+        Task { _ = try? await uploadCloudBackup(data) }
     }
 
     // MARK: Совместная тренировка

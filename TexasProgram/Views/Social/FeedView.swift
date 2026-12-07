@@ -59,7 +59,8 @@ struct FeedView: View {
                             post: post,
                             onOpen: { path.append(FeedRoute.post(post)) },
                             onOpenAuthor: { path.append(FeedRoute.user(post.author.username)) },
-                            onChange: { replace(post.id, with: $0) }
+                            onChange: { replace(post.id, with: $0) },
+                            showsWorkout: true
                         )
                         Divider().overlay(Color.ink.opacity(0.07))
                     }

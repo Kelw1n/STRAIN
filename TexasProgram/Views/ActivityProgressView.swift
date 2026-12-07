@@ -43,6 +43,9 @@ struct ActivityProgressView: View {
                         muscleGroupsRadarCard
                     }
 
+                    // Подходы за неделю по группам мышц
+                    weeklyMuscleSetsCard
+
                     // Карточка: Сила и Рекорды
                     strengthRecordsCard
 
@@ -400,7 +403,7 @@ struct ActivityProgressView: View {
 
                 // Радарная диаграмма (Spider web) с динамическими данными
                 ZStack {
-                    RadarWebShape(levels: 3)
+                    RadarWebShape(levels: 3, sides: MuscleCategory.allCases.count)
                         .stroke(Color.ink.opacity(0.12), lineWidth: 1)
 
                     RadarDataShape(values: muscleData.radarValues)
@@ -421,6 +424,60 @@ struct ActivityProgressView: View {
             .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.985))
+    }
+
+    // MARK: - Подходы за неделю по группам мышц
+
+    private var weeklyMuscleSetsCard: some View {
+        let rows = WeeklyMuscleVolume.calculate(for: profile)
+        let total = rows.reduce(0) { $0 + $1.sets }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(L("Подходы за неделю"))
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.ink)
+                Spacer()
+                Text(L("\(total) подх."))
+                    .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(total > 0 ? Theme.accent : Color.ink.opacity(0.45))
+            }
+
+            if total == 0 {
+                Text(L("Завершённых тренировок за последние 7 дней пока нет — здесь появится распределение рабочих подходов по группам мышц."))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ink.opacity(0.5))
+            } else {
+                VStack(spacing: 9) {
+                    ForEach(rows) { row in
+                        HStack(spacing: 10) {
+                            Text(L(row.title))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.ink)
+                                .frame(width: 72, alignment: .leading)
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.ink.opacity(0.08))
+                                        .frame(height: 6)
+                                    Capsule()
+                                        .fill(row.sets >= 10 ? Theme.accentGradient : LinearGradient(colors: [Theme.accent.opacity(0.75)], startPoint: .leading, endPoint: .trailing))
+                                        .frame(width: row.sets > 0 ? max(8, geo.size.width * min(1.0, CGFloat(row.sets) / 20.0)) : 0, height: 6)
+                                }
+                            }
+                            .frame(height: 6)
+                            Text("\(row.sets)")
+                                .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                .foregroundStyle(row.sets > 0 ? .ink : Color.ink.opacity(0.35))
+                                .monospacedDigit()
+                                .frame(width: 28, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     // MARK: - Карточка «Сила» (Рекорды)
@@ -504,7 +561,7 @@ struct MuscleGroupsDetailSheet: View {
                                 .foregroundStyle(.ink)
 
                             ZStack {
-                                RadarWebShape(levels: 4)
+                                RadarWebShape(levels: 4, sides: MuscleCategory.allCases.count)
                                     .stroke(Color.ink.opacity(0.12), lineWidth: 1)
 
                                 RadarDataShape(values: data.radarValues)
@@ -773,12 +830,13 @@ struct Line: Shape {
 
 struct RadarWebShape: Shape {
     let levels: Int
+    var sides: Int = 5
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
         let center = CGPoint(x: rect.midX, y: rect.midY)
         let radius = min(rect.width, rect.height) / 2
-        let sides = 6
+        let sides = max(3, self.sides)
         let angleStep = (2 * CGFloat.pi) / CGFloat(sides)
 
         // Осевые линии
@@ -843,5 +901,83 @@ struct RadarDataShape: Shape {
         }
         path.closeSubpath()
         return path
+    }
+}
+
+private enum WeeklyMuscleVolume {
+    struct Item: Identifiable {
+        let id: String
+        let title: String
+        let sets: Int
+    }
+
+    static func calculate(for profile: ProgramProfile, now: Date = Date()) -> [Item] {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: now) ?? now
+        let recentKeys = Set(profile.completionLog.filter { $0.date >= cutoff }.map(\.key))
+        var counts: [String: Int] = ["chest": 0, "back": 0, "legs": 0, "shoulders": 0, "arms": 0, "abs": 0]
+        guard !recentKeys.isEmpty else {
+            return ordered(counts)
+        }
+
+        var idToName: [String: String] = [:]
+        for week in profile.historyWeeks {
+            for day in week.days {
+                for ex in day.exercises { idToName[ex.id] = ex.name }
+            }
+        }
+        for edit in profile.planEdits {
+            if let targetID = edit.targetID { idToName[targetID] = edit.name }
+        }
+        if let past = profile.pastExerciseNames {
+            for (k, v) in past { idToName[k] = v }
+        }
+
+        for (key, _) in profile.setLog {
+            let parts = key.split(separator: "|")
+            guard parts.count >= 2 else { continue }
+            let dayKey = String(parts[0])
+            guard recentKeys.contains(dayKey) else { continue }
+            let exId = String(parts[1])
+            let name = idToName[exId] ?? exId
+            let bucket = classify(name, custom: profile.customExercises)
+            counts[bucket, default: 0] += 1
+        }
+        return ordered(counts)
+    }
+
+    private static func ordered(_ counts: [String: Int]) -> [Item] {
+        [
+            ("chest", "Грудь"),
+            ("back", "Спина"),
+            ("legs", "Ноги"),
+            ("shoulders", "Плечи"),
+            ("arms", "Руки"),
+            ("abs", "Пресс")
+        ].map { Item(id: $0.0, title: $0.1, sets: counts[$0.0] ?? 0) }
+    }
+
+    private static func classify(_ name: String, custom: [LibraryExercise]) -> String {
+        if let lib = ExerciseLibrary.find(named: name, custom: custom) {
+            switch lib.group {
+            case "chest": return "chest"
+            case "back": return "back"
+            case "quads", "hamstrings", "glutes", "calves": return "legs"
+            case "shoulders": return "shoulders"
+            case "biceps", "triceps", "forearms": return "arms"
+            case "abs": return "abs"
+            default: break
+            }
+        }
+        let lower = name.lowercased()
+        if lower.contains("пресс") || lower.contains("скруч") || lower.contains("планк") || lower.contains("ног в висе") {
+            return "abs"
+        }
+        switch MuscleCategory.categorize(exerciseName: name) {
+        case .chest: return "chest"
+        case .back: return "back"
+        case .legs: return "legs"
+        case .shoulders: return "shoulders"
+        case .arms: return "arms"
+        }
     }
 }

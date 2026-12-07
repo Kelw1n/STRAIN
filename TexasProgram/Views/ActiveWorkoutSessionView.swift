@@ -48,6 +48,7 @@ struct ActiveWorkoutSessionView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 16) {
+                            liveProgressStrip
                             // Совместная тренировка: что сейчас делает напарник.
                             PartnerStrip()
                             exerciseList
@@ -137,6 +138,38 @@ struct ActiveWorkoutSessionView: View {
     }
 
     // MARK: - Лента упражнений
+
+    private var liveProgressStrip: some View {
+        let done = sessionManager.totalCompletedSets
+        let total = max(sessionManager.totalSetsCount, 1)
+        let fraction = min(1.0, max(0.0, Double(done) / Double(total)))
+        let tonnage = sessionManager.totalTonnage
+        return VStack(spacing: 6) {
+            HStack {
+                Text(L("\(done) из \(sessionManager.totalSetsCount) подходов"))
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.ink.opacity(0.65))
+                Spacer()
+                Text(tonnage > 0 ? WeightFormat.kilograms(tonnage) : L("0 кг"))
+                    .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(tonnage > 0 ? Theme.accent : Color.ink.opacity(0.45))
+                    .monospacedDigit()
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.ink.opacity(0.10))
+                        .frame(height: 5)
+                    Capsule()
+                        .fill(Theme.accentGradient)
+                        .frame(width: done > 0 ? max(8, geo.size.width * fraction) : 0, height: 5)
+                        .animation(Motion.snappy, value: done)
+                }
+            }
+            .frame(height: 5)
+        }
+        .padding(.horizontal, 4)
+    }
 
     /// Обычный `VStack`, не ленивый: при перестановке карточкам нужны настоящие
     /// места, а упражнений в тренировке — единицы.
@@ -269,7 +302,10 @@ struct ActiveWorkoutSessionView: View {
                     Text(L("Новый рекорд"))
                         .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
-                    Text("\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight))")
+                    let details = record.reps > 0
+                        ? "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight)) × \(record.reps)"
+                        : "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight))"
+                    Text(details)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.ink.opacity(0.65))
                         .lineLimit(1)
@@ -500,6 +536,8 @@ private struct ExerciseSessionCard: View {
     /// Только что добавленный подход: его номер пару секунд пульсирует, а под
     /// кнопкой — подсказка, как убрать лишний (первые три раза).
     @State private var grouping = false
+    @State private var editingExerciseNote = false
+    @State private var exerciseNoteDraft = ""
     @State private var warmUpSaveFailed = false
     @State private var justAdded: UUID?
     @State private var showsDeleteHint = false
@@ -547,6 +585,15 @@ private struct ExerciseSessionCard: View {
         .edgeBackSheet(isPresented: $grouping) {
             SupersetSelectionView(profile: profile, initialID: exercise.id)
         }
+        .alert(L("Заметка к упражнению"), isPresented: $editingExerciseNote) {
+            TextField(L("Хват, высота сиденья, нюансы"), text: $exerciseNoteDraft)
+            Button(L("Сохранить")) {
+                profile.setExerciseNote(exerciseNoteDraft, for: exercise.prescription.name)
+            }
+            Button(L("Отмена"), role: .cancel) {}
+        } message: {
+            Text(exercise.prescription.name)
+        }
         .onChange(of: holding) { _, isHolding in
             // Жест отменила система (звонок, уведомление) — onEnded не придёт.
             if !isHolding { reorder.end() }
@@ -581,6 +628,25 @@ private struct ExerciseSessionCard: View {
                         // и «Приседания» рвались посреди слова.
                         restChip
                             .transition(.opacity)
+                        let stickyNote = profile.exerciseNote(for: exercise.prescription.name)
+                        if !stickyNote.isEmpty {
+                            Button {
+                                exerciseNoteDraft = stickyNote
+                                editingExerciseNote = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "note.text")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text(stickyNote)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                .foregroundStyle(Theme.accent.opacity(0.92))
+                                .padding(.top, 2)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     if compact {
                         // После «из» — родительный падеж: «из 3 подходов», а не «из 3 подхода».
@@ -699,6 +765,12 @@ private struct ExerciseSessionCard: View {
             } label: {
                 Label(L("Картинка упражнения"), systemImage: "photo")
             }
+            Button {
+                exerciseNoteDraft = profile.exerciseNote(for: exercise.prescription.name)
+                editingExerciseNote = true
+            } label: {
+                Label(L("Заметка к упражнению"), systemImage: "note.text")
+            }
             // Шаг прибавки этого движения: у кого есть блины 1,25 — 2,5 кг,
             // у кого нет — 5; на блоке бывает и 1 кг.
             Menu {
@@ -767,29 +839,62 @@ private struct ExerciseSessionCard: View {
                 ))
             }
 
-            Button {
-                withAnimation(Motion.reorder) { manager.addSet(to: index, profile: profile) }
-                let added = manager.exercises.indices.contains(index) ? manager.exercises[index].sets.last?.id : nil
-                withAnimation(Motion.snappy) {
-                    justAdded = added
-                    if deleteHintsShown < 3 {
-                        showsDeleteHint = true
-                        deleteHintsShown += 1
+            let step = profile.weightStep(for: exercise.prescription.name)
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(Motion.snappy) {
+                        manager.adjustActiveSetWeight(exIdx: index, delta: -step, profile: profile)
                     }
+                } label: {
+                    Text("−\(WeightFormat.plain(step))")
+                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Color.ink.opacity(0.85))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .bold))
-                    Text(L("Добавить подход"))
-                        .font(.system(size: 14, weight: .semibold))
+                .buttonStyle(.pressable)
+                .accessibilityLabel(L("Уменьшить вес на \(WeightFormat.kilogramsPrecise(step))"))
+
+                Button {
+                    withAnimation(Motion.reorder) { manager.addSet(to: index, profile: profile) }
+                    let added = manager.exercises.indices.contains(index) ? manager.exercises[index].sets.last?.id : nil
+                    withAnimation(Motion.snappy) {
+                        justAdded = added
+                        if deleteHintsShown < 3 {
+                            showsDeleteHint = true
+                            deleteHintsShown += 1
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .bold))
+                        Text(L("Добавить подход"))
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundStyle(Color.ink.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .foregroundStyle(Color.ink.opacity(0.85))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
-                .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .buttonStyle(.pressable)
+
+                Button {
+                    withAnimation(Motion.snappy) {
+                        manager.adjustActiveSetWeight(exIdx: index, delta: step, profile: profile)
+                    }
+                } label: {
+                    Text("+\(WeightFormat.plain(step))")
+                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(L("Увеличить вес на \(WeightFormat.kilogramsPrecise(step))"))
             }
-            .buttonStyle(.pressable)
             .padding(.top, 4)
 
             if showsDeleteHint {

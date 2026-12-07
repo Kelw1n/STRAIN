@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlusOne
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
@@ -72,6 +73,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.formatTonnage
+import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.service.ScheduledWorkout
 import com.texasprogram.app.service.WorkoutSessionManager
 import com.texasprogram.app.model.SocialPostDraft
@@ -179,6 +182,8 @@ fun WorkoutCompletionSummaryScreen(
 
                 Spacer(Modifier.size(38.dp))
             }
+
+            SummaryHeroSection(profile = profile, durationSeconds = durationSeconds)
 
             // ФОТО И ВИДЕО (0/5)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -694,4 +699,123 @@ private fun feedDraft(title: String, description: String, durationSeconds: Int, 
         // Тренировались вместе — пост выйдет «вместе с» напарником.
         together = SocialService.together.active?.id
     )
+}
+
+@Composable
+private fun SummaryHeroSection(profile: ProgramProfile, durationSeconds: Int) {
+    val tonnage = WorkoutSessionManager.totalTonnage
+    val sets = WorkoutSessionManager.totalCompletedSets
+    val records = WorkoutSessionManager.exercises.mapNotNull { ex ->
+        val best = ex.sets.filter { it.isDone && it.isRecord }.maxByOrNull { it.weight } ?: return@mapNotNull null
+        ex.prescription.name to best
+    }
+    val prevTonnage = remember(profile) { profile.lastWorkoutTonnage }
+    val delta = prevTonnage?.takeIf { it > 0 && tonnage > 0 }?.let { tonnage - it }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Theme.tone(0xFF161616))
+            .border(1.dp, Theme.accent.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Theme.accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(L("Тренировка завершена!"), color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                Text(
+                    if (records.isNotEmpty()) L("Новых рекордов:") + " ${records.size}" else L("Отличная работа"),
+                    color = if (records.isNotEmpty()) Theme.accent else Theme.ink.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (delta != null && kotlin.math.abs(delta) >= 50) {
+                val sign = if (delta > 0) "+" else "−"
+                Text(
+                    text = "$sign${formatTonnage(kotlin.math.abs(delta))}",
+                    color = if (delta > 0) Theme.accent else Theme.ink.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Theme.ink.copy(alpha = 0.08f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryMetricTile(L("ТОННАЖ"), if (tonnage > 0) formatTonnage(tonnage) else "—", Modifier.weight(1f))
+            SummaryMetricTile(L("ПОДХОДЫ"), "$sets", Modifier.weight(1f))
+            SummaryMetricTile(L("ВРЕМЯ"), formatClock(durationSeconds), Modifier.weight(1f))
+        }
+
+        if (records.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                records.take(3).forEach { (name, set) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Theme.ink.copy(alpha = 0.06f))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "PR",
+                            color = Theme.canvas,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Theme.accent)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                        Text(
+                            name,
+                            color = Theme.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "${formatWeight(set.weight)} × ${set.reps}",
+                            color = Theme.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryMetricTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Theme.tone(0xFF1F1F22))
+            .padding(vertical = 10.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(value, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(label, color = Theme.ink.copy(alpha = 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
 }

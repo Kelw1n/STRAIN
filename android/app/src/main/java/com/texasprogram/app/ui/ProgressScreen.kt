@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,8 +49,10 @@ import com.texasprogram.app.model.CompletionRecord
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.model.formatWeight
+import com.texasprogram.app.service.L
 import com.texasprogram.app.service.MuscleGroupAnalytics
 import com.texasprogram.app.service.UpperLowerCalculator
+import com.texasprogram.app.service.WeeklyMuscleVolume
 import java.time.LocalDate
 
 @Composable
@@ -143,6 +146,10 @@ fun ProgressScreen(
             MuscleGroupsRadarCard(profile, Modifier.appearIn(1)) {
                 showMuscleDialog = true
             }
+        }
+
+        item(key = "weekly-muscles") {
+            WeeklyMuscleSetsCard(profile, Modifier.appearIn(1))
         }
 
         item(key = "links") {
@@ -336,6 +343,72 @@ private fun countText(count: Int, one: String, few: String, many: String): Strin
         last == 1 -> "$count $one"
         last in 2..4 -> "$count $few"
         else -> "$count $many"
+    }
+}
+
+@Composable
+private fun WeeklyMuscleSetsCard(profile: ProgramProfile, modifier: Modifier = Modifier) {
+    val rows = remember(profile.completionLog, profile.setLog, profile.customExercises) {
+        WeeklyMuscleVolume.calculate(profile)
+    }
+    val total = rows.sumOf { it.sets }
+    CardView(modifier, spacing = 12.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Подходы за неделю", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text(
+                "$total " + L("подх."),
+                color = if (total > 0) Theme.accent else Theme.textSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        if (total == 0) {
+            Text(
+                "Завершённых тренировок за последние 7 дней пока нет — здесь появится распределение рабочих подходов по группам мышц.",
+                color = Theme.textSecondary,
+                fontSize = 13.sp
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                rows.forEach { row ->
+                    val fraction = if (row.sets > 0) (row.sets / 20f).coerceIn(0.05f, 1f) else 0f
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(L(row.title), color = Theme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(74.dp))
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(Theme.ink.copy(alpha = 0.08f))
+                        ) {
+                            if (fraction > 0f) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(fraction)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(if (row.sets >= 10) Theme.accent else Theme.accent.copy(alpha = 0.72f))
+                                )
+                            }
+                        }
+                        Text(
+                            "${row.sets}",
+                            color = if (row.sets > 0) Theme.textPrimary else Theme.textTertiary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(28.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
+                }
+            }
+            Text(
+                "Ориентир: 10–20 рабочих подходов в неделю на группу мышц.",
+                color = Theme.textTertiary,
+                fontSize = 11.sp
+            )
+        }
     }
 }
 

@@ -173,6 +173,8 @@ struct SettingsView: View {
     @State private var showImporter = false
     @State private var shareItem: ShareItem?
     @State private var backupMessage: String?
+    @State private var cloudBusy = false
+    @State private var confirmCloudRestore = false
     @AppStorage("rest_timer_sound_enabled") private var restTimerSoundEnabled = true
     @AppStorage(GlassPreference.storageKey) private var clearGlass = true
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
@@ -446,6 +448,48 @@ struct SettingsView: View {
                     Text(L("Копия — файл со всеми профилями, максимумами, расписанием и историей; тот же формат читает версия для Android. Таблица — записанные подходы в CSV, открывается в Excel."))
                 }
 
+                if SocialService.shared.isSignedIn {
+                    Section {
+                        Toggle(L("Автосохранение раз в день"), isOn: Binding(
+                            get: { SocialService.shared.autoCloudBackupEnabled },
+                            set: { SocialService.shared.autoCloudBackupEnabled = $0 }
+                        ))
+                        Button {
+                            uploadCloudBackup()
+                        } label: {
+                            Label(cloudBusy ? L("Сохраняю…") : L("Сохранить в облако"), systemImage: "icloud.and.arrow.up")
+                        }
+                        .disabled(cloudBusy)
+                        Button {
+                            confirmCloudRestore = true
+                        } label: {
+                            Label(L("Восстановить из облака"), systemImage: "icloud.and.arrow.down")
+                        }
+                        .disabled(cloudBusy)
+                        if SocialService.shared.lastCloudBackupAt > 0 {
+                            let date = Date(timeIntervalSince1970: SocialService.shared.lastCloudBackupAt / 1000)
+                            Text(L("Последняя копия: \(RuDate.dayMonth(date))"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text(L("Облачная копия STRAIN"))
+                    } footer: {
+                        Text(L("История тренировок, программы и замеры сохраняются на сервере в твоём аккаунте STRAIN."))
+                    }
+
+                    Section {
+                        Toggle(L("Сообщения и приглашения"), isOn: Binding(
+                            get: { SocialNotifier.shared.isEnabled },
+                            set: { SocialNotifier.shared.isEnabled = $0 }
+                        ))
+                    } header: {
+                        Text(L("Уведомления друзей"))
+                    } footer: {
+                        Text(L("Локальные уведомления в фоне о новых сообщениях и приглашениях потренироваться вместе."))
+                    }
+                }
+
                 Section {
                     Toggle(L("Звуковой сигнал отдыха"), isOn: $restTimerSoundEnabled)
                 } header: {
@@ -566,6 +610,13 @@ struct SettingsView: View {
             Button(profiles.count > 1 ? L("Удалить профиль") : L("Сбросить"), role: .destructive) { closeThen(onDeleteProfile) }
             Button(L("Отмена"), role: .cancel) {}
         }
+        .confirmationDialog(L("Восстановить тренировочные данные из облака?"),
+                            isPresented: $confirmCloudRestore, titleVisibility: .visible) {
+            Button(L("Восстановить")) { restoreCloudBackup() }
+            Button(L("Отмена"), role: .cancel) {}
+        } message: {
+            Text(L("Профили из облачной копии заменят совпадающие профили на этом телефоне."))
+        }
     }
 
     // MARK: - Резервная копия
@@ -583,6 +634,49 @@ struct SettingsView: View {
             shareItem = ShareItem(url: try CSVExport.writeTemporaryFile(profiles))
         } catch {
             backupMessage = "Не удалось собрать таблицу"
+        }
+    }
+
+    private func uploadCloudBackup() {
+        guard !cloudBusy else { return }
+        cloudBusy = true
+        Task {
+            defer { cloudBusy = false }
+            do {
+                let data = try BackupService.export(profiles, activeProfileID: profile.profileID, socialToken: nil)
+                _ = try await SocialService.shared.uploadCloudBackup(data)
+                backupMessage = "Копия сохранена в облаке"
+            } catch {
+                backupMessage = error.socialMessage ?? "Не удалось сохранить в облако"
+            }
+        }
+    }
+
+    private func restoreCloudBackup() {
+        guard !cloudBusy else { return }
+        cloudBusy = true
+        Task {
+            defer { cloudBusy = false }
+            do {
+                let payload = try await SocialService.shared.downloadCloudBackup()
+                guard let data = payload.data.data(using: .utf8) else {
+                    backupMessage = "Неверный формат облачной копии"
+                    return
+                }
+                let archive = try BackupService.archive(from: data)
+                guard let first = archive.profiles.first else {
+                    backupMessage = "В облачной копии нет профилей"
+                    return
+                }
+                let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
+                NutritionStore.shared.reload()
+                backupMessage = "Из облака восстановлено профилей: \(count). Открыт «\(first.name)»."
+                if let id = UUID(uuidString: first.id), id != profile.profileID {
+                    closeThen { activeProfileID = id.uuidString }
+                }
+            } catch {
+                backupMessage = error.socialMessage ?? "Не удалось восстановить из облака"
+            }
         }
     }
 

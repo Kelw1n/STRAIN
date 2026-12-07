@@ -48,6 +48,16 @@ data class BodyWeightEntry(
     val weight: Double
 )
 
+/// Обхваты тела в сантиметрах, по одному замеру на день.
+@Serializable
+data class BodyMeasurementEntry(
+    val epochDay: Long,
+    val waist: Double? = null,
+    val chest: Double? = null,
+    val biceps: Double? = null,
+    val thigh: Double? = null
+)
+
 /// Одна тренировка в истории упражнения.
 data class ExerciseHistoryPoint(
     val week: Int,

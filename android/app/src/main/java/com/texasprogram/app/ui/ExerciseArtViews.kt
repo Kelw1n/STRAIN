@@ -50,6 +50,7 @@ import kotlinx.coroutines.withContext
 fun ExerciseThumb(name: String, size: Dp = 48.dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val revision = ExerciseArt.revision
+    val hasCustom = remember(name, revision) { ExerciseArt.hasCustomImage(context, name) }
     var image by remember(name, revision) { mutableStateOf(ExerciseArt.cached(name)?.asImageBitmap()) }
     LaunchedEffect(name, revision) {
         image = withContext(Dispatchers.IO) { ExerciseArt.load(context, name)?.asImageBitmap() }
@@ -59,7 +60,7 @@ fun ExerciseThumb(name: String, size: Dp = 48.dp, modifier: Modifier = Modifier)
         modifier
             .size(size)
             .clip(shape)
-            .background(Color(0xFFD9D9D9)),
+            .background(Theme.tone(0xFF202024)),
         contentAlignment = Alignment.Center
     ) {
         val bitmap = image
@@ -67,14 +68,14 @@ fun ExerciseThumb(name: String, size: Dp = 48.dp, modifier: Modifier = Modifier)
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size)
+                contentScale = if (hasCustom) ContentScale.Crop else ContentScale.Fit,
+                modifier = if (hasCustom) Modifier.size(size) else Modifier.size(size).padding(size * 0.06f)
             )
         } else {
             Icon(
                 Icons.Filled.FitnessCenter,
                 contentDescription = null,
-                tint = Color(0xFF666666),
+                tint = Theme.ink.copy(alpha = 0.45f),
                 modifier = Modifier.size(size * 0.42f)
             )
         }

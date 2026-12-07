@@ -235,6 +235,11 @@ CREATE INDEX IF NOT EXISTS messages_recipient ON messages (recipient, created_at
 CREATE INDEX IF NOT EXISTS messages_together ON messages (together) WHERE together IS NOT NULL;
 CREATE INDEX IF NOT EXISTS messages_image ON messages (image) WHERE image IS NOT NULL;
 CREATE INDEX IF NOT EXISTS messages_voice ON messages (voice) WHERE voice IS NOT NULL;
+CREATE TABLE IF NOT EXISTS user_backups (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 const newId = () => crypto.randomBytes(12).toString('hex');
@@ -473,6 +478,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     const searchLimit = limiter(60, 60 * 1000);
     const actionLimit = limiter(300, 60 * 60 * 1000);
     const typingLimit = limiter(120, 60 * 1000);
+    const backupLimit = limiter(30, 60 * 60 * 1000);
 
     // Все маршруты раздела ждут готовую базу.
     router.use(async (req, res, next) => {
@@ -495,7 +501,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         if (!match) return null;
         const me = (await q(`SELECT ${columns} FROM users WHERE token_hash = $1`, [hashToken(match[1].toLowerCase())]))[0];
         if (!me) return null;
-        if (Date.now() - new Date(me.last_seen).getTime() > LAST_SEEN_STEP_MS) {
+        const backgroundPoll = req.get('x-background-poll') === '1';
+        if (!backgroundPoll && Date.now() - new Date(me.last_seen).getTime() > LAST_SEEN_STEP_MS) {
             const [fresh] = await q('UPDATE users SET last_seen = now() WHERE id = $1 RETURNING last_seen', [me.id]);
             if (fresh) me.last_seen = fresh.last_seen;
         }
@@ -556,6 +563,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             cover: row.cover_id,
             avatarMotion: row.avatar_motion || null,
             coverMotion: row.cover_motion || null,
+            coverPreset: profileShowcase.coverPresets.has(row.cover_preset) ? row.cover_preset : null,
             featuredBadges: (() => {
                 const earned = badgesOf(row.achievements);
                 return Array.isArray(row.featured_badges) ? row.featured_badges.filter(id => earned.some(b => b.id === id && b.level > 0)).slice(0, 3) : [];
@@ -751,9 +759,26 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             set('avatar_id', await ownImage(body.avatar));
             if (body.avatarMotion === undefined) set('avatar_motion', null);
         }
+        let resolvedCover = undefined;
         if (body.cover !== undefined) {
-            set('cover_id', await ownImage(body.cover));
+            resolvedCover = await ownImage(body.cover);
+            set('cover_id', resolvedCover);
             if (body.coverMotion === undefined) set('cover_motion', null);
+            if (resolvedCover && body.coverPreset === undefined) set('cover_preset', null);
+        }
+        if (body.coverPreset !== undefined) {
+            if (body.coverPreset === null || body.coverPreset === '') {
+                set('cover_preset', null);
+            } else {
+                if (typeof body.coverPreset !== 'string' || !profileShowcase.coverPresets.has(body.coverPreset)) {
+                    throw new HttpError(400, 'Неизвестная тема обложки');
+                }
+                set('cover_preset', body.coverPreset);
+                if (body.cover === undefined) {
+                    set('cover_id', null);
+                    set('cover_motion', null);
+                }
+            }
         }
         if (body.avatarMotion !== undefined) {
             const motion = await ownMotion(body.avatarMotion);
@@ -762,7 +787,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         }
         if (body.coverMotion !== undefined) {
             const motion = await ownMotion(body.coverMotion);
-            if (motion && !(body.cover !== undefined ? await ownImage(body.cover) : me.cover_id)) throw new HttpError(400, 'Для анимации нужен кадр обложки');
+            if (motion && !(resolvedCover !== undefined ? resolvedCover : me.cover_id)) throw new HttpError(400, 'Для анимации нужен кадр обложки');
             set('cover_motion', motion);
         }
         if (body.profileAccent !== undefined) {
@@ -804,6 +829,51 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     router.delete('/me', wrap(async (req, res) => {
         const me = await requireViewer(req);
         await q('DELETE FROM users WHERE id = $1', [me.id]);
+        res.json({ success: true });
+    }));
+
+    // Облачная резервная копия тренировок: хранится отдельно от локальных устройств.
+    router.put('/me/backup', authBeforeRaw, express.json({ limit: '2mb' }), wrap(async (req, res) => {
+        const me = req.viewer || await requireViewer(req);
+        backupLimit(me.id);
+        if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || !Array.isArray(req.body.profiles)) {
+            throw new HttpError(400, 'Неверный формат резервной копии');
+        }
+        const copy = { ...req.body, socialToken: null };
+        const raw = JSON.stringify(copy);
+        const bytes = Buffer.byteLength(raw, 'utf8');
+        if (bytes > 2 * 1024 * 1024) throw new HttpError(413, 'Файл слишком большой');
+        const [row] = await q(
+            `INSERT INTO user_backups (user_id, data, updated_at) VALUES ($1, $2, now())
+             ON CONFLICT (user_id) DO UPDATE SET data = $2, updated_at = now()
+             RETURNING updated_at`,
+            [me.id, raw]
+        );
+        res.json({ updatedAt: new Date(row.updated_at).getTime(), bytes });
+    }));
+
+    router.get('/me/backup', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        if (req.query.meta === '1') {
+            const row = (await q('SELECT updated_at, octet_length(data) AS bytes FROM user_backups WHERE user_id = $1', [me.id]))[0];
+            return res.json({
+                exists: Boolean(row),
+                updatedAt: row ? new Date(row.updated_at).getTime() : null,
+                bytes: row ? Number(row.bytes) : 0
+            });
+        }
+        const row = (await q('SELECT data, updated_at, octet_length(data) AS bytes FROM user_backups WHERE user_id = $1', [me.id]))[0];
+        if (!row) throw new HttpError(404, 'Облачной копии пока нет');
+        res.json({
+            updatedAt: new Date(row.updated_at).getTime(),
+            bytes: Number(row.bytes),
+            data: row.data
+        });
+    }));
+
+    router.delete('/me/backup', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        await q('DELETE FROM user_backups WHERE user_id = $1', [me.id]);
         res.json({ success: true });
     }));
 

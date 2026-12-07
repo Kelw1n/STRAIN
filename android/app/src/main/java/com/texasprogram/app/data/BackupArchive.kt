@@ -66,10 +66,12 @@ data class ProfileSnapshot(
     val autoregulationEnabled: Boolean = false,
     val liftReports: List<LiftReportSnapshot> = emptyList(),
     val workoutNotes: Map<String, String> = emptyMap(),
+    val exerciseNotes: Map<String, String>? = null,
     val pastExerciseNames: Map<String, String>? = null,
     /// Замеры веса тела. Дата — ISO-строка, как пишет iOS: раньше вес тела
     /// в копию не попадал вовсе и терялся при восстановлении.
     val bodyWeightLog: List<BodyWeightSnapshot> = emptyList(),
+    val bodyMeasurements: List<BodyMeasurementSnapshot>? = null,
     /// Шаг прибавки и отклонённые застои. В старых копиях их нет.
     val weightSteps: Map<String, Double> = emptyMap(),
     val defaultWeightStep: Double = 2.5,
@@ -124,6 +126,15 @@ data class SkippedSnapshot(
 data class BodyWeightSnapshot(
     val date: String,
     val weight: Double
+)
+
+@Serializable
+data class BodyMeasurementSnapshot(
+    val date: String,
+    val waist: Double? = null,
+    val chest: Double? = null,
+    val biceps: Double? = null,
+    val thigh: Double? = null
 )
 
 @Serializable
@@ -254,8 +265,12 @@ object BackupService {
             LiftReportSnapshot(it.key, it.lift, it.outcome, it.epochDay, isoDate(it.epochDay))
         },
         workoutNotes = profile.workoutNotes,
+        exerciseNotes = profile.exerciseNotes.takeIf { it.isNotEmpty() },
         pastExerciseNames = profile.pastExerciseNames,
         bodyWeightLog = profile.bodyWeightLog.map { BodyWeightSnapshot(isoDate(it.epochDay), it.weight) },
+        bodyMeasurements = profile.bodyMeasurements.takeIf { it.isNotEmpty() }?.map {
+            BodyMeasurementSnapshot(isoDate(it.epochDay), it.waist, it.chest, it.biceps, it.thigh)
+        },
         weightSteps = profile.weightSteps,
         defaultWeightStep = profile.defaultWeightStep,
         stallDismissed = profile.stallDismissed,
@@ -323,9 +338,15 @@ object BackupService {
             LiftReport(entry.key, entry.lift, entry.outcome, day)
         },
         workoutNotes = snapshot.workoutNotes,
+        exerciseNotes = snapshot.exerciseNotes.orEmpty(),
         pastExerciseNames = snapshot.pastExerciseNames,
         bodyWeightLog = snapshot.bodyWeightLog.mapNotNull { entry ->
             epochDayOf(entry.date)?.let { com.texasprogram.app.model.BodyWeightEntry(it, entry.weight) }
+        },
+        bodyMeasurements = snapshot.bodyMeasurements.orEmpty().mapNotNull { entry ->
+            epochDayOf(entry.date)?.let {
+                com.texasprogram.app.model.BodyMeasurementEntry(it, entry.waist, entry.chest, entry.biceps, entry.thigh)
+            }
         },
         weightSteps = snapshot.weightSteps,
         defaultWeightStep = snapshot.defaultWeightStep,

@@ -149,7 +149,9 @@ struct RemoteImage: View {
 
     @State private var image: UIImage?
     @State private var failed = false
+    @State private var shimmer = false
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var url: URL? { SocialService.shared.imageURL(id) }
     private var maxPixel: Int { Int(min(maxPoints * displayScale, 1600)) }
@@ -180,7 +182,7 @@ struct RemoteImage: View {
         }
     }
 
-    /// Ровная подложка без спиннера: в ленте десятки спиннеров съедали кадры.
+    /// Мерцающая подложка без спиннера: плавно показывает загрузку фото.
     private func placeholder(icon: String?) -> some View {
         ZStack {
             Color.tone(0.12)
@@ -188,6 +190,19 @@ struct RemoteImage: View {
                 Image(systemName: icon)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.25))
+            } else {
+                LinearGradient(
+                    colors: [Color.ink.opacity(0.02), Color.ink.opacity(0.08), Color.ink.opacity(0.02)],
+                    startPoint: shimmer ? .topLeading : .bottomLeading,
+                    endPoint: shimmer ? .bottomTrailing : .topTrailing
+                )
+                .opacity(shimmer ? 0.9 : 0.35)
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
+                        shimmer = true
+                    }
+                }
             }
         }
     }

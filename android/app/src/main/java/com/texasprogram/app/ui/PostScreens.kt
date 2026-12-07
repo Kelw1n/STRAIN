@@ -127,10 +127,8 @@ fun PostCard(
         }
         // Фото — без сжатия при нажатии: оно дёргало карточку на каждом свайпе.
         PostMedia(post, onTap = onOpen)
-        if (post.photos.isNotEmpty()) {
-            if (showsWorkout) {
-                Box(Modifier.pressable(onClick = onOpen)) { WorkoutSummary(post.workout, limit = 4) }
-            }
+        if (post.photos.isNotEmpty() && showsWorkout && post.workout.exercises.isNotEmpty()) {
+            Box(Modifier.pressable(onClick = onOpen)) { WorkoutSummary(post.workout, limit = 3) }
         }
         PostActions(
             post, onComments = onOpen,
@@ -360,7 +358,21 @@ fun WorkoutSummary(workout: SocialWorkout, limit: Int = Int.MAX_VALUE) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(exercise.name, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(exercise.name, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (exercise.hasRecord) {
+                            Text(
+                                "PR",
+                                color = Theme.canvas,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Theme.warning)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     Text(
                         "${exercise.sets.size} ${RuPlural.word(exercise.sets.size, "подход", "подхода", "подходов")}",
                         color = Theme.ink.copy(alpha = 0.45f),

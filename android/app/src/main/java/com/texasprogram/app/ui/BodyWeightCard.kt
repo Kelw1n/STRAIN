@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,9 +25,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,9 +56,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.texasprogram.app.model.BodyMeasurementEntry
 import com.texasprogram.app.model.BodyWeightEntry
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.formatWeight
+import com.texasprogram.app.service.L
 import com.texasprogram.app.service.RuDate
 import java.time.LocalDate
 import kotlin.math.abs
@@ -109,6 +116,7 @@ fun BodyWeightScreen(
 ) {
     val series = remember(profile.bodyWeightLog) { profile.bodyWeightSeries }
     val haptics = rememberHapticEngine()
+    var showMeasurements by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -128,6 +136,11 @@ fun BodyWeightScreen(
         }
         if (series.isNotEmpty()) {
             item(key = "ratio") { RatioCard(profile) }
+        }
+        item(key = "measurements") {
+            MeasurementsCard(profile) { showMeasurements = true }
+        }
+        if (series.isNotEmpty()) {
             item(key = "history") {
                 HistoryCard(series) { entry ->
                     haptics.medium()
@@ -135,6 +148,18 @@ fun BodyWeightScreen(
                 }
             }
         }
+    }
+
+    if (showMeasurements) {
+        MeasurementsDialog(
+            initial = profile.latestBodyMeasurement,
+            onDismiss = { showMeasurements = false },
+            onSave = { w, c, b, t ->
+                haptics.success()
+                onUpdate(profile.recordBodyMeasurement(w, c, b, t))
+                showMeasurements = false
+            }
+        )
     }
 }
 
@@ -455,4 +480,143 @@ private fun lastMeasurementLine(series: List<BodyWeightEntry>): String {
         today - 1 -> "Последний замер вчера"
         else -> "Последний замер ${RuDate.dayMonth(LocalDate.ofEpochDay(last.epochDay))}"
     }
+}
+
+@Composable
+private fun MeasurementsCard(profile: ProgramProfile, onOpenEdit: () -> Unit) {
+    val series = remember(profile.bodyMeasurements) { profile.bodyMeasurementSeries }
+    val latest = series.lastOrNull()
+    val prev = if (series.size >= 2) series[series.size - 2] else null
+    CardView(corner = 22.dp, spacing = 12.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Обхваты тела", color = Theme.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(Theme.accent)
+                    .pressable(onClick = onOpenEdit)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    if (latest == null) "Записать" else "Обновить",
+                    color = Theme.canvas,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        if (latest != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MeasurementTile("Талия", latest.waist, prev?.waist, Modifier.weight(1f))
+                    MeasurementTile("Грудь", latest.chest, prev?.chest, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MeasurementTile("Бицепс", latest.biceps, prev?.biceps, Modifier.weight(1f))
+                    MeasurementTile("Бедро", latest.thigh, prev?.thigh, Modifier.weight(1f))
+                }
+            }
+            Text(
+                L("Последний замер:") + " ${RuDate.dayMonth(LocalDate.ofEpochDay(latest.epochDay))}",
+                color = Theme.textTertiary,
+                fontSize = 11.sp
+            )
+        } else {
+            Text(
+                "Отслеживай талию, грудь, бицепс и бедро — на сушке и наборе обхваты виднее весов.",
+                color = Theme.textSecondary,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun MeasurementTile(title: String, value: Double?, previous: Double?, modifier: Modifier = Modifier) {
+    val delta = if (value != null && previous != null) value - previous else null
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Theme.surfaceSoft)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(L(title), color = Theme.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                value?.let { "${formatWeight(it)} " + L("см") } ?: "—",
+                color = Theme.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (delta != null && abs(delta) >= 0.1) {
+                val sign = if (delta > 0) "+" else "−"
+                Text(
+                    "$sign${formatWeight(abs(delta))}",
+                    color = Theme.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeasurementsDialog(
+    initial: BodyMeasurementEntry?,
+    onDismiss: () -> Unit,
+    onSave: (waist: Double?, chest: Double?, biceps: Double?, thigh: Double?) -> Unit
+) {
+    var waist by remember(initial) { mutableStateOf(initial?.waist?.let(::formatWeight).orEmpty()) }
+    var chest by remember(initial) { mutableStateOf(initial?.chest?.let(::formatWeight).orEmpty()) }
+    var biceps by remember(initial) { mutableStateOf(initial?.biceps?.let(::formatWeight).orEmpty()) }
+    var thigh by remember(initial) { mutableStateOf(initial?.thigh?.let(::formatWeight).orEmpty()) }
+    fun parseCm(raw: String): Double? = raw.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 10 && it < 300 }
+    val valid = listOf(waist, chest, biceps, thigh).any { parseCm(it) != null }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Theme.dialog,
+        title = { Text("Обхваты тела", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Обхваты в сантиметрах", color = Theme.textSecondary, fontSize = 12.sp)
+                CmField("Талия, см", waist) { waist = it }
+                CmField("Грудь, см", chest) { chest = it }
+                CmField("Бицепс, см", biceps) { biceps = it }
+                CmField("Бедро, см", thigh) { thigh = it }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = { onSave(parseCm(waist), parseCm(chest), parseCm(biceps), parseCm(thigh)) }
+            ) {
+                Text("Сохранить", color = if (valid) Theme.accent else Theme.textTertiary, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена", color = Theme.textSecondary) }
+        }
+    )
+}
+
+@Composable
+private fun CmField(label: String, value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { raw -> onValueChange(raw.filter { it.isDigit() || it == ',' || it == '.' }.take(6)) },
+        label = { Text(L(label)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Theme.textPrimary,
+            unfocusedTextColor = Theme.textPrimary,
+            focusedBorderColor = Theme.accent,
+            unfocusedBorderColor = Theme.ink.copy(alpha = 0.2f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
 }

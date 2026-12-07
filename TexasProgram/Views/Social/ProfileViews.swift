@@ -418,7 +418,7 @@ struct ProfileContent<Action: View>: View {
     private var header: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottom) {
-                ProfileCover(imageId: user.cover, motionId: user.coverMotion, blendsWithBackground: true)
+                ProfileCover(imageId: user.cover, motionId: user.coverMotion, preset: user.coverPreset, blendsWithBackground: true)
                     .frame(height: 170)
                     .frame(maxWidth: .infinity)
                     .clipped()
@@ -652,13 +652,27 @@ struct ProfileContent<Action: View>: View {
 struct ProfileCover: View {
     let imageId: String?
     var motionId: String? = nil
+    var preset: String? = nil
     var blendsWithBackground = false
+
+    static func presetColors(_ key: String) -> [Color] {
+        switch key {
+        case "ember": return [Color(red: 0.48, green: 0.16, blue: 0.08), Color(red: 0.12, green: 0.06, blue: 0.05)]
+        case "midnight": return [Color(red: 0.12, green: 0.19, blue: 0.36), Color(red: 0.05, green: 0.07, blue: 0.14)]
+        case "steel": return [Color(red: 0.24, green: 0.26, blue: 0.30), Color(red: 0.08, green: 0.09, blue: 0.11)]
+        case "aurora": return [Color(red: 0.09, green: 0.32, blue: 0.26), Color(red: 0.05, green: 0.10, blue: 0.14)]
+        case "gold": return [Color(red: 0.42, green: 0.30, blue: 0.08), Color(red: 0.12, green: 0.09, blue: 0.04)]
+        default: return [Theme.accent.opacity(0.35), Color.canvas]
+        }
+    }
 
     var body: some View {
         Color.canvas
             .overlay {
                 if imageId != nil {
                     RemoteImage(id: imageId)
+                } else if let preset {
+                    LinearGradient(colors: Self.presetColors(preset), startPoint: .topLeading, endPoint: .bottomTrailing)
                 } else {
                     pattern
                 }
@@ -847,6 +861,7 @@ struct EditProfileView: View {
     @State private var showBody = true
     @State private var featuredBadges: [String] = []
     @State private var profileAccent = "orange"
+    @State private var coverPreset: String? = nil
     @State private var filled = false
     @State private var badgePositions: [String: ShowcaseBadgePosition] = [:]
     @State private var showingAvatarOptions = false
@@ -868,7 +883,7 @@ struct EditProfileView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     covers
-                    ShowcaseEditor(badges: social.me?.achievements ?? [], selected: $featuredBadges, accent: $profileAccent)
+                    ShowcaseEditor(badges: social.me?.achievements ?? [], selected: $featuredBadges, accent: $profileAccent, coverPreset: $coverPreset)
                         .disabled(saving)
                     if social.me?.cover != nil {
                         Button(L("Убрать обложку"), role: .destructive) { clearCover() }.disabled(saving || uploading != nil)
@@ -934,7 +949,7 @@ struct EditProfileView: View {
 
     private var covers: some View {
         ZStack(alignment: .bottom) {
-            ProfileCover(imageId: social.me?.cover, motionId: social.me?.coverMotion)
+            ProfileCover(imageId: social.me?.cover, motionId: social.me?.coverMotion, preset: coverPreset)
                 .frame(height: 160)
                 .frame(maxWidth: .infinity)
                 .clipped()
@@ -1109,6 +1124,7 @@ struct EditProfileView: View {
         showBody = me.showBody
         featuredBadges = me.featuredBadges
         profileAccent = me.profileAccent
+        coverPreset = me.coverPreset
         badgePositions = me.badgePositions
     }
 
@@ -1130,7 +1146,7 @@ struct EditProfileView: View {
                 let poster = try await social.uploadImage(prepared.poster)
                 var patch = SocialService.ProfilePatch()
                 if kind == .avatar { patch.avatar = poster; patch.avatarMotion = motion ?? "" }
-                else { patch.cover = poster; patch.coverMotion = motion ?? "" }
+                else { patch.cover = poster; patch.coverMotion = motion ?? ""; coverPreset = nil }
                 try await social.update(patch, for: account)
             } catch { self.error = error.socialMessage ?? error.localizedDescription }
         }
@@ -1157,7 +1173,7 @@ struct EditProfileView: View {
             let id = try await social.uploadImage(image, maxSide: kind == .avatar ? 600 : 1280)
             var patch = SocialService.ProfilePatch()
             if kind == .avatar { patch.avatar = id; patch.avatarMotion = "" }
-            else { patch.cover = id; patch.coverMotion = "" }
+            else { patch.cover = id; patch.coverMotion = ""; coverPreset = nil }
             try await social.update(patch, for: account)
         } catch {
             self.error = error.socialMessage
@@ -1221,6 +1237,10 @@ struct EditProfileView: View {
             patch.showBody = showBody
             patch.featuredBadges = featuredBadges
             patch.profileAccent = profileAccent
+            if coverPreset != social.me?.coverPreset {
+                if let coverPreset { patch.coverPreset = coverPreset }
+                else { patch.clearCoverPreset = true }
+            }
             patch.badgePositions = badgePositions.filter { featuredBadges.contains($0.key) }
             patch.weightKg = profile.latestBodyWeight
             do {
