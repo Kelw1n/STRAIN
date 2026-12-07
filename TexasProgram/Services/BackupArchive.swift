@@ -297,10 +297,10 @@ enum BackupService {
                 LiftReportSnapshot(key: $0.key, lift: $0.lift, outcome: $0.outcome, date: $0.date, epochDay: epochDay($0.date))
             },
             workoutNotes: profile.workoutNotes,
-            exerciseNotes: profile.exerciseNotes.isEmpty ? nil : profile.exerciseNotes,
+            exerciseNotes: (profile.exerciseNotes ?? [:]).isEmpty ? nil : profile.exerciseNotes,
             pastExerciseNames: profile.pastExerciseNames,
             bodyWeightLog: profile.bodyWeightLog,
-            bodyMeasurements: profile.bodyMeasurements.isEmpty ? nil : profile.bodyMeasurements.map {
+            bodyMeasurements: (profile.bodyMeasurements ?? []).isEmpty ? nil : (profile.bodyMeasurements ?? []).map {
                 BodyMeasurementSnapshot(
                     date: String(format: "%04d-%02d-%02d",
                                  Calendar.current.component(.year, from: $0.date),
@@ -440,17 +440,22 @@ enum BackupService {
             LiftReport(key: $0.key, lift: $0.lift, outcome: $0.outcome, date: $0.date ?? $0.epochDay.map(date) ?? .now)
         }
         result.workoutNotes = snapshot.workoutNotes ?? [:]
-        result.exerciseNotes = snapshot.exerciseNotes ?? [:]
+        result.exerciseNotes = (snapshot.exerciseNotes ?? [:]).isEmpty ? nil : snapshot.exerciseNotes
         result.pastExerciseNames = snapshot.pastExerciseNames
         result.bodyWeightLog = snapshot.bodyWeightLog ?? []
-        result.bodyMeasurements = (snapshot.bodyMeasurements ?? []).compactMap { item in
-            let parts = item.date.split(separator: "-").compactMap { Int($0) }
-            guard parts.count == 3 else { return nil }
-            var comps = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)
-            comps.calendar = local
-            guard let parsed = comps.date else { return nil }
+        let isoFormatter = ISO8601DateFormatter()
+        let restoredMeasurements: [BodyMeasurementEntry] = (snapshot.bodyMeasurements ?? []).compactMap { item in
+            let parsed: Date? = isoFormatter.date(from: item.date) ?? {
+                let parts = item.date.prefix(10).split(separator: "-").compactMap { Int($0) }
+                guard parts.count == 3 else { return nil }
+                var comps = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)
+                comps.calendar = local
+                return comps.date
+            }()
+            guard let parsed else { return nil }
             return BodyMeasurementEntry(date: parsed, waist: item.waist, chest: item.chest, biceps: item.biceps, thigh: item.thigh)
         }
+        result.bodyMeasurements = restoredMeasurements.isEmpty ? nil : restoredMeasurements
         result.weightSteps = snapshot.weightSteps ?? [:]
         result.defaultWeightStep = snapshot.defaultWeightStep ?? AccessoryHint.step
         result.stallDismissed = snapshot.stallDismissed ?? [:]

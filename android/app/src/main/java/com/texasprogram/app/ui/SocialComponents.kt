@@ -121,25 +121,15 @@ private fun ShimmerImagePlaceholder(modifier: Modifier, loading: Boolean) {
         return
     }
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val shift by transition.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 1.5f,
-        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Restart),
-        label = "shimmerShift"
+    val pulse by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "shimmerPulse"
     )
-    val base = Theme.tone(0xFF1C1C20)
-    val peak = Theme.tone(0xFF2B2B31)
-    Box(
-        modifier.background(
-            Brush.linearGradient(
-                colorStops = arrayOf(
-                    (shift - 0.35f).coerceIn(0f, 1f) to base,
-                    shift.coerceIn(0f, 1f) to peak,
-                    (shift + 0.35f).coerceIn(0f, 1f) to base
-                )
-            )
-        )
-    )
+    Box(modifier.background(Theme.tone(0xFF1A1A1E))) {
+        Box(Modifier.fillMaxSize().background(Theme.tone(0xFF2C2C32).copy(alpha = pulse)))
+    }
 }
 
 @Composable

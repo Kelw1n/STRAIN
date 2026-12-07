@@ -395,5 +395,7 @@ object BackupService {
     /// Дата из копии iOS обратно в номер дня — в местном часовом поясе.
     private fun epochDayOf(iso: String): Long? = runCatching {
         java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
-    }.getOrNull()
+    }.getOrElse {
+        runCatching { java.time.LocalDate.parse(iso.take(10)).toEpochDay() }.getOrNull()
+    }
 }

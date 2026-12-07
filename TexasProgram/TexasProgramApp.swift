@@ -1,8 +1,22 @@
 import SwiftUI
 import SwiftData
+import UIKit
+
+private final class StrainAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        MainActor.assumeIsolated {
+            SocialNotifier.shared.register()
+        }
+        return true
+    }
+}
 
 @main
 struct TexasProgramApp: App {
+    @UIApplicationDelegateAdaptor(StrainAppDelegate.self) private var appDelegate
     /// Таймер живёт над экранами: отсчёт не должен сбрасываться при переходе по вкладкам.
     @State private var restTimer = RestTimer()
     @Environment(\.scenePhase) private var scenePhase
@@ -25,7 +39,6 @@ struct TexasProgramApp: App {
         if L10n.isEnglish {
             DispatchQueue.global(qos: .userInitiated).async { _ = L10n.tr("Сегодня") }
         }
-        SocialNotifier.shared.register()
     }
 
     var body: some Scene {

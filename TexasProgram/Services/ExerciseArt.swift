@@ -132,16 +132,16 @@ final class ExerciseArt {
             let lo = min(r, min(g, b))
             if hi > 188 && (hi - lo) < 24 {
                 let factor: Int
-                if lo >= 205 {
+                if hi >= 205 {
                     factor = 0
                 } else {
-                    factor = ((205 - lo) * 255) / 17
+                    factor = max(0, min(255, ((205 - hi) * 255) / 17))
                 }
                 let newAlpha = (a * factor) / 255
-                pixels[offset] = UInt8((r * factor) / 255)
-                pixels[offset + 1] = UInt8((g * factor) / 255)
-                pixels[offset + 2] = UInt8((b * factor) / 255)
-                pixels[offset + 3] = UInt8(newAlpha)
+                pixels[offset] = UInt8(clamping: (r * factor) / 255)
+                pixels[offset + 1] = UInt8(clamping: (g * factor) / 255)
+                pixels[offset + 2] = UInt8(clamping: (b * factor) / 255)
+                pixels[offset + 3] = UInt8(clamping: newAlpha)
             }
         }
         guard let out = ctx.makeImage() else { return image }

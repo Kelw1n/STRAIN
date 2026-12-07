@@ -329,11 +329,11 @@ final class ProgramProfile {
     /// Заметка к тренировке: ключ дня плана.
     var workoutNotes: [String: String] = [:]
     /// Липкие заметки к конкретным упражнениям: подтягиваются на следующей тренировке.
-    var exerciseNotes: [String: String] = [:]
+    var exerciseNotes: [String: String]?
     /// Замеры веса тела, по одному на дату.
     var bodyWeightLog: [BodyWeightEntry] = []
     /// Замеры обхватов тела в см (талия, грудь, бицепс, бедро).
-    var bodyMeasurements: [BodyMeasurementEntry] = []
+    var bodyMeasurements: [BodyMeasurementEntry]?
     /// Свои упражнения библиотеки.
     var customExercises: [LibraryExercise] = []
     /// «Мои тренировки» — шаблоны, которые запускаются в любой день.
@@ -1153,22 +1153,24 @@ final class ProgramProfile {
     }
 
     func exerciseNote(for name: String) -> String {
-        exerciseNotes[Self.exerciseNoteKey(name)] ?? ""
+        (exerciseNotes ?? [:])[Self.exerciseNoteKey(name)] ?? ""
     }
 
     func setExerciseNote(_ text: String, for name: String) {
         let key = Self.exerciseNoteKey(name)
         guard !key.isEmpty else { return }
         let cleaned = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+        var notes = exerciseNotes ?? [:]
         if cleaned.isEmpty {
-            exerciseNotes.removeValue(forKey: key)
+            notes.removeValue(forKey: key)
         } else {
-            exerciseNotes[key] = cleaned
+            notes[key] = cleaned
         }
+        exerciseNotes = notes.isEmpty ? nil : notes
     }
 
     var bodyMeasurementSeries: [BodyMeasurementEntry] {
-        bodyMeasurements.sorted { $0.date < $1.date }
+        (bodyMeasurements ?? []).sorted { $0.date < $1.date }
     }
 
     var latestBodyMeasurement: BodyMeasurementEntry? {
@@ -1177,19 +1179,24 @@ final class ProgramProfile {
 
     func recordBodyMeasurement(waist: Double?, chest: Double?, biceps: Double?, thigh: Double?, on date: Date = Date(), calendar: Calendar = .current) {
         let day = calendar.startOfDay(for: date)
-        bodyMeasurements.removeAll { calendar.isDate($0.date, inSameDayAs: day) }
-        guard [waist, chest, biceps, thigh].contains(where: { ($0 ?? 0) > 0 }) else { return }
-        bodyMeasurements.append(BodyMeasurementEntry(
-            date: day,
-            waist: waist.flatMap { $0 > 0 ? $0 : nil },
-            chest: chest.flatMap { $0 > 0 ? $0 : nil },
-            biceps: biceps.flatMap { $0 > 0 ? $0 : nil },
-            thigh: thigh.flatMap { $0 > 0 ? $0 : nil }
-        ))
+        var items = bodyMeasurements ?? []
+        items.removeAll { calendar.isDate($0.date, inSameDayAs: day) }
+        if [waist, chest, biceps, thigh].contains(where: { ($0 ?? 0) > 0 }) {
+            items.append(BodyMeasurementEntry(
+                date: day,
+                waist: waist.flatMap { $0 > 0 ? $0 : nil },
+                chest: chest.flatMap { $0 > 0 ? $0 : nil },
+                biceps: biceps.flatMap { $0 > 0 ? $0 : nil },
+                thigh: thigh.flatMap { $0 > 0 ? $0 : nil }
+            ))
+        }
+        bodyMeasurements = items.isEmpty ? nil : items
     }
 
     func removeBodyMeasurement(_ entry: BodyMeasurementEntry) {
-        bodyMeasurements.removeAll { $0.date == entry.date }
+        var items = bodyMeasurements ?? []
+        items.removeAll { $0.date == entry.date }
+        bodyMeasurements = items.isEmpty ? nil : items
     }
 
     /// Тоннаж последней завершённой тренировки с записями — для сравнения в итогах.

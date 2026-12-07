@@ -9,11 +9,18 @@ import UserNotifications
 @MainActor
 final class SocialNotifier {
     static let shared = SocialNotifier()
-    static let taskID = "com.texasprogram.app.social.refresh"
 
     private let enabledKey = "social_notifications_enabled"
     private let lastMessagesKey = "social_notified_messages"
     private let lastInvitesKey = "social_notified_invites"
+    private var registered = false
+
+    private var permittedTaskID: String? {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+        guard modes.contains("fetch") else { return nil }
+        let ids = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+        return ids.first(where: { $0.hasSuffix(".social.refresh") }) ?? ids.first
+    }
 
     var isEnabled: Bool {
         get {
@@ -27,8 +34,8 @@ final class SocialNotifier {
             if newValue {
                 requestPermissionIfNeeded()
                 scheduleRefresh()
-            } else {
-                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
+            } else if let id = permittedTaskID {
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id)
             }
         }
     }
@@ -36,7 +43,9 @@ final class SocialNotifier {
     private init() {}
 
     func register() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.taskID, using: nil) { task in
+        guard !registered, let id = permittedTaskID else { return }
+        registered = true
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
             guard let refresh = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
                 return
@@ -54,8 +63,8 @@ final class SocialNotifier {
     }
 
     func scheduleRefresh() {
-        guard isEnabled, SocialService.shared.isSignedIn else { return }
-        let request = BGAppRefreshTaskRequest(identifier: Self.taskID)
+        guard registered, isEnabled, SocialService.shared.isSignedIn, let id = permittedTaskID else { return }
+        let request = BGAppRefreshTaskRequest(identifier: id)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }

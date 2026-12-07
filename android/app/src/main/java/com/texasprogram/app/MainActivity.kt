@@ -204,11 +204,11 @@ class MainActivity : ComponentActivity() {
         // Неотправленные посты — в путь, как только приложение снова на экране.
         SocialService.flushOutbox()
         val store = AppStore.get(applicationContext)
-        com.texasprogram.app.service.SocialNotifier.schedule(applicationContext)
-        SocialService.maybeAutoBackup(applicationContext, store.profiles, store.active?.id)
+        runCatching { com.texasprogram.app.service.SocialNotifier.schedule(applicationContext) }
+        runCatching { SocialService.maybeAutoBackup(applicationContext, store.profiles, store.active?.id) }
         lifecycleScope.launch {
             SocialService.refreshUnread()
-            com.texasprogram.app.service.SocialNotifier.checkAndNotify(applicationContext, background = false)
+            runCatching { com.texasprogram.app.service.SocialNotifier.checkAndNotify(applicationContext, background = false) }
         }
         // Вышла ли новая версия; вернулись из настроек с разрешением — ставим дальше.
         com.texasprogram.app.service.AppUpdater.onResume(this)

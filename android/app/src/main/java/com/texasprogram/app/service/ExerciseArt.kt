@@ -135,7 +135,6 @@ object ExerciseArt {
             val id = drawables[key(name)] ?: drawables.getValue("generic")
             cache.get("res:$id") ?: BitmapFactory.decodeResource(context.resources, id)?.let { decoded ->
                 val cleaned = stripLightBackdrop(decoded)
-                if (cleaned !== decoded) decoded.recycle()
                 cleaned.prepareToDraw()
                 cache.put("res:$id", cleaned)
                 cleaned
@@ -172,7 +171,6 @@ object ExerciseArt {
         }
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.setPixels(pixels, 0, w, 0, 0, w, h)
-        if (argb !== source) argb.recycle()
         return out
     }
 
