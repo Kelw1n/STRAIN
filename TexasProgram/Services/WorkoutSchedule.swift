@@ -147,7 +147,7 @@ enum WorkoutScheduler {
 
         var pending: [(week: Int, day: WorkoutDayPlan)] = []
         for week in plan.weeks {
-            for day in week.days where !profile.isCompleted(week: week.number, day: day.number) {
+            for day in week.days where !profile.isCompleted(week: week.number, day: day.number) && !profile.isSkipped(week: week.number, day: day.number) {
                 pending.append((week.number, day))
             }
         }
@@ -242,7 +242,8 @@ enum WorkoutScheduler {
 
             for week in plan.weeks {
                 guard let day = week.days.first(where: { $0.number == dayNumber }) else { continue }
-                guard !profile.isCompleted(week: week.number, day: dayNumber) else { continue }
+                guard !profile.isCompleted(week: week.number, day: dayNumber),
+                      !profile.isSkipped(week: week.number, day: dayNumber) else { continue }
                 entries.append(ScheduledWorkout(
                     week: week.number,
                     day: day,

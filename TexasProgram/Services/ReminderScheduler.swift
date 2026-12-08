@@ -18,7 +18,7 @@ enum ReminderScheduler {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
 
-        guard profile.reminderEnabled else { return }
+        guard profile.reminderEnabled, !profile.isPaused else { return }
 
         let requests = plan(for: profile)
         guard !requests.isEmpty else { return }
@@ -58,7 +58,7 @@ enum ReminderScheduler {
     /// напоминаний: в начале и за 15 минут — 2 часа до неё. Напоминание,
     /// которое выпало бы на вчера, не ставим.
     static func plan(for profile: ProgramProfile, now: Date = Date(), calendar: Calendar = .current) -> [UNNotificationRequest] {
-        guard profile.reminderEnabled else { return [] }
+        guard profile.reminderEnabled, !profile.isPaused else { return [] }
         let trainedToday = profile.completionLog.contains { calendar.isDate($0.date, inSameDayAs: now) }
         let today = calendar.component(.weekday, from: now)
 

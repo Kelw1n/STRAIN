@@ -384,6 +384,13 @@ final class ProgramProfile {
     var peakSquat5RM: Double?
     var peakBench5RM: Double?
     var peakDeadlift5RM: Double?
+    /// Режим паузы (отпуск / болезнь): замораживает серию недель и отключает напоминания.
+    var pauseStart: Date?
+    var pauseReasonRaw: String?
+    /// Понедельники («YYYY-MM-DD»), замороженные во время пауз.
+    var frozenWeeks: [String]?
+    /// Номер недели текущего цикла, для которой включена разгрузка (−20% весов).
+    var deloadWeek: Int?
 
     init(input: ProgramInput = .demo, name: String = "Профиль") {
         profileID = UUID(); self.name = name; createdAt = .now
@@ -476,7 +483,7 @@ final class ProgramProfile {
     /// план берём из кэша, пока не поменялось ничего из того, от чего он зависит.
     var workoutPlan: WorkoutPlan {
         PlanCache.plan(for: planInputs, kind: .full) {
-            applySteps(to: applyEdits(to: applyAutoregulation(to: applyHolds(to: generatedPlan))))
+            applySteps(to: applyDeload(to: applyEdits(to: applyAutoregulation(to: applyHolds(to: generatedPlan)))))
         }
     }
 
@@ -498,7 +505,8 @@ final class ProgramProfile {
             cycle: cycleNumber,
             cycleStart: cycleStartedAt,
             steps: weightSteps,
-            defaultStep: defaultWeightStep
+            defaultStep: defaultWeightStep,
+            deloadWeek: deloadWeek
         )
     }
 
@@ -607,6 +615,7 @@ final class ProgramProfile {
         }
         cycleNumber += 1
         peakingActive = false
+        deloadWeek = nil
         peakSquat5RM = nil
         peakBench5RM = nil
         peakDeadlift5RM = nil
@@ -703,17 +712,35 @@ final class ProgramProfile {
             guard let start = calendar.dateInterval(of: .weekOfYear, for: record.date)?.start else { continue }
             perWeek[start, default: 0] += 1
         }
+        var frozen = Set(frozenWeeks ?? [])
+        if let pStart = pauseStart {
+            var cur = calendar.dateInterval(of: .weekOfYear, for: pStart)?.start
+            let endWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start
+            var steps = 0
+            while let c = cur, let e = endWeek, c <= e, steps < 104 {
+                frozen.insert(Self.weekKey(for: c, calendar: calendar))
+                cur = calendar.date(byAdding: .weekOfYear, value: 1, to: c)
+                steps += 1
+            }
+        }
         guard var cursor = calendar.dateInterval(of: .weekOfYear, for: now)?.start else {
             return CalendarStreak(weeks: 0, workouts: 0)
         }
-        if perWeek[cursor] == nil, let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) {
+        if perWeek[cursor] == nil, !frozen.contains(Self.weekKey(for: cursor, calendar: calendar)),
+           let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) {
             cursor = previous
         }
         var weeks = 0
         var workouts = 0
-        while let count = perWeek[cursor] {
-            weeks += 1
-            workouts += count
+        var scanned = 0
+        while scanned < 104 {
+            scanned += 1
+            if let count = perWeek[cursor] {
+                weeks += 1
+                workouts += count
+            } else if !frozen.contains(Self.weekKey(for: cursor, calendar: calendar)) {
+                break
+            }
             guard let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) else { break }
             cursor = previous
         }
@@ -938,11 +965,78 @@ final class ProgramProfile {
 
     /// «Не пришёл на тренировку». Пропуск не отмечает день выполненным —
     /// тренировка остаётся в расписании, её ещё можно закрыть.
-    func markSkipped(week: Int, day: Int, holdsProgression: Bool, now: Date = Date()) {
+    func markSkipped(week: Int, day: Int, holdsProgression: Bool, reason: SkipReason? = nil, now: Date = Date()) {
         guard !isSkipped(week: week, day: day) else { return }
         skipped.append(SkippedWorkout(
-            week: week, day: day, isPeaking: isPeaking, date: now, holdsProgression: holdsProgression, cycleNumber: cycleNumber
+            week: week, day: day, isPeaking: isPeaking, date: now,
+            holdsProgression: holdsProgression, cycleNumber: cycleNumber, reason: reason
         ))
+    }
+
+    var isPaused: Bool { pauseStart != nil }
+    var pauseReason: SkipReason? { SkipReason.fromAny(pauseReasonRaw) }
+    var isDeloadActive: Bool { deloadWeek == currentWeek }
+
+    static func weekKey(for date: Date, calendar base: Calendar = .current) -> String {
+        let cal = WorkoutScheduler.trainingCalendar(base)
+        let start = cal.dateInterval(of: .weekOfYear, for: date)?.start ?? cal.startOfDay(for: date)
+        let c = cal.dateComponents([.year, .month, .day], from: start)
+        return String(format: "%04d-%02d-%02d", c.year ?? 2026, c.month ?? 1, c.day ?? 1)
+    }
+
+    func startPause(reason: SkipReason, now: Date = Date(), calendar base: Calendar = .current) {
+        let cal = WorkoutScheduler.trainingCalendar(base)
+        pauseStart = now
+        pauseReasonRaw = reason.rawValue
+        var set = Set(frozenWeeks ?? [])
+        set.insert(Self.weekKey(for: now, calendar: cal))
+        frozenWeeks = Array(set).sorted()
+        ReminderScheduler.reschedule(for: self)
+    }
+
+    func endPause(withDeload: Bool, now: Date = Date(), calendar base: Calendar = .current) {
+        let cal = WorkoutScheduler.trainingCalendar(base)
+        var set = Set(frozenWeeks ?? [])
+        if let start = pauseStart {
+            var cursor = cal.dateInterval(of: .weekOfYear, for: start)?.start
+            let end = cal.dateInterval(of: .weekOfYear, for: now)?.start
+            var guardSteps = 0
+            while let c = cursor, let e = end, c <= e, guardSteps < 104 {
+                set.insert(Self.weekKey(for: c, calendar: cal))
+                cursor = cal.date(byAdding: .weekOfYear, value: 1, to: c)
+                guardSteps += 1
+            }
+        }
+        frozenWeeks = set.isEmpty ? nil : Array(set).sorted()
+        pauseStart = nil
+        pauseReasonRaw = nil
+        if withDeload {
+            deloadWeek = currentWeek
+        }
+        ReminderScheduler.reschedule(for: self)
+    }
+
+    func toggleDeloadWeek(_ enabled: Bool, week: Int? = nil) {
+        deloadWeek = enabled ? (week ?? currentWeek) : nil
+    }
+
+    private func applyDeload(to plan: WorkoutPlan) -> WorkoutPlan {
+        guard let dw = deloadWeek else { return plan }
+        return WorkoutPlan(weeks: plan.weeks.map { week in
+            guard week.number == dw else { return week }
+            return WorkoutWeekPlan(id: week.id, number: week.number, days: week.days.map { day in
+                WorkoutDayPlan(id: day.id, number: day.number, title: day.title, exercises: day.exercises.map { ex in
+                    guard case .kilograms(let value) = ex.load, value > 0 else { return ex }
+                    let step = weightStep(for: ex.name)
+                    let light = max(2.5, Self.roundWeight(value * 0.8, step: step))
+                    return ExercisePrescription(
+                        id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps,
+                        load: .kilograms(light), isOptional: ex.isOptional,
+                        benchSession: ex.benchSession, supersetID: ex.supersetID
+                    )
+                })
+            })
+        }, isPeaking: plan.isPeaking)
     }
 
     func removeSkip(_ item: SkippedWorkout) {
@@ -2216,6 +2310,7 @@ fileprivate struct PlanInputs: Equatable {
     let cycleStart: Date
     let steps: [String: Double]
     let defaultStep: Double
+    let deloadWeek: Int?
 }
 
 /// Несколько последних посчитанных планов. Ключ — сами входные данные,

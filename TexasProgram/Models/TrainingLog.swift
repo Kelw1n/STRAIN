@@ -12,6 +12,36 @@ struct SetEntry: Codable, Equatable, Hashable, Sendable {
     var tonnage: Double { Double(reps) * weight }
 }
 
+/// Причина пропуска или паузы в тренировках.
+enum SkipReason: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
+    case illness
+    case vacation
+    case busy
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .illness: return "Болезнь / травма"
+        case .vacation: return "Отпуск / поездка"
+        case .busy: return "Устал / не успел"
+        }
+    }
+
+    var emoji: String {
+        switch self {
+        case .illness: return "🤒"
+        case .vacation: return "✈️"
+        case .busy: return "😴"
+        }
+    }
+
+    static func fromAny(_ raw: String?) -> SkipReason? {
+        guard let raw else { return nil }
+        return SkipReason(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+}
+
 /// Пропущенная тренировка.
 ///
 /// Пропуск сам по себе расписание не ломает — невыполненное просто едет вперёд.
@@ -28,6 +58,7 @@ struct SkippedWorkout: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// пока пропущенное не закрыто.
     var holdsProgression: Bool
     var cycleNumber: Int?
+    var reason: SkipReason? = nil
 
     var title: String { "Неделя \(week), день \(day)" }
 }

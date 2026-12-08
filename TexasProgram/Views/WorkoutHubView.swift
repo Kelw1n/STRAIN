@@ -18,6 +18,9 @@ struct WorkoutHubView: View {
     @State private var showingTemplates = false
     @State private var showingLibrary = false
     @State private var showingCycleFinish = false
+    @State private var showingPlateCalculator = false
+    @State private var recoveryWorkout: ScheduledWorkout? = nil
+    @State private var showingResumeConfirm = false
 
     private var layout: [WorkoutHubCard] {
         var seen: Set<WorkoutHubCard> = []
@@ -42,7 +45,9 @@ struct WorkoutHubView: View {
                                 Divider().padding(.horizontal, 16)
                             }
                             if card == .todayPlan {
-                                if let focus = schedule.focus {
+                                if profile.isPaused {
+                                    pauseCard
+                                } else if let focus = schedule.focus {
                                     todaysWorkoutPreview(workout: focus, subtitle: schedule.relativeTitle(for: focus))
                                 } else if profile.isProgramFinished {
                                     ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
@@ -121,6 +126,9 @@ struct WorkoutHubView: View {
                             Button { showingToday = true } label: {
                                 Label(L("План на сегодня"), systemImage: "list.bullet.rectangle")
                             }
+                            Button { showingPlateCalculator = true } label: {
+                                Label(L("Калькулятор блинов"), systemImage: "circle.grid.cross")
+                            }
                             ForEach(WorkoutHubCard.allCases.filter {
                                 $0 != .todayPlan && $0 != .program && !cards.contains($0)
                             }) { card in
@@ -162,6 +170,27 @@ struct WorkoutHubView: View {
                 WorkoutSessionManager.shared.representAfterSheet()
             }) {
                 PlanView(profile: profile, onOpenBench: onOpenBench)
+            }
+            .sheet(isPresented: $showingPlateCalculator) {
+                PlateCalculatorSheet(initialWeight: 60)
+            }
+            .sheet(item: $recoveryWorkout) { target in
+                WorkoutRecoverySheet(profile: profile, workout: target)
+            }
+            .confirmationDialog(
+                L("Возвращение к тренировкам"),
+                isPresented: $showingResumeConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(L("Продолжить с обычными весами")) {
+                    withAnimation(Motion.snappy) { profile.endPause(withDeload: false) }
+                }
+                Button(L("Включить неделю разгрузки (−20%)")) {
+                    withAnimation(Motion.snappy) { profile.endPause(withDeload: true) }
+                }
+                Button(L("Отмена"), role: .cancel) {}
+            } message: {
+                Text(L("После болезни или перерыва можно начать эту неделю с весами легче на 20%, чтобы мягко втянуться."))
             }
             // Тренировку начали из дня в «Программах» — лист закрываем, иначе
             // полноэкранная тренировка под ним так и не покажется.
@@ -273,12 +302,22 @@ struct WorkoutHubView: View {
                         .foregroundStyle(.ink)
                 }
                 Spacer()
-                Text(L("~\(estMinutes) мин"))
-                    .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(Color.ink.opacity(0.65))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.ink.opacity(0.08), in: Capsule())
+                HStack(spacing: 6) {
+                    if profile.deloadWeek == workout.week {
+                        Text(L("Разгрузка −20%"))
+                            .font(.system(size: 11, weight: .bold, design: Theme.fontDesign))
+                            .foregroundStyle(.canvas)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Theme.warning, in: Capsule())
+                    }
+                    Text(L("~\(estMinutes) мин"))
+                        .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Color.ink.opacity(0.65))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.ink.opacity(0.08), in: Capsule())
+                }
             }
 
             VStack(spacing: 8) {
@@ -328,9 +367,60 @@ struct WorkoutHubView: View {
                 .buttonStyle(PressableStyle(scale: 0.99))
                 .disabled(editing)
                 .padding(.top, 10)
+
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    recoveryWorkout = workout
+                } label: {
+                    Text(L("Не смог пойти / Пауза"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.ink.opacity(0.6))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.pressable)
+                .disabled(editing)
             }
         }
         .padding(18)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var pauseCard: some View {
+        let reason = profile.pauseReason
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Text(reason?.emoji ?? "⏸️")
+                    .font(.system(size: 28))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("ПАУЗА") + (reason.map { " · \(L($0.title))" } ?? ""))
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(1.2)
+                        .foregroundStyle(Theme.accent)
+                    Text(L("Серия недель заморожена"))
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.ink)
+                }
+            }
+            Text(L("Напоминания о тренировках временно отключены. Когда будешь готов вернуться — нажми кнопку ниже."))
+                .font(.system(size: 13))
+                .foregroundStyle(Color.ink.opacity(0.55))
+            Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                showingResumeConfirm = true
+            } label: {
+                Text(L("Я ВЕРНУЛСЯ В СТРОЙ"))
+                    .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                    .tracking(1.0)
+                    .foregroundStyle(.canvas)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Theme.accent, in: Capsule())
+            }
+            .buttonStyle(.pressable)
+            .disabled(editing)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 

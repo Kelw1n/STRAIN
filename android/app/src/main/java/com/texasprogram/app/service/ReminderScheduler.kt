@@ -43,7 +43,7 @@ object ReminderScheduler {
         // Сначала снимаем все: поменялось время, дни или напоминания — старые висели бы дальше.
         cancelAll(context, manager)
 
-        if (!profile.reminderEnabled) return
+        if (!profile.reminderEnabled || profile.isPaused) return
 
         for ((weekday, day, offset, minutes) in plan(profile)) {
             val at = nextOccurrence(weekday, minutes / 60, minutes % 60)
@@ -65,7 +65,7 @@ object ReminderScheduler {
     /// Что поставим: у каждого дня своё время, у тренировки — до трёх напоминаний.
     /// Напоминание, которое выпало бы на вчера, не ставим. Как на iOS.
     fun plan(profile: ProgramProfile): List<Planned> {
-        if (!profile.reminderEnabled) return emptyList()
+        if (!profile.reminderEnabled || profile.isPaused) return emptyList()
         return profile.weekdays.flatMapIndexed { index, weekday ->
             // В очереди тип дня заранее неизвестен: номер 0 даёт общий текст.
             val day = if (profile.scheduleMode == ScheduleMode.WEEKDAY) index + 1 else 0

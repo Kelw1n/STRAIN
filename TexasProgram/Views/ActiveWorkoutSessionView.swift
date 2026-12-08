@@ -538,6 +538,8 @@ private struct ExerciseSessionCard: View {
     @State private var grouping = false
     @State private var editingExerciseNote = false
     @State private var exerciseNoteDraft = ""
+    @State private var showingPlateCalculator = false
+    @State private var plateCalcWeight: Double = 60
     @State private var warmUpSaveFailed = false
     @State private var justAdded: UUID?
     @State private var showsDeleteHint = false
@@ -594,6 +596,17 @@ private struct ExerciseSessionCard: View {
         } message: {
             Text(exercise.prescription.name)
         }
+        .sheet(isPresented: $showingPlateCalculator) {
+            PlateCalculatorSheet(
+                initialWeight: plateCalcWeight,
+                exerciseName: exercise.prescription.name
+            ) { newWeight in
+                let targetIdx = exercise.sets.firstIndex(where: { !$0.isDone }) ?? max(0, exercise.sets.count - 1)
+                withAnimation(Motion.snappy) {
+                    manager.setWeight(newWeight, exIdx: index, sIdx: targetIdx, profile: profile)
+                }
+            }
+        }
         .onChange(of: holding) { _, isHolding in
             // Жест отменила система (звонок, уведомление) — onEnded не придёт.
             if !isHolding { reorder.end() }
@@ -624,10 +637,13 @@ private struct ExerciseSessionCard: View {
                             .foregroundStyle(Theme.accent)
                     }
                     if !compact {
-                        // Отдых — под названием, как в REBRN: справа он отнимал место,
-                        // и «Приседания» рвались посреди слова.
-                        restChip
-                            .transition(.opacity)
+                        HStack(spacing: 6) {
+                            // Отдых — под названием, как в REBRN: справа он отнимал место,
+                            // и «Приседания» рвались посреди слова.
+                            restChip
+                            plateCalcChip
+                        }
+                        .transition(.opacity)
                         let stickyNote = profile.exerciseNote(for: exercise.prescription.name)
                         if !stickyNote.isEmpty {
                             Button {
@@ -720,6 +736,26 @@ private struct ExerciseSessionCard: View {
         .accessibilityLabel(Self.restLabel(exercise.restSeconds))
     }
 
+    private var plateCalcChip: some View {
+        Button {
+            let active = exercise.sets.first(where: { !$0.isDone }) ?? exercise.sets.last
+            plateCalcWeight = max(0, active?.weight ?? 60)
+            showingPlateCalculator = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "circle.grid.cross")
+                    .font(.system(size: 11, weight: .bold))
+                Text(L("Блины"))
+                    .font(.system(size: 12, weight: .bold))
+            }
+            .foregroundStyle(Color.ink.opacity(0.85))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color.ink.opacity(0.10), in: Capsule())
+        }
+        .buttonStyle(.pressable)
+    }
+
     /// «Отдых 2 минуты 30 секунд» — с согласованными словами и без «0 секунд».
     private static func restLabel(_ seconds: Int) -> String {
         let minutes = seconds / 60
@@ -764,6 +800,13 @@ private struct ExerciseSessionCard: View {
                 manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name)
             } label: {
                 Label(L("Картинка упражнения"), systemImage: "photo")
+            }
+            Button {
+                let active = exercise.sets.first(where: { !$0.isDone }) ?? exercise.sets.last
+                plateCalcWeight = max(0, active?.weight ?? 60)
+                showingPlateCalculator = true
+            } label: {
+                Label(L("Калькулятор блинов"), systemImage: "circle.grid.cross")
             }
             Button {
                 exerciseNoteDraft = profile.exerciseNote(for: exercise.prescription.name)

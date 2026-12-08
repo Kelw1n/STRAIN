@@ -94,7 +94,11 @@ data class ProfileSnapshot(
     val reminderEnabled: Boolean? = null,
     val trainingTimes: Map<String, Int> = emptyMap(),
     val goalStartEpochDay: Long? = null,
-    val goalMonths: Int = 0
+    val goalMonths: Int = 0,
+    val pauseStart: String? = null,
+    val pauseReason: String? = null,
+    val frozenWeeks: List<String>? = null,
+    val deloadWeek: Int? = null
 )
 
 /// Отчёт авторегуляции в копии. Android хранит номер дня `epochDay`, iOS —
@@ -119,7 +123,8 @@ data class SkippedSnapshot(
     val epochDay: Long? = null,
     val date: String? = null,
     val holdsProgression: Boolean,
-    val cycleNumber: Int? = null
+    val cycleNumber: Int? = null,
+    val reason: String? = null
 )
 
 @Serializable
@@ -253,7 +258,7 @@ object BackupService {
         setProgress = profile.setProgress,
         setLog = profile.setLog,
         skipped = profile.skipped.map {
-            SkippedSnapshot(it.id, it.week, it.day, it.isPeaking, it.epochDay, isoDate(it.epochDay), it.holdsProgression, it.cycleNumber)
+            SkippedSnapshot(it.id, it.week, it.day, it.isPeaking, it.epochDay, isoDate(it.epochDay), it.holdsProgression, it.cycleNumber, it.reason?.name?.lowercase())
         },
         keepScreenOn = profile.keepScreenOn,
         cycleNumber = profile.cycleNumber,
@@ -287,7 +292,11 @@ object BackupService {
         reminderEnabled = profile.reminderEnabled,
         trainingTimes = profile.trainingTimes,
         goalStartEpochDay = profile.goalStartEpochDay,
-        goalMonths = profile.goalMonths
+        goalMonths = profile.goalMonths,
+        pauseStart = profile.pauseStartEpochDay?.let(::isoDate),
+        pauseReason = profile.pauseReason?.name?.lowercase(),
+        frozenWeeks = profile.frozenWeeks.takeIf { it.isNotEmpty() },
+        deloadWeek = profile.deloadWeek
     )
 
     fun profile(snapshot: ProfileSnapshot) = ProgramProfile(
@@ -322,7 +331,7 @@ object BackupService {
         setLog = snapshot.setLog.mapKeys { exerciseKey(it.key) },
         skipped = snapshot.skipped.mapNotNull { entry ->
             val day = entry.epochDay ?: entry.date?.let(::epochDayOf) ?: return@mapNotNull null
-            SkippedWorkout(entry.id ?: java.util.UUID.randomUUID().toString(), entry.week, entry.day, entry.isPeaking, day, entry.holdsProgression, entry.cycleNumber)
+            SkippedWorkout(entry.id ?: java.util.UUID.randomUUID().toString(), entry.week, entry.day, entry.isPeaking, day, entry.holdsProgression, entry.cycleNumber, com.texasprogram.app.model.SkipReason.fromAny(entry.reason))
         },
         keepScreenOn = snapshot.keepScreenOn,
         cycleNumber = snapshot.cycleNumber,
@@ -371,7 +380,11 @@ object BackupService {
         peakingActive = snapshot.peakingActive,
         peakSquat5RM = snapshot.peakSquat5RM,
         peakBench5RM = snapshot.peakBench5RM,
-        peakDeadlift5RM = snapshot.peakDeadlift5RM
+        peakDeadlift5RM = snapshot.peakDeadlift5RM,
+        pauseStartEpochDay = snapshot.pauseStart?.let(::epochDayOf),
+        pauseReason = com.texasprogram.app.model.SkipReason.fromAny(snapshot.pauseReason),
+        frozenWeeks = snapshot.frozenWeeks.orEmpty(),
+        deloadWeek = snapshot.deloadWeek
     )
 
     /// «Эвтаназия» собирает ключи упражнений из движения: Android пишет его

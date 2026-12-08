@@ -39,12 +39,14 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +101,9 @@ fun WorkoutHubScreen(
     var showingTemplates by remember { mutableStateOf(false) }
     var showingLibrary by remember { mutableStateOf(false) }
     var showingCycleFinish by remember { mutableStateOf(false) }
+    var showingPlateCalc by remember { mutableStateOf(false) }
+    var recoveryWorkout by remember { mutableStateOf<ScheduledWorkout?>(null) }
+    var showingResumeDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("workout_hub", Context.MODE_PRIVATE) }
     var layout by remember(preferences) {
@@ -172,7 +177,11 @@ fun WorkoutHubScreen(
                             Icon(Icons.Filled.MoreHoriz, L10n.tr("Ещё"), tint = Theme.ink)
                         }
                         DropdownMenu(expanded = showingMenu, onDismissRequest = { showingMenu = false }) {
-                            val items = listOf("План" to onOpenPlan, "План на сегодня" to onOpenToday) +
+                            val items = listOf(
+                                "План" to onOpenPlan,
+                                "План на сегодня" to onOpenToday,
+                                "Калькулятор блинов" to { showingPlateCalc = true }
+                            ) +
                                 WorkoutHubCard.entries
                                     .filter { it != WorkoutHubCard.TODAY_PLAN && it != WorkoutHubCard.PROGRAM && it !in layout }
                                     .map { card -> card.title to { openCard(card) } }
@@ -220,6 +229,11 @@ fun WorkoutHubScreen(
 
                 if (card == WorkoutHubCard.TODAY_PLAN) {
                     when {
+                        profile.isPaused -> PausedWorkoutCard(
+                            profile = profile,
+                            enabled = !editing,
+                            onResume = { showingResumeDialog = true }
+                        )
                         focus != null -> TodaysWorkoutPreviewCard(
                             profile = profile,
                             workout = focus,
@@ -229,6 +243,12 @@ fun WorkoutHubScreen(
                                 {
                                     haptics.light()
                                     onStartWorkout(focus)
+                                }
+                            },
+                            onRecovery = if (isRunning) null else {
+                                {
+                                    haptics.light()
+                                    recoveryWorkout = focus
                                 }
                             }
                         )
@@ -264,6 +284,51 @@ fun WorkoutHubScreen(
     }
     if (showingCycleFinish) {
         CycleFinishSheet(profile, onUpdate = onUpdateProfile) { showingCycleFinish = false }
+    }
+    if (showingPlateCalc) {
+        PlateCalculatorDialog(initialWeight = 60.0, onDismiss = { showingPlateCalc = false })
+    }
+    recoveryWorkout?.let { target ->
+        WorkoutRecoveryDialog(
+            profile = profile,
+            workout = target,
+            onUpdateProfile = onUpdateProfile,
+            onDismiss = { recoveryWorkout = null }
+        )
+    }
+    if (showingResumeDialog) {
+        AlertDialog(
+            onDismissRequest = { showingResumeDialog = false },
+            containerColor = Theme.dialog,
+            title = { Text("Возвращение к тренировкам", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "После болезни или перерыва можно начать эту неделю с весами легче на 20%, чтобы мягко втянуться.",
+                    color = Theme.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showingResumeDialog = false
+                    onUpdateProfile(profile.endPause(withDeload = true))
+                }) {
+                    Text("Разгрузка −20%", color = Theme.accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showingResumeDialog = false }) {
+                        Text("Отмена", color = Theme.textSecondary)
+                    }
+                    TextButton(onClick = {
+                        showingResumeDialog = false
+                        onUpdateProfile(profile.endPause(withDeload = false))
+                    }) {
+                        Text("Обычные веса", color = Theme.textPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        )
     }
 }
 
@@ -471,7 +536,8 @@ private fun TodaysWorkoutPreviewCard(
     workout: ScheduledWorkout,
     subtitle: String,
     canStart: Boolean,
-    onStart: (() -> Unit)?
+    onStart: (() -> Unit)?,
+    onRecovery: (() -> Unit)? = null
 ) {
     val exercises = remember(profile, workout) { profile.exercises(workout) }
     val totalSets = remember(exercises) { exercises.sumOf { maxOf(it.sets, 1) } }
@@ -505,16 +571,30 @@ private fun TodaysWorkoutPreviewCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Text(
-                text = "~$estMinutes " + L("мин"),
-                color = Theme.ink.copy(alpha = 0.65f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Theme.ink.copy(alpha = 0.08f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (profile.deloadWeek == workout.week) {
+                    Text(
+                        text = "Разгрузка −20%",
+                        color = Theme.canvas,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Theme.warning)
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+                Text(
+                    text = "~$estMinutes " + L("мин"),
+                    color = Theme.ink.copy(alpha = 0.65f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Theme.ink.copy(alpha = 0.08f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -570,6 +650,67 @@ private fun TodaysWorkoutPreviewCard(
             ) {
                 Text("НАЧАТЬ ТРЕНИРОВКУ", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
+            if (onRecovery != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .clickable(enabled = canStart, onClick = onRecovery)
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Не смог пойти / Пауза", color = Theme.ink.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PausedWorkoutCard(
+    profile: ProgramProfile,
+    enabled: Boolean,
+    onResume: () -> Unit
+) {
+    val reason = profile.pauseReason
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Theme.tone(0xFF161616))
+            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(reason?.emoji ?: "⏸️", fontSize = 26.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    L("ПАУЗА") + (reason?.let { " · ${L(it.title)}" } ?: ""),
+                    color = Theme.accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                )
+                Text("Серия недель заморожена", color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(
+            "Напоминания о тренировках временно отключены. Когда будешь готов вернуться — нажми кнопку ниже.",
+            color = Theme.ink.copy(alpha = 0.55f),
+            fontSize = 13.sp
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(CircleShape)
+                .background(Theme.accent)
+                .clickable(enabled = enabled, onClick = onResume)
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Я ВЕРНУЛСЯ В СТРОЙ", color = Theme.canvas, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
         }
     }
 }

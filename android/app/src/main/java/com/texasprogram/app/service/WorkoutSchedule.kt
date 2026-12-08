@@ -140,7 +140,9 @@ object WorkoutScheduler {
         val pending = ArrayList<Pair<Int, com.texasprogram.app.model.WorkoutDayPlan>>()
         for (week in plan.weeks) {
             for (day in week.days) {
-                if (!profile.isCompleted(week.number, day.number)) pending.add(week.number to day)
+                if (!profile.isCompleted(week.number, day.number) && !profile.isSkipped(week.number, day.number)) {
+                    pending.add(week.number to day)
+                }
             }
         }
 
@@ -218,7 +220,7 @@ object WorkoutScheduler {
 
             for (week in plan.weeks) {
                 val day = week.days.firstOrNull { it.number == dayNumber } ?: continue
-                if (profile.isCompleted(week.number, dayNumber)) continue
+                if (profile.isCompleted(week.number, dayNumber) || profile.isSkipped(week.number, dayNumber)) continue
                 entries.add(ScheduledWorkout(week.number, day, cursor, weekday, isCompleted = false))
                 cursor = cursor.plusWeeks(1)
             }

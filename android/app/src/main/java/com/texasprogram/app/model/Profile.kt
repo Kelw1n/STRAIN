@@ -128,7 +128,13 @@ data class ProgramProfile(
     val reminderOffsets: List<Int> = listOf(0),
     /// Срок цели: с какого дня и на сколько месяцев. 0 месяцев — без срока.
     val goalStartEpochDay: Long? = null,
-    val goalMonths: Int = 0
+    val goalMonths: Int = 0,
+    /// Режим паузы (отпуск / болезнь): замораживает серию недель и отключает напоминания.
+    val pauseStartEpochDay: Long? = null,
+    val pauseReason: SkipReason? = null,
+    val frozenWeeks: List<String> = emptyList(),
+    /// Номер недели текущего цикла в разгрузке (−20% весов).
+    val deloadWeek: Int? = null
 ) {
 
     // MARK: - Входные данные и план
@@ -153,11 +159,11 @@ data class ProgramProfile(
     /// Общий кэш остаётся — новый экземпляр с теми же входными данными
     /// (поменяли, например, время отдыха) берёт готовый план.
     val workoutPlan: WorkoutPlan by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, customProgram, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep)
+        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, customProgram, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, deloadWeek)
         // Порядок обязателен: сначала задержка подменяет неделю расчёта, потом
         // правки подставляют свои упражнения. Наоборот задержка стёрла бы
         // то, что пользователь вписал руками.
-        PlanCache.resolve(id, key) { applySteps(applyEdits(applyAutoregulation(applyHolds(generatedPlan)))) }
+        PlanCache.resolve(id, key) { applySteps(applyDeload(applyEdits(applyAutoregulation(applyHolds(generatedPlan))))) }
     }
 
     /// Расписание на сегодня — тоже один раз на экземпляр и дату.
@@ -485,7 +491,7 @@ data class ProgramProfile(
 
     /// Задержка прогрессии: неделя берёт веса более ранней.
     ///
-    /// Веса не пересчитываем формулой — подставляем упражнения нужной недели
+    /// Веса не пересчитываем формулой — подменяем упражнения нужной недели
     /// целиком. Так арифметика остаётся в одном месте, в самом калькуляторе.
     private fun applyHolds(plan: WorkoutPlan): WorkoutPlan {
         if (skipped.none { isCurrentSkip(it) && it.holdsProgression }) return plan
@@ -501,13 +507,68 @@ data class ProgramProfile(
         })
     }
 
+    private fun applyDeload(plan: WorkoutPlan): WorkoutPlan {
+        val dw = deloadWeek ?: return plan
+        return plan.copy(weeks = plan.weeks.map { week ->
+            if (week.number != dw) return@map week
+            week.copy(days = week.days.map { day ->
+                day.copy(exercises = day.exercises.map { ex ->
+                    val load = ex.load as? LoadPrescription.Kilograms ?: return@map ex
+                    if (load.value <= 0) return@map ex
+                    val step = weightStep(ex.name)
+                    val light = maxOf(2.5, roundWeight(load.value * 0.8, step))
+                    ex.copy(load = LoadPrescription.Kilograms(light))
+                })
+            })
+        })
+    }
+
+    val isPaused: Boolean get() = pauseStartEpochDay != null
+    val isDeloadActive: Boolean get() = deloadWeek == currentWeek
+
+    private fun weekKey(date: LocalDate): String = RuDate.mondayOf(date).toString()
+
+    fun startPause(reason: SkipReason, today: LocalDate = LocalDate.now()): ProgramProfile {
+        val updatedFrozen = (frozenWeeks + weekKey(today)).distinct().sorted()
+        return copy(pauseStartEpochDay = today.toEpochDay(), pauseReason = reason, frozenWeeks = updatedFrozen)
+    }
+
+    fun endPause(withDeload: Boolean, today: LocalDate = LocalDate.now()): ProgramProfile {
+        val set = frozenWeeks.toMutableSet()
+        pauseStartEpochDay?.let { startEpoch ->
+            var cursor = RuDate.mondayOf(LocalDate.ofEpochDay(startEpoch))
+            val endMonday = RuDate.mondayOf(today)
+            var guardSteps = 0
+            while (!cursor.isAfter(endMonday) && guardSteps < 104) {
+                set.add(cursor.toString())
+                cursor = cursor.plusWeeks(1)
+                guardSteps++
+            }
+        }
+        return copy(
+            pauseStartEpochDay = null,
+            pauseReason = null,
+            frozenWeeks = set.sorted(),
+            deloadWeek = if (withDeload) currentWeek else deloadWeek
+        )
+    }
+
+    fun withDeloadWeek(week: Int?): ProgramProfile = copy(deloadWeek = week)
+
     /// «Не пришёл на тренировку». Пропуск не отмечает день выполненным —
     /// тренировка остаётся в расписании, её ещё можно закрыть.
-    fun markSkipped(week: Int, day: Int, holdsProgression: Boolean, today: LocalDate = LocalDate.now()): ProgramProfile {
+    fun markSkipped(
+        week: Int,
+        day: Int,
+        holdsProgression: Boolean,
+        reason: SkipReason? = null,
+        today: LocalDate = LocalDate.now()
+    ): ProgramProfile {
         if (isSkipped(week, day)) return this
         return copy(skipped = skipped + SkippedWorkout(
             week = week, day = day, isPeaking = isPeaking,
-            epochDay = today.toEpochDay(), holdsProgression = holdsProgression, cycleNumber = cycleNumber
+            epochDay = today.toEpochDay(), holdsProgression = holdsProgression,
+            cycleNumber = cycleNumber, reason = reason
         ))
     }
 
@@ -965,14 +1026,31 @@ data class ProgramProfile(
     /// поэтому пустую текущую неделю пропускаем и считаем от прошлой.
     fun calendarStreak(today: LocalDate = LocalDate.now()): CalendarStreak {
         val perWeek = completionLog.filter { it.epochDay <= today.toEpochDay() }.groupingBy { RuDate.mondayOf(LocalDate.ofEpochDay(it.epochDay)) }.eachCount()
+        val frozen = frozenWeeks.toMutableSet()
+        pauseStartEpochDay?.let { startEpoch ->
+            var c = RuDate.mondayOf(LocalDate.ofEpochDay(startEpoch))
+            val end = RuDate.mondayOf(today)
+            var guardSteps = 0
+            while (!c.isAfter(end) && guardSteps < 104) {
+                frozen.add(c.toString())
+                c = c.plusWeeks(1)
+                guardSteps++
+            }
+        }
         var cursor = RuDate.mondayOf(today)
-        if (perWeek[cursor] == null) cursor = cursor.minusWeeks(1)
+        if (perWeek[cursor] == null && cursor.toString() !in frozen) cursor = cursor.minusWeeks(1)
         var weeks = 0
         var workouts = 0
-        while (true) {
-            val count = perWeek[cursor] ?: break
-            weeks++
-            workouts += count
+        var scanned = 0
+        while (scanned < 104) {
+            scanned++
+            val count = perWeek[cursor]
+            if (count != null) {
+                weeks++
+                workouts += count
+            } else if (cursor.toString() !in frozen) {
+                break
+            }
             cursor = cursor.minusWeeks(1)
         }
         return CalendarStreak(weeks, workouts)
@@ -1045,6 +1123,7 @@ data class ProgramProfile(
             skipped = skipped.map { if (it.cycleNumber == null && belongsToCurrentCycle(it)) it.copy(cycleNumber = cycleNumber) else it },
             cycleNumber = cycleNumber + 1,
             peakingActive = false,
+            deloadWeek = null,
             peakSquat5RM = null,
             peakBench5RM = null,
             peakDeadlift5RM = null,

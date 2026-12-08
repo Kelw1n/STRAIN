@@ -76,6 +76,10 @@ struct ProfileSnapshot: Codable, Equatable, Sendable {
     var trainingTimes: [String: Int]?
     var goalStartEpochDay: Int?
     var goalMonths: Int?
+    var pauseStart: Date? = nil
+    var pauseReason: String? = nil
+    var frozenWeeks: [String]? = nil
+    var deloadWeek: Int? = nil
 }
 
 /// Отчёт авторегуляции в копии. iOS хранит дату полем `date`, Android — номером
@@ -99,6 +103,7 @@ struct SkippedSnapshot: Codable, Equatable, Sendable {
     var epochDay: Int?
     var holdsProgression: Bool
     var cycleNumber: Int?
+    var reason: String? = nil
 }
 
 struct BodyMeasurementSnapshot: Codable, Equatable, Sendable {
@@ -285,7 +290,8 @@ enum BackupService {
             setLog: profile.setLog,
             skipped: profile.skipped.map {
                 SkippedSnapshot(id: $0.id, week: $0.week, day: $0.day, isPeaking: $0.isPeaking,
-                                date: $0.date, epochDay: epochDay($0.date), holdsProgression: $0.holdsProgression, cycleNumber: $0.cycleNumber)
+                                date: $0.date, epochDay: epochDay($0.date), holdsProgression: $0.holdsProgression,
+                                cycleNumber: $0.cycleNumber, reason: $0.reason?.rawValue)
             },
             keepScreenOn: profile.keepScreenOn,
             cycleNumber: profile.cycleNumber,
@@ -325,7 +331,11 @@ enum BackupService {
             reminderEnabled: profile.reminderEnabled,
             trainingTimes: profile.trainingTimes.isEmpty ? nil : profile.trainingTimes,
             goalStartEpochDay: profile.goalStart.map(epochDay),
-            goalMonths: profile.goalMonths == 0 ? nil : profile.goalMonths
+            goalMonths: profile.goalMonths == 0 ? nil : profile.goalMonths,
+            pauseStart: profile.pauseStart,
+            pauseReason: profile.pauseReasonRaw,
+            frozenWeeks: profile.frozenWeeks,
+            deloadWeek: profile.deloadWeek
         )
     }
 
@@ -426,7 +436,8 @@ enum BackupService {
         result.setLog = Dictionary((snapshot.setLog ?? [:]).map { (BackupEnum.exerciseKey($0.key), $0.value) }, uniquingKeysWith: { $1 })
         result.skipped = (snapshot.skipped ?? []).map {
             SkippedWorkout(id: $0.id ?? UUID().uuidString, week: $0.week, day: $0.day, isPeaking: $0.isPeaking ?? false,
-                           date: $0.date ?? $0.epochDay.map(date) ?? .now, holdsProgression: $0.holdsProgression, cycleNumber: $0.cycleNumber)
+                           date: $0.date ?? $0.epochDay.map(date) ?? .now, holdsProgression: $0.holdsProgression,
+                           cycleNumber: $0.cycleNumber, reason: SkipReason.fromAny($0.reason))
         }
         result.keepScreenOn = snapshot.keepScreenOn ?? true
         result.cycleNumber = snapshot.cycleNumber ?? 1
@@ -472,6 +483,10 @@ enum BackupService {
         result.trainingTimes = snapshot.trainingTimes ?? [:]
         result.goalStart = snapshot.goalStartEpochDay.map { BackupService.date($0) }
         result.goalMonths = snapshot.goalMonths ?? 0
+        result.pauseStart = snapshot.pauseStart
+        result.pauseReasonRaw = SkipReason.fromAny(snapshot.pauseReason)?.rawValue
+        result.frozenWeeks = snapshot.frozenWeeks
+        result.deloadWeek = snapshot.deloadWeek
     }
 
     // MARK: - Даты

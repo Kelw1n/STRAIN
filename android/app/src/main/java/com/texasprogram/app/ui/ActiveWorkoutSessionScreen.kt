@@ -397,6 +397,11 @@ private class SessionActions(
         manager.adjustActiveSetWeight(ex, delta, it, update)
     }
 
+    fun applyExactWeight(ex: Int, sIdx: Int, value: Double) = withProfile {
+        haptics.light()
+        manager.setWeight(value, ex, sIdx, it, update)
+    }
+
     fun exerciseNote(name: String): String = profile()?.exerciseNote(name).orEmpty()
 
     fun setExerciseNote(name: String, note: String) = withProfile {
@@ -1016,9 +1021,22 @@ private fun ExerciseHeader(
     var stepMenuExpanded by remember { mutableStateOf(false) }
     var grouping by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf(false) }
+    var showingPlateCalc by remember { mutableStateOf(false) }
+    var plateCalcWeight by remember { mutableStateOf(60.0) }
     val name = exercise.prescription.name
     val savedNote = actions.exerciseNote(name)
     if (grouping) SupersetSelectionDialog(exercise.key, actions) { grouping = false }
+    if (showingPlateCalc) {
+        PlateCalculatorDialog(
+            initialWeight = plateCalcWeight,
+            exerciseName = name,
+            onApplyWeight = { weight ->
+                val targetIdx = exercise.sets.indexOfFirst { !it.isDone }.takeIf { it >= 0 } ?: maxOf(0, exercise.sets.size - 1)
+                actions.applyExactWeight(index, targetIdx, weight)
+            },
+            onDismiss = { showingPlateCalc = false }
+        )
+    }
     if (editingNote) {
         var noteDraft by remember(name, savedNote) { mutableStateOf(savedNote) }
         AlertDialog(
@@ -1095,23 +1113,40 @@ private fun ExerciseHeader(
                 }
             }
             if (!compact) {
-                // Отдых — под названием, как в REBRN: справа он отнимал место,
-                // и длинные названия рвались посреди слова.
-                Row(
-                    Modifier
-                        .pressable { actions.chooseRest(index) }
-                        .background(Theme.ink.copy(alpha = 0.10f), CircleShape)
-                        .clip(CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(Icons.Filled.Timer, "Время отдыха", tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
-                    Text(
-                        text = String.format(Locale.US, "%02d:%02d", exercise.restSeconds / 60, exercise.restSeconds % 60),
-                        color = Theme.ink.copy(alpha = 0.85f),
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
-                    )
+                // Отдых и калькулятор блинов — под названием.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier
+                            .pressable { actions.chooseRest(index) }
+                            .background(Theme.ink.copy(alpha = 0.10f), CircleShape)
+                            .clip(CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Filled.Timer, "Время отдыха", tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
+                        Text(
+                            text = String.format(Locale.US, "%02d:%02d", exercise.restSeconds / 60, exercise.restSeconds % 60),
+                            color = Theme.ink.copy(alpha = 0.85f),
+                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+                        )
+                    }
+                    Row(
+                        Modifier
+                            .pressable {
+                                val active = exercise.sets.firstOrNull { !it.isDone } ?: exercise.sets.lastOrNull()
+                                plateCalcWeight = active?.weight ?: 60.0
+                                showingPlateCalc = true
+                            }
+                            .background(Theme.ink.copy(alpha = 0.10f), CircleShape)
+                            .clip(CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Filled.Scale, null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(12.dp))
+                        Text(L("Блины"), color = Theme.ink.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             if (compact) {
@@ -1160,6 +1195,12 @@ private fun ExerciseHeader(
                     MenuItem("Добавить подход", Icons.Filled.Add) {
                         menuExpanded = false
                         actions.addSet(index)
+                    }
+                    MenuItem("Калькулятор блинов", Icons.Filled.Scale) {
+                        menuExpanded = false
+                        val active = exercise.sets.firstOrNull { !it.isDone } ?: exercise.sets.lastOrNull()
+                        plateCalcWeight = active?.weight ?: 60.0
+                        showingPlateCalc = true
                     }
                     MenuItem(if (savedNote.isEmpty()) "Заметка к упражнению" else "Изменить заметку", Icons.Filled.Notes) {
                         menuExpanded = false

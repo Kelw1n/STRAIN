@@ -17,6 +17,20 @@ data class SetEntry(
     val tonnage: Double get() = reps * weight
 }
 
+@Serializable
+enum class SkipReason(val title: String, val emoji: String) {
+    ILLNESS("Болезнь / травма", "🤒"),
+    VACATION("Отпуск / поездка", "✈️"),
+    BUSY("Устал / не успел", "😴");
+
+    companion object {
+        fun fromAny(raw: String?): SkipReason? {
+            val cleaned = raw?.trim()?.lowercase() ?: return null
+            return entries.firstOrNull { it.name.lowercase() == cleaned }
+        }
+    }
+}
+
 /// Пропущенная тренировка.
 ///
 /// Пропуск сам по себе расписание не ломает — невыполненное просто едет вперёд.
@@ -33,7 +47,8 @@ data class SkippedWorkout(
     /// Держит ли пропуск прогрессию: неделя повторяет веса предыдущей,
     /// пока пропущенное не закрыто.
     val holdsProgression: Boolean,
-    val cycleNumber: Int? = null
+    val cycleNumber: Int? = null,
+    val reason: SkipReason? = null
 ) {
     val title: String get() = "Неделя $week, день $day"
 }

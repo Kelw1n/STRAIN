@@ -982,7 +982,8 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         profile.weekdays,
         profile.scheduleMode,
         profile.trainingTimes,
-        profile.reminderOffsets
+        profile.reminderOffsets,
+        profile.pauseStartEpochDay
     ) {
         ReminderScheduler.reschedule(context, profile)
         // Напоминания о добавках — по дневнику этого профиля.
