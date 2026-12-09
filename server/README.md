@@ -78,3 +78,22 @@ Workflow **Publish backend** публикует код в существующи
 ### Profile badge placement (API 9)
 
 `PATCH /v2/me` accepts `badgePositions: {achievementId: {x, y}}` for the currently featured badges (or `featuredBadges` in the same patch). Coordinates are relative to avatar diameter, independent of screen size. Up to three finite positions are accepted; x is in [-1.4, 1.4], y in [-0.85, 0.26]. Other users receive the saved placement via the profile response. Legacy clients preserve these fields.
+
+## Безопасная запись облачных копий
+
+`GET /v2/me/backup?meta=1` возвращает `conditionalWrites: true` и `revision`
+(`null`, если копии нет). Та же версия входит в ответ скачивания копии.
+Для создания клиент отправляет `If-None-Match: *`, для замены —
+`If-Match: "<revision>"`. Условие проверяется атомарно в PostgreSQL:
+при конфликте сервер отвечает `412`, без условия — `428`. Старая копия
+при этом сохраняется. Каждая успешная запись возвращает новую версию.
+
+Клиент запоминает версию только после успешной записи или восстановления
+локальных данных из этой копии. Чтение метаданных не разрешает автозамену.
+Вход в другой аккаунт и импорт файла сбрасывают запомненную версию.
+При ручной замене незнакомой копии приложение спрашивает подтверждение;
+автоматическая замена в этом случае блокируется.
+
+Сначала обновите сервер, затем приложения. Новый клиент блокирует запись,
+если сервер ещё не поддерживает условные операции. Старые клиенты после
+обновления сервера могут скачивать копии, но для записи требуется обновление.

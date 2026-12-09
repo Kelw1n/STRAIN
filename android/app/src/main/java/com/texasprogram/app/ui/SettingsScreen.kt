@@ -898,6 +898,8 @@ private fun android.content.Context.findActivity(): android.app.Activity? {
     return null
 }
 
+private data class PendingCloudUpload(val raw: String, val revision: String?, val account: String)
+
 @Composable
 private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -906,6 +908,7 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
     var status by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
+    var pendingUpload by remember { mutableStateOf<PendingCloudUpload?>(null) }
 
     LaunchedEffect(SocialService.isSignedIn) {
         if (SocialService.isSignedIn) {
@@ -962,6 +965,7 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
             icon = Icons.Filled.Upload
         ) {
             if (busy) return@SecondaryButton
+            val account = SocialService.token ?: return@SecondaryButton
             busy = true
             status = null
             isError = false
@@ -973,7 +977,13 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
                             NutritionStore.read(dir, id)
                         }
                     }
-                    SocialService.uploadCloudBackup(raw)
+                    val remote = SocialService.fetchCloudBackupMeta()
+                    if (SocialService.token != account) return@launch
+                    if (remote.exists == true && remote.revision != SocialService.cloudBackupRevision) {
+                        pendingUpload = PendingCloudUpload(raw, remote.revision, account)
+                        return@launch
+                    }
+                    SocialService.uploadCloudBackup(raw, expectedRevision = remote.revision, useToken = account)
                     status = "Копия сохранена в облаке"
                 } catch (e: SocialException) {
                     status = e.message ?: "Не удалось сохранить копию"
@@ -996,6 +1006,37 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
         }
     }
 
+    pendingUpload?.let { upload ->
+        AlertDialog(
+            onDismissRequest = { pendingUpload = null },
+            title = { Text("Заменить облачную копию данными этого телефона?") },
+            text = { Text("В облаке есть другая копия. Чтобы сохранить её историю на телефоне, выбери «Восстановить из облака». Замена запишет в облако данные этого телефона.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingUpload = null
+                    busy = true
+                    status = null
+                    isError = false
+                    scope.launch {
+                        try {
+                            SocialService.uploadCloudBackup(upload.raw, expectedRevision = upload.revision, useToken = upload.account)
+                            status = "Копия сохранена в облаке"
+                        } catch (e: SocialException) {
+                            status = e.message ?: "Не удалось сохранить копию"
+                            isError = true
+                        } catch (_: Exception) {
+                            status = "Не удалось сохранить копию"
+                            isError = true
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("Заменить копию", color = Theme.record) }
+            },
+            dismissButton = { TextButton(onClick = { pendingUpload = null }) { Text("Отмена") } }
+        )
+    }
+
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
@@ -1010,6 +1051,8 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestore = false
+                    val account = SocialService.token ?: return@TextButton
+                    SocialService.invalidateCloudBackupBase()
                     busy = true
                     status = null
                     isError = false
@@ -1020,6 +1063,7 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
                             val archive = withContext(Dispatchers.Default) {
                                 BackupService.matchExistingProfiles(BackupService.parse(payload.data), store.profiles)
                             }
+                            if (SocialService.token != account) return@launch
                             val restored = archive.profiles.map { BackupService.profile(it) }
                             if (restored.isEmpty()) {
                                 status = "В облачной копии нет профилей"
@@ -1032,6 +1076,7 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
                                     BackupService.restoreNutrition(archive, NutritionStore.directory(context))
                                 }
                                 NutritionStore.get(context).reload()
+                                SocialService.didRestoreCloudBackup(payload, account)
                                 status = "Восстановлено профилей: ${restored.size}"
                             }
                         } catch (e: SocialException) {

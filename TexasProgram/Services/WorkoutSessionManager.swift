@@ -794,7 +794,8 @@ final class WorkoutSessionManager {
         if let hint = profile.accessoryHint(for: presc, week: workout.week, day: workout.day.number)?.weight {
             return hint
         }
-        return last.map(\.weight).max() ?? 50
+        let weight = last.map(\.weight).max() ?? 50
+        return presc.needsOwnWeight ? profile.deloadWeight(weight, for: presc.name, week: workout.week) : weight
     }
 
     // MARK: - Сохранение на диск

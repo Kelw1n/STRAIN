@@ -1076,6 +1076,12 @@ final class ProgramProfile {
         deloadWeek = enabled ? (week ?? currentWeek) : nil
     }
 
+    func deloadWeight(_ weight: Double, for name: String, week: Int) -> Double {
+        guard deloadWeek == week, weight > 0 else { return weight }
+        let step = weightStep(for: name)
+        return min(weight, max(step, Self.roundWeight(weight * 0.8, step: step)))
+    }
+
     private func applyDeload(to plan: WorkoutPlan) -> WorkoutPlan {
         guard let dw = deloadWeek else { return plan }
         return WorkoutPlan(weeks: plan.weeks.map { week in
@@ -1083,8 +1089,7 @@ final class ProgramProfile {
             return WorkoutWeekPlan(id: week.id, number: week.number, days: week.days.map { day in
                 WorkoutDayPlan(id: day.id, number: day.number, title: day.title, exercises: day.exercises.map { ex in
                     guard case .kilograms(let value) = ex.load, value > 0 else { return ex }
-                    let step = weightStep(for: ex.name)
-                    let light = min(value, max(step, Self.roundWeight(value * 0.8, step: step)))
+                    let light = deloadWeight(value, for: ex.name, week: week.number)
                     return ExercisePrescription(
                         id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps,
                         load: .kilograms(light), isOptional: ex.isOptional,
@@ -1527,6 +1532,15 @@ final class ProgramProfile {
         // Верх диапазона должен быть закрыт во всех подходах, а не в одном.
         let allSets = last.entries.count >= exercise.sets
         let allTop = last.entries.allSatisfy { $0.reps >= top }
+
+        if deloadWeek == week {
+            let light = deloadWeight(working, for: exercise.name, week: week)
+            return AccessoryHint(
+                weight: light, isStepUp: false,
+                text: "Неделя разгрузки: снизь рабочий вес до \(WeightFormat.kilogramsPrecise(light)).",
+                isDeload: true
+            )
+        }
 
         if allSets && allTop {
             // Шаг — свой у упражнения: на блоке 2,5, на жиме без мелких блинов 5.

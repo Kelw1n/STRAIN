@@ -2911,5 +2911,14 @@
   "Фото": "Photo",
   "Друзья · {}": "Friends · {}",
   "нед. {}": "wk {}",
-  "План тренировок": "Training plan"
+  "План тренировок": "Training plan",
+  "В облаке есть другая копия. Чтобы сохранить её историю на телефоне, выбери «Восстановить из облака». Замена запишет в облако данные этого телефона.": "There is a different backup in the cloud. Choose “Restore from cloud” to keep its history on this phone. Replacing it will upload the data from this phone.",
+  "Для безопасного сохранения копии нужно обновить сервер STRAIN.": "The STRAIN server needs an update before backups can be saved safely.",
+  "Для безопасного сохранения копии обнови приложение STRAIN.": "Update STRAIN to save backups safely.",
+  "Заменить копию": "Replace backup",
+  "Заменить облачную копию данными этого телефона?": "Replace the cloud backup with data from this phone?",
+  "Неверная версия облачной копии": "Invalid cloud backup version",
+  "Неделя разгрузки: снизь рабочий вес до {} кг.": "Deload week: reduce the working weight to {} kg.",
+  "Неделя разгрузки: снизь рабочий вес до {}.": "Deload week: reduce the working weight to {}.",
+  "Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.": "The cloud backup has changed on another device. Restore it or confirm replacing it in Settings."
 }

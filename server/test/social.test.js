@@ -30,8 +30,8 @@ test('лента, профили, подписки, фото и коммента
         await social.pool().end();
     });
 
-    const call = async (method, path, { token, body, raw, type } = {}) => {
-        const headers = {};
+    const call = async (method, path, { token, body, raw, type, headers: extraHeaders } = {}) => {
+        const headers = { ...extraHeaders };
         if (token) headers.authorization = `Bearer ${token}`;
         if (body !== undefined) headers['content-type'] = 'application/json';
         if (raw) headers['content-type'] = type || 'image/jpeg';
@@ -58,6 +58,73 @@ test('лента, профили, подписки, фото и коммента
 
     const me = (await call('POST', '/register', { body: { username: 'tim' } })).data;
     const friend = (await call('POST', '/register', { body: { username: 'semobsessed' } })).data;
+
+    await t.test('облачная копия: два устройства не затирают историю друг друга', async () => {
+        const original = { profiles: [{ id: 'p', completionLog: ['first', 'second'] }], socialToken: 'secret' };
+        const write = (body, revision, token = me.token) => call('PUT', '/me/backup', {
+            token, body,
+            headers: revision === null ? { 'If-None-Match': '*' } : { 'If-Match': `"${revision}"` }
+        });
+        assert.equal((await write(original, null, null)).status, 401);
+        const empty = await call('GET', '/me/backup?meta=1', { token: me.token });
+        assert.equal(empty.data.exists, false);
+        assert.equal(empty.data.conditionalWrites, true);
+        assert.equal(empty.data.revision, null);
+        assert.equal((await call('PUT', '/me/backup', { token: me.token, body: original })).status, 428, 'старый клиент не может писать без условия');
+
+        const first = await write(original, null);
+        assert.equal(first.status, 200);
+        assert.match(first.data.revision, /^[a-f0-9]{32}$/);
+        const loaded = await call('GET', '/me/backup', { token: me.token });
+        assert.equal(loaded.data.revision, first.data.revision);
+        assert.equal(JSON.parse(loaded.data.data).socialToken, null);
+
+        const stale = { profiles: [{ id: 'p', completionLog: ['first'] }] };
+        assert.equal((await write(stale, null)).status, 412, 'новый телефон не затирает существующую копию');
+        assert.equal((await write(stale, first.data.revision, friend.token)).status, 412, 'версия привязана к владельцу');
+        assert.equal((await call('GET', '/me/backup?meta=1', { token: friend.token })).data.exists, false);
+
+        const newer = { profiles: [{ id: 'p', completionLog: ['first', 'second', 'third'] }] };
+        const second = await write(newer, first.data.revision);
+        assert.equal(second.status, 200);
+        assert.notEqual(second.data.revision, first.data.revision);
+        assert.equal((await write(stale, first.data.revision)).status, 412, 'устаревшая версия отклоняется');
+        assert.deepEqual(JSON.parse((await call('GET', '/me/backup', { token: me.token })).data.data).profiles, newer.profiles);
+
+        // Оба телефона прочитали одну версию. Атомарно пройти может только один.
+        const contenders = [
+            { profiles: [{ id: 'p', completionLog: ['device-a'] }] },
+            { profiles: [{ id: 'p', completionLog: ['device-b'] }] }
+        ];
+        const results = await Promise.all(contenders.map(copy => write(copy, second.data.revision)));
+        assert.deepEqual(results.map(r => r.status).sort(), [200, 412]);
+        const winner = results.findIndex(r => r.status === 200);
+        assert.deepEqual(JSON.parse((await call('GET', '/me/backup', { token: me.token })).data.data).profiles, contenders[winner].profiles);
+
+        // После удаления и новой копии старое условие тоже не подходит (нет ABA).
+        const oldRevision = results[winner].data.revision;
+        await call('DELETE', '/me/backup', { token: me.token });
+        assert.equal((await write(stale, oldRevision)).status, 412);
+        const recreated = await write(original, null);
+        assert.equal(recreated.status, 200);
+        assert.notEqual(recreated.data.revision, oldRevision);
+        assert.equal((await write(stale, oldRevision)).status, 412);
+        await call('DELETE', '/me/backup', { token: me.token });
+
+        // Настоящая миграция таблицы старого сервера сохраняет копию и её дату.
+        await social.pool().query('ALTER TABLE user_backups DROP COLUMN revision');
+        await social.pool().query('INSERT INTO user_backups (user_id, data) VALUES ($1, $2)', [me.user.id, JSON.stringify(original)]);
+        const beforeMigration = (await social.pool().query('SELECT data, updated_at FROM user_backups WHERE user_id = $1', [me.user.id])).rows[0];
+        const upgraded = createSocial({ databaseUrl: url });
+        try { await upgraded.init(); } finally { await upgraded.pool().end(); }
+        const afterMigration = (await social.pool().query('SELECT data, updated_at FROM user_backups WHERE user_id = $1', [me.user.id])).rows[0];
+        assert.deepEqual(afterMigration, beforeMigration);
+        const migrated = await call('GET', '/me/backup?meta=1', { token: me.token });
+        assert.match(migrated.data.revision, /^[a-f0-9]{32}$/);
+        assert.equal((await write(newer, migrated.data.revision)).status, 200);
+        assert.equal((await call('PUT', '/me/backup', { token: me.token, body: stale, headers: { 'If-Match': '*' } })).status, 400);
+        await call('DELETE', '/me/backup', { token: me.token });
+    });
 
     await t.test('без токена профиль не меняется', async () => {
         assert.equal((await call('GET', '/me')).status, 401);

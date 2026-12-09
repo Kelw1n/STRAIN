@@ -21,6 +21,24 @@ import java.time.LocalDateTime
 /// История движения, вес тела, прогрессия подсобки, «всё по плану», выгрузка и напоминания.
 class HistoryAndExtrasTest {
 
+    @Test
+    fun deloadOverridesAccessoryStepUpWithoutChangingHistory() {
+        var profile = texas()
+        val (exercise, week, day) = requireNotNull(accessory(profile))
+        val top = requireNotNull(exercise.topReps)
+        repeat(exercise.sets) { index -> profile = profile.recordSet(week, day, exercise, index, top, 50.0) }
+        val history = profile.setLog
+        profile = profile.withDeloadWeek(week + 1)
+        val hint = requireNotNull(profile.accessoryHint(exercise, week + 1, day))
+        assertEquals(40.0, hint.weight!!, 0.001)
+        assertTrue(hint.isDeload)
+        assertFalse(hint.isStepUp)
+        assertEquals(history, profile.setLog)
+        assertEquals(52.5, profile.accessoryHint(exercise, week + 2, day)!!.weight!!, 0.001)
+        profile = profile.withDeloadWeek(null)
+        assertEquals(52.5, profile.accessoryHint(exercise, week + 1, day)!!.weight!!, 0.001)
+    }
+
     private fun texas() = ProgramProfile.texas(ProgramInput.demo)
 
     private fun squat(profile: ProgramProfile, week: Int = 1, day: Int = 1): ExercisePrescription =

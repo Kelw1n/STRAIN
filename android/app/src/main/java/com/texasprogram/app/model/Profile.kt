@@ -534,8 +534,7 @@ data class ProgramProfile(
                 day.copy(exercises = day.exercises.map { ex ->
                     val load = ex.load as? LoadPrescription.Kilograms ?: return@map ex
                     if (load.value <= 0) return@map ex
-                    val step = weightStep(ex.name)
-                    val light = minOf(load.value, maxOf(step, roundWeight(load.value * 0.8, step)))
+                    val light = deloadWeight(load.value, ex.name, week.number)
                     ex.copy(load = LoadPrescription.Kilograms(light))
                 })
             })
@@ -544,6 +543,12 @@ data class ProgramProfile(
 
     val isPaused: Boolean get() = pauseStartEpochDay != null
     val isDeloadActive: Boolean get() = deloadWeek == currentWeek
+
+    fun deloadWeight(weight: Double, name: String, week: Int): Double {
+        if (deloadWeek != week || weight <= 0) return weight
+        val step = weightStep(name)
+        return minOf(weight, maxOf(step, roundWeight(weight * 0.8, step)))
+    }
 
     private fun weekKey(date: LocalDate): String = RuDate.mondayOf(date).toString()
 
@@ -829,6 +834,15 @@ data class ProgramProfile(
                 weight = null,
                 isStepUp = false,
                 text = "Запиши вес, с которым $top повторений идут впритык — дальше прибавку ведёт приложение."
+            )
+        }
+
+        if (deloadWeek == week) {
+            val light = deloadWeight(working, exercise.name, week)
+            return AccessoryHint(
+                weight = light, isStepUp = false,
+                text = "Неделя разгрузки: снизь рабочий вес до ${formatWeight(light)} кг.",
+                isDeload = true
             )
         }
 

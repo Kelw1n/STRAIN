@@ -181,6 +181,26 @@ final class HistoryAndExtrasTests: XCTestCase {
         XCTAssertFalse(next.isStepUp)
     }
 
+    func testDeloadOverridesAccessoryStepUpWithoutChangingHistory() throws {
+        let profile = texas()
+        let (exercise, week, day) = try accessory(profile)
+        let top = try XCTUnwrap(exercise.topReps)
+        for index in 0..<exercise.sets {
+            profile.recordSet(week: week, day: day, exercise: exercise, index: index, reps: top, weight: 50)
+        }
+        let history = profile.setLog
+        profile.toggleDeloadWeek(true, week: week + 1)
+        let hint = try XCTUnwrap(profile.accessoryHint(for: exercise, week: week + 1, day: day))
+        XCTAssertEqual(hint.weight, 40)
+        XCTAssertTrue(hint.isDeload)
+        XCTAssertFalse(hint.isStepUp)
+        XCTAssertEqual(profile.setLog, history)
+        // Разгрузка не подавляет обычную прогрессию на других неделях.
+        XCTAssertEqual(profile.accessoryHint(for: exercise, week: week + 2, day: day)?.weight, 52.5)
+        profile.toggleDeloadWeek(false)
+        XCTAssertEqual(profile.accessoryHint(for: exercise, week: week + 1, day: day)?.weight, 52.5)
+    }
+
     /// Незакрытые подходы — не повод прибавлять, даже если в сделанных верх диапазона.
     func testAccessoryNeedsEverySetLogged() throws {
         let profile = texas()

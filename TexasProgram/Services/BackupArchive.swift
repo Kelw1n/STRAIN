@@ -355,7 +355,9 @@ enum BackupService {
     /// его в этот момент показывают открытые экраны, и обращение к удалённой
     /// модели SwiftData роняет приложение.
     @discardableResult
+    @MainActor
     static func restore(_ archive: BackupArchive, into context: ModelContext, existing: [ProgramProfile]) throws -> Int {
+        SocialService.shared.invalidateCloudBackupBase()
         if context.hasChanges { try context.save() }
         var nutritionUpdates: [(UUID, NutritionData)] = []
         var profiles = existing

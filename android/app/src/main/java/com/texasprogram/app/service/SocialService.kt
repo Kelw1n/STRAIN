@@ -216,7 +216,8 @@ object SocialService {
         contentType: String? = null,
         requiresAuth: Boolean = false,
         useToken: String? = token,
-        background: Boolean = false
+        background: Boolean = false,
+        headers: Map<String, String> = emptyMap()
     ): String {
         val generation = accountGeneration
         if (requiresAuth && useToken != token) throw CancellationException("Account changed")
@@ -235,6 +236,7 @@ object SocialService {
                 }
                 try {
                     connection.requestMethod = method
+                    headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
                     // Спящий бесплатный сервер просыпается до минуты; для фонового опроса лимит короткий.
                     connection.connectTimeout = timeoutMs
                     connection.readTimeout = timeoutMs
@@ -355,6 +357,7 @@ object SocialService {
             pendingMessages = emptyList()
             pendingFailures = emptyMap()
             saveLastCloudBackupAt(0L)
+            invalidateCloudBackupBase()
             ChallengeStore.clear()
             if (initialized) SocialNotifier.resetCounts(appContext)
         }
@@ -560,14 +563,17 @@ object SocialService {
     data class CloudBackupMeta(
         val exists: Boolean? = null,
         val updatedAt: Double? = null,
-        val bytes: Int = 0
+        val bytes: Int = 0,
+        val revision: String? = null,
+        val conditionalWrites: Boolean = false
     )
 
     @Serializable
     data class CloudBackupPayload(
         val updatedAt: Double = 0.0,
         val bytes: Int = 0,
-        val data: String = ""
+        val data: String = "",
+        val revision: String? = null
     )
 
     fun setAutoCloudBackup(enabled: Boolean) {
@@ -580,8 +586,37 @@ object SocialService {
         if (::appContext.isInitialized) prefs().edit().putLong("social_last_cloud_backup_at", ts).apply()
     }
 
-    suspend fun uploadCloudBackup(rawJson: String, useToken: String? = token): CloudBackupMeta {
-        val meta = decode<CloudBackupMeta>(call("PUT", "/me/backup", body = rawJson, requiresAuth = true, useToken = useToken))
+    val cloudBackupRevision: String?
+        get() = if (initialized) prefs().getString("social_cloud_backup_revision", null) else null
+
+    private var cloudBackupGeneration = 0
+
+    fun invalidateCloudBackupBase() {
+        cloudBackupGeneration++
+        autoBackupJob?.cancel()
+        autoBackupJob = null
+        if (initialized) prefs().edit().remove("social_cloud_backup_revision").apply()
+    }
+
+    fun didRestoreCloudBackup(payload: CloudBackupPayload, account: String) {
+        if (token != account) return
+        prefs().edit().putString("social_cloud_backup_revision", payload.revision).apply()
+        saveLastCloudBackupAt(payload.updatedAt.toLong())
+    }
+
+    suspend fun uploadCloudBackup(rawJson: String, expectedRevision: String?, useToken: String): CloudBackupMeta {
+        if (token != useToken) throw CancellationException("Account changed")
+        val generation = cloudBackupGeneration
+        val remote = decode<CloudBackupMeta>(call("GET", "/me/backup?meta=1", requiresAuth = true, useToken = useToken))
+        if (!remote.conditionalWrites) throw SocialException("Для безопасного сохранения копии нужно обновить сервер STRAIN.")
+        if (generation != cloudBackupGeneration) throw CancellationException("Local history changed")
+        if (remote.revision != expectedRevision) {
+            throw SocialException("Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.", 412)
+        }
+        val headers = if (expectedRevision == null) mapOf("If-None-Match" to "*") else mapOf("If-Match" to "\"$expectedRevision\"")
+        val meta = decode<CloudBackupMeta>(call("PUT", "/me/backup", body = rawJson, requiresAuth = true, useToken = useToken, headers = headers))
+        if (generation != cloudBackupGeneration) throw CancellationException("Local history changed")
+        prefs().edit().putString("social_cloud_backup_revision", meta.revision).apply()
         if (token == useToken) meta.updatedAt?.toLong()?.let(::saveLastCloudBackupAt)
         return meta
     }
@@ -600,6 +635,7 @@ object SocialService {
         val account = token
         call("DELETE", "/me/backup", requiresAuth = true, useToken = account)
         if (token == account) saveLastCloudBackupAt(0L)
+        if (token == account) invalidateCloudBackupBase()
     }
 
     fun maybeAutoBackup(context: Context, profiles: List<ProgramProfile>, activeProfileId: String?) {
@@ -611,6 +647,7 @@ object SocialService {
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastCloudBackupAt < 24L * 60 * 60 * 1000) return
         val app = context.applicationContext
+        val expectedRevision = cloudBackupRevision
         autoBackupJob = scope.launch {
             runCatching {
                 val raw = withContext(Dispatchers.Default) {
@@ -623,7 +660,7 @@ object SocialService {
                     )
                 }
                 if (token != account) return@launch
-                uploadCloudBackup(raw, useToken = account)
+                uploadCloudBackup(raw, expectedRevision = expectedRevision, useToken = account)
             }
         }
     }

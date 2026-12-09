@@ -175,6 +175,13 @@ struct SettingsView: View {
     @State private var backupMessage: String?
     @State private var cloudBusy = false
     @State private var confirmCloudRestore = false
+    @State private var confirmCloudReplace = false
+    private struct PendingCloudUpload {
+        let data: Data
+        let revision: String?
+        let account: String
+    }
+    @State private var pendingCloudUpload: PendingCloudUpload?
     @AppStorage("rest_timer_sound_enabled") private var restTimerSoundEnabled = true
     @AppStorage(GlassPreference.storageKey) private var clearGlass = true
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
@@ -625,6 +632,18 @@ struct SettingsView: View {
         } message: {
             Text(L("Профили из облачной копии заменят совпадающие профили на этом телефоне."))
         }
+        .confirmationDialog(L("Заменить облачную копию данными этого телефона?"),
+                            isPresented: $confirmCloudReplace, titleVisibility: .visible) {
+            Button(L("Заменить копию"), role: .destructive) {
+                if let pending = pendingCloudUpload {
+                    pendingCloudUpload = nil
+                    uploadCloudBackup(replacing: pending)
+                }
+            }
+            Button(L("Отмена"), role: .cancel) { pendingCloudUpload = nil }
+        } message: {
+            Text(L("В облаке есть другая копия. Чтобы сохранить её историю на телефоне, выбери «Восстановить из облака». Замена запишет в облако данные этого телефона."))
+        }
     }
 
     // MARK: - Резервная копия
@@ -645,14 +664,28 @@ struct SettingsView: View {
         }
     }
 
-    private func uploadCloudBackup() {
+    private func uploadCloudBackup(replacing pending: PendingCloudUpload? = nil) {
         guard !cloudBusy else { return }
+        guard let account = pending?.account ?? SocialService.shared.token else { return }
         cloudBusy = true
         Task {
             defer { cloudBusy = false }
             do {
-                let data = try BackupService.export(profiles, activeProfileID: profile.profileID, socialToken: nil)
-                _ = try await SocialService.shared.uploadCloudBackup(data)
+                let upload: PendingCloudUpload
+                if let pending {
+                    upload = pending
+                } else {
+                    let data = try BackupService.export(profiles, activeProfileID: profile.profileID, socialToken: nil)
+                    let remote = try await SocialService.shared.fetchCloudBackupMeta()
+                    guard SocialService.shared.token == account else { throw CancellationError() }
+                    upload = PendingCloudUpload(data: data, revision: remote.revision, account: account)
+                    if remote.exists == true && remote.revision != SocialService.shared.cloudBackupRevision {
+                        pendingCloudUpload = upload
+                        confirmCloudReplace = true
+                        return
+                    }
+                }
+                _ = try await SocialService.shared.uploadCloudBackup(upload.data, expectedRevision: upload.revision, account: upload.account)
                 backupMessage = "Копия сохранена в облаке"
             } catch {
                 backupMessage = error.socialMessage ?? "Не удалось сохранить в облако"
@@ -662,6 +695,8 @@ struct SettingsView: View {
 
     private func restoreCloudBackup() {
         guard !cloudBusy else { return }
+        guard let account = SocialService.shared.token else { return }
+        SocialService.shared.invalidateCloudBackupBase()
         cloudBusy = true
         Task {
             defer { cloudBusy = false }
@@ -678,6 +713,7 @@ struct SettingsView: View {
                 }
                 let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
                 NutritionStore.shared.reload()
+                SocialService.shared.didRestoreCloudBackup(payload, account: account)
                 WorkoutSessionManager.shared.forgetProfile(profile.profileID)
                 ReminderScheduler.reschedule(for: profile)
                 WidgetBridge.publish(profile)

@@ -245,6 +245,8 @@ CREATE TABLE IF NOT EXISTS user_backups (
     data TEXT NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE user_backups ADD COLUMN IF NOT EXISTS revision TEXT NOT NULL
+    DEFAULT md5(random()::text || clock_timestamp()::text);
 `;
 
 const newId = () => crypto.randomBytes(12).toString('hex');
@@ -857,6 +859,13 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     router.put('/me/backup', authBeforeRaw, express.json({ limit: '2mb' }), wrap(async (req, res) => {
         const me = req.viewer || await requireViewer(req);
         backupLimit(me.id);
+        const match = req.get('if-match');
+        const createOnly = req.get('if-none-match') === '*';
+        if ((!match && !createOnly) || (match && createOnly)) {
+            throw new HttpError(428, 'Для безопасного сохранения копии обнови приложение STRAIN.');
+        }
+        const expected = match?.match(/^"([a-f0-9]{32})"$/)?.[1];
+        if (match && !expected) throw new HttpError(400, 'Неверная версия облачной копии');
         if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || !Array.isArray(req.body.profiles)) {
             throw new HttpError(400, 'Неверный формат резервной копии');
         }
@@ -864,30 +873,36 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const raw = JSON.stringify(copy);
         const bytes = Buffer.byteLength(raw, 'utf8');
         if (bytes > 2 * 1024 * 1024) throw new HttpError(413, 'Файл слишком большой');
-        const [row] = await q(
-            `INSERT INTO user_backups (user_id, data, updated_at) VALUES ($1, $2, now())
-             ON CONFLICT (user_id) DO UPDATE SET data = $2, updated_at = now()
-             RETURNING updated_at`,
-            [me.id, raw]
-        );
-        res.json({ updatedAt: new Date(row.updated_at).getTime(), bytes });
+        const revision = crypto.randomBytes(16).toString('hex');
+        // Условие проверяется самой БД под блокировкой строки: два телефона,
+        // прочитавшие одну версию, не смогут оба заменить её.
+        const [row] = createOnly
+            ? await q(`INSERT INTO user_backups (user_id, data, revision) VALUES ($1, $2, $3)
+                ON CONFLICT (user_id) DO NOTHING RETURNING updated_at, revision`, [me.id, raw, revision])
+            : await q(`UPDATE user_backups SET data = $2, revision = $3, updated_at = now()
+                WHERE user_id = $1 AND revision = $4 RETURNING updated_at, revision`, [me.id, raw, revision, expected]);
+        if (!row) throw new HttpError(412, 'Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.');
+        res.json({ updatedAt: new Date(row.updated_at).getTime(), bytes, revision: row.revision });
     }));
 
     router.get('/me/backup', wrap(async (req, res) => {
         const me = await requireViewer(req);
         if (req.query.meta === '1') {
-            const row = (await q('SELECT updated_at, octet_length(data) AS bytes FROM user_backups WHERE user_id = $1', [me.id]))[0];
+            const row = (await q('SELECT updated_at, revision, octet_length(data) AS bytes FROM user_backups WHERE user_id = $1', [me.id]))[0];
             return res.json({
                 exists: Boolean(row),
+                conditionalWrites: true,
+                revision: row?.revision ?? null,
                 updatedAt: row ? new Date(row.updated_at).getTime() : null,
                 bytes: row ? Number(row.bytes) : 0
             });
         }
-        const row = (await q('SELECT data, updated_at, octet_length(data) AS bytes FROM user_backups WHERE user_id = $1', [me.id]))[0];
+        const row = (await q('SELECT data, updated_at, revision, octet_length(data) AS bytes FROM user_backups WHERE user_id = $1', [me.id]))[0];
         if (!row) throw new HttpError(404, 'Облачной копии пока нет');
         res.json({
             updatedAt: new Date(row.updated_at).getTime(),
             bytes: Number(row.bytes),
+            revision: row.revision,
             data: row.data
         });
     }));
