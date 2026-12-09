@@ -195,6 +195,9 @@ final class HistoryAndExtrasTests: XCTestCase {
         XCTAssertTrue(hint.isDeload)
         XCTAssertFalse(hint.isStepUp)
         XCTAssertEqual(profile.setLog, history)
+        profile.recordSet(week: week + 1, day: day, exercise: exercise, index: 0, reps: top, weight: 40)
+        XCTAssertEqual(profile.accessoryHint(for: exercise, week: week + 1, day: day + 1)?.weight, 40)
+        XCTAssertEqual(profile.accessoryStartingWeight(for: exercise.name, week: week + 1, day: day + 1, fallback: 40), 40)
         // Разгрузка не подавляет обычную прогрессию на других неделях.
         XCTAssertEqual(profile.accessoryHint(for: exercise, week: week + 2, day: day)?.weight, 52.5)
         profile.toggleDeloadWeek(false)

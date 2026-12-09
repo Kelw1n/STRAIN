@@ -480,7 +480,7 @@ object WorkoutSessionManager {
             .filterNot { it.week == workout.week && it.day == workout.day.number }
             .lastOrNull { it.entries.isNotEmpty() }?.entries.orEmpty()
         val weight = previous.maxOfOrNull { it.weight } ?: 50.0
-        return if (presc.needsOwnWeight) profile.deloadWeight(weight, presc.name, workout.week) else weight
+        return if (presc.needsOwnWeight) profile.accessoryStartingWeight(presc.name, workout.week, workout.day.number, weight) else weight
     }
 
     /// Меняет шаг прибавки упражнения прямо в тренировке. Неотмеченные подходы

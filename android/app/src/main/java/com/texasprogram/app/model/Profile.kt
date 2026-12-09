@@ -550,6 +550,17 @@ data class ProgramProfile(
         return minOf(weight, maxOf(step, roundWeight(weight * 0.8, step)))
     }
 
+    // Уже разгруженные подходы не становятся базой для повторного снижения.
+    fun accessoryStartingWeight(name: String, week: Int, day: Int, fallback: Double): Double {
+        if (deloadWeek == null) return fallback
+        val previous = previousPoints(name, week, day)
+        val regular = previous.filterNot { it.week == deloadWeek }
+        val last = regular.lastOrNull() ?: previous.lastOrNull()
+        val weight = last?.entries?.maxOfOrNull { it.weight } ?: fallback
+        if (last?.week == deloadWeek) return weight
+        return deloadWeight(weight, name, week)
+    }
+
     private fun weekKey(date: LocalDate): String = RuDate.mondayOf(date).toString()
 
     fun isDeferredToday(today: LocalDate = LocalDate.now()): Boolean =
@@ -826,7 +837,8 @@ data class ProgramProfile(
         val top = exercise.topReps ?: return null
 
         // Прошлые разы этого движения — строго раньше текущего дня.
-        val last = previousPoints(exercise.name, week, day).lastOrNull()
+        val previous = previousPoints(exercise.name, week, day)
+        val last = previous.lastOrNull { it.week != deloadWeek } ?: previous.lastOrNull()
         val working = last?.entries?.maxOfOrNull { it.weight }
 
         if (last == null || working == null || working <= 0) {
@@ -838,7 +850,7 @@ data class ProgramProfile(
         }
 
         if (deloadWeek == week) {
-            val light = deloadWeight(working, exercise.name, week)
+            val light = if (last.week == deloadWeek) working else deloadWeight(working, exercise.name, week)
             return AccessoryHint(
                 weight = light, isStepUp = false,
                 text = "Неделя разгрузки: снизь рабочий вес до ${formatWeight(light)} кг.",

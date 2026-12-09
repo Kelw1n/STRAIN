@@ -1082,6 +1082,23 @@ final class ProgramProfile {
         return min(weight, max(step, Self.roundWeight(weight * 0.8, step: step)))
     }
 
+    /// Разгрузочные подходы не становятся новой базой: иначе каждое следующее
+    /// занятие этой недели снова отнимало бы 20% от уже сниженного веса.
+    func accessoryStartingWeight(for name: String, week: Int, day: Int, fallback: Double) -> Double {
+        guard deloadWeek != nil else { return fallback }
+        let previous = history(forExerciseNamed: name).filter { point in
+            if week == Self.freeWeek { return !(point.week == week && point.day == day) }
+            return point.week != Self.freeWeek && (point.week, point.day) < (week, day)
+        }
+        let regular = previous.filter { $0.week != deloadWeek }
+        let last = regular.last ?? previous.last
+        let weight = last?.entries.map(\.weight).max() ?? fallback
+        // Если движение впервые записали уже на разгрузке, повторяем выбранный
+        // человеком вес, а не снижаем его заново.
+        if last?.week == deloadWeek { return weight }
+        return deloadWeight(weight, for: name, week: week)
+    }
+
     private func applyDeload(to plan: WorkoutPlan) -> WorkoutPlan {
         guard let dw = deloadWeek else { return plan }
         return WorkoutPlan(weeks: plan.weeks.map { week in
@@ -1521,7 +1538,8 @@ final class ProgramProfile {
             return point.week != Self.freeWeek && (point.week, point.day) < (week, day)
         }
 
-        guard let last = previous.last, let working = last.entries.map(\.weight).max(), working > 0 else {
+        let regular = previous.filter { $0.week != deloadWeek }
+        guard let last = regular.last ?? previous.last, let working = last.entries.map(\.weight).max(), working > 0 else {
             return AccessoryHint(
                 weight: nil,
                 isStepUp: false,
@@ -1534,7 +1552,7 @@ final class ProgramProfile {
         let allTop = last.entries.allSatisfy { $0.reps >= top }
 
         if deloadWeek == week {
-            let light = deloadWeight(working, for: exercise.name, week: week)
+            let light = last.week == deloadWeek ? working : deloadWeight(working, for: exercise.name, week: week)
             return AccessoryHint(
                 weight: light, isStepUp: false,
                 text: "Неделя разгрузки: снизь рабочий вес до \(WeightFormat.kilogramsPrecise(light)).",
