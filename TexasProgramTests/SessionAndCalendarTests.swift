@@ -4,6 +4,38 @@ import XCTest
 /// Активная тренировка, подходы сверх плана, отмена сессии, склонения и календарь серии.
 final class SessionAndCalendarTests: XCTestCase {
 
+    func testSessionDeloadsAccessoriesWithProgressionEnabled() throws {
+        try checkAccessoryDeload(progression: true)
+    }
+
+    func testSessionDeloadsAccessoriesWithProgressionDisabled() throws {
+        try checkAccessoryDeload(progression: false)
+    }
+
+    private func checkAccessoryDeload(progression: Bool) throws {
+        let profile = texas()
+        profile.accessoryProgressionEnabled = progression
+        let day = try XCTUnwrap(profile.workoutPlan.weeks.first?.days.first { $0.exercises.contains { $0.needsOwnWeight } })
+        let accessory = try XCTUnwrap(day.exercises.first { $0.needsOwnWeight })
+        let top = try XCTUnwrap(accessory.topReps)
+        for index in 0..<accessory.sets {
+            profile.recordSet(week: 1, day: day.number, exercise: accessory, index: index, reps: top, weight: 50)
+        }
+        profile.toggleDeloadWeek(true, week: 2)
+        let workout = try XCTUnwrap(profile.schedule.allPending.first { $0.week == 2 && $0.day.number == day.number })
+        let manager = WorkoutSessionManager.shared
+        manager.startWorkout(workout: workout, profile: profile)
+        defer { manager.discardWorkout(profile: profile) }
+        let state = try XCTUnwrap(manager.exercises.first { $0.prescription.name == accessory.name })
+        XCTAssertTrue(state.sets.allSatisfy { $0.weight == 40 })
+        // Уже сниженные в плане килограммы не снижаются повторно при старте.
+        for exercise in manager.exercises {
+            if case .kilograms(let planned) = exercise.prescription.load, exercise.prescription.benchSession == nil {
+                XCTAssertTrue(exercise.sets.allSatisfy { $0.weight == planned })
+            }
+        }
+    }
+
     private func texas() -> ProgramProfile { ProgramProfile(input: .demo) }
 
     private func squat(_ profile: ProgramProfile, week: Int = 1, day: Int = 1) throws -> ExercisePrescription {

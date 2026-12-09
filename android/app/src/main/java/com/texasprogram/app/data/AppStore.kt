@@ -161,6 +161,7 @@ class AppStore private constructor(val context: Context) {
 
     /// Восстановление из копии: профиль с тем же идентификатором заменяется.
     fun restore(profile: ProgramProfile) {
+        com.texasprogram.app.service.SocialService.invalidateCloudBackupBase()
         com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(profile.id)
         profiles = profiles.filterNot { it.id == profile.id } + profile
         if (activeId.isEmpty()) activeId = profile.id
@@ -173,6 +174,7 @@ class AppStore private constructor(val context: Context) {
     /// пустой профиль, и казалось, что копия «импортировалась, но не применилась».
     fun restoreAll(restored: List<ProgramProfile>) {
         if (restored.isEmpty()) return
+        com.texasprogram.app.service.SocialService.invalidateCloudBackupBase()
         val ids = restored.map { it.id }.toSet()
         ids.forEach(com.texasprogram.app.service.WorkoutSessionManager::forgetProfile)
         profiles = profiles.filterNot { it.id in ids } + restored

@@ -25,7 +25,8 @@ jobs:
       contents: read
     # Упавшие тесты должны краснить проверку: раньше сборка с ошибкой
     # компиляции выглядела зелёной.
-    runs-on: macos-15
+    # Тот же Intel-пул, что у сборки IPA: ARM-пул может надолго задержать тесты PR.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode

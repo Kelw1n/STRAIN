@@ -1,6 +1,7 @@
 package com.texasprogram.app
 
 import com.texasprogram.app.model.AccessoryHint
+import com.texasprogram.app.data.BackupService
 import com.texasprogram.app.model.CompletionRecord
 import com.texasprogram.app.model.ExercisePrescription
 import com.texasprogram.app.model.LoadPrescription
@@ -20,6 +21,43 @@ import java.time.LocalDateTime
 
 /// История движения, вес тела, прогрессия подсобки, «всё по плану», выгрузка и напоминания.
 class HistoryAndExtrasTest {
+
+    @Test
+    fun deloadOverridesAccessoryStepUpWithoutChangingHistory() {
+        var profile = texas()
+        val (exercise, week, day) = requireNotNull(accessory(profile))
+        val top = requireNotNull(exercise.topReps)
+        repeat(exercise.sets) { index -> profile = profile.recordSet(week, day, exercise, index, top, 50.0) }
+        val history = profile.setLog
+        profile = profile.withDeloadWeek(week + 1)
+        val hint = requireNotNull(profile.accessoryHint(exercise, week + 1, day))
+        assertEquals(40.0, hint.weight!!, 0.001)
+        assertTrue(hint.isDeload)
+        assertFalse(hint.isStepUp)
+        assertEquals(history, profile.setLog)
+        profile = profile.recordSet(week + 1, day, exercise, 0, top, 40.0)
+        assertEquals(40.0, profile.accessoryHint(exercise, week + 1, day + 1)!!.weight!!, 0.001)
+        assertEquals(40.0, profile.accessoryStartingWeight(exercise.name, week + 1, day + 1, 40.0), 0.001)
+        assertEquals(52.5, profile.accessoryHint(exercise, week + 2, day)!!.weight!!, 0.001)
+        profile = profile.withDeloadWeek(null)
+        assertEquals(52.5, profile.accessoryHint(exercise, week + 1, day)!!.weight!!, 0.001)
+    }
+
+    @Test
+    fun deloadStartedMidweekKeepsItsOriginalAccessoryBaselineInBackup() {
+        var profile = texas()
+        val (exercise, week, day) = requireNotNull(accessory(profile))
+        val top = requireNotNull(exercise.topReps)
+        profile = profile.recordSet(week, day, exercise, 0, top, 50.0).withDeloadWeek(week)
+        assertEquals(40.0, profile.accessoryHint(exercise, week, day + 1)!!.weight!!, 0.001)
+        profile = profile.recordSet(week, day, exercise, 0, top, 40.0)
+        assertEquals(40.0, profile.accessoryStartingWeight(exercise.name, week, day + 1, 40.0), 0.001)
+        assertEquals(50.0, profile.accessoryHint(exercise, week + 1, day)!!.weight!!, 0.001)
+        val archive = BackupService.parse(BackupService.export(listOf(profile)))
+        val restored = BackupService.profile(archive.profiles.first())
+        assertEquals(40.0, restored.accessoryStartingWeight(exercise.name, week, day + 1, 40.0), 0.001)
+        assertEquals(50.0, restored.deloadAccessoryWeights!![ProgramProfile.weightStepKey(exercise.name)]!!, 0.001)
+    }
 
     private fun texas() = ProgramProfile.texas(ProgramInput.demo)
 

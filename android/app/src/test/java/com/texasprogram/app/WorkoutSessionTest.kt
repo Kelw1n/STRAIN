@@ -25,6 +25,32 @@ import java.time.ZoneId
 /// Тренировка на экране: подходы, перестановка, отмена и сохранение на диск.
 class WorkoutSessionTest {
 
+    @Test
+    fun sessionDeloadsAccessoriesWithProgressionEnabled() = checkAccessoryDeload(true)
+
+    @Test
+    fun sessionDeloadsAccessoriesWithProgressionDisabled() = checkAccessoryDeload(false)
+
+    private fun checkAccessoryDeload(progression: Boolean) {
+        profile = profile.copy(accessoryProgressionEnabled = progression)
+        val day = profile.workoutPlan.weeks.first().days.first { it.exercises.any { it.needsOwnWeight } }
+        val accessory = day.exercises.first { it.needsOwnWeight }
+        repeat(accessory.sets) { index ->
+            profile = profile.recordSet(1, day.number, accessory, index, requireNotNull(accessory.topReps), 50.0)
+        }
+        profile = profile.withDeloadWeek(2)
+        val workout = profile.schedule().allPending.first { it.week == 2 && it.day.number == day.number }
+        manager.startWorkout(workout, profile)
+        val state = manager.exercises.first { it.prescription.name == accessory.name }
+        assertTrue(state.sets.all { it.weight == 40.0 })
+        manager.exercises.forEach { exercise ->
+            val load = exercise.prescription.load as? com.texasprogram.app.model.LoadPrescription.Kilograms
+            if (load != null && exercise.prescription.benchSession == null) {
+                assertTrue(exercise.sets.all { it.weight == load.value })
+            }
+        }
+    }
+
     private lateinit var dir: File
     private lateinit var profile: ProgramProfile
     private val manager = WorkoutSessionManager

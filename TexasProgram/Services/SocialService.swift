@@ -130,7 +130,9 @@ final class SocialService {
     private let session: URLSession
     @ObservationIgnored private var badgePositionSave: Task<Void, Never>?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
-    @ObservationIgnored private var isAutoBackingUp = false
+    @ObservationIgnored private var autoBackupTask: Task<Void, Never>?
+    @ObservationIgnored private var cloudBackupGeneration = 0
+    private(set) var cloudBackupNeedsReview = false
     @ObservationIgnored private var discardedDrafts: Set<String> = []
     @ObservationIgnored private var sendingDraftId: String?
     /// Связь вернулась — неотправленное уходит само.
@@ -171,7 +173,8 @@ final class SocialService {
         contentType: String? = nil,
         requiresAuth: Bool = false,
         token tokenOverride: String? = nil,
-        background: Bool = false
+        background: Bool = false,
+        headers: [String: String] = [:]
     ) async throws -> T {
         let generation = accountGeneration
         guard var components = URLComponents(string: serverURL + "/v2" + path) else {
@@ -182,6 +185,7 @@ final class SocialService {
 
         var request = URLRequest(url: url)
         request.httpMethod = method
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if background { request.setValue("1", forHTTPHeaderField: "X-Background-Poll") }
         let requestToken = tokenOverride ?? token
         if requiresAuth, requestToken != token { throw CancellationError() }
@@ -322,6 +326,7 @@ final class SocialService {
             pendingMessages = []
             pendingFailures = [:]
             lastCloudBackupAt = 0
+            invalidateCloudBackupBase()
             SocialNotifier.shared.resetCounts()
         }
         token = value
@@ -559,12 +564,15 @@ final class SocialService {
         let exists: Bool?
         let updatedAt: Double?
         let bytes: Int
+        let revision: String?
+        let conditionalWrites: Bool?
     }
 
     struct CloudBackupPayload: Decodable, Sendable {
         let updatedAt: Double
         let bytes: Int
         let data: String
+        let revision: String?
     }
 
     var autoCloudBackupEnabled: Bool {
@@ -577,14 +585,58 @@ final class SocialService {
         set { withMutation(keyPath: \.lastCloudBackupAt) { UserDefaults.standard.set(newValue, forKey: "social_last_cloud_backup_at") } }
     }
 
-    func uploadCloudBackup(_ data: Data) async throws -> CloudBackupMeta {
-        let meta: CloudBackupMeta = try await request("PUT", "/me/backup", data: data, contentType: "application/json", requiresAuth: true)
+    // Только загрузка или успешное восстановление связывает локальную историю
+    // с версией облака. Просмотр метаданных не даёт права её перезаписать.
+    var cloudBackupRevision: String? {
+        UserDefaults.standard.string(forKey: "social_cloud_backup_revision")
+    }
+
+    func invalidateCloudBackupBase() {
+        cloudBackupGeneration += 1
+        autoBackupTask?.cancel()
+        autoBackupTask = nil
+        cloudBackupNeedsReview = false
+        UserDefaults.standard.removeObject(forKey: "social_cloud_backup_revision")
+    }
+
+    func didRestoreCloudBackup(_ payload: CloudBackupPayload, account: String) {
+        guard token == account else { return }
+        cloudBackupNeedsReview = false
+        UserDefaults.standard.set(payload.revision, forKey: "social_cloud_backup_revision")
+        lastCloudBackupAt = payload.updatedAt
+    }
+
+    func uploadCloudBackup(_ data: Data, expectedRevision: String?, account: String) async throws -> CloudBackupMeta {
+        guard token == account else { throw CancellationError() }
+        let generation = cloudBackupGeneration
+        let remote: CloudBackupMeta = try await request("GET", "/me/backup", query: [URLQueryItem(name: "meta", value: "1")], requiresAuth: true, token: account)
+        guard remote.conditionalWrites == true else {
+            throw SocialError(message: "Для безопасного сохранения копии нужно обновить сервер STRAIN.")
+        }
+        guard generation == cloudBackupGeneration else { throw CancellationError() }
+        guard remote.revision == expectedRevision else {
+            cloudBackupNeedsReview = true
+            throw SocialError(message: "Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.", status: 412)
+        }
+        let headers = expectedRevision.map { ["If-Match": "\"\($0)\""] } ?? ["If-None-Match": "*"]
+        let meta: CloudBackupMeta
+        do {
+            meta = try await request("PUT", "/me/backup", data: data, contentType: "application/json", requiresAuth: true, token: account, headers: headers)
+        } catch {
+            if (error as? SocialError)?.status == 412 { cloudBackupNeedsReview = true }
+            throw error
+        }
+        guard generation == cloudBackupGeneration else { throw CancellationError() }
+        UserDefaults.standard.set(meta.revision, forKey: "social_cloud_backup_revision")
+        cloudBackupNeedsReview = false
         if let updatedAt = meta.updatedAt { lastCloudBackupAt = updatedAt }
         return meta
     }
 
     func fetchCloudBackupMeta() async throws -> CloudBackupMeta {
-        let meta: CloudBackupMeta = try await request("GET", "/me/backup", query: [URLQueryItem(name: "meta", value: "1")], requiresAuth: true)
+        guard let account = token else { throw SocialError.signedOut }
+        let meta: CloudBackupMeta = try await request("GET", "/me/backup", query: [URLQueryItem(name: "meta", value: "1")], requiresAuth: true, token: account)
+        cloudBackupNeedsReview = meta.exists == true && meta.revision != cloudBackupRevision
         lastCloudBackupAt = meta.updatedAt ?? 0
         return meta
     }
@@ -596,19 +648,20 @@ final class SocialService {
     func deleteCloudBackup() async throws {
         let _: Empty = try await request("DELETE", "/me/backup", requiresAuth: true)
         lastCloudBackupAt = 0
+        invalidateCloudBackupBase()
     }
 
     func maybeAutoBackup(profiles: [ProgramProfile], activeProfileID: UUID?) {
-        guard isSignedIn, !Self.isPreviewBuild, autoCloudBackupEnabled, !isAutoBackingUp, !profiles.isEmpty else { return }
+        guard isSignedIn, !Self.isPreviewBuild, autoCloudBackupEnabled, autoBackupTask == nil, !profiles.isEmpty else { return }
         guard profiles.contains(where: { !$0.setLog.isEmpty || !$0.completionLog.isEmpty }) else { return }
         let nowMs = Date().timeIntervalSince1970 * 1000
         guard nowMs - lastCloudBackupAt > 24 * 60 * 60 * 1000 else { return }
         guard let account = token, let data = try? BackupService.export(profiles, activeProfileID: activeProfileID, socialToken: nil) else { return }
-        isAutoBackingUp = true
-        Task {
-            defer { isAutoBackingUp = false }
-            let meta: CloudBackupMeta? = try? await request("PUT", "/me/backup", data: data, contentType: "application/json", requiresAuth: true, token: account)
-            if token == account, let updatedAt = meta?.updatedAt { lastCloudBackupAt = updatedAt }
+        let expectedRevision = cloudBackupRevision
+        let generation = cloudBackupGeneration
+        autoBackupTask = Task {
+            defer { if generation == cloudBackupGeneration { autoBackupTask = nil } }
+            _ = try? await uploadCloudBackup(data, expectedRevision: expectedRevision, account: account)
         }
     }
 

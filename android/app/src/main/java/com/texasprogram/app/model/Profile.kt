@@ -135,6 +135,7 @@ data class ProgramProfile(
     val frozenWeeks: List<String> = emptyList(),
     /// Номер недели текущего цикла в разгрузке (−20% весов).
     val deloadWeek: Int? = null,
+    val deloadAccessoryWeights: Map<String, Double>? = null,
     /// Перенос сегодняшней тренировки на следующий день.
     val deferredEpochDay: Long? = null
 ) {
@@ -534,8 +535,7 @@ data class ProgramProfile(
                 day.copy(exercises = day.exercises.map { ex ->
                     val load = ex.load as? LoadPrescription.Kilograms ?: return@map ex
                     if (load.value <= 0) return@map ex
-                    val step = weightStep(ex.name)
-                    val light = minOf(load.value, maxOf(step, roundWeight(load.value * 0.8, step)))
+                    val light = deloadWeight(load.value, ex.name, week.number)
                     ex.copy(load = LoadPrescription.Kilograms(light))
                 })
             })
@@ -544,6 +544,26 @@ data class ProgramProfile(
 
     val isPaused: Boolean get() = pauseStartEpochDay != null
     val isDeloadActive: Boolean get() = deloadWeek == currentWeek
+
+    fun deloadWeight(weight: Double, name: String, week: Int): Double {
+        if (deloadWeek != week || weight <= 0) return weight
+        val step = weightStep(name)
+        return minOf(weight, maxOf(step, roundWeight(weight * 0.8, step)))
+    }
+
+    // Уже разгруженные подходы не становятся базой для повторного снижения.
+    fun accessoryStartingWeight(name: String, week: Int, day: Int, fallback: Double): Double {
+        if (deloadWeek == null) return fallback
+        if (deloadWeek == week) deloadAccessoryWeights?.get(weightStepKey(name))?.let {
+            return deloadWeight(it, name, week)
+        }
+        val previous = previousPoints(name, week, day)
+        val regular = previous.filterNot { it.week == deloadWeek }
+        val last = regular.lastOrNull() ?: previous.lastOrNull()
+        val weight = last?.entries?.maxOfOrNull { it.weight } ?: fallback
+        if (last?.week == deloadWeek) return deloadAccessoryWeights?.get(weightStepKey(name)) ?: weight
+        return deloadWeight(weight, name, week)
+    }
 
     private fun weekKey(date: LocalDate): String = RuDate.mondayOf(date).toString()
 
@@ -588,16 +608,26 @@ data class ProgramProfile(
 
     fun endPause(withDeload: Boolean, today: LocalDate = LocalDate.now()): ProgramProfile {
         val frozen = allFrozenWeekKeys(today)
-        return copy(
+        val resumed = copy(
             pauseStartEpochDay = null,
             pauseReason = null,
             frozenWeeks = frozen.sorted(),
-            deloadWeek = if (withDeload) currentWeek else deloadWeek,
             deferredEpochDay = null
         )
+        return if (withDeload) resumed.withDeloadWeek(resumed.currentWeek) else resumed
     }
 
-    fun withDeloadWeek(week: Int?): ProgramProfile = copy(deloadWeek = week)
+    fun withDeloadWeek(week: Int?): ProgramProfile {
+        if (week == null) return copy(deloadWeek = null, deloadAccessoryWeights = null)
+        if (week == deloadWeek && deloadAccessoryWeights != null) return this
+        val names = workoutPlan.weeks.firstOrNull { it.number == week }?.days.orEmpty()
+            .flatMap { it.exercises }.filter { it.needsOwnWeight }.map { it.name }.distinct()
+        val weights = names.mapNotNull { name ->
+            history(name).lastOrNull { it.week != FREE_WEEK && it.week <= week }?.entries?.maxOfOrNull { it.weight }
+                ?.takeIf { it > 0 }?.let { weightStepKey(name) to it }
+        }.toMap()
+        return copy(deloadWeek = week, deloadAccessoryWeights = weights)
+    }
 
     /// «Не пришёл на тренировку». Пропуск не отмечает день выполненным —
     /// тренировка остаётся в расписании, её ещё можно закрыть.
@@ -821,7 +851,8 @@ data class ProgramProfile(
         val top = exercise.topReps ?: return null
 
         // Прошлые разы этого движения — строго раньше текущего дня.
-        val last = previousPoints(exercise.name, week, day).lastOrNull()
+        val previous = previousPoints(exercise.name, week, day)
+        val last = previous.lastOrNull { it.week != deloadWeek } ?: previous.lastOrNull()
         val working = last?.entries?.maxOfOrNull { it.weight }
 
         if (last == null || working == null || working <= 0) {
@@ -830,6 +861,22 @@ data class ProgramProfile(
                 isStepUp = false,
                 text = "Запиши вес, с которым $top повторений идут впритык — дальше прибавку ведёт приложение."
             )
+        }
+
+        if (deloadWeek == week) {
+            val baseline = deloadAccessoryWeights?.get(weightStepKey(exercise.name))
+            val light = baseline?.let { deloadWeight(it, exercise.name, week) }
+                ?: if (last.week == deloadWeek) working else deloadWeight(working, exercise.name, week)
+            return AccessoryHint(
+                weight = light, isStepUp = false,
+                text = "Неделя разгрузки: снизь рабочий вес до ${formatWeight(light)} кг.",
+                isDeload = true
+            )
+        }
+
+        if (last.week == deloadWeek) deloadAccessoryWeights?.get(weightStepKey(exercise.name))?.let { baseline ->
+            return AccessoryHint(weight = baseline, isStepUp = false,
+                text = "Держи ${formatWeight(baseline)} кг и добери до $top в каждом подходе — тогда вес вырастет.")
         }
 
         // Верх диапазона должен быть закрыт во всех подходах, а не в одном.
@@ -1167,6 +1214,7 @@ data class ProgramProfile(
             cycleNumber = cycleNumber + 1,
             peakingActive = false,
             deloadWeek = null,
+            deloadAccessoryWeights = null,
             deferredEpochDay = null,
             peakSquat5RM = null,
             peakBench5RM = null,
