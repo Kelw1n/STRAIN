@@ -39,7 +39,7 @@ struct WorkoutHubView: View {
         let compact = Set(compactCards.split(separator: ",").map(String.init))
         return NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 11) {
                     if editing {
                         ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
                             VStack(spacing: 0) {
@@ -62,7 +62,7 @@ struct WorkoutHubView: View {
                             }
                             .background(
                                 Theme.surface(scheme),
-                                in: RoundedRectangle(cornerRadius: 22)
+                                in: RoundedRectangle(cornerRadius: 20)
                             )
                         }
                     } else {
@@ -77,10 +77,10 @@ struct WorkoutHubView: View {
                         if !bentoCards.isEmpty {
                             LazyVGrid(
                                 columns: [
-                                    GridItem(.flexible(), spacing: 12),
-                                    GridItem(.flexible(), spacing: 12)
+                                    GridItem(.flexible(), spacing: 10),
+                                    GridItem(.flexible(), spacing: 10)
                                 ],
-                                spacing: 12
+                                spacing: 10
                             ) {
                                 ForEach(bentoCards) { card in
                                     Button { open(card) } label: {
@@ -95,7 +95,7 @@ struct WorkoutHubView: View {
                     Spacer(minLength: 120)
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 12)
+                .padding(.top, 8)
                 .tabScrollAnchor(.workout)
             }
             .scrollIndicators(.hidden)
@@ -329,15 +329,15 @@ struct WorkoutHubView: View {
         let previewExercises = Array(exercises.prefix(4))
         let hiddenCount = max(0, exercises.count - previewExercises.count)
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(L(subtitle).uppercased())
                         .font(.system(size: 11, weight: .bold))
-                        .tracking(1.2)
+                        .tracking(1.1)
                         .foregroundStyle(Theme.accent)
                     Text(L(workout.fullTitle))
-                        .font(.system(size: 21, weight: .heavy, design: Theme.fontDesign))
+                        .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                 }
                 Spacer()
@@ -404,15 +404,15 @@ struct WorkoutHubView: View {
                     onStartWorkout(workout)
                 } label: {
                     Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
-                        .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
-                        .tracking(1.2)
+                        .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                        .tracking(1.1)
                         .foregroundStyle(.canvas)
-                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .frame(maxWidth: .infinity, minHeight: 46)
                         .background(Color.ink, in: Capsule())
                 }
                 .buttonStyle(PressableStyle(scale: 0.99))
                 .disabled(editing)
-                .padding(.top, 10)
+                .padding(.top, 6)
 
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
@@ -422,76 +422,76 @@ struct WorkoutHubView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.6))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                 }
                 .buttonStyle(.pressable)
                 .disabled(editing)
             }
         }
-        .padding(18)
-        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(15)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var pauseCard: some View {
         let reason = profile.pauseReason
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 11) {
                 Circle()
                     .fill(Color.ink.opacity(0.08))
-                    .frame(width: 44, height: 44)
+                    .frame(width: 38, height: 38)
                     .overlay {
                         Image(systemName: reason?.icon ?? "pause.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.ink.opacity(0.85))
                     }
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(L("ПАУЗА") + (reason.map { " · \(L($0.title))" } ?? ""))
                         .font(.system(size: 11, weight: .bold))
-                        .tracking(1.2)
+                        .tracking(1.1)
                         .foregroundStyle(Theme.accent)
                     Text(L("Серия недель заморожена"))
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                 }
             }
             Text(L("Напоминания о тренировках временно отключены. Когда будешь готов вернуться — нажми кнопку ниже."))
-                .font(.system(size: 13))
+                .font(.system(size: 12.5))
                 .foregroundStyle(Color.ink.opacity(0.55))
             Button {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 showingResumeConfirm = true
             } label: {
                 Text(L("Я ВЕРНУЛСЯ В СТРОЙ"))
-                    .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                    .font(.system(size: 14, weight: .black, design: Theme.fontDesign))
                     .tracking(1.0)
                     .foregroundStyle(.canvas)
-                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(Theme.accent, in: Capsule())
             }
             .buttonStyle(.pressable)
             .disabled(editing)
         }
-        .padding(18)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var restDayCard: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             Image(systemName: "moon.zzz.fill")
-                .font(.system(size: 32))
+                .font(.system(size: 28))
                 .foregroundStyle(Theme.accent)
             Text(L("Сегодня отдых"))
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             Text(L("Восстановление — неотъемлемая часть прогресса."))
-                .font(.system(size: 13))
+                .font(.system(size: 12.5))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .multilineTextAlignment(.center)
         }
-        .padding(24)
+        .padding(18)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -730,6 +730,47 @@ private struct MonthDot: View {
     }
 }
 
+private struct SolidFlameShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        var path = Path()
+        path.move(to: CGPoint(x: 0.54 * w, y: 0.02 * h))
+        path.addCurve(
+            to: CGPoint(x: 0.88 * w, y: 0.66 * h),
+            control1: CGPoint(x: 0.76 * w, y: 0.24 * h),
+            control2: CGPoint(x: 0.90 * w, y: 0.46 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.50 * w, y: 0.98 * h),
+            control1: CGPoint(x: 0.88 * w, y: 0.86 * h),
+            control2: CGPoint(x: 0.72 * w, y: 0.98 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.12 * w, y: 0.66 * h),
+            control1: CGPoint(x: 0.28 * w, y: 0.98 * h),
+            control2: CGPoint(x: 0.12 * w, y: 0.86 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.25 * w, y: 0.32 * h),
+            control1: CGPoint(x: 0.12 * w, y: 0.50 * h),
+            control2: CGPoint(x: 0.17 * w, y: 0.38 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.35 * w, y: 0.44 * h),
+            control1: CGPoint(x: 0.28 * w, y: 0.36 * h),
+            control2: CGPoint(x: 0.31 * w, y: 0.43 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.54 * w, y: 0.02 * h),
+            control1: CGPoint(x: 0.42 * w, y: 0.28 * h),
+            control2: CGPoint(x: 0.44 * w, y: 0.14 * h)
+        )
+        path.closeSubpath()
+        return path
+    }
+}
+
 private struct WorkoutStreakHeroCard: View {
     @Environment(\.colorScheme) private var scheme
     let profile: ProgramProfile
@@ -742,53 +783,53 @@ private struct WorkoutStreakHeroCard: View {
         let done = Set(profile.completionLog.map { calendar.startOfDay(for: $0.date) })
         let weekdays = Set(profile.weekdays)
 
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L("Серия активностей"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 15.5, weight: .bold))
                     .foregroundStyle(.ink)
                 Spacer()
                 HStack(spacing: 4) {
                     Text(L("Этот месяц"))
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium))
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(Color.ink.opacity(0.45))
             }
 
-            HStack(alignment: .center, spacing: 16) {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(spacing: 4) {
                     ZStack {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 72, weight: .regular))
-                            .foregroundStyle(weeks > 0 ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.ink.opacity(0.08)))
+                        SolidFlameShape()
+                            .fill(weeks > 0 ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.ink.opacity(0.09)))
+                            .frame(width: 48, height: 58)
                         Text("\(weeks)")
-                            .font(.system(size: 28, weight: .black, design: Theme.fontDesign))
+                            .font(.system(size: 22, weight: .black, design: Theme.fontDesign))
                             .monospacedDigit()
-                            .foregroundStyle(weeks > 0 ? Color.canvas : Color.tone(0.06))
+                            .foregroundStyle(weeks > 0 ? Color.white : Color.ink.opacity(0.35))
                             .contentTransition(.numericText())
                             .animation(Motion.snappy, value: weeks)
-                            .offset(y: 9)
+                            .offset(y: 7)
                     }
                     Text(L(RuPlural.word(weeks, "неделя", "недели", "недель")))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(weeks > 0 ? .ink : Color.ink.opacity(0.65))
                 }
-                .frame(minWidth: 94)
+                .frame(minWidth: 76)
 
                 Spacer(minLength: 8)
 
-                VStack(spacing: 7) {
+                VStack(spacing: 5.5) {
                     ForEach(rows, id: \.self) { row in
-                        HStack(spacing: 7) {
+                        HStack(spacing: 6) {
                             ForEach(row, id: \.self) { day in
                                 MonthDot(
                                     date: calendar.isDate(day, equalTo: today, toGranularity: .month) ? day : nil,
                                     today: today,
                                     isDone: done.contains(day),
                                     isTrainingDay: weekdays.contains(calendar.component(.weekday, from: day)),
-                                    size: 13
+                                    size: 11
                                 )
                             }
                         }
@@ -798,14 +839,14 @@ private struct WorkoutStreakHeroCard: View {
 
             if weeks == 0 {
                 Text(L("Запиши тренировку, чтобы начать серию"))
-                    .font(.system(size: 14))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.45))
             }
         }
-        .padding(18)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -816,15 +857,16 @@ private struct WorkoutHubBentoTile: View {
     let schedule: WorkoutSchedule
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(L(card.title))
-                    .font(.system(size: 19, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.9)
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.38))
                     .accessibilityHidden(true)
             }
@@ -832,14 +874,14 @@ private struct WorkoutHubBentoTile: View {
             tileGraphic
                 .padding(.top, 2)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             tileFooter
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, minHeight: 186, alignment: .topLeading)
-        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
@@ -848,12 +890,12 @@ private struct WorkoutHubBentoTile: View {
         case .goal:
             let goal = profile.weekGoal()
             ZStack {
-                SegmentedRing(total: goal.target, filled: goal.done, lineWidth: 5.5)
+                SegmentedRing(total: goal.target, filled: goal.done, lineWidth: 4.5)
                 Image(systemName: goal.done >= goal.target ? "checkmark" : "calendar")
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(goal.done >= goal.target ? Theme.accent : Color.ink.opacity(0.75))
             }
-            .frame(width: 64, height: 64)
+            .frame(width: 48, height: 48)
             .accessibilityHidden(true)
         case .program:
             tileBadge("square.3.layers.3d")
@@ -869,10 +911,10 @@ private struct WorkoutHubBentoTile: View {
     private func tileBadge(_ symbol: String) -> some View {
         Circle()
             .fill(Color.ink.opacity(0.08))
-            .frame(width: 56, height: 56)
+            .frame(width: 44, height: 44)
             .overlay {
                 Image(systemName: symbol)
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.8))
             }
             .accessibilityHidden(true)
@@ -883,56 +925,56 @@ private struct WorkoutHubBentoTile: View {
         switch card {
         case .goal:
             let goal = profile.weekGoal()
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(L("На этой неделе"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(L("\(goal.done) из \(goal.target) \(RuPlural.word(goal.target, "тренировки", "тренировок", "тренировок"))"))
-                    .font(.system(size: 14))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.snappy, value: goal.done)
             }
         case .program:
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(L(profile.programKind.rawValue))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(schedule.focus.map { L("Неделя \($0.week)") } ?? L("План тренировок"))
-                    .font(.system(size: 14))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
         case .templates:
             let templates = profile.workoutTemplates
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(L("\(templates.count) \(RuPlural.word(templates.count, "шаблон", "шаблона", "шаблонов"))"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.snappy, value: templates.count)
                     .lineLimit(1)
                 Text(templates.max(by: { $0.createdAt < $1.createdAt })?.name ?? L("Свои и каталог"))
-                    .font(.system(size: 14))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
         case .exercises:
             let count = profile.exerciseLibrary.count
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(L("\(count) \(RuPlural.word(count, "упражнение", "упражнения", "упражнений"))"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.snappy, value: count)
                     .lineLimit(1)
                 Text(L("Техника и мышцы"))
-                    .font(.system(size: 14))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
