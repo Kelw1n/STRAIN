@@ -87,6 +87,7 @@ import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.service.RuPlural
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // MARK: - Карточка входа в итоги

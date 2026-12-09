@@ -53,7 +53,7 @@ fun CustomProgramBuilder(
     var program by remember {
         mutableStateOf(initial ?: CustomProgram.skeleton(SplitTemplate.FULL_BODY, "Своя программа", 8))
     }
-    var weeksText by remember(program.id) { mutableStateOf(program.weeks.toString()) }
+    var weeksText by remember(initial) { mutableStateOf(program.weeks.toString()) }
     var editing by remember { mutableStateOf<Pair<String, CustomExercise?>?>(null) }
 
     val draft = editing

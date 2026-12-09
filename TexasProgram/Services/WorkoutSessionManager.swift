@@ -203,7 +203,7 @@ final class WorkoutSessionManager {
     func startTemplate(_ template: WorkoutTemplate, profile: ProgramProfile) {
         if let stale = pendingWorkout, stale.week == ProgramProfile.freeWeek {
             let staleProfile = pendingProfile ?? profile
-            staleProfile.freeWorkouts.removeAll { $0.day == stale.day.number && !$0.completed }
+            staleProfile.freeWorkouts.removeAll { $0.number == stale.day.number && !$0.completed }
         }
         let workout = profile.startWorkout(from: template)
         templateRows = Dictionary(template.exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -895,7 +895,7 @@ final class WorkoutSessionManager {
         // Тренировку, начатую больше суток назад, не поднимаем: её забыли.
         guard Date().timeIntervalSince(session.startDate) < 24 * 3600 else {
             if session.workout.week == ProgramProfile.freeWeek {
-                profile.freeWorkouts.removeAll { $0.day == session.workout.day.number && !$0.completed }
+                profile.freeWorkouts.removeAll { $0.number == session.workout.day.number && !$0.completed }
             }
             clearSaved(for: profile.profileID)
             return

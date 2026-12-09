@@ -119,6 +119,8 @@ struct MainTabView: View {
         let offsets: [Int]
         let isPaused: Bool
         let deferredUntil: Date?
+        let scheduleModeRaw: String
+        let skipped: [SkippedWorkout]
     }
 
     private var reminderSettings: ReminderSettings {
@@ -130,6 +132,34 @@ struct MainTabView: View {
             times: profile.trainingTimes,
             offsets: profile.reminderOffsets,
             isPaused: profile.isPaused,
+            deferredUntil: profile.deferredUntil,
+            scheduleModeRaw: profile.scheduleModeRaw,
+            skipped: profile.skipped
+        )
+    }
+
+    private struct WidgetSyncKey: Equatable {
+        let completedDayKeys: [String]
+        let scheduleModeRaw: String
+        let scheduleWeekdays: [Int]
+        let peakingActive: Bool
+        let skipped: [SkippedWorkout]
+        let pauseStart: Date?
+        let deloadWeek: Int?
+        let cycleNumber: Int
+        let deferredUntil: Date?
+    }
+
+    private var widgetSyncKey: WidgetSyncKey {
+        WidgetSyncKey(
+            completedDayKeys: profile.completedDayKeys,
+            scheduleModeRaw: profile.scheduleModeRaw,
+            scheduleWeekdays: profile.scheduleWeekdays,
+            peakingActive: profile.peakingActive,
+            skipped: profile.skipped,
+            pauseStart: profile.pauseStart,
+            deloadWeek: profile.deloadWeek,
+            cycleNumber: profile.cycleNumber,
             deferredUntil: profile.deferredUntil
         )
     }
@@ -252,7 +282,7 @@ struct MainTabView: View {
         }
     }
 
-    var body: some View {
+    private var presentedContent: some View {
         tabRoot
         // Друг зовёт тренироваться вместе и вышла новая версия — плашки сверху
         // поверх любой вкладки.
@@ -305,6 +335,10 @@ struct MainTabView: View {
         .edgeBackSheet(isPresented: legacyBenchPresented) {
             BenchWaveView(profile: profile, focused: $benchFocus, onClose: { showingBench = false })
         }
+    }
+
+    var body: some View {
+        presentedContent
         // Виджет живёт в другой песочнице и сам данные не достанет — публикуем слепок.
         .onAppear {
             WidgetBridge.publish(profile)
@@ -366,22 +400,7 @@ struct MainTabView: View {
         // Расписание напоминаний собирается заново на каждое изменение. Одной
         // проверкой: шесть отдельных не укладываются в проверку типов тела.
         .onChange(of: reminderSettings) { _, _ in ReminderScheduler.reschedule(for: profile) }
-        .onChange(of: profile.completedDayKeys) { _, _ in WidgetBridge.publish(profile) }
-        .onChange(of: profile.scheduleModeRaw) { _, _ in
-            WidgetBridge.publish(profile)
-            // В очереди текст напоминания другой: день заранее неизвестен.
-            ReminderScheduler.reschedule(for: profile)
-        }
-        .onChange(of: profile.scheduleWeekdays) { _, _ in WidgetBridge.publish(profile) }
-        .onChange(of: profile.peakingActive) { _, _ in WidgetBridge.publish(profile) }
-        .onChange(of: profile.skipped) { _, _ in
-            WidgetBridge.publish(profile)
-            ReminderScheduler.reschedule(for: profile)
-        }
-        .onChange(of: profile.pauseStart) { _, _ in WidgetBridge.publish(profile) }
-        .onChange(of: profile.deloadWeek) { _, _ in WidgetBridge.publish(profile) }
-        .onChange(of: profile.cycleNumber) { _, _ in WidgetBridge.publish(profile) }
-        .onChange(of: profile.deferredUntil) { _, _ in WidgetBridge.publish(profile) }
+        .onChange(of: widgetSyncKey) { _, _ in WidgetBridge.publish(profile) }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             ReminderScheduler.reschedule(for: profile)
         }

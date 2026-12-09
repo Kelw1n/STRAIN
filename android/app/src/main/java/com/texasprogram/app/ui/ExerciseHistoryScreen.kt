@@ -362,3 +362,6 @@ fun ExerciseHistoryListScreen(
         )
     }
 }
+
+private fun workoutWord(count: Int): String =
+    com.texasprogram.app.service.RuPlural.word(count, "тренировка", "тренировки", "тренировок")

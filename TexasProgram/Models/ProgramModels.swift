@@ -2173,10 +2173,6 @@ final class ProgramProfile {
         programKind.hasBenchWave && (day == 1 || day == 3)
     }
 
-    func dayPlan(week: Int, day: Int) -> WorkoutDayPlan? {
-        workoutPlan.weeks.first { $0.number == week }?.days.first { $0.number == day }
-    }
-
     /// Упражнения тренировки: вспомогательные — из дня программы, жим — из волны.
     func exercises(for workout: ScheduledWorkout) -> [ExercisePrescription] {
         exercises(day: workout.day, benchSession: workout.benchSession, week: workout.week)
