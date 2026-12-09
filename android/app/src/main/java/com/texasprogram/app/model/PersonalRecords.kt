@@ -113,8 +113,9 @@ object PersonalRecords {
     /// у своих и добавленных — случайный, его ищем в правках и своей программе.
     fun names(profile: ProgramProfile): Map<String, String> {
         val map = HashMap<String, String>()
+        profile.pastExerciseNames?.let { map.putAll(it) }
         for (edit in profile.planEdits) {
-            if (edit.kind == PlanEditKind.ADD || edit.kind == PlanEditKind.REPLACE) map[edit.id] = edit.name
+            if ((edit.kind == PlanEditKind.ADD || edit.kind == PlanEditKind.REPLACE) && edit.name.isNotBlank()) map[edit.id] = edit.name
         }
         profile.customProgram?.days?.forEach { day -> day.exercises.forEach { map[it.id] = it.name } }
         profile.historyWeeks.forEach { week -> week.days.forEach { day -> day.exercises.forEach { map[it.key] = it.name } } }

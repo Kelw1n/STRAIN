@@ -1109,7 +1109,7 @@ private fun ExerciseHeader(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(Icons.Filled.Notes, null, tint = Theme.accent, modifier = Modifier.size(12.dp))
-                    Text(savedNote, color = Theme.ink.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    RawText(savedNote, color = Theme.ink.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (!compact) {
@@ -1736,14 +1736,17 @@ private fun SetNumberField(
 ) {
     val focusManager = LocalFocusManager.current
     var text by remember { mutableStateOf(TextFieldValue(formatNumber(value, decimal))) }
+    var lastEmitted by remember { mutableStateOf<Double?>(value) }
     var focused by remember { mutableStateOf(false) }
     val currentValue by rememberUpdatedState(value)
 
     LaunchedEffect(value) {
-        if (!focused) {
-            val formatted = formatNumber(value, decimal)
+        val formatted = formatNumber(value, decimal)
+        val externalChange = lastEmitted == null || kotlin.math.abs(value - lastEmitted!!) > 1e-6
+        if (!focused || externalChange) {
             if (formatted != text.text) text = TextFieldValue(formatted, TextRange(formatted.length))
         }
+        lastEmitted = value
     }
 
     val shape = RoundedCornerShape(12.dp)
@@ -1757,7 +1760,10 @@ private fun SetNumberField(
             val number = raw.replace(',', '.').toDoubleOrNull()
             if (number != null && (!number.isFinite() || number > (if (decimal) 1000.0 else 999.0))) return@BasicTextField
             text = next
-            parseNumber(raw, decimal)?.let { if (it != currentValue) onCommit(it) }
+            parseNumber(raw, decimal)?.let {
+                lastEmitted = it
+                if (it != currentValue) onCommit(it)
+            }
         },
         singleLine = true,
         textStyle = TextStyle(

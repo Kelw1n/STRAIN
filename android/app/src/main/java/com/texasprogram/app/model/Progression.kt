@@ -83,7 +83,7 @@ object Progression {
 
     fun xp(profile: ProgramProfile, excluding: String? = null): Int {
         val log = if (excluding == null) profile.completionLog else profile.completionLog.filter { it.key != excluding }
-        return xp(log, profile.setLog, weeklyGoal(profile)) + profile.challengeAwards.sumOf { it.xp }
+        return xp(log, profile.setLog, weeklyGoal(profile), profile.allFrozenWeekKeys()) + profile.challengeAwards.sumOf { it.xp }
     }
 
     private data class Workout(val key: String, val day: LocalDate, val week: LocalDate)
@@ -100,7 +100,12 @@ object Progression {
     }
 
     /// Опыт по истории.
-    fun xp(log: List<CompletionRecord>, sets: Map<String, SetEntry>, weeklyGoal: Int): Int {
+    fun xp(
+        log: List<CompletionRecord>,
+        sets: Map<String, SetEntry>,
+        weeklyGoal: Int,
+        frozenWeekKeys: Set<String> = emptySet()
+    ): Int {
         val workouts = orderedWorkouts(log)
         if (workouts.isEmpty()) return 0
 
@@ -142,9 +147,27 @@ object Progression {
         var total = 0
         var run = 0
         var previous: LocalDate? = null
-        for (week in weekXP.keys.sorted()) {
-            run = if (previous != null && previous.plusWeeks(1) == week) run + 1 else 1
+        val timeline = mutableSetOf<LocalDate>().apply { addAll(weekXP.keys) }
+        val sortedTrained = weekXP.keys.sorted()
+        if (frozenWeekKeys.isNotEmpty() && sortedTrained.isNotEmpty()) {
+            var cur = sortedTrained.first()
+            val last = sortedTrained.last()
+            var guard = 0
+            while (!cur.isAfter(last) && guard < 1000) {
+                guard++
+                if (cur.toString() in frozenWeekKeys) timeline.add(cur)
+                cur = cur.plusWeeks(1)
+            }
+        }
+        for (week in timeline.sorted()) {
+            val trained = weekXP.containsKey(week)
+            run = if (previous != null && previous.plusWeeks(1) == week) {
+                if (trained) run + 1 else run
+            } else {
+                if (trained) 1 else 0
+            }
             previous = week
+            if (!trained) continue
             var points = weekXP.getValue(week)
             if ((weekCount[week] ?: 0) >= goal) points += WEEK_GOAL_XP
             // Целочисленно: одинаковое округление на Android и iPhone.

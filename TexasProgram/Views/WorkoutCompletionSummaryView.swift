@@ -29,6 +29,7 @@ struct WorkoutCompletionSummaryView: View {
     @State private var shareImage: ShareImage? = nil
     @State private var pickerHours: Int = 1
     @State private var pickerMinutes: Int = 15
+    @State private var isCompleting = false
 
     var body: some View {
         NavigationStack {
@@ -335,6 +336,7 @@ struct WorkoutCompletionSummaryView: View {
             tile(icon: "photo.on.rectangle", title: "Галерея", large: large)
         }
         .buttonStyle(.pressable)
+        .disabled(isCompleting)
     }
 
     private func tile(icon: String, title: String, large: Bool) -> some View {
@@ -524,6 +526,8 @@ struct WorkoutCompletionSummaryView: View {
 
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    pickerHours = durationSeconds / 3600
+                    pickerMinutes = (durationSeconds % 3600) / 60
                     showingDurationPicker = true
                 } label: {
                     Text(L("Изменить"))
@@ -636,6 +640,7 @@ struct WorkoutCompletionSummaryView: View {
                 .shadow(color: Color.ink.opacity(0.20), radius: 12, y: 3)
         }
         .buttonStyle(.pressable)
+        .disabled(isCompleting)
     }
 
     // MARK: - Модальное окно выбора продолжительности
@@ -704,6 +709,8 @@ struct WorkoutCompletionSummaryView: View {
     // MARK: - Завершение и сохранение
 
     private func handleComplete() {
+        guard !isCompleting else { return }
+        isCompleting = true
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
 
         // Пост в ленту и карточки друзьям — до завершения: потом подходы сессии уже сброшены.
@@ -735,11 +742,11 @@ struct WorkoutCompletionSummaryView: View {
 
     private func formatDuration(_ seconds: Int) -> String {
         let hours = seconds / 3600
-        let mins = max(1, (seconds % 3600) / 60)
+        let mins = (seconds % 3600) / 60
         if hours > 0 {
-            return "\(hours)ч \(mins)м"
+            return mins > 0 ? "\(hours)ч \(mins)м" : "\(hours)ч"
         } else {
-            return "\(mins)м"
+            return "\(max(1, mins))м"
         }
     }
 }

@@ -238,10 +238,12 @@ struct SettingsView: View {
                     Text(L("С чего начать, сколько отдыхать, что такое RPE и особенности твоей программы."))
                 }
 
-                Section(L(profile.maximumLabel)) {
-                    TextField(L("Приседания"), value: $profile.squat5RM, format: .number).keyboardType(.decimalPad)
-                    TextField(L("Жим лёжа"), value: $profile.bench5RM, format: .number).keyboardType(.decimalPad)
-                    TextField(L("Становая тяга"), value: $profile.deadlift5RM, format: .number).keyboardType(.decimalPad)
+                if profile.programKind != .euthanasia && profile.programKind != .custom {
+                    Section(L(profile.maximumLabel)) {
+                        TextField(L("Приседания"), value: clampedRM($profile.squat5RM), format: .number).keyboardType(.decimalPad)
+                        TextField(L("Жим лёжа"), value: clampedRM($profile.bench5RM), format: .number).keyboardType(.decimalPad)
+                        TextField(L("Становая тяга"), value: clampedRM($profile.deadlift5RM), format: .number).keyboardType(.decimalPad)
+                    }
                 }
 
                 if profile.programKind == .fullBody {
@@ -367,6 +369,9 @@ struct SettingsView: View {
                                 Spacer()
                                 Button(role: .destructive) {
                                     profile.removeSkip(item)
+                                    ReminderScheduler.reschedule(for: profile)
+                                    WidgetBridge.publish(profile)
+                                    SocialService.shared.scheduleSync(from: profile)
                                 } label: {
                                     Image(systemName: "arrow.uturn.backward")
                                 }
@@ -476,6 +481,9 @@ struct SettingsView: View {
                         Text(L("Облачная копия STRAIN"))
                     } footer: {
                         Text(L("История тренировок, программы и замеры сохраняются на сервере в твоём аккаунте STRAIN."))
+                    }
+                    .task {
+                        _ = try? await SocialService.shared.fetchCloudBackupMeta()
                     }
 
                     Section {
@@ -670,6 +678,9 @@ struct SettingsView: View {
                 }
                 let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
                 NutritionStore.shared.reload()
+                WorkoutSessionManager.shared.forgetProfile(profile.profileID)
+                ReminderScheduler.reschedule(for: profile)
+                WidgetBridge.publish(profile)
                 backupMessage = "Из облака восстановлено профилей: \(count). Открыт «\(first.name)»."
                 if let id = UUID(uuidString: first.id), id != profile.profileID {
                     closeThen { activeProfileID = id.uuidString }
@@ -714,6 +725,9 @@ struct SettingsView: View {
             let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
             NutritionStore.shared.reload()
             SocialService.shared.adoptBackupToken(archive.socialToken)
+            WorkoutSessionManager.shared.forgetProfile(profile.profileID)
+            ReminderScheduler.reschedule(for: profile)
+            WidgetBridge.publish(profile)
             // Сразу открываем восстановленный профиль: иначе после переустановки
             // на экране остаётся новый пустой, и кажется, что копия не применилась.
             backupMessage = "Восстановлено профилей: \(count). Открыт «\(first.name)»."
@@ -730,6 +744,16 @@ struct SettingsView: View {
     private func closeThen(_ action: @escaping () -> Void) {
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: action)
+    }
+
+    private func clampedRM(_ source: Binding<Double>) -> Binding<Double> {
+        Binding(
+            get: { source.wrappedValue },
+            set: { val in
+                guard val.isFinite else { return }
+                source.wrappedValue = min(500, max(20, val))
+            }
+        )
     }
 
     /// Название тренировочного дня в расписании: «День 1 · Верх тяжёлый».
@@ -848,14 +872,17 @@ struct PeakingView: View {
                     if profile.peakingActive {
                         Button(L("Отменить пикирование"), role: .destructive) {
                             withAnimation(Motion.card) {
+                                // Отметки пикового цикла уходят ДО сброса `peakingActive`,
+                                // пока `isOwnKey` указывает на пиковое пространство имён.
+                                profile.completedDayKeys.removeAll { profile.isOwnKey($0) }
                                 profile.peakingActive = false
+                                profile.deloadWeek = nil
                                 profile.peakSquat5RM = nil
                                 profile.peakBench5RM = nil
                                 profile.peakDeadlift5RM = nil
-                                // Отметки пикового цикла уходят вместе с ним,
-                                // основная программа остаётся нетронутой.
-                                profile.completedDayKeys.removeAll { profile.isOwnKey($0) }
                             }
+                            WidgetBridge.publish(profile)
+                            SocialService.shared.scheduleSync(from: profile)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.top, 4)
@@ -880,7 +907,13 @@ struct PeakingView: View {
         HStack {
             Text(title).font(.subheadline)
             Spacer()
-            TextField(L("кг"), value: value, format: .number)
+            TextField(L("кг"), value: Binding(
+                get: { value.wrappedValue },
+                set: { v in
+                    guard v.isFinite else { return }
+                    value.wrappedValue = min(500, max(20, v))
+                }
+            ), format: .number)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))

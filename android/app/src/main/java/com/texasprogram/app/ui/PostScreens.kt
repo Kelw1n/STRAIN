@@ -232,7 +232,7 @@ private fun PostHeader(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText(post))
                         }
-                        context.startActivity(Intent.createChooser(intent, null))
+                        runCatching { context.startActivity(Intent.createChooser(intent, null)) }
                     }
                 )
                 if (canDeletePost && onDelete != null) {
@@ -497,9 +497,10 @@ fun PostDetailScreen(
     onChange: (SocialPost?) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var post by remember { mutableStateOf(initial) }
-    val comments = remember { mutableStateListOf<SocialComment>().apply { SocialService.commentCache[initial.id]?.let { addAll(it) } } }
+    var post by remember(initial.id) { mutableStateOf(initial) }
+    val comments = remember(initial.id) { mutableStateListOf<SocialComment>().apply { SocialService.commentCache[initial.id]?.let { addAll(it) } } }
     val removedCommentIDs = remember(initial.id) { mutableSetOf<String>() }
+    var deletingIds by remember(initial.id) { mutableStateOf(emptySet<String>()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var draft by rememberSaveable(initial.id) { mutableStateOf("") }
@@ -612,6 +613,8 @@ fun PostDetailScreen(
                         commentFocus.requestFocus()
                     },
                     onDelete = {
+                        if (comment.id in deletingIds) return@CommentRow
+                        deletingIds = deletingIds + comment.id
                         scope.launch {
                             try {
                                 SocialService.deleteComment(comment.id)
@@ -620,9 +623,12 @@ fun PostDetailScreen(
                                 removedCommentIDs.addAll(comments.filter { it.id == comment.id || it.replyTo == comment.id }.map { it.id })
                                 val removed = comments.count { it.id == comment.id || it.replyTo == comment.id }
                                 comments.removeAll { it.id == comment.id || it.replyTo == comment.id }
+                                SocialService.commentCache[initial.id] = comments.toList()
                                 update(post.copy(comments = maxOf(0, post.comments - removed)))
                             } catch (e: SocialException) {
                                 error = e.message
+                            } finally {
+                                deletingIds = deletingIds - comment.id
                             }
                         }
                     }

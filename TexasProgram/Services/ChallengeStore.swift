@@ -68,7 +68,13 @@ final class ChallengeStore {
     /// челленджам — на сервер, опыт за места в законченных — в профиль.
     func sync(_ profile: ProgramProfile, now: Date = Date()) async {
         self.profile = profile
-        guard SocialService.shared.isSignedIn else { return }
+        guard SocialService.shared.isSignedIn else {
+            challenges = []
+            loaded = true
+            error = nil
+            SocialService.shared.challengeInvites = 0
+            return
+        }
         await refresh()
         guard !SocialService.isPreviewBuild else { return }
         let nowMs = now.timeIntervalSince1970 * 1000
@@ -87,6 +93,8 @@ final class ChallengeStore {
 
     /// Опыт за место — один раз за челлендж, когда места уже окончательные.
     private func award(_ profile: ProgramProfile, now: Date) {
+        guard !profile.isDeleted, profile.modelContext != nil else { return }
+        var awarded = false
         for challenge in challenges where challenge.myStatus == "joined" && challenge.isFinal(now: now) {
             guard !profile.challengeAwards.contains(where: { $0.id == challenge.id }), let mine = challenge.me else { continue }
             let xp = ChallengeScoring.xp(place: mine.place, participants: challenge.joined.count, score: mine.score)
@@ -99,7 +107,9 @@ final class ChallengeStore {
                 xp: xp,
                 epochDay: Int(floor(challenge.endsAt / 86_400_000))
             ))
+            awarded = true
             ProgressionEvents.shared.celebrate(before: before, after: Progression.xp(for: profile))
         }
+        if awarded { try? profile.modelContext?.save() }
     }
 }

@@ -124,6 +124,13 @@ struct GeminiKeySheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !intro.isEmpty {
+                    Section {
+                        Text(L(intro))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section {
                     Picker(L("Источник ИИ"), selection: $mode) {
                         ForEach(choices, id: \.self) { Text(L(name($0))).tag($0) }
@@ -133,12 +140,12 @@ struct GeminiKeySheet: View {
                     Text(L("Одна настройка для ИИ-тренера, фото еды и сканера тренажёров. Личные ключи сохраняются на этом телефоне и используются только в выбранном режиме."))
                 }
                 if mode == "strain" {
-                    Section {
+                Section {
                         Text(L("Gemini 3.8 Flash через RusAPIX. Войди в профиль STRAIN, чтобы пользоваться общим доступом. Свой ключ не требуется."))
                         Button(L(checking ? "Проверяю…" : "Проверить доступность")) { Task { await check() } }.disabled(checking)
                     } footer: { Text(L("Общий ключ хранится на сервере. До 60 запросов в сутки на аккаунт; доступ зависит от баланса и лимитов провайдера.")) }
                 } else if mode == "google" || mode == "rusapix" {
-                    Section {
+                Section {
                         SecureField(saved ? L("Вставь новый ключ для замены") : L("API-ключ"), text: $key)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(checking)
                         Button(L(checking ? "Проверяю…" : "Проверить и сохранить")) { Task { await check() } }
@@ -157,7 +164,7 @@ struct GeminiKeySheet: View {
                 }
                 if let message { Text(L(message)).foregroundStyle(success ? Theme.success : Theme.warning) }
             }
-            .navigationTitle(L("ИИ и API"))
+            .navigationTitle(L(title.isEmpty ? "ИИ и API" : title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.disabled(checking) } }
         }

@@ -281,7 +281,7 @@ struct BenchWaveChart: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.pressable)
-                .accessibilityLabel(L("Тренировка \(session.id), до \(Int(session.topWeight)) кг"))
+                .accessibilityLabel(L("Тренировка \(session.id), до \(Int(min(max(session.topWeight.isFinite ? session.topWeight : 0, 0), 10000))) кг"))
             }
         }
         .frame(height: 122, alignment: .bottom)

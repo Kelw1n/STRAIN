@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 // MARK: - Язык приложения
 
@@ -116,7 +119,8 @@ enum L10n {
         else { return Table(exact: [:], upper: [:], lower: [:], templates: [], prefixes: [], suffixes: []) }
         var exact: [String: String] = [:]
         var templates: [(Template, Int, String)] = []
-        for (key, value) in raw {
+        for (rawKey, value) in raw {
+            let key = rawKey.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
             guard key.contains("{}") else { exact[key] = value; continue }
             let literal = key.replacingOccurrences(of: "{}", with: "")
             // Шаблон без русских букв вне подстановок поймал бы что угодно.
@@ -185,6 +189,15 @@ enum L10n {
         english = AppLanguage.current.resolved == .en
         cache.removeAll()
         lock.unlock()
+        ProgramProfile.clearCache()
+        ProgramCalculator.clearMemo()
+        ProTexasCalculator.clearMemo()
+        UpperLowerCalculator.clearMemo()
+        FullBodyCalculator.clearMemo()
+        EuthanasiaCalculator.clearMemo()
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 
     static func isCyrillic(_ scalar: Unicode.Scalar) -> Bool {

@@ -161,11 +161,14 @@ enum Coach {
         guard !records.isEmpty else { return ["— за 6 недель тренировок нет."] }
 
         // Подходы по дню: ключ «день|упражнение|номер».
+        let nameMap = PersonalRecords.names(for: profile)
         var byDay: [String: [String: [(Int, SetEntry)]]] = [:]
         for (key, entry) in profile.setLog where entry.reps > 0 {
             let parts = key.split(separator: "|", omittingEmptySubsequences: false)
             guard parts.count >= 3, latest[String(parts[0])] != nil else { continue }
-            byDay[String(parts[0]), default: [:]][String(parts[1]), default: []].append((Int(parts[2]) ?? 0, entry))
+            let rawId = String(parts[1])
+            let resolved = nameMap[rawId] ?? rawId
+            byDay[String(parts[0]), default: [:]][resolved, default: []].append((Int(parts[2]) ?? 0, entry))
         }
         return records.map { record in
             var line = "- \(RuDate.shortDayMonth(record.date, calendar: calendar)), неделя \(record.week), день \(record.day)"
@@ -208,9 +211,9 @@ enum Coach {
 
     static func max(_ lift: MainLift, in profile: ProgramProfile) -> Double {
         switch lift {
-        case .squat: return profile.squat5RM
-        case .bench: return profile.bench5RM
-        case .deadlift: return profile.deadlift5RM
+        case .squat: return profile.isPeaking ? (profile.peakSquat5RM ?? profile.squat5RM) : profile.squat5RM
+        case .bench: return profile.isPeaking ? (profile.peakBench5RM ?? profile.bench5RM) : profile.bench5RM
+        case .deadlift: return profile.isPeaking ? (profile.peakDeadlift5RM ?? profile.deadlift5RM) : profile.deadlift5RM
         }
     }
 
@@ -252,9 +255,15 @@ enum Coach {
             guard let lift = lift(action.lift) else { return }
             let next = resetWeight(lift, in: profile)
             switch lift {
-            case .squat: profile.squat5RM = next
-            case .bench: profile.bench5RM = next
-            case .deadlift: profile.deadlift5RM = next
+            case .squat:
+                if profile.isPeaking, profile.peakSquat5RM != nil { profile.peakSquat5RM = next }
+                else { profile.squat5RM = next }
+            case .bench:
+                if profile.isPeaking, profile.peakBench5RM != nil { profile.peakBench5RM = next }
+                else { profile.bench5RM = next }
+            case .deadlift:
+                if profile.isPeaking, profile.peakDeadlift5RM != nil { profile.peakDeadlift5RM = next }
+                else { profile.deadlift5RM = next }
             }
         case "weight_step":
             guard let name = exercise(action.exercise, in: profile), let step = action.step else { return }

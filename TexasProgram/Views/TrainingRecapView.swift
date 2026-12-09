@@ -80,6 +80,7 @@ struct TrainingRecapView: View {
     @State private var clock = RecapClock()
     @State private var forward = true
     @State private var pressStart: Date?
+    @GestureState private var pressing = false
     @State private var shareImage: ShareImage?
 
     private static let slideSeconds: Double = 6
@@ -141,6 +142,9 @@ struct TrainingRecapView: View {
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
+                            .updating($pressing) { _, state, _ in
+                                state = true
+                            }
                             .onChanged { _ in
                                 if pressStart == nil {
                                     pressStart = Date()
@@ -158,6 +162,12 @@ struct TrainingRecapView: View {
                                 }
                             }
                     )
+                    .onChange(of: pressing) { _, isPressing in
+                        if !isPressing && pressStart != nil {
+                            pressStart = nil
+                            clock.resume()
+                        }
+                    }
             }
             .allowsHitTesting(slide != .summary)
 
@@ -464,13 +474,19 @@ struct TrainingRecapView: View {
     }
 
     private var barLabels: [String] {
-        if recap.period.isYear { return ["я", "ф", "м", "а", "м", "и", "и", "а", "с", "о", "н", "д"] }
+        if recap.period.isYear {
+            return L10n.isEnglish
+                ? ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+                : ["я", "ф", "м", "а", "м", "и", "и", "а", "с", "о", "н", "д"]
+        }
         return recap.buckets.indices.map { "\($0 + 1) нед" }
     }
 
     private var previousPhrase: String {
         switch recap.period.previous {
-        case .month(_, let month): return "в " + TrainingRecap.monthPrepositional[month]
+        case .month(_, let month):
+            let name = TrainingRecap.monthPrepositional.indices.contains(month) ? TrainingRecap.monthPrepositional[month] : ""
+            return "в " + name
         case .year(let year): return "в \(year) году"
         }
     }
@@ -479,7 +495,7 @@ struct TrainingRecapView: View {
         if now == before { return "Столько же, сколько \(previousPhrase)" }
         let difference = abs(now - before)
         let word = RuPlural.word(difference, "тренировку", "тренировки", "тренировок")
-        return now > before ? "На \(difference) \(word) больше, чем \(previousPhrase)\u{00A0}💪" : "На \(difference) \(word) меньше, чем \(previousPhrase)"
+        return now > before ? "На \(difference) \(word) больше, чем \(previousPhrase) 💪" : "На \(difference) \(word) меньше, чем \(previousPhrase)"
     }
 
     /// «по понедельникам» — индекс как у `Calendar`: 1 — воскресенье.

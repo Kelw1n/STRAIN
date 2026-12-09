@@ -42,7 +42,7 @@ fun ProgramProfile.hasSamePlanSettings(other: ProgramProfile): Boolean {
     fun key(profile: ProgramProfile) = with(profile) {
         listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core,
             back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, customProgram, fullBodyLevel,
-            euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, skipped)
+            euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, skipped, deloadWeek)
     }
     return key(this) == key(other)
 }

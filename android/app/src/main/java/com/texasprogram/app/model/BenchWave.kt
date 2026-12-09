@@ -1,5 +1,7 @@
 package com.texasprogram.app.model
 
+import com.texasprogram.app.service.L10n
+
 /// Тип подхода в волне из 14 жимовых тренировок.
 enum class BenchSetKind(val title: String) {
     NORMAL("обычный"),
@@ -27,7 +29,7 @@ data class BenchSetPlan(
     val kind: BenchSetKind
 ) {
     val percentText: String get() = "${Math.round(percent * 100)}%"
-    val weightText: String get() = "${Math.round(weight)} кг"
+    val weightText: String get() = formatWeight(weight) + if (L10n.isEnglish) " kg" else " кг"
 }
 
 /// Одна из 14 жимовых тренировок волнового цикла.
@@ -48,5 +50,14 @@ data class BenchSessionPlan(
 
     val repsText: String get() = sets.joinToString(" / ") { it.reps }
 
-    val weightsText: String get() = sets.joinToString(" / ") { Math.round(it.weight).toString() } + " кг"
+    val weightsText: String get() = sets.joinToString(" / ") { formatWeight(it.weight) } + if (L10n.isEnglish) " kg" else " кг"
+
+    fun deloaded(step: Double, factor: Double = 0.8): BenchSessionPlan {
+        val safeStep = if (step > 0) step else 2.5
+        val lightSets = sets.map { set ->
+            val w = minOf(set.weight, maxOf(safeStep, ProgramProfile.roundWeight(set.weight * factor, safeStep)))
+            set.copy(weight = w)
+        }
+        return copy(sets = lightSets)
+    }
 }

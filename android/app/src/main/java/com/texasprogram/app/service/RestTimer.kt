@@ -98,14 +98,14 @@ class RestTimer private constructor(context: Context) {
         get() = if (!isRunning || startedAtMillis <= 0L) 0 else ((nowMillis - startedAtMillis) / 1000).coerceAtLeast(0)
 
     val elapsedText: String
-        get() = "%d:%02d".format(elapsedSeconds / 60, elapsedSeconds % 60)
+        get() = String.format(java.util.Locale.US, "%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
 
     val progress: Float
         get() = if (totalSeconds <= 0) 0f
         else (1f - remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
 
     val remainingText: String
-        get() = "%d:%02d".format(remainingSeconds / 60, remainingSeconds % 60)
+        get() = String.format(java.util.Locale.US, "%d:%02d", remainingSeconds / 60, remainingSeconds % 60)
 
     fun start(
         seconds: Long,
@@ -394,21 +394,22 @@ class RestActionReceiver : BroadcastReceiver() {
 /// Срабатывает в момент окончания отдыха, даже если приложение свёрнуто.
 class RestFinishedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        runCatching { RestTimer.get(context).finishedInBackground() }
+        val timer = RestTimer.get(context)
+        runCatching { timer.finishedInBackground() }
+        val sound = timer.soundEnabled
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {
             manager.createNotificationChannel(
                 NotificationChannel(RestTimer.CHANNEL_DONE, L("Отдых закончен"), NotificationManager.IMPORTANCE_HIGH)
             )
         }
-        val notification = NotificationCompat.Builder(context, RestTimer.CHANNEL_DONE)
+        val builder = NotificationCompat.Builder(context, RestTimer.CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_stat_rest)
             .setColor(0xFFFF6029.toInt())
             .setContentTitle(L("Отдых закончен"))
             .setContentText(L("Пора к следующему подходу."))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(
                 PendingIntent.getActivity(
                     context,
@@ -417,7 +418,7 @@ class RestFinishedReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
             )
-            .build()
-        context.postNotification(RestTimer.DONE_ID, notification)
+        if (sound) builder.setDefaults(NotificationCompat.DEFAULT_ALL) else builder.setSilent(true)
+        context.postNotification(RestTimer.DONE_ID, builder.build())
     }
 }

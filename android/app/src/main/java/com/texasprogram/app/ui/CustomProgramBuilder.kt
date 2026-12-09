@@ -53,10 +53,12 @@ fun CustomProgramBuilder(
     var program by remember {
         mutableStateOf(initial ?: CustomProgram.skeleton(SplitTemplate.FULL_BODY, "Своя программа", 8))
     }
+    var weeksText by remember(program.id) { mutableStateOf(program.weeks.toString()) }
     var editing by remember { mutableStateOf<Pair<String, CustomExercise?>?>(null) }
 
     val draft = editing
     if (draft != null) {
+        androidx.activity.compose.BackHandler { editing = null }
         CustomExerciseForm(
             contentPadding = contentPadding,
             existing = draft.second,
@@ -121,8 +123,14 @@ fun CustomProgramBuilder(
                     }
                 }
                 Text(program.template.explanation, color = Theme.textTertiary, fontSize = 11.sp)
-                WeightStepper(label = "Недель", text = program.weeks.toString(), step = 1.0) { value ->
-                    program = program.copy(weeks = (value.toIntOrNull() ?: program.weeks).coerceIn(1, 24))
+                WeightStepper(label = "Недель", text = weeksText, step = 1.0, unit = null) { value ->
+                    val digits = value.filter { it.isDigit() }.take(2)
+                    weeksText = digits
+                    digits.toIntOrNull()?.let {
+                        val clamped = it.coerceIn(1, 24)
+                        program = program.copy(weeks = clamped)
+                        if (digits != clamped.toString() && value.length > 2) weeksText = clamped.toString()
+                    }
                 }
             }
         }
@@ -243,7 +251,7 @@ private fun CustomExerciseForm(
             CardView(Modifier.appearIn(0)) {
                 SectionLabel("Упражнение")
                 TextRow(name, "Название") { name = it }
-                WeightStepper(label = "Подходов", text = setsText, step = 1.0) { setsText = it }
+                WeightStepper(label = "Подходов", text = setsText, step = 1.0, unit = null) { setsText = it }
                 TextRow(reps, "Повторения, например 5 или 8–12") { reps = it }
             }
         }

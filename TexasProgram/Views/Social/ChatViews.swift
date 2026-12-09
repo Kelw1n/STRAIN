@@ -185,6 +185,7 @@ struct ChatView: View {
     /// Голосовое: запись, сдвиг пальца влево (отмена) и подсказка над полем.
     @State private var recorder = VoiceRecorder()
     @State private var micHeld = false
+    @GestureState private var micGestureActive = false
     @State private var micCancelled = false
     @State private var micDrag: CGFloat = 0
     @State private var hint: String?
@@ -615,6 +616,9 @@ struct ChatView: View {
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($micGestureActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { value in
                         if !micHeld {
                             micHeld = true
@@ -640,6 +644,14 @@ struct ChatView: View {
                         finishRecording()
                     }
             )
+            .onChange(of: micGestureActive) { _, active in
+                if !active && micHeld {
+                    micHeld = false
+                    micCancelled = false
+                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { micDrag = 0 }
+                    if recorder.isRecording { recorder.cancel() }
+                }
+            }
             .accessibilityLabel(L("Голосовое: удерживай и говори"))
     }
 
@@ -1442,7 +1454,7 @@ struct VoiceMessageContent: View {
                         .onTapGesture(coordinateSpace: .local) { location in
                             guard !isLocal, !playing else { return }
                             onListen()
-                            player.play(voice, from: Double(location.x / Self.waveWidth))
+                            player.play(voice, from: fraction(location.x))
                         }
                         .gesture(
                             DragGesture(minimumDistance: 0)

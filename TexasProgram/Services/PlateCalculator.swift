@@ -53,52 +53,109 @@ enum PlateCalculator {
     }
 
     static func calculate(target: Double, bar: Double, available: [Double] = standardPlates) -> Breakdown {
-        let plates = available.filter { $0 > 0 }.sorted(by: >)
-        let safeBar = max(0, bar)
-        let safeTarget = max(safeBar, target)
-        var remaining = (safeTarget - safeBar) / 2.0
+        let safeBar = bar.isFinite ? max(0, bar) : 0
+        guard target.isFinite else {
+            return Breakdown(target: safeBar, bar: safeBar, perSide: [], actual: safeBar, remainder: 0)
+        }
+        let requested = min(max(0, target), 2000)
+        if requested <= safeBar {
+            return Breakdown(
+                target: requested,
+                bar: safeBar,
+                perSide: [],
+                actual: safeBar,
+                remainder: requested - safeBar
+            )
+        }
+        let plates = available.filter { $0.isFinite && $0 >= 0.05 }.sorted(by: >)
+        let perSideTarget = (requested - safeBar) / 2.0
+        let chosen = solvePerSide(target: perSideTarget, plates: plates)
+        let actual = safeBar + chosen.reduce(0, +) * 2.0
+        return Breakdown(
+            target: requested,
+            bar: safeBar,
+            perSide: chosen,
+            actual: actual,
+            remainder: requested - actual
+        )
+    }
+
+    /// Подбирает точный (минимальный остаток, затем минимум блинов) набор на одну сторону.
+    private static func solvePerSide(target: Double, plates: [Double]) -> [Double] {
+        guard target >= 0.001, !plates.isEmpty else { return [] }
+        let scale = 20.0 // шаг дискретизации 0.05 кг
+        let capUnits = min(Int((target * scale + 0.001).rounded()), 20_000)
+        let plateUnits = plates.map { max(1, Int(($0 * scale).rounded())) }
+        let maxPlates = 40
+
+        if capUnits <= 8_000 {
+            var bestCount = Array(repeating: Int.max, count: capUnits + 1)
+            var prevSum = Array(repeating: -1, count: capUnits + 1)
+            var pickedIndex = Array(repeating: -1, count: capUnits + 1)
+            bestCount[0] = 0
+
+            for (pIdx, u) in plateUnits.enumerated() where u <= capUnits {
+                for s in u...capUnits {
+                    let prev = bestCount[s - u]
+                    if prev < maxPlates, prev + 1 < bestCount[s] {
+                        bestCount[s] = prev + 1
+                        prevSum[s] = s - u
+                        pickedIndex[s] = pIdx
+                    }
+                }
+            }
+            for s in stride(from: capUnits, through: 0, by: -1) where bestCount[s] < Int.max {
+                var out: [Double] = []
+                var cur = s
+                while cur > 0, pickedIndex[cur] >= 0 {
+                    out.append(plates[pickedIndex[cur]])
+                    cur = prevSum[cur]
+                }
+                return out.sorted(by: >)
+            }
+        }
+
+        var remaining = target
         var chosen: [Double] = []
         for plate in plates {
-            while remaining + 0.001 >= plate {
+            while remaining + 0.001 >= plate, chosen.count < maxPlates {
                 chosen.append(plate)
                 remaining -= plate
             }
         }
-        let actual = safeBar + chosen.reduce(0, +) * 2.0
-        return Breakdown(
-            target: safeTarget,
-            bar: safeBar,
-            perSide: chosen,
-            actual: actual,
-            remainder: safeTarget - actual
-        )
+        return chosen
     }
 
     static func warmupSteps(target: Double, bar: Double, available: [Double]) -> [WarmupStep] {
-        guard target > bar + 10 else { return [] }
+        guard target.isFinite, bar.isFinite else { return [] }
+        let safeBar = max(0, bar)
+        guard target > safeBar + 10 else { return [] }
         let stepWeights: [(String, Double)] = {
             var list: [(String, Double)] = []
-            if bar > 0 { list.append(("Пустой гриф", bar)) }
-            list.append(("50%", max(bar, ((target * 0.5) / 2.5).rounded() * 2.5)))
-            list.append(("70%", max(bar, ((target * 0.7) / 2.5).rounded() * 2.5)))
-            list.append(("85%", max(bar, ((target * 0.85) / 2.5).rounded() * 2.5)))
+            if safeBar > 0 { list.append(("Пустой гриф", safeBar)) }
+            list.append(("50%", max(safeBar, ((target * 0.5) / 2.5).rounded() * 2.5)))
+            list.append(("70%", max(safeBar, ((target * 0.7) / 2.5).rounded() * 2.5)))
+            list.append(("85%", max(safeBar, ((target * 0.85) / 2.5).rounded() * 2.5)))
             list.append(("Рабочий", target))
             return list
         }()
 
-        var seenWeights: [Double] = []
         var result: [WarmupStep] = []
         for (idx, item) in stepWeights.enumerated() {
-            let b = calculate(target: item.1, bar: bar, available: available)
-            if seenWeights.contains(where: { abs($0 - b.actual) < 0.01 }) { continue }
-            seenWeights.append(b.actual)
+            let b = calculate(target: item.1, bar: safeBar, available: available)
+            if let existingIdx = result.firstIndex(where: { abs($0.weight - b.actual) < 0.01 }) {
+                if item.0 == "Рабочий" {
+                    result[existingIdx] = WarmupStep(id: result[existingIdx].id, label: item.0, weight: b.actual, perSide: b.perSide)
+                }
+                continue
+            }
             result.append(WarmupStep(id: idx, label: item.0, weight: b.actual, perSide: b.perSide))
         }
         return result
     }
 
-    static func formatPerSide(_ plates: [Double]) -> String {
-        guard !plates.isEmpty else { return L("Только гриф") }
+    static func formatPerSide(_ plates: [Double], bar: Double = 20) -> String {
+        guard !plates.isEmpty else { return bar > 0 ? L("Только гриф") : L("Без блинов") }
         return plates.map { WeightFormat.plain($0) }.joined(separator: " + ") + " " + L("кг")
     }
 }

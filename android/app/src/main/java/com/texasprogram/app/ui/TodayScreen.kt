@@ -72,9 +72,13 @@ fun TodayScreen(
     val listState = rememberLazyListState()
     val exercises = remember(profile, focus) { focus?.let { profile.exercises(it) } ?: emptyList() }
     var showingCycleFinish by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showingResumeDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
     val finished = remember(profile) { profile.isProgramFinished }
     if (showingCycleFinish) {
         CycleFinishSheet(profile, onUpdate = onUpdateProfile) { showingCycleFinish = false }
+    }
+    if (showingResumeDialog) {
+        ResumePauseDialog(profile, onUpdateProfile) { showingResumeDialog = false }
     }
 
     LazyColumn(
@@ -85,6 +89,12 @@ fun TodayScreen(
     ) {
         item(key = "title") {
             ScreenTitle("Сегодня")
+        }
+
+        if (profile.isPaused) {
+            item(key = "paused") {
+                PausedWorkoutCard(profile = profile, enabled = true) { showingResumeDialog = true }
+            }
         }
 
         if (focus == null) {

@@ -19,6 +19,7 @@ struct FoodPhotoSheet: View {
     @State private var needsKey = false
     @State private var note = ""
     @State private var showingKey = false
+    @State private var activeTask: Task<Void, Never>?
 
     private var total: Nutrients { items.reduce(.zero) { $0 + $1.nutrients } }
 
@@ -78,8 +79,12 @@ struct FoodPhotoSheet: View {
             }
         }
         .task { if items.isEmpty && !working { await recognize() } }
+        .onDisappear { activeTask?.cancel(); activeTask = nil }
         .sheet(isPresented: $showingKey, onDismiss: {
-            if needsKey, GeminiKeychain.load() != nil { Task { await recognize() } }
+            if needsKey, GeminiKeychain.load() != nil {
+                activeTask?.cancel()
+                activeTask = Task { await recognize() }
+            }
         }) {
             GeminiKeySheet()
         }
@@ -110,7 +115,8 @@ struct FoodPhotoSheet: View {
                 NutritionButton(title: "Настроить ИИ", systemImage: "key.fill") { showingKey = true }
             } else {
                 NutritionButton(title: "Попробовать ещё раз", systemImage: "arrow.clockwise") {
-                    Task { await recognize() }
+                    activeTask?.cancel()
+                    activeTask = Task { await recognize() }
                 }
             }
         }
@@ -161,7 +167,8 @@ struct FoodPhotoSheet: View {
                     .padding(.vertical, 13)
                     .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 Button {
-                    Task { await correct() }
+                    activeTask?.cancel()
+                    activeTask = Task { await correct() }
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 17, weight: .bold))
@@ -288,7 +295,12 @@ private struct RecognizedFoodEditor: View {
             get: { item.grams ?? 0 },
             set: { grams in
                 item.grams = grams > 0 ? grams : nil
-                guard baseGrams > 0, grams > 0 else { return }
+                guard grams > 0 else { return }
+                if baseGrams <= 0 {
+                    baseGrams = grams
+                    base = item.nutrients
+                    return
+                }
                 item.nutrients = base.scaled(by: grams / baseGrams)
             }
         )

@@ -26,13 +26,17 @@ struct Nutrients: Codable, Equatable, Hashable, Sendable {
         return Nutrients(kcal: kcal / n, protein: protein / n, fat: fat / n, carbs: carbs / n)
     }
 
-    /// Норма со сдвигом углеводов или жиров: калории меняются вместе с граммами.
+    /// Норма со сдвигом углеводов или жиров: калории меняются вместе с реально отложенными граммами.
     func adding(carbs deltaCarbs: Double = 0, fat deltaFat: Double = 0) -> Nutrients {
-        Nutrients(
-            kcal: max(0, kcal + deltaCarbs * 4 + deltaFat * 9),
+        let nextFat = max(0, fat + deltaFat)
+        let nextCarbs = max(0, carbs + deltaCarbs)
+        let actualDeltaFat = nextFat - fat
+        let actualDeltaCarbs = nextCarbs - carbs
+        return Nutrients(
+            kcal: max(0, kcal + actualDeltaCarbs * 4 + actualDeltaFat * 9),
             protein: protein,
-            fat: max(0, fat + deltaFat),
-            carbs: max(0, carbs + deltaCarbs)
+            fat: nextFat,
+            carbs: nextCarbs
         )
     }
 
@@ -163,7 +167,7 @@ enum LimarMethod {
         let end = calendar.date(byAdding: .day, value: weekLength, to: first) ?? first
         let food = entries.filter { $0.date >= first && $0.date < end }
         let days = Dictionary(grouping: food) { calendar.startOfDay(for: $0.date) }.values.map(total)
-        let measured = weights.filter { $0.date >= first && $0.date < end }.sorted { $0.date < $1.date }.map(\.weight)
+        let measured = dailyWeights(weights, from: first, to: end, calendar: calendar)
         var shift: Double?
         if measured.count >= minimumDays {
             shift = average(measured.suffix(3)) - average(measured.prefix(3))
@@ -257,8 +261,19 @@ enum LimarMethod {
     static func averageWeight(_ weights: [BodyWeightEntry], from start: Date, calendar: Calendar = .current) -> Double? {
         let first = calendar.startOfDay(for: start)
         guard let end = calendar.date(byAdding: .day, value: weekLength, to: first) else { return nil }
-        let values = weights.filter { $0.date >= first && $0.date < end }.map(\.weight)
+        let values = dailyWeights(weights, from: first, to: end, calendar: calendar)
         return values.count >= minimumDays ? average(values) : nil
+    }
+
+    /// Один вес на календарный день (последний за сутки), чтобы дубли из бэкапа не завышали число замеров.
+    private static func dailyWeights(_ weights: [BodyWeightEntry], from first: Date, to end: Date, calendar: Calendar) -> [Double] {
+        var byDay: [Date: BodyWeightEntry] = [:]
+        for entry in weights where entry.date >= first && entry.date < end {
+            let day = calendar.startOfDay(for: entry.date)
+            if let existing = byDay[day], existing.date >= entry.date { continue }
+            byDay[day] = entry
+        }
+        return byDay.values.sorted { $0.date < $1.date }.map(\.weight)
     }
 
     private static func average<C: Collection>(_ values: C) -> Double where C.Element == Double {

@@ -37,7 +37,7 @@ fun RestoreWorkoutDatesSheet(
     var excluded by remember { mutableStateOf(emptySet<String>()) }
     var pickAnchor by remember { mutableStateOf(false) }
     var pickDay by remember { mutableStateOf<String?>(null) }
-    val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+    val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(com.texasprogram.app.service.L10n.locale)
 
     NutritionSheet(
         title = "Восстановить историю",

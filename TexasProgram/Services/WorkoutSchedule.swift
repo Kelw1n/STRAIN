@@ -153,14 +153,15 @@ enum WorkoutScheduler {
         }
 
         let trainedToday = profile.lastCompletionDate.map { calendar.isDate($0, inSameDayAs: startOfToday) } ?? false
+        let occupiedToday = trainedToday || profile.skippedOn(startOfToday, calendar: calendar) || profile.isDeferredToday(now, calendar: calendar)
         let todayIsTrainingDay = weekdays.contains(calendar.component(.weekday, from: startOfToday))
 
         var entries: [ScheduledWorkout] = []
         entries.reserveCapacity(pending.count)
 
         if !weekdays.isEmpty {
-            // Если сегодня уже отметились, очередь начинается с завтра.
-            var cursor = trainedToday ? (calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? startOfToday) : startOfToday
+            // Если сегодня уже отметились, пропустили или сдвинули — очередь начинается с завтра.
+            var cursor = occupiedToday ? (calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? startOfToday) : startOfToday
             var index = 0
             var guardCounter = 0
             let limit = pending.count * 7 + 14
@@ -204,7 +205,8 @@ enum WorkoutScheduler {
         guard !weekdays.isEmpty else { return startOfToday }
 
         let trainedToday = profile.lastCompletionDate.map { calendar.isDate($0, inSameDayAs: startOfToday) } ?? false
-        var cursor = trainedToday ? (calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? startOfToday) : startOfToday
+        let occupiedToday = trainedToday || profile.skippedOn(startOfToday, calendar: calendar) || profile.isDeferredToday(now, calendar: calendar)
+        var cursor = occupiedToday ? (calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? startOfToday) : startOfToday
         for _ in 0..<14 {
             if weekdays.contains(calendar.component(.weekday, from: cursor)) { return cursor }
             cursor = calendar.date(byAdding: .day, value: 1, to: cursor) ?? cursor
@@ -225,6 +227,7 @@ enum WorkoutScheduler {
         let startOfToday = calendar.startOfDay(for: now)
         let todayWeekday = calendar.component(.weekday, from: startOfToday)
         let trainedToday = profile.lastCompletionDate.map { calendar.isDate($0, inSameDayAs: startOfToday) } ?? false
+        let deferredToday = profile.isDeferredToday(now, calendar: calendar)
 
         // Номера тренировочных дней программы: 1...3 для «Техаса», 1...4 для «Верх / Низ».
         let dayNumbers = plan.weeks.first?.days.map(\.number) ?? []
@@ -235,8 +238,8 @@ enum WorkoutScheduler {
         for dayNumber in dayNumbers {
             let weekday = profile.weekday(forDay: dayNumber)
             var cursor = nextOccurrence(of: weekday, from: startOfToday, calendar: calendar)
-            // Сегодня уже отметились — этот слот занят, следующий такой день через неделю.
-            if trainedToday, weekday == todayWeekday {
+            // Сегодня уже отметились, пропустили или сдвинули — этот слот занят.
+            if weekday == todayWeekday, trainedToday || deferredToday || profile.skippedDayOn(dayNumber, date: startOfToday, calendar: calendar) {
                 cursor = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor) ?? cursor
             }
 

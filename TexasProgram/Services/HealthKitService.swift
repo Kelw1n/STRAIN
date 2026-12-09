@@ -86,9 +86,10 @@ public final class HealthKitService {
     ) async -> Bool {
         guard isEnabled, isAvailable else { return false }
 
-        let duration = max(60, endDate.timeIntervalSince(startDate))
+        let safeDuration = max(60, endDate.timeIntervalSince(startDate))
+        let safeStart = min(startDate, endDate.addingTimeInterval(-safeDuration))
         // Примерный ориентир для силовой тренировки: ~5-6 ккал/мин в зависимости от интенсивности
-        let estimatedCalories = (duration / 60.0) * 5.5
+        let estimatedCalories = (safeDuration / 60.0) * 5.5
         let energyBurned = HKQuantity(unit: .kilocalorie(), doubleValue: estimatedCalories)
 
         var metadata: [String: Any] = [
@@ -101,9 +102,9 @@ public final class HealthKitService {
 
         let workout = HKWorkout(
             activityType: .traditionalStrengthTraining,
-            start: startDate,
+            start: safeStart,
             end: endDate,
-            duration: duration,
+            duration: safeDuration,
             totalEnergyBurned: energyBurned,
             totalDistance: nil,
             metadata: metadata

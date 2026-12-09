@@ -926,10 +926,10 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
 
         val lastTs = SocialService.lastCloudBackupAt
         if (lastTs > 0L) {
-            val formatted = remember(lastTs) {
+            val formatted = remember(lastTs, com.texasprogram.app.service.L10n.isEnglish) {
                 Instant.ofEpochMilli(lastTs)
                     .atZone(ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+                    .format(DateTimeFormatter.ofPattern("d MMM, HH:mm", com.texasprogram.app.service.L10n.locale))
             }
             Text(
                 L("Последняя копия:") + " $formatted",
@@ -1025,7 +1025,9 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
                                 status = "В облачной копии нет профилей"
                                 isError = true
                             } else {
+                                restored.forEach { com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(it.id) }
                                 store.restoreAll(restored)
+                                store.active?.let { com.texasprogram.app.service.ReminderScheduler.reschedule(context, it) }
                                 withContext(Dispatchers.IO) {
                                     BackupService.restoreNutrition(archive, NutritionStore.directory(context))
                                 }

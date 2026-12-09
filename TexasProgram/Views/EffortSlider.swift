@@ -162,7 +162,7 @@ struct EffortSlider: View {
 
     /// Клинья по ширине зон (3 : 4 : 3) с зазорами между ними.
     private func segmentFrames(width: CGFloat) -> [CGRect] {
-        let usable = width - gap * CGFloat(EffortScale.zones.count - 1)
+        let usable = max(1, width - gap * CGFloat(EffortScale.zones.count - 1))
         var x: CGFloat = 0
         return EffortScale.zones.map { zone in
             let w = usable * CGFloat(zone.count) / 10
@@ -197,7 +197,7 @@ struct EffortSlider: View {
             // Зазор между клиньями относим к левому.
             let right = index == frames.count - 1 ? .infinity : frame.maxX + gap
             if x < right {
-                let part = max(0, min(1, (x - frame.minX) / frame.width))
+                let part = frame.width > 0 ? max(0, min(1, (x - frame.minX) / frame.width)) : 0
                 return min(zone.upperBound, zone.lowerBound + Int(part * CGFloat(zone.count)))
             }
         }

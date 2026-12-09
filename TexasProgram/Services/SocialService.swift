@@ -130,6 +130,9 @@ final class SocialService {
     private let session: URLSession
     @ObservationIgnored private var badgePositionSave: Task<Void, Never>?
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var isAutoBackingUp = false
+    @ObservationIgnored private var discardedDrafts: Set<String> = []
+    @ObservationIgnored private var sendingDraftId: String?
     /// Связь вернулась — неотправленное уходит само.
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
 
@@ -318,6 +321,8 @@ final class SocialService {
             for item in pendingMessages { ChatOutboxStore.remove(item.clientId) }
             pendingMessages = []
             pendingFailures = [:]
+            lastCloudBackupAt = 0
+            SocialNotifier.shared.resetCounts()
         }
         token = value
         SocialKeychain.save(value)
@@ -580,7 +585,7 @@ final class SocialService {
 
     func fetchCloudBackupMeta() async throws -> CloudBackupMeta {
         let meta: CloudBackupMeta = try await request("GET", "/me/backup", query: [URLQueryItem(name: "meta", value: "1")], requiresAuth: true)
-        if let updatedAt = meta.updatedAt { lastCloudBackupAt = updatedAt }
+        lastCloudBackupAt = meta.updatedAt ?? 0
         return meta
     }
 
@@ -594,12 +599,17 @@ final class SocialService {
     }
 
     func maybeAutoBackup(profiles: [ProgramProfile], activeProfileID: UUID?) {
-        guard isSignedIn, autoCloudBackupEnabled, !profiles.isEmpty else { return }
+        guard isSignedIn, !Self.isPreviewBuild, autoCloudBackupEnabled, !isAutoBackingUp, !profiles.isEmpty else { return }
         guard profiles.contains(where: { !$0.setLog.isEmpty || !$0.completionLog.isEmpty }) else { return }
         let nowMs = Date().timeIntervalSince1970 * 1000
         guard nowMs - lastCloudBackupAt > 24 * 60 * 60 * 1000 else { return }
-        guard let data = try? BackupService.export(profiles, activeProfileID: activeProfileID, socialToken: nil) else { return }
-        Task { _ = try? await uploadCloudBackup(data) }
+        guard let account = token, let data = try? BackupService.export(profiles, activeProfileID: activeProfileID, socialToken: nil) else { return }
+        isAutoBackingUp = true
+        Task {
+            defer { isAutoBackingUp = false }
+            let meta: CloudBackupMeta? = try? await request("PUT", "/me/backup", data: data, contentType: "application/json", requiresAuth: true, token: account)
+            if token == account, let updatedAt = meta?.updatedAt { lastCloudBackupAt = updatedAt }
+        }
     }
 
     // MARK: Совместная тренировка
@@ -757,7 +767,7 @@ final class SocialService {
                 }
             }
             flushingMessages = false
-            let again = flushRequested && !stalled
+            let again = flushRequested && (!stalled || token != accountToken)
             flushRequested = false
             if again { flushMessages() }
         }
@@ -1044,6 +1054,7 @@ final class SocialService {
     }
 
     func discard(_ draft: SocialPostDraft) {
+        if sendingDraftId == draft.clientId { discardedDrafts.insert(draft.clientId) }
         SocialOutboxStore.remove(draft.clientId)
         reloadPostQueue()
     }
@@ -1090,6 +1101,12 @@ final class SocialService {
             var stopped = false
             for var draft in batch {
                 guard postQueueOwner == owner else { break }
+                guard !discardedDrafts.contains(draft.clientId) else {
+                    discardedDrafts.remove(draft.clientId)
+                    continue
+                }
+                sendingDraftId = draft.clientId
+                defer { sendingDraftId = nil }
                 do {
                     if draft.ownerKey == nil {
                         draft.ownerKey = owner
@@ -1100,17 +1117,22 @@ final class SocialService {
                         draft.uploadedPhotos = Array(repeating: nil, count: draft.photoCount)
                     }
                     for index in 0..<draft.photoCount where draft.uploadedPhotos[index] == nil {
-                        guard postQueueOwner == owner else { break }
+                        guard postQueueOwner == owner, !discardedDrafts.contains(draft.clientId) else { break }
                         guard let data = SocialOutboxStore.photo(draft.clientId, index) else {
                             throw SocialError(message: "Фото публикации потерялось")
                         }
                         let image: ImageResponse = try await request("POST", "/images", data: data,
                             contentType: "image/jpeg", requiresAuth: true, token: token)
-                        guard postQueueOwner == owner else { break }
+                        guard postQueueOwner == owner, !discardedDrafts.contains(draft.clientId) else { break }
                         draft.uploadedPhotos[index] = image.id
                         try SocialOutboxStore.update(draft)
                     }
                     guard postQueueOwner == owner else { break }
+                    if discardedDrafts.remove(draft.clientId) != nil {
+                        SocialOutboxStore.remove(draft.clientId)
+                        reloadPostQueue()
+                        continue
+                    }
                     let body = PostBody(
                         clientId: draft.clientId,
                         title: draft.title,
@@ -1128,6 +1150,11 @@ final class SocialService {
                     reloadPostQueue()
                     feedVersion += 1
                 } catch {
+                    if discardedDrafts.remove(draft.clientId) != nil {
+                        SocialOutboxStore.remove(draft.clientId)
+                        reloadPostQueue()
+                        continue
+                    }
                     if postQueueOwner == owner { outboxError = error.socialMessage }
                     stopped = true
                     break

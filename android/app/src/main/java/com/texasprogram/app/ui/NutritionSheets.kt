@@ -603,7 +603,7 @@ fun GeminiKeySheet(
                     icon = Icons.AutoMirrored.Filled.OpenInNew,
                     primary = false
                 ) {
-                    uriHandler.openUri(if (mode == "rusapix") "https://rusapix.ru" else "https://aistudio.google.com/apikey")
+                    runCatching { uriHandler.openUri(if (mode == "rusapix") "https://rusapix.ru" else "https://aistudio.google.com/apikey") }
                 }
             }
         } else Text("ИИ выключен. Для включения выбери ИИ STRAIN или свой ключ.", color = Theme.textSecondary)

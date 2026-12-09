@@ -73,9 +73,16 @@ struct CycleFinishView: View {
 
     @State private var feel: CycleFeel?
     @State private var showingEditor = false
-    @State private var showingManual = false
+    @State private var manualTarget: SuggestedMaxes?
     @State private var showingPeaking = false
     @State private var confirmRepeat = false
+
+    private struct SuggestedMaxes: Identifiable {
+        let id = UUID()
+        let squat: Double
+        let bench: Double
+        let deadlift: Double
+    }
 
     private let recap: CycleRecap
     private let hint: CycleFeelHint?
@@ -112,17 +119,16 @@ struct CycleFinishView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
             }
             .sheet(isPresented: $showingEditor) { editor }
-            .sheet(isPresented: $showingManual) {
-                if case .maxes(let squat, let bench, let deadlift, _)? = next {
-                    NewCycleView(profile: profile, suggested: (squat, bench, deadlift)) { dismiss() }
-                } else {
-                    NewCycleView(profile: profile) { dismiss() }
-                }
+            .sheet(item: $manualTarget) { sug in
+                NewCycleView(profile: profile, suggested: (sug.squat, sug.bench, sug.deadlift)) { dismiss() }
             }
             .sheet(isPresented: $showingPeaking) { PeakingView(profile: profile) }
             .confirmationDialog(L("Повторить цикл с теми же весами?"), isPresented: $confirmRepeat, titleVisibility: .visible) {
                 Button(L("Повторить")) {
+                    WorkoutSessionManager.shared.forgetProfile(profile.profileID)
                     profile.repeatCycle()
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
                     dismiss()
                 }
                 Button(L("Отмена"), role: .cancel) {}
@@ -292,7 +298,12 @@ struct CycleFinishView: View {
 
             if feel != nil {
                 secondary(isCustom ? "Поправить веса и упражнения" : "Ввести максимумы вручную") {
-                    if isCustom { showingEditor = true } else { showingManual = true }
+                    if isCustom { showingEditor = true }
+                    else if case .maxes(let squat, let bench, let deadlift, _)? = next {
+                        manualTarget = SuggestedMaxes(squat: squat, bench: bench, deadlift: deadlift)
+                    } else {
+                        manualTarget = SuggestedMaxes(squat: profile.squat5RM, bench: profile.bench5RM, deadlift: profile.deadlift5RM)
+                    }
                 }
             } else if isCustom {
                 secondary("Изменить программу") { showingEditor = true }
@@ -336,7 +347,10 @@ struct CycleFinishView: View {
             saveTitle: "Начать цикл \(nextNumber)",
             onBack: { showingEditor = false }
         ) { program in
+            WorkoutSessionManager.shared.forgetProfile(profile.profileID)
             profile.startNewCustomCycle(program)
+            WidgetBridge.publish(profile)
+            SocialService.shared.scheduleSync(from: profile)
             showingEditor = false
             dismiss()
         }
@@ -345,12 +359,15 @@ struct CycleFinishView: View {
     private func start() {
         guard let next else { return }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        WorkoutSessionManager.shared.forgetProfile(profile.profileID)
         switch next {
         case .custom(let program, _):
             profile.startNewCustomCycle(program)
         case .maxes(let squat, let bench, let deadlift, _):
             profile.startNewCycle(squat: squat, bench: bench, deadlift: deadlift)
         }
+        WidgetBridge.publish(profile)
+        SocialService.shared.scheduleSync(from: profile)
         dismiss()
     }
 }

@@ -130,9 +130,7 @@ struct ProgramOnboardingView: View {
                     }
                     .transition(forward)
                 case .proTexas:
-                    // Продвинутый техас считается от того же 5ПМ, что и классический,
-                    // поэтому экран ввода тот же.
-                    SetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(proTexasInput: $0)) }
+                    SetupView(isProTexas: true, onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(proTexasInput: $0)) }
                         .transition(forward)
                 case .euthanasia:
                     EuthanasiaSetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(euthanasia: $0)) }
@@ -457,6 +455,7 @@ struct ProgramOptionCard: View {
 }
 
 struct SetupView: View {
+    var isProTexas = false
     let onBack: () -> Void
     let onSave: (ProgramInput) -> Void
     @State private var squat = "100"
@@ -471,9 +470,11 @@ struct SetupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     ScreenHeader(
-                        eyebrow: "12 недель · 3 дня",
-                        title: "Техасская программа",
-                        subtitle: "Введи реальные протестированные 5ПМ — приложение рассчитает 12 недель автоматически."
+                        eyebrow: isProTexas ? "20 недель · 10 блоков" : "12 недель · 3 дня",
+                        title: isProTexas ? "Продвинутый техас" : "Техасская программа",
+                        subtitle: isProTexas
+                            ? "Введи реальные протестированные 5ПМ — приложение построит 10 двухнедельных блоков."
+                            : "Введи реальные протестированные 5ПМ — приложение рассчитает 12 недель автоматически."
                     )
                     .padding(.top, 12)
                     .appearIn(0)
@@ -487,16 +488,18 @@ struct SetupView: View {
                     }
                     .appearIn(1)
 
-                    CardView {
-                        Text(L("Уровень пикирования")).font(.title3.weight(.bold))
-                        Picker(L("Уровень"), selection: $level) {
-                            ForEach(TrainingLevel.allCases) { Text($0.rawValue).tag($0) }
+                    if !isProTexas {
+                        CardView {
+                            Text(L("Уровень пикирования")).font(.title3.weight(.bold))
+                            Picker(L("Уровень"), selection: $level) {
+                                ForEach(TrainingLevel.allCases) { Text($0.rawValue).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            Text(L("Для первого прохождения рекомендуется «Начальный»."))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
-                        .pickerStyle(.segmented)
-                        Text(L("Для первого прохождения рекомендуется «Начальный»."))
-                            .font(.caption).foregroundStyle(.secondary)
+                        .appearIn(2)
                     }
-                    .appearIn(2)
 
                     CardView {
                         HStack {
@@ -547,7 +550,7 @@ struct SetupView: View {
             }
             .scrollIndicators(.hidden)
             .screenBackground()
-            .navigationTitle(L("Техасский метод"))
+            .navigationTitle(L(isProTexas ? "Продвинутый техас" : "Техасский метод"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

@@ -90,7 +90,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ios.yml/runs?branch=$GITHUB_REF_NAME&per_page=100" \
             --jq '.workflow_runs[] | select(.status == "queued" or .status == "in_progress") | [.id, .head_sha] | @tsv' |
           while IFS=$'\t' read -r run_id run_sha; do
-            if [[ "$run_id" != "$GITHUB_RUN_ID" && "$run_sha" != "$GITHUB_SHA" ]]; then
+            if (( run_id < GITHUB_RUN_ID )) && [[ "$run_sha" != "$GITHUB_SHA" ]]; then
               gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/cancel" || echo "::warning::Could not cancel outdated iOS run $run_id (it may have just completed)."
             fi
           done
@@ -188,11 +188,17 @@ jobs:
                 history: ([{versionCode: $code, versionName: $name, notes: $notes, date: $date}]
                           + ($old | map(select(.versionCode < $code))))[:30]}' previous.json > version.json
           cat version.json
-          gh release delete ios-latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create ios-latest STRAIN.ipa version.json \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "STRAIN для iPhone — последняя сборка" \
-            --notes "Неподписанный IPA: ставится так же, как прошлые сборки. Сборка из коммита ${GITHUB_SHA::7}."
+          RELEASE_NOTES="Неподписанный IPA: ставится так же, как прошлые сборки. Сборка из коммита ${GITHUB_SHA::7}."
+          if gh release view ios-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload ios-latest STRAIN.ipa version.json --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit ios-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "STRAIN для iPhone — последняя сборка" --notes "$RELEASE_NOTES"
+          else
+            gh release create ios-latest STRAIN.ipa version.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "STRAIN для iPhone — последняя сборка" \
+              --notes "$RELEASE_NOTES"
+          fi
           echo "Прямая ссылка: https://github.com/$GITHUB_REPOSITORY/releases/download/ios-latest/STRAIN.ipa" >> "$GITHUB_STEP_SUMMARY"

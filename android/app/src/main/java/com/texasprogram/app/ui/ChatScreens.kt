@@ -1466,25 +1466,26 @@ internal fun MessageBubble(
 /// Цитата сообщения, на которое ответили.
 @Composable
 private fun QuoteBlock(quote: SocialMessageQuote, name: String, onMine: Boolean, modifier: Modifier = Modifier) {
+    val quoteInk = if (onMine) Color.White else Theme.ink
     Row(
         modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Theme.ink.copy(alpha = if (onMine) 0.16f else 0.07f))
+            .background(quoteInk.copy(alpha = if (onMine) 0.16f else 0.07f))
             .padding(start = 6.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(if (onMine) Theme.ink else Theme.accent))
+        Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(if (onMine) Color.White else Theme.accent))
         Spacer(Modifier.width(8.dp))
         quote.image?.let {
             RemoteImage(it, Modifier.size(32.dp).clip(RoundedCornerShape(6.dp)))
             Spacer(Modifier.width(8.dp))
         }
         Column {
-            Text(name, color = if (onMine) Theme.ink else Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(name, color = if (onMine) Color.White else Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             // Длинная цитата не раздувает пузырь — обрезается.
             RawText(
                 quote.preview,
-                color = Theme.ink.copy(alpha = 0.75f),
+                color = quoteInk.copy(alpha = 0.75f),
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1596,6 +1597,7 @@ internal fun VoiceMessageContent(
                     .pointerInput(voice.id, isLocal) {
                         if (isLocal) return@pointerInput
                         detectTapGestures { offset ->
+                            if (size.width <= 0) return@detectTapGestures
                             val at = (offset.x / size.width).coerceIn(0f, 1f)
                             if (VoicePlayer.playingId != voice.id) currentListen()
                             VoicePlayer.seek(context, voice, at)
@@ -1604,7 +1606,9 @@ internal fun VoiceMessageContent(
                     .pointerInput(voice.id, playing) {
                         if (!playing) return@pointerInput
                         detectHorizontalDragGestures(
-                            onDragStart = { scrub = (it.x / size.width).coerceIn(0f, 1f) },
+                            onDragStart = {
+                                if (size.width > 0) scrub = (it.x / size.width).coerceIn(0f, 1f)
+                            },
                             onDragEnd = {
                                 scrub?.let { VoicePlayer.seek(context, voice, it) }
                                 scrub = null
@@ -1612,15 +1616,16 @@ internal fun VoiceMessageContent(
                             onDragCancel = { scrub = null }
                         ) { change, _ ->
                             change.consume()
-                            scrub = (change.position.x / size.width).coerceIn(0f, 1f)
+                            if (size.width > 0) scrub = (change.position.x / size.width).coerceIn(0f, 1f)
                         }
                     }
             )
+            val voiceInk = if (fromMe) Color.White else Theme.ink
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val shown = scrub?.let { (it * voice.durationMs).toLong() } ?: if (playing) positionMs else voice.durationMs.toLong()
                 Text(
                     SocialVoice.format(shown),
-                    color = Theme.ink.copy(alpha = 0.7f),
+                    color = voiceInk.copy(alpha = 0.7f),
                     style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
                 )
                 if (!heard && !isLocal) {
@@ -1735,12 +1740,6 @@ private fun MicButton(
     Box(
         Modifier
             .size(44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = drag()
-            }
-            .then(if (recording) Modifier.clip(CircleShape).background(Theme.record) else Modifier.chatGlass(CircleShape))
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -1765,7 +1764,19 @@ private fun MicButton(
             .semantics { contentDescription = "Голосовое: удерживай и говори" },
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Filled.Mic, contentDescription = null, tint = Theme.ink, modifier = Modifier.size(20.dp))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = drag()
+                }
+                .then(if (recording) Modifier.clip(CircleShape).background(Theme.record) else Modifier.chatGlass(CircleShape)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Mic, contentDescription = null, tint = if (recording) Color.White else Theme.ink, modifier = Modifier.size(20.dp))
+        }
     }
 }
 

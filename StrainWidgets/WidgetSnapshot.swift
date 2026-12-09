@@ -114,17 +114,6 @@ enum WidgetStore {
            let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
             return snapshot
         }
-        return WidgetSnapshot(
-            relative: WidgetText.t("Сегодня"),
-            dateText: "STRAIN",
-            weekText: WidgetText.t("Силовая программа"),
-            title: WidgetText.t("Открой приложение для синхронизации"),
-            benchSession: nil,
-            benchTopWeight: nil,
-            doneDays: 0,
-            totalDays: 1,
-            isRestToday: false,
-            updatedAt: .now
-        )
+        return nil
     }
 }

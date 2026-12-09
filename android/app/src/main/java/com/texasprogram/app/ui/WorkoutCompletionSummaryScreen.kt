@@ -234,45 +234,47 @@ fun WorkoutCompletionSummaryScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            selectedImages.forEachIndexed { index, uri ->
-                                // Миниатюра 80 dp: 12 Мп целиком в память не тянем — на слабых
-                                // телефонах пять таких фото роняли экран итогов.
-                                val bitmap = remember(uri) { decodeThumbnail(context, uri, 240) }
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(80.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Theme.tone(0xFF242428))
-                                ) {
-                                    if (bitmap != null) {
-                                        Image(
-                                            bitmap = bitmap.asImageBitmap(),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
+                            selectedImages.forEach { uri ->
+                                androidx.compose.runtime.key(uri) {
+                                    // Миниатюра 80 dp: 12 Мп целиком в память не тянем — на слабых
+                                    // телефонах пять таких фото роняли экран итогов.
+                                    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uri) {
+                                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            decodeThumbnail(context, uri, 240)
+                                        }
                                     }
+
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(4.dp)
-                                            .size(22.dp)
-                                            .pressable {
-                                                if (index < selectedImages.size) {
-                                                    selectedImages.removeAt(index)
-                                                }
-                                            }
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.7f)),
-                                        contentAlignment = Alignment.Center
+                                            .size(80.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Theme.tone(0xFF242428))
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = "Удалить",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
+                                        if (bitmap != null) {
+                                            Image(
+                                                bitmap = bitmap!!.asImageBitmap(),
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(22.dp)
+                                                .pressable { selectedImages.remove(uri) }
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.7f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Close,
+                                                contentDescription = "Удалить",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -451,6 +453,7 @@ fun WorkoutCompletionSummaryScreen(
         }
 
         // Нижняя фиксированная кнопка «ДАЛЬШЕ»
+        var finishing by remember { mutableStateOf(false) }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -470,7 +473,9 @@ fun WorkoutCompletionSummaryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .pressable {
+                    .pressable(enabled = !finishing) {
+                        if (finishing) return@pressable
+                        finishing = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         // Пост в ленту и карточки друзьям — до завершения: потом подходы сессии уже сброшены.
                         if (SocialService.isSignedIn && (publishToFeed || recipients.isNotEmpty())) {
@@ -511,7 +516,7 @@ fun WorkoutCompletionSummaryScreen(
 
     // Диалог редактирования продолжительности тренировки
     if (showingDurationPicker) {
-        var tempMinutes by remember { mutableIntStateOf(maxOf(1, durationSeconds / 60)) }
+        var tempMinutes by remember { mutableIntStateOf((durationSeconds / 60).coerceIn(5, 240)) }
 
         AlertDialog(
             modifier = Modifier.popIn(),
@@ -566,8 +571,12 @@ fun WorkoutCompletionSummaryScreen(
 
 private fun formatDurationRu(seconds: Int): String {
     val hours = seconds / 3600
-    val mins = maxOf(1, (seconds % 3600) / 60)
-    return if (hours > 0) "${hours}ч ${mins}м" else "${mins}м"
+    val mins = (seconds % 3600) / 60
+    return if (hours > 0) {
+        if (mins == 0) "${hours}ч" else "${hours}ч ${mins}м"
+    } else {
+        "${maxOf(1, mins)}м"
+    }
 }
 
 /// Фото из галереи, уменьшенное при чтении до стороны не меньше `target` пикселей.

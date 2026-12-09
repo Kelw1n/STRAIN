@@ -542,13 +542,20 @@ fun TemplatesSheet(
     var deleting by remember { mutableStateOf<WorkoutTemplate?>(null) }
     val signedIn = SocialService.token != null
 
-    LaunchedEffect(tab, query) {
+    LaunchedEffect(tab, query, signedIn) {
         if (tab != 2 || !signedIn) return@LaunchedEffect
         loading = true
-        runCatching { SocialService.communityPrograms(query) }
-            .onSuccess { community = it; error = null }
-            .onFailure { error = it.message ?: "Не удалось загрузить" }
-        loading = false
+        if (query.isNotBlank()) kotlinx.coroutines.delay(300)
+        try {
+            community = SocialService.communityPrograms(query)
+            error = null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Не удалось загрузить"
+        } finally {
+            loading = false
+        }
     }
 
     fun matches(name: String) = query.isBlank() || ExerciseLibrary.normalized(name).contains(ExerciseLibrary.normalized(query))

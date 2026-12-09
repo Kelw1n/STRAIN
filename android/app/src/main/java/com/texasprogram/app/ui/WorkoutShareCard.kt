@@ -309,10 +309,41 @@ object WorkoutShareCard {
     /// Картинка — во временную папку, оттуда системное «Поделиться» отдаёт её
     /// в Instagram, Telegram или галерею. Разрешение на память не нужно.
     fun share(context: Context, bitmap: Bitmap, title: String = "Поделиться тренировкой", fileName: String = "strain-workout.png") {
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val file = File(dir, fileName)
         runCatching {
-            val dir = File(context.cacheDir, "share").apply { mkdirs() }
-            val file = File(dir, fileName)
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            launchShareIntent(context, file, title)
+        }
+    }
+
+    suspend fun shareAsync(context: Context, bitmap: Bitmap, title: String = "Поделиться тренировкой", fileName: String = "strain-workout.png") {
+        val file = withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                File(dir, fileName).also { out ->
+                    out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }.getOrNull()
+        } ?: return
+        launchShareIntent(context, file, title)
+    }
+
+    suspend fun renderAndShare(context: Context, title: String = "Поделиться тренировкой", fileName: String = "strain-workout.png", build: () -> Bitmap) {
+        val file = withContext(Dispatchers.IO) {
+            runCatching {
+                val bitmap = build()
+                val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                File(dir, fileName).also { out ->
+                    out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }.getOrNull()
+        } ?: return
+        launchShareIntent(context, file, title)
+    }
+
+    private fun launchShareIntent(context: Context, file: File, title: String) {
+        runCatching {
             val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
             val send = Intent(Intent.ACTION_SEND)
                 .setType("image/png")
@@ -329,14 +360,16 @@ object WorkoutShareCard {
 @Composable
 fun ShareCardSection(title: String, durationSeconds: Int, photo: Uri?) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptics = rememberHapticEngine()
     var card by remember(title, durationSeconds, photo) { mutableStateOf<Pair<Bitmap, ImageBitmap>?>(null) }
     LaunchedEffect(title, durationSeconds, photo) {
         // Название печатают по букве — перерисовываем, когда человек остановился.
         delay(300)
+        val summary = WorkoutShareSummary.current(title, durationSeconds)
         card = withContext(Dispatchers.IO) {
             runCatching {
-                val bitmap = WorkoutShareCard.render(context, WorkoutShareSummary.current(title, durationSeconds), photo)
+                val bitmap = WorkoutShareCard.render(context, summary, photo)
                 bitmap to bitmap.asImageBitmap()
             }.getOrNull()
         }
@@ -388,7 +421,7 @@ fun ShareCardSection(title: String, durationSeconds: Int, photo: Uri?) {
                     Modifier
                         .pressable(enabled = card != null) {
                             haptics.medium()
-                            card?.let { WorkoutShareCard.share(context, it.first) }
+                            card?.let { scope.launch { WorkoutShareCard.shareAsync(context, it.first) } }
                         }
                         .background(Theme.accent, CircleShape)
                         .clip(CircleShape)

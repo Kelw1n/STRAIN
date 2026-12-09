@@ -213,8 +213,11 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     private func dismissSheet(onBack: @escaping () -> Void, transition: SheetSwipeTransition? = nil) {
         let controller = transition?.controller ?? activePresentation()?.presentedViewController
         dismissing = true
-        let complete = {
+        let complete = { [weak self] in
             transition?.restore()
+            self?.sheetTransition = nil
+            self?.finishing = false
+            self?.dismissing = false
             var transaction = Transaction(animation: nil)
             transaction.disablesAnimations = true
             withTransaction(transaction) { onBack() }

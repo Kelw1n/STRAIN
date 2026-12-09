@@ -90,6 +90,7 @@ private fun AvatarViewerContent(imageId: String, username: String, onClose: () -
     /// Смахивание без приближения: фото едет за пальцем, фон гаснет.
     var pull by remember { mutableStateOf(Offset.Zero) }
     var closing by remember { mutableStateOf(false) }
+    var zoomJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun close() {
         if (closing) return
@@ -113,7 +114,7 @@ private fun AvatarViewerContent(imageId: String, username: String, onClose: () -
         val sidePx = constraints.maxWidth.toFloat()
         val heightPx = constraints.maxHeight.toFloat()
         val side = maxWidth
-        val pullProgress = (abs(pull.y) / (heightPx * 0.4f)).coerceIn(0f, 1f)
+        val pullProgress = if (heightPx > 0f) (abs(pull.y) / (heightPx * 0.4f)).coerceIn(0f, 1f) else 0f
 
         /// Приближенное фото не уезжает краями внутрь экрана.
         fun clamp(offset: Offset, zoom: Float): Offset {
@@ -134,25 +135,17 @@ private fun AvatarViewerContent(imageId: String, username: String, onClose: () -
             Modifier
                 .align(Alignment.Center)
                 .size(side)
-                .graphicsLayer {
-                    val grow = 0.35f + 0.65f * appear.value
-                    val zoom = grow * scale * (1 - pullProgress * 0.2f)
-                    scaleX = zoom
-                    scaleY = zoom
-                    translationX = pan.x + pull.x
-                    translationY = pan.y + pull.y
-                    alpha = appear.value.coerceIn(0f, 1f)
-                }
                 .semantics { contentDescription = "Аватарка @$username" }
                 .pointerInput(Unit) {
                     detectTapGestures(onDoubleTap = {
                         if (closing) return@detectTapGestures
                         haptics.light()
+                        zoomJob?.cancel()
                         val target = if (scale > 1.01f) 1f else DOUBLE_TAP_SCALE
                         val fromScale = scale
                         val fromPan = pan
                         pull = Offset.Zero
-                        scope.launch {
+                        zoomJob = scope.launch {
                             animate(0f, 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { value, _ ->
                                 scale = fromScale + (target - fromScale) * value
                                 pan = fromPan * (1 - value)
@@ -174,6 +167,7 @@ private fun AvatarViewerContent(imageId: String, username: String, onClose: () -
                             moved += delta.getDistance()
                             if (fingers > 1 || zoom != 1f) {
                                 // Щипок: приближаем, смахивание отменяется.
+                                zoomJob?.cancel()
                                 pinched = true
                                 pull = Offset.Zero
                                 scale = (scale * zoom).coerceIn(1f, MAX_SCALE)
@@ -195,6 +189,15 @@ private fun AvatarViewerContent(imageId: String, username: String, onClose: () -
                             if (abs(pull.y) > 120.dp.toPx()) close() else springBack()
                         }
                     }
+                }
+                .graphicsLayer {
+                    val grow = 0.35f + 0.65f * appear.value
+                    val zoom = grow * scale * (1 - pullProgress * 0.2f)
+                    scaleX = zoom
+                    scaleY = zoom
+                    translationX = pan.x + pull.x
+                    translationY = pan.y + pull.y
+                    alpha = appear.value.coerceIn(0f, 1f)
                 }
         ) {
             // Пока грузится чёткая, под ней — маленькая аватарка из кэша профиля,

@@ -89,18 +89,16 @@ enum class FullBodyLevel(val title: String) {
 object FullBodyCalculator {
     const val WEEK_COUNT = 12
 
-    private var cacheKey: Any? = null
-    private var cacheValue: WorkoutPlan? = null
+    @Volatile private var cache: Pair<List<Any>, WorkoutPlan>? = null
 
     fun generate(input: ProgramInput, level: FullBodyLevel): WorkoutPlan {
         val key = listOf(input, level)
-        cacheValue?.let { if (cacheKey == key) return it }
+        cache?.let { if (it.first == key) return it.second }
         val plan = WorkoutPlan(
             weeks = (1..WEEK_COUNT).map { week(it, input, level) },
             isPeaking = false
         )
-        cacheKey = key
-        cacheValue = plan
+        cache = key to plan
         return plan
     }
 

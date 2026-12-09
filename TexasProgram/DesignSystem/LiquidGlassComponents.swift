@@ -239,7 +239,7 @@ struct SlideToConfirmView: View {
                             }
                         }
                         .onEnded { value in
-                            guard !isConfirmed else { return }
+                            guard !isConfirmed, maxDrag > 0 else { return }
                             if dragOffset >= maxDrag * 0.75 {
                                 withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
                                     dragOffset = maxDrag

@@ -50,13 +50,13 @@ struct SetEntrySheet: View {
     }
 
     private var reps: Int? {
-        guard let value = Int(repsText.trimmingCharacters(in: .whitespaces)), value > 0 else { return nil }
+        guard let value = Int(repsText.trimmingCharacters(in: .whitespaces)), value > 0, value <= 999 else { return nil }
         return value
     }
 
     private var weight: Double? {
         let cleaned = weightText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        guard let value = Double(cleaned), value.isFinite, value >= 0 else { return nil }
+        guard let value = Double(cleaned), value.isFinite, value >= 0, value <= 1000 else { return nil }
         return value
     }
 

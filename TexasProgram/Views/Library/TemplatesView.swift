@@ -25,6 +25,7 @@ struct TemplatesView: View {
     @State private var loading = false
     @State private var communityError: String?
     @State private var deleting: WorkoutTemplate?
+    @State private var searchTask: Task<Void, Never>?
 
     struct EditorTarget: Identifiable {
         let id = UUID()
@@ -86,7 +87,12 @@ struct TemplatesView: View {
             .task(id: tab) { if tab == .community { await loadCommunity() } }
             .onChange(of: query) { _, _ in
                 guard tab == .community else { return }
-                Task { await loadCommunity() }
+                searchTask?.cancel()
+                searchTask = Task {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    guard !Task.isCancelled else { return }
+                    await loadCommunity()
+                }
             }
             .navigationScreen(item: $preview) { target in
                 TemplatePreviewView(
@@ -277,11 +283,15 @@ struct TemplatesView: View {
         guard SocialService.shared.token != nil else { return }
         loading = true
         defer { loading = false }
+        let q = query
         do {
-            community = try await SocialService.shared.communityPrograms(query: query)
+            let result = try await SocialService.shared.communityPrograms(query: q)
+            guard !Task.isCancelled else { return }
+            community = result
             communityError = nil
         } catch is CancellationError {
         } catch {
+            guard !Task.isCancelled else { return }
             communityError = (error as? SocialError)?.message ?? "Не удалось загрузить"
         }
     }

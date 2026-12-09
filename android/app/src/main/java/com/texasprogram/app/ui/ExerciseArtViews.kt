@@ -97,7 +97,7 @@ fun ExerciseArtDialog(name: String, onDismiss: () -> Unit) {
             loading = false
         }
     }
-    val hasCustom = remember(ExerciseArt.revision) { ExerciseArt.hasCustomImage(context, name) }
+    val hasCustom = remember(name, ExerciseArt.revision) { ExerciseArt.hasCustomImage(context, name) }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(

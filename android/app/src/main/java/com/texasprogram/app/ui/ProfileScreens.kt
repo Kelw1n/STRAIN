@@ -188,6 +188,7 @@ fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onS
                     programs = programs,
                     posts = posts,
                     loadingPosts = loadingPosts,
+                    nextCursor = next,
                     postsError = postsError,
                     navigator = navigator,
                     contentPadding = contentPadding,
@@ -246,7 +247,7 @@ fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onS
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, L("Я тренируюсь в STRAIN — найди меня: @${me.username}"))
                         }
-                        context.startActivity(Intent.createChooser(intent, null))
+                        runCatching { context.startActivity(Intent.createChooser(intent, null)) }
                     }
                 }
                 RoundIcon(Icons.Filled.Settings, "Настройки", onSettings)
@@ -308,6 +309,7 @@ fun UserProfileScreen(username: String, navigator: SocialNavigator, contentPaddi
                 programs = current.programs,
                 posts = posts,
                 loadingPosts = loading,
+                nextCursor = next,
                 postsError = null,
                 navigator = navigator,
                 contentPadding = contentPadding,
@@ -375,12 +377,14 @@ fun UserProfileScreen(username: String, navigator: SocialNavigator, contentPaddi
             }
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Theme.ink) }
         }
-        Box(
-            Modifier
-                .align(Alignment.TopStart)
-                .padding(top = contentPadding.calculateTopPadding(), start = 16.dp)
-        ) {
-            RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") { navigator.pop() }
+        if (error == null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = contentPadding.calculateTopPadding(), start = 16.dp)
+            ) {
+                RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") { navigator.pop() }
+            }
         }
     }
 }
@@ -395,6 +399,7 @@ fun ProfileContent(
     programs: List<SocialProgramDay>,
     posts: List<SocialPost>,
     loadingPosts: Boolean,
+    nextCursor: String? = null,
     postsError: String?,
     navigator: SocialNavigator,
     contentPadding: PaddingValues,
@@ -501,7 +506,9 @@ fun ProfileContent(
                     )
                     HorizontalDivider(color = Theme.ink.copy(alpha = 0.07f))
                 }
-                if (post.id == posts.lastOrNull()?.id) LaunchedEffect(post.id) { onLoadMore() }
+                if (post.id == posts.lastOrNull()?.id && !loadingPosts && nextCursor != null) {
+                    LaunchedEffect(posts.lastOrNull()?.id, nextCursor) { onLoadMore() }
+                }
             }
             if (loadingPosts && posts.isEmpty()) {
                 item(key = "postsLoading") {
@@ -924,6 +931,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                         error = null
                         scope.launch {
                             try {
+                                val selectingPreset = coverPreset != null && coverPreset != me?.coverPreset
                                 SocialService.update(
                                     SocialService.ProfilePatch(
                                         username = name.takeIf { it != me?.username },
@@ -933,6 +941,8 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                                         showBody = showBody,
                                         featuredBadges = featuredBadges,
                                         profileAccent = profileAccent,
+                                        cover = if (selectingPreset) "" else null,
+                                        coverMotion = if (selectingPreset) "" else null,
                                         coverPreset = coverPreset,
                                         clearCoverPreset = coverPreset == null && me?.coverPreset != null,
                                         badgePositions = badgePositions.filterKeys { it in featuredBadges },
@@ -1179,12 +1189,16 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
+                    if (saving) return@TextButton
+                    saving = true
                     scope.launch {
                         try {
                             SocialService.deleteAccount()
                             navigator.pop()
                         } catch (e: SocialException) {
                             error = e.message
+                        } finally {
+                            saving = false
                         }
                     }
                 }) { Text("Удалить", color = Theme.record) }

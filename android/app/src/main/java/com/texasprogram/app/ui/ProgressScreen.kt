@@ -335,20 +335,13 @@ private fun LinkRow(
 
 /// Русский счёт: одна запись, две записи, пять записей.
 private fun countText(count: Int, one: String, few: String, many: String): String {
-    if (count <= 0) return "пока пусто"
-    val last = count % 10
-    val hundred = count % 100
-    return when {
-        hundred in 11..14 -> "$count $many"
-        last == 1 -> "$count $one"
-        last in 2..4 -> "$count $few"
-        else -> "$count $many"
-    }
+    if (count <= 0) return L("пока пусто")
+    return "$count ${com.texasprogram.app.service.RuPlural.word(count, one, few, many)}"
 }
 
 @Composable
 private fun WeeklyMuscleSetsCard(profile: ProgramProfile, modifier: Modifier = Modifier) {
-    val rows = remember(profile.completionLog, profile.setLog, profile.customExercises) {
+    val rows = remember(profile.completionLog, profile.setLog, profile.customExercises, profile.planEdits, profile.pastExerciseNames) {
         WeeklyMuscleVolume.calculate(profile)
     }
     val total = rows.sumOf { it.sets }

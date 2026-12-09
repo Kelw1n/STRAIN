@@ -13,6 +13,7 @@ struct StreakCalendarSheet: View {
         let streak = profile.calendarStreak()
         let today = calendar.startOfDay(for: Date())
         let done = Set(profile.completionLog.map { calendar.startOfDay(for: $0.date) })
+        let frozenWeeks = profile.allFrozenWeekKeys(now: today, calendar: calendar)
         let trainingWeekdays = Set(profile.weekdays)
         let isCurrentMonth = calendar.isDate(month, equalTo: today, toGranularity: .month)
 
@@ -59,6 +60,7 @@ struct StreakCalendarSheet: View {
                                 isToday: day == today,
                                 isPast: day < today,
                                 isDone: done.contains(day),
+                                isFrozen: frozenWeeks.contains(ProgramProfile.weekKey(for: day, calendar: calendar)),
                                 isTrainingDay: trainingWeekdays.contains(calendar.component(.weekday, from: day)),
                                 calendar: calendar
                             )
@@ -71,6 +73,18 @@ struct StreakCalendarSheet: View {
             .transition(.opacity)
 
             Spacer(minLength: 0)
+
+            if !frozenWeeks.isEmpty {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Color.blue.opacity(0.28))
+                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.blue.opacity(0.65), lineWidth: 1))
+                        .frame(width: 14, height: 14)
+                    Text(L("Неделя заморожена паузой — серия сохранена"))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.ink.opacity(0.7))
+                }
+            }
 
             Text(L("Неделя засчитана, если в ней была хотя бы одна тренировка. Начатая неделя серию не обрывает: у тебя есть время до воскресенья."))
                 .font(.footnote)
@@ -168,6 +182,7 @@ private struct DayCell: View {
     let isToday: Bool
     let isPast: Bool
     let isDone: Bool
+    let isFrozen: Bool
     let isTrainingDay: Bool
     let calendar: Calendar
 
@@ -200,6 +215,10 @@ private struct DayCell: View {
             Circle().fill(Theme.accent)
         } else if isToday {
             Circle().strokeBorder(Theme.accent, lineWidth: 2.5)
+        } else if isFrozen {
+            Circle()
+                .fill(Color.blue.opacity(0.18))
+                .overlay(Circle().strokeBorder(Color.blue.opacity(0.45), lineWidth: 1.2))
         } else if isPast {
             Circle().fill(Color.ink.opacity(0.12))
         } else if isTrainingDay {

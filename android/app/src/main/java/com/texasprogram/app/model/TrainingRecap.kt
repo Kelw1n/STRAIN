@@ -43,7 +43,7 @@ data class TrainingRecap(
         data class Year(val year: Int) : Period
 
         val id: String get() = when (this) {
-            is Month -> "%04d-%02d".format(year, month)
+            is Month -> String.format(java.util.Locale.US, "%04d-%02d", year, month)
             is Year -> "$year"
         }
 
@@ -132,6 +132,12 @@ data class TrainingRecap(
         /// упражнение, поэтому прошлые циклы программы тоже попадают в итоги.
         fun build(profile: ProgramProfile, period: Period): TrainingRecap {
             val names = mutableMapOf<String, String>()
+            profile.pastExerciseNames?.let { names.putAll(it) }
+            for (edit in profile.planEdits) {
+                if ((edit.kind == PlanEditKind.ADD || edit.kind == PlanEditKind.REPLACE) && edit.name.isNotBlank()) {
+                    names[edit.id] = edit.name
+                }
+            }
             profile.historyWeeks.forEach { week ->
                 week.days.forEach { day -> day.exercises.forEach { names[it.key] = it.name } }
             }

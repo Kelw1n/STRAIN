@@ -395,6 +395,8 @@ struct DayCustomizeView: View {
             baseline = profile.planEdits
             undoHistory = []
             reviewing = false
+            WidgetBridge.publish(original)
+            SocialService.shared.scheduleSync(from: original)
         } catch {
             original.planEdits = previous
             reviewing = false
@@ -416,6 +418,8 @@ struct DayCustomizeView: View {
             profile.planEdits = previous
             baseline = previous
             savedUndo = nil
+            WidgetBridge.publish(original)
+            SocialService.shared.scheduleSync(from: original)
         } catch {
             original.planEdits = current
             saveError = error.localizedDescription
@@ -489,7 +493,7 @@ struct DayCustomizeView: View {
 
     private func weightText(of exercise: ExercisePrescription) -> String {
         guard case .kilograms(let value) = exercise.load else { return "" }
-        return WeightFormat.kilogramsPrecise(value).replacingOccurrences(of: " кг", with: "")
+        return WeightFormat.plain(value)
     }
 
     private func subtitle(of exercise: ExercisePrescription) -> String {

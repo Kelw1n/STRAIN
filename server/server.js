@@ -18,11 +18,12 @@ app.use(cors());
 // фото и голосовые идут отдельно, без JSON. Мегабайта хватает с запасом,
 // а 16 МБ для /v2/ai/generate разбирается только после проверки аккаунта.
 const json1mb = express.json({ limit: '1mb' });
-app.use((req, res, next) => (
-    req.path === '/v2/ai/generate' || (req.path === '/v2/me/backup' && req.method === 'PUT')
+app.use((req, res, next) => {
+    const path = req.path.toLowerCase().replace(/\/+$/, '');
+    return path === '/v2/ai/generate' || (path === '/v2/me/backup' && req.method === 'PUT')
         ? next()
-        : json1mb(req, res, next)
-));
+        : json1mb(req, res, next);
+});
 
 // -----------------------------------------------------------------------------
 // Health Check

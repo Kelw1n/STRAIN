@@ -176,11 +176,17 @@ val ProgramProfile.cycleFeelHint: CycleFeelHint?
     }
 
 private fun ProgramProfile.cycleRatio(lift: MainLift): Double {
+    val plan = if (deloadWeek != null) copy(deloadWeek = null).workoutPlan else workoutPlan
+    if (lift == MainLift.BENCH && programKind == TrainingProgramKind.UPPER_LOWER) {
+        val first = benchWave.firstOrNull()?.topWeight
+        val last = benchWave.lastOrNull()?.topWeight
+        if (first != null && last != null && first > 0) return last / first
+    }
+    val names = if (lift == MainLift.SQUAT) listOf("Приседания", "Приседания со штангой") else listOf(lift.title)
     fun heaviest(week: WorkoutWeekPlan?): Double? = week?.days?.flatMap { it.exercises }
-        ?.filter { it.name == lift.title }
+        ?.filter { it.name in names }
         ?.mapNotNull { (it.load as? LoadPrescription.Kilograms)?.value }
         ?.maxOrNull()
-    val plan = workoutPlan
     val first = heaviest(plan.weeks.firstOrNull()) ?: return 1.0
     val last = heaviest(plan.weeks.lastOrNull()) ?: return 1.0
     return if (first > 0) last / first else 1.0

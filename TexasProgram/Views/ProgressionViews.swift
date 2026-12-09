@@ -108,7 +108,9 @@ enum ProgressionText {
 
     /// «Октябрь: 5 тренировок · до бронзы 3».
     static func month(_ count: Int, next: Progression.MonthTier?, now: Date = Date()) -> String {
-        let month = Progression.monthNames[Calendar.current.component(.month, from: now)]
+        let cal = ProgramProfile.gregorianCalendar()
+        let idx = cal.component(.month, from: now)
+        let month = Progression.monthNames.indices.contains(idx) ? Progression.monthNames[idx] : ""
         if L10n.isEnglish {
             let done = "\(L(month)): \(count) \(count == 1 ? "workout" : "workouts")"
             guard let next else { return done + " · gold earned" }

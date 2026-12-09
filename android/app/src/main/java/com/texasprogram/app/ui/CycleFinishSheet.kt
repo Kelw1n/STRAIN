@@ -125,13 +125,13 @@ private fun Stat(value: String, caption: String, modifier: Modifier = Modifier) 
 fun CycleFinishSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, initialFeel: CycleFeel? = null, onDismiss: () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = rememberHapticEngine()
-    val recap = remember { profile.cycleRecap }
-    val hint = remember { profile.cycleFeelHint }
-    var feel by remember { mutableStateOf(initialFeel) }
-    var editing by remember { mutableStateOf<CustomProgram?>(null) }
-    var manual by remember { mutableStateOf(false) }
-    var confirmRepeat by remember { mutableStateOf(false) }
-    val next = remember(feel) { feel?.let { profile.nextCycleStart(it) } }
+    val recap = remember(profile) { profile.cycleRecap }
+    val hint = remember(profile) { profile.cycleFeelHint }
+    var feel by remember(profile.id, initialFeel) { mutableStateOf(initialFeel) }
+    var editing by remember(profile.id) { mutableStateOf<CustomProgram?>(null) }
+    var manual by remember(profile.id) { mutableStateOf(false) }
+    var confirmRepeat by remember(profile.id) { mutableStateOf(false) }
+    val next = remember(profile, feel) { feel?.let { profile.nextCycleStart(it) } }
     val isCustom = profile.programKind == TrainingProgramKind.CUSTOM
     val nextNumber = profile.cycleNumber + 1
 

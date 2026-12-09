@@ -88,8 +88,12 @@ fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, 
     val haptics = rememberHapticEngine()
     var opened by remember { mutableStateOf<Boolean?>(null) }
     var version by remember { mutableStateOf(0) }
-    val review = remember(profile.id, profile.completionLog, version) {
-        Coach.needsReview(CoachHistory.read(CoachHistory.directory(context.filesDir), profile.id), profile)
+    var review by remember { mutableStateOf(false) }
+    LaunchedEffect(profile.id, profile.completionLog, version) {
+        val currentProfile = profile
+        review = withContext(Dispatchers.IO) {
+            Coach.needsReview(CoachHistory.read(CoachHistory.directory(context.filesDir), currentProfile.id), currentProfile)
+        }
     }
     Column(
         modifier
@@ -160,7 +164,10 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
     var previousLastID by remember { mutableStateOf<String?>(null) }
     val openedAt = remember { System.currentTimeMillis() }
 
-    fun save() = CoachHistory.write(directory, profile.id, messages.toList())
+    fun save() {
+        val snapshot = messages.toList()
+        scope.launch(Dispatchers.IO) { CoachHistory.write(directory, profile.id, snapshot) }
+    }
 
     fun ask(raw: String, review: String? = null, retry: Boolean = false) {
         val question = raw.trim()
@@ -173,7 +180,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
         }
         error = null
         lastQuestion = question
-        if (!retry) {
+        if (!retry || messages.lastOrNull()?.isUser != true) {
             lastReview = review
             messages.add(CoachMessage(role = "user", text = question, reviewWeek = review))
             save()
@@ -301,8 +308,11 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
                                     return@pressable
                                 }
                                 messages.clear()
-                                CoachHistory.delete(directory, profile.id)
+                                error = null
+                                lastQuestion = null
+                                lastReview = null
                                 confirmClear = false
+                                scope.launch(Dispatchers.IO) { CoachHistory.delete(directory, profile.id) }
                             }
                             .padding(vertical = 8.dp)
                     )

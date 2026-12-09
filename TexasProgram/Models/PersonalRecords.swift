@@ -125,7 +125,7 @@ enum PersonalRecords {
     /// Название по идентификатору упражнения: у программы он и есть название,
     /// у своих и добавленных — случайный, его ищем в правках и своей программе.
     static func names(for profile: ProgramProfile) -> [String: String] {
-        var map: [String: String] = [:]
+        var map: [String: String] = profile.pastExerciseNames ?? [:]
         for edit in profile.planEdits where edit.kind == .add || edit.kind == .replace {
             map[edit.id] = edit.name
         }
@@ -141,6 +141,6 @@ enum PersonalRecords {
     }
 
     private static func isGenerated(_ id: String) -> Bool {
-        id.hasPrefix("custom-") || id.hasPrefix("own-")
+        id.hasPrefix("custom-") || id.hasPrefix("own-") || id.hasPrefix("tx-") || id.hasPrefix("cat-")
     }
 }

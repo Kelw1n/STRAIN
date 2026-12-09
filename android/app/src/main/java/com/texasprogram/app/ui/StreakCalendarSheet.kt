@@ -92,7 +92,10 @@ fun StreakCalendarSheet(profile: ProgramProfile, today: LocalDate, onDismiss: ()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptics = rememberHapticEngine()
     var month by remember { mutableStateOf(today.withDayOfMonth(1)) }
-    val streak = remember(profile.completionLog, today) { profile.calendarStreak(today) }
+    val streak = remember(profile.completionLog, profile.frozenWeeks, profile.pauseStartEpochDay, today) {
+        profile.calendarStreak(today)
+    }
+    val frozen = remember(profile.frozenWeeks, profile.pauseStartEpochDay, today) { profile.allFrozenWeekKeys(today) }
     val done = remember(profile.completionLog) { profile.completionLog.map { LocalDate.ofEpochDay(it.epochDay) }.toSet() }
     val trainingWeekdays = remember(profile.weekdays) { profile.weekdays.toSet() }
     val isCurrentMonth = month.year == today.year && month.monthValue == today.monthValue
@@ -156,7 +159,18 @@ fun StreakCalendarSheet(profile: ProgramProfile, today: LocalDate, onDismiss: ()
                         }
                     }
                     calendarWeeks(shown).forEach { week ->
-                        Row(Modifier.fillMaxWidth()) {
+                        val weekFrozen = RuDate.mondayOf(week.first()).toString() in frozen
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (weekFrozen) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(Theme.accent.copy(alpha = 0.08f))
+                                    } else Modifier
+                                )
+                        ) {
                             week.forEach { day ->
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                     DayCell(

@@ -361,7 +361,7 @@ struct MotionAvatarViewer: View {
     var body: some View {
         NavigationStack {
             GeometryReader { proxy in
-                AvatarView(imageId: poster, username: username, size: min(proxy.size.width - 32, 400))
+                AvatarView(imageId: poster, username: username, size: max(1, min(proxy.size.width - 32, 400)))
                     .overlay { ProfileMotionLayer(id: motion).clipShape(Circle()) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

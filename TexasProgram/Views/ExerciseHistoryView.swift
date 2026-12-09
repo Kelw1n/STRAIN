@@ -184,11 +184,7 @@ private struct ExerciseHistoryContent: View {
     }
 
     private func workoutWord(_ count: Int) -> String {
-        let last = count % 10, hundred = count % 100
-        if hundred >= 11 && hundred <= 14 { return "тренировок" }
-        if last == 1 { return "тренировку" }
-        if last >= 2 && last <= 4 { return "тренировки" }
-        return "тренировок"
+        RuPlural.word(count, "тренировку", "тренировки", "тренировок")
     }
 }
 
@@ -307,10 +303,6 @@ struct ExerciseHistoryList: View {
     }
 
     private func workoutWord(_ count: Int) -> String {
-        let last = count % 10, hundred = count % 100
-        if hundred >= 11 && hundred <= 14 { return "тренировок" }
-        if last == 1 { return "тренировка" }
-        if last >= 2 && last <= 4 { return "тренировки" }
-        return "тренировок"
+        RuPlural.word(count, "тренировка", "тренировки", "тренировок")
     }
 }

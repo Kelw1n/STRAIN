@@ -14,6 +14,7 @@ struct FoodEntrySheet: View {
 
     @State private var saveFailed = false
     @State private var saved = false
+    @State private var filled = false
     @State private var name = ""
     @State private var grams = 0.0
     @State private var kcal = 0.0
@@ -132,8 +133,18 @@ struct FoodEntrySheet: View {
     }
 
     private func fill() {
+        guard !filled else { return }
+        filled = true
         guard let original else { return }
-        use(original)
+        name = original.name
+        grams = original.grams ?? 0
+        // Калории заполняем, только если они заметно отличаются от формулы по Б/Ж/У,
+        // иначе правка белка/жира/углеводов заблокировалась бы старыми калориями.
+        let estimated = Nutrients.kcal(protein: original.nutrients.protein, fat: original.nutrients.fat, carbs: original.nutrients.carbs)
+        kcal = abs(original.nutrients.kcal - estimated) > 15 ? original.nutrients.kcal : 0
+        protein = original.nutrients.protein
+        fat = original.nutrients.fat
+        carbs = original.nutrients.carbs
     }
 
     private func use(_ entry: FoodEntry) {

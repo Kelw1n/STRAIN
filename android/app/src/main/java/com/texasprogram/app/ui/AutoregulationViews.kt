@@ -127,8 +127,8 @@ fun WorkoutNoteCard(
     modifier: Modifier = Modifier,
     onUpdate: (ProgramProfile) -> Unit
 ) {
-    // Ключ по дню: при переходе на другую тренировку поле перечитывается.
-    var text by remember(week, day) { mutableStateOf(profile.note(week, day)) }
+    // Ключ по профилю и дню: при переключении профиля или тренировочного дня поле перечитывается.
+    var text by remember(profile.id, week, day) { mutableStateOf(profile.note(week, day)) }
 
     CardView(modifier) {
         SectionLabel("Заметка")

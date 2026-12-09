@@ -142,6 +142,7 @@ struct BodyWeightScreen: View {
                             .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.pressable)
+                    .disabled(isSyncingHealth)
                     .accessibilityLabel(L("Взять вес из «Здоровья»"))
                 }
 
@@ -391,6 +392,7 @@ struct BodyWeightScreen: View {
                     measurementField("Бедро, см", text: $thighInput)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(L("Обхваты тела"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -410,6 +412,10 @@ struct BodyWeightScreen: View {
                     }
                     .font(.body.weight(.bold))
                     .disabled([waistInput, chestInput, bicepsInput, thighInput].allSatisfy { parseCm($0) == nil })
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(L("Готово")) { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
                 }
             }
         }
@@ -453,13 +459,14 @@ struct BodyWeightScreen: View {
     }
 
     private func syncHealth() {
+        guard !isSyncingHealth else { return }
         Task {
             isSyncingHealth = true
+            defer { isSyncingHealth = false }
             _ = await HealthKitService.shared.requestAuthorization()
             if let weight = await HealthKitService.shared.fetchLatestBodyWeight() {
                 withAnimation(Motion.snappy) { input = WeightFormat.plain((weight * 10).rounded() / 10) }
             }
-            isSyncingHealth = false
         }
     }
 }

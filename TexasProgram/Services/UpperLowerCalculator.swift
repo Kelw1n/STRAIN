@@ -26,6 +26,11 @@ struct UpperLowerCalculator {
     private static let planMemo = PlanMemo<UpperLowerInput, WorkoutPlan>()
     private static let waveMemo = PlanMemo<UpperLowerInput, [BenchSessionPlan]>()
 
+    static func clearMemo() {
+        planMemo.clear()
+        waveMemo.clear()
+    }
+
     /// Полная волна из 14 жимовых тренировок с посчитанными весами.
     static func benchWave(input: UpperLowerInput) -> [BenchSessionPlan] {
         waveMemo.resolve(input) { buildWave(input: $0) }

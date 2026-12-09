@@ -380,7 +380,11 @@ internal fun ChallengeDetailSheet(id: String, onDismiss: () -> Unit) {
                         )
                     }
                     NutritionButton("Поделиться", icon = Icons.Filled.Share, primary = false) {
-                        WorkoutShareCard.share(context, ChallengeShareCard.render(challenge), "Поделиться итогом", "strain-challenge.png")
+                        scope.launch {
+                            WorkoutShareCard.renderAndShare(context, "Поделиться итогом", "strain-challenge.png") {
+                                ChallengeShareCard.render(challenge)
+                            }
+                        }
                     }
                 }
             }
@@ -666,15 +670,15 @@ fun WeekWinnersSheet(onDismiss: () -> Unit) {
 }
 
 /// «2026-W42» → «12 окт. – 18 окт.».
-internal fun weekRange(key: String): String {
+internal fun weekRange(key: String): String = runCatching {
     val parts = key.split("-W")
-    val year = parts.getOrNull(0)?.toIntOrNull() ?: return key
-    val week = parts.getOrNull(1)?.toIntOrNull() ?: return key
+    val year = parts.getOrNull(0)?.toIntOrNull() ?: return@runCatching key
+    val week = parts.getOrNull(1)?.toIntOrNull() ?: return@runCatching key
     val monday = LocalDate.of(year, 1, 4)
         .with(IsoFields.WEEK_OF_WEEK_BASED_YEAR, week.toLong())
         .let { RuDate.mondayOf(it) }
-    return "${RuDate.shortDayMonth(monday)} – ${RuDate.shortDayMonth(monday.plusDays(6))}"
-}
+    "${RuDate.shortDayMonth(monday)} – ${RuDate.shortDayMonth(monday.plusDays(6))}"
+}.getOrDefault(key)
 
 // MARK: - Карточка для сторис
 

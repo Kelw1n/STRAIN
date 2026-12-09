@@ -17,12 +17,21 @@ object ProgramCalculator {
         if (value.isNaN() || value.isInfinite()) return 0.0
         val scaled = value / 2.5
         val rounded = if (scaled >= 0) floor(scaled + 0.5) else ceil(scaled - 0.5)
-        return rounded * 2.5
+        return maxOf(0.0, rounded * 2.5)
     }
 
-    fun generate(input: ProgramInput): WorkoutPlan = generateWeeks(input, peaking = false)
+    @Volatile private var baseCache: Pair<ProgramInput, WorkoutPlan>? = null
+    @Volatile private var peakCache: Pair<ProgramInput, WorkoutPlan>? = null
 
-    fun generatePeaking(input: ProgramInput): WorkoutPlan = generateWeeks(input, peaking = true)
+    fun generate(input: ProgramInput): WorkoutPlan {
+        baseCache?.let { if (it.first == input) return it.second }
+        return generateWeeks(input, peaking = false).also { baseCache = input to it }
+    }
+
+    fun generatePeaking(input: ProgramInput): WorkoutPlan {
+        peakCache?.let { if (it.first == input) return it.second }
+        return generateWeeks(input, peaking = true).also { peakCache = input to it }
+    }
 
     private fun generateWeeks(input: ProgramInput, peaking: Boolean): WorkoutPlan {
         val count = if (peaking) (if (input.level == TrainingLevel.BEGINNER) 3 else 4) else 12

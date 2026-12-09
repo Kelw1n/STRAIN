@@ -2,14 +2,18 @@ import Foundation
 
 struct ProgramCalculator {
     static func roundToPlate(_ value: Double) -> Double {
-        guard value.isFinite else { return 0 }
+        guard value.isFinite, value > 0 else { return 0 }
         let scaled = value / 2.5
-        let rounded = scaled >= 0 ? floor(scaled + 0.5) : ceil(scaled - 0.5)
-        return rounded * 2.5
+        return floor(scaled + 0.5) * 2.5
     }
 
     private static let baseMemo = PlanMemo<ProgramInput, WorkoutPlan>()
     private static let peakMemo = PlanMemo<ProgramInput, WorkoutPlan>()
+
+    static func clearMemo() {
+        baseMemo.clear()
+        peakMemo.clear()
+    }
 
     static func generate(input: ProgramInput) -> WorkoutPlan {
         baseMemo.resolve(input) { generateWeeks(input: $0, peaking: false) }

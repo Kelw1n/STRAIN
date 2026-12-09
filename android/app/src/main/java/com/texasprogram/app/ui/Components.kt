@@ -524,6 +524,7 @@ fun WeightStepper(
     text: String,
     modifier: Modifier = Modifier,
     step: Double = 2.5,
+    unit: String? = "кг",
     onTextChange: (String) -> Unit
 ) {
     val current = parseTrainingNumber(text) ?: 0.0
@@ -566,8 +567,10 @@ fun WeightStepper(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.width(52.dp)
             )
-            Spacer(Modifier.width(4.dp))
-            Text("кг", color = Theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (!unit.isNullOrBlank()) {
+                Spacer(Modifier.width(4.dp))
+                Text(unit, color = Theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Spacer(Modifier.width(8.dp))
         StepCircle("+") { apply(step) }

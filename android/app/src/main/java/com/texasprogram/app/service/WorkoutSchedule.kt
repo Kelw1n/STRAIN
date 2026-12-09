@@ -147,12 +147,13 @@ object WorkoutScheduler {
         }
 
         val trainedToday = profile.lastCompletionDate() == today
+        val occupiedToday = trainedToday || profile.skippedOn(today) || profile.isDeferredToday(today)
         val todayIsTrainingDay = weekdays.contains(RuDate.weekdayOf(today))
 
         val entries = ArrayList<ScheduledWorkout>(pending.size)
         if (weekdays.isNotEmpty()) {
-            // Если сегодня уже отметились, очередь начинается с завтра.
-            var cursor = if (trainedToday) today.plusDays(1) else today
+            // Если сегодня уже отметились или пропустили/перенесли тренировку, очередь начинается с завтра.
+            var cursor = if (occupiedToday) today.plusDays(1) else today
             var index = 0
             var guard = 0
             val limit = pending.size * 7 + 14
@@ -185,7 +186,8 @@ object WorkoutScheduler {
         val weekdays = profile.weekdays.toSet()
         if (weekdays.isEmpty()) return today
         val trainedToday = profile.lastCompletionDate() == today
-        var cursor = if (trainedToday) today.plusDays(1) else today
+        val occupiedToday = trainedToday || profile.skippedOn(today) || profile.isDeferredToday(today)
+        var cursor = if (occupiedToday) today.plusDays(1) else today
         repeat(14) {
             if (weekdays.contains(RuDate.weekdayOf(cursor))) return cursor
             cursor = cursor.plusDays(1)
@@ -215,8 +217,9 @@ object WorkoutScheduler {
         for (dayNumber in dayNumbers) {
             val weekday = profile.weekday(dayNumber)
             var cursor = nextOccurrence(weekday, today)
-            // Сегодня уже отметились — этот слот занят, следующий такой день через неделю.
-            if (trainedToday && weekday == todayWeekday) cursor = cursor.plusWeeks(1)
+            val occupiedToday = trainedToday || profile.skippedDayOn(dayNumber, today) || profile.isDeferredToday(today)
+            // Сегодня уже отметились или перенесли/пропустили — этот слот занят, следующий такой день через неделю.
+            if (occupiedToday && weekday == todayWeekday) cursor = cursor.plusWeeks(1)
 
             for (week in plan.weeks) {
                 val day = week.days.firstOrNull { it.number == dayNumber } ?: continue
@@ -258,7 +261,7 @@ object WorkoutScheduler {
 
     /// Ближайшая дата с нужным днём недели, начиная с указанной.
     fun nextOccurrence(weekday: Int, from: LocalDate): LocalDate {
-        val delta = ((weekday - RuDate.weekdayOf(from)) + 7) % 7
+        val delta = (((weekday - RuDate.weekdayOf(from)) % 7) + 7) % 7
         return from.plusDays(delta.toLong())
     }
 }

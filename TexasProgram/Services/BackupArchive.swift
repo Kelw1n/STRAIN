@@ -77,9 +77,11 @@ struct ProfileSnapshot: Codable, Equatable, Sendable {
     var goalStartEpochDay: Int?
     var goalMonths: Int?
     var pauseStart: Date? = nil
+    var pauseStartEpochDay: Int? = nil
     var pauseReason: String? = nil
     var frozenWeeks: [String]? = nil
     var deloadWeek: Int? = nil
+    var deferredEpochDay: Int? = nil
 }
 
 /// Отчёт авторегуляции в копии. iOS хранит дату полем `date`, Android — номером
@@ -309,9 +311,9 @@ enum BackupService {
             bodyMeasurements: (profile.bodyMeasurements ?? []).isEmpty ? nil : (profile.bodyMeasurements ?? []).map {
                 BodyMeasurementSnapshot(
                     date: String(format: "%04d-%02d-%02d",
-                                 Calendar.current.component(.year, from: $0.date),
-                                 Calendar.current.component(.month, from: $0.date),
-                                 Calendar.current.component(.day, from: $0.date)),
+                                 local.component(.year, from: $0.date),
+                                 local.component(.month, from: $0.date),
+                                 local.component(.day, from: $0.date)),
                     waist: $0.waist, chest: $0.chest, biceps: $0.biceps, thigh: $0.thigh
                 )
             },
@@ -333,9 +335,11 @@ enum BackupService {
             goalStartEpochDay: profile.goalStart.map(epochDay),
             goalMonths: profile.goalMonths == 0 ? nil : profile.goalMonths,
             pauseStart: profile.pauseStart,
+            pauseStartEpochDay: profile.pauseStart.map(epochDay),
             pauseReason: profile.pauseReasonRaw,
             frozenWeeks: profile.frozenWeeks,
-            deloadWeek: profile.deloadWeek
+            deloadWeek: profile.deloadWeek,
+            deferredEpochDay: profile.deferredUntil.map(epochDay)
         )
     }
 
@@ -430,13 +434,11 @@ enum BackupService {
             edit.order = edit.order?.map(BackupEnum.exerciseKey)
             return edit
         }
-        if let progress = snapshot.setProgress {
-            result.setProgress = Dictionary(progress.map { (BackupEnum.exerciseKey($0.key), $0.value) }, uniquingKeysWith: max)
-        }
+        result.setProgress = Dictionary((snapshot.setProgress ?? [:]).map { (BackupEnum.exerciseKey($0.key), $0.value) }, uniquingKeysWith: max)
         result.setLog = Dictionary((snapshot.setLog ?? [:]).map { (BackupEnum.exerciseKey($0.key), $0.value) }, uniquingKeysWith: { $1 })
         result.skipped = (snapshot.skipped ?? []).map {
             SkippedWorkout(id: $0.id ?? UUID().uuidString, week: $0.week, day: $0.day, isPeaking: $0.isPeaking ?? false,
-                           date: $0.date ?? $0.epochDay.map(date) ?? .now, holdsProgression: $0.holdsProgression,
+                           date: $0.epochDay.map(date) ?? $0.date ?? .now, holdsProgression: $0.holdsProgression,
                            cycleNumber: $0.cycleNumber, reason: SkipReason.fromAny($0.reason))
         }
         result.keepScreenOn = snapshot.keepScreenOn ?? true
@@ -448,11 +450,13 @@ enum BackupService {
         result.euthanasiaInput = snapshot.euthanasiaInput
         result.autoregulationEnabled = snapshot.autoregulationEnabled ?? false
         result.liftReports = (snapshot.liftReports ?? []).map {
-            LiftReport(key: $0.key, lift: $0.lift, outcome: $0.outcome, date: $0.date ?? $0.epochDay.map(date) ?? .now)
+            LiftReport(key: $0.key, lift: $0.lift, outcome: $0.outcome, date: $0.epochDay.map(date) ?? $0.date ?? .now)
         }
         result.workoutNotes = snapshot.workoutNotes ?? [:]
         result.exerciseNotes = (snapshot.exerciseNotes ?? [:]).isEmpty ? nil : snapshot.exerciseNotes
-        result.pastExerciseNames = snapshot.pastExerciseNames
+        result.pastExerciseNames = snapshot.pastExerciseNames.map {
+            Dictionary($0.map { (BackupEnum.exerciseKey($0.key), $0.value) }, uniquingKeysWith: { _, newer in newer })
+        }
         result.bodyWeightLog = snapshot.bodyWeightLog ?? []
         let isoFormatter = ISO8601DateFormatter()
         let restoredMeasurements: [BodyMeasurementEntry] = (snapshot.bodyMeasurements ?? []).compactMap { item in
@@ -483,10 +487,11 @@ enum BackupService {
         result.trainingTimes = snapshot.trainingTimes ?? [:]
         result.goalStart = snapshot.goalStartEpochDay.map { BackupService.date($0) }
         result.goalMonths = snapshot.goalMonths ?? 0
-        result.pauseStart = snapshot.pauseStart
+        result.pauseStart = snapshot.pauseStartEpochDay.map { BackupService.date($0) } ?? snapshot.pauseStart
         result.pauseReasonRaw = SkipReason.fromAny(snapshot.pauseReason)?.rawValue
         result.frozenWeeks = snapshot.frozenWeeks
         result.deloadWeek = snapshot.deloadWeek
+        result.deferredUntil = snapshot.deferredEpochDay.map { BackupService.date($0) }
     }
 
     // MARK: - Даты

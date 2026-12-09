@@ -14,6 +14,7 @@ import com.texasprogram.app.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /// Периодические фоновые уведомления о новых сообщениях и приглашениях в STRAIN
 /// без Google Play Services / Firebase.
@@ -53,6 +54,10 @@ object SocialNotifier {
         }
     }
 
+    fun resetCounts(context: Context) {
+        prefs(context).edit().putInt(KEY_MESSAGES, 0).putInt(KEY_INVITES, 0).apply()
+    }
+
     fun cancel(context: Context) {
         val app = context.applicationContext
         val manager = app.getSystemService(AlarmManager::class.java) ?: return
@@ -77,11 +82,9 @@ object SocialNotifier {
         val prevMessages = store.getInt(KEY_MESSAGES, 0)
         val prevInvites = store.getInt(KEY_INVITES, 0)
 
-        if (badges.messages == 0) {
-            store.edit().putInt(KEY_MESSAGES, 0).apply()
-        } else if (badges.messages > prevMessages) {
+        if (badges.messages != prevMessages) {
             store.edit().putInt(KEY_MESSAGES, badges.messages).apply()
-            if (background) {
+            if (badges.messages > prevMessages && background) {
                 notify(
                     app,
                     id = 4101,
@@ -91,11 +94,9 @@ object SocialNotifier {
             }
         }
 
-        if (badges.invites == 0) {
-            store.edit().putInt(KEY_INVITES, 0).apply()
-        } else if (badges.invites > prevInvites) {
+        if (badges.invites != prevInvites) {
             store.edit().putInt(KEY_INVITES, badges.invites).apply()
-            if (background) {
+            if (badges.invites > prevInvites && background) {
                 notify(
                     app,
                     id = 4102,
@@ -139,7 +140,7 @@ class SocialPollReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                SocialNotifier.checkAndNotify(app, background = true)
+                withTimeoutOrNull(8_000) { SocialNotifier.checkAndNotify(app, background = true) }
             } finally {
                 pending.finish()
             }

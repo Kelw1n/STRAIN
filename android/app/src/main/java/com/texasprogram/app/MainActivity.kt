@@ -130,6 +130,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     /// Самая высокая частота экрана при том же разрешении. Без этой просьбы часть
@@ -356,15 +357,19 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        backupMessage = try {
-            val nutrition = NutritionStore.directory(context)
-            val bytes = BackupService.export(store.profiles, SocialService.token, store.active?.id) { id ->
-                NutritionStore.readDiary(nutrition, id)
-            }.toByteArray()
-            requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
-            "Копия сохранена"
-        } catch (e: Exception) {
-            "Не удалось сохранить копию"
+        scope.launch {
+            backupMessage = withContext(Dispatchers.IO) {
+                try {
+                    val nutrition = NutritionStore.directory(context)
+                    val bytes = BackupService.export(store.profiles, SocialService.token, store.active?.id) { id ->
+                        NutritionStore.readDiary(nutrition, id)
+                    }.toByteArray()
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                    "Копия сохранена"
+                } catch (_: Exception) {
+                    "Не удалось сохранить копию"
+                }
+            }
         }
     }
 
@@ -372,11 +377,16 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        backupMessage = try {
-            requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(CSVExport.bytes(store.profiles)) }
-            "Таблица сохранена"
-        } catch (e: Exception) {
-            "Не удалось собрать таблицу"
+        scope.launch {
+            backupMessage = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = CSVExport.bytes(store.profiles)
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                    "Таблица сохранена"
+                } catch (_: Exception) {
+                    "Не удалось собрать таблицу"
+                }
+            }
         }
     }
 
@@ -408,12 +418,12 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     LaunchedEffect(Unit) {
         snapshotFlow { WorkoutSessionManager.liveStatus }.collect { SocialService.reportLive(it) }
     }
-    LaunchedEffect(profile.id, profile.completionLog, profile.bodyWeightLog, profile.challengeAwards, profile.workoutTemplates, SocialService.token) {
+    LaunchedEffect(profile, SocialService.token) {
         SocialService.scheduleSync(profile)
     }
     // Счёт в челленджах — после каждой тренировки и при запуске; опыт за места
     // дописывается к свежему профилю, без повторов.
-    LaunchedEffect(profile.id, profile.completionLog, SocialService.isSignedIn) {
+    LaunchedEffect(profile.id, profile.completionLog, SocialService.token) {
         ChallengeStore.sync(profile) { awards ->
             store.update(profile.id) { current ->
                 current.copy(challengeAwards = current.challengeAwards + awards.filter { award -> current.challengeAwards.none { it.id == award.id } })
@@ -610,11 +620,12 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                             syncProfileInBackground()
                         },
                         onToggleSet = { workout, exercise, dot ->
-                            val adds = profile.willAddSet(workout.week, workout.day.number, exercise, dot)
+                            val latest = store.active ?: profile
+                            val adds = latest.willAddSet(workout.week, workout.day.number, exercise, dot)
                             store.updateActive { it.toggleSet(workout.week, workout.day.number, exercise, dot) }
                             if (adds) {
                                 val updated = store.active
-                                if (updated != null && updated.allSetsDone(workout)) {
+                                if (updated != null && !updated.isCompleted(workout.week, workout.day.number) && updated.allSetsDone(workout)) {
                                     timer.stop()
                                     store.updateActive { it.toggleCompleted(workout.week, workout.day.number, scheduledBench = workout.benchSession) }
                                     syncProfileInBackground()
@@ -624,7 +635,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                                     val weightStr = if (weightVal != null) "${com.texasprogram.app.model.formatWeight(weightVal)} кг" else ""
                                     val details = if (weightStr.isNotEmpty()) "$weightStr × ${exercise.reps}" else "${exercise.reps} повт."
                                     timer.start(
-                                        seconds = profile.defaultRestSeconds.toLong(),
+                                        seconds = latest.defaultRestSeconds.toLong(),
                                         exerciseName = exercise.name,
                                         setDetails = details,
                                         completedSets = completedCount,
@@ -679,7 +690,6 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                         onOpenGuide = { showGuide = true },
                         contentPadding = screenPadding(bottomExtra = 32.dp)
                     )
-                    CloseButton(Modifier.align(Alignment.TopEnd)) { showSettings = false }
                 }
             }
         }
@@ -750,18 +760,25 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                                 syncProfileInBackground()
                             },
                             onToggleSet = { exercise, dot ->
-                                val adds = profile.willAddSet(week, dayNumber, exercise, dot)
+                                val latest = store.active ?: profile
+                                val adds = latest.willAddSet(week, dayNumber, exercise, dot)
                                 store.updateActive { it.toggleSet(week, dayNumber, exercise, dot) }
                                 if (adds) {
                                     // С названием и подходами — как на «Главном»: в шторке
                                     // и на карточке отдыха видно, после чего отдыхаешь.
                                     val updated = store.active
-                                    timer.start(
-                                        seconds = profile.defaultRestSeconds.toLong(),
-                                        exerciseName = exercise.name,
-                                        completedSets = updated?.completedSets(week, dayNumber, exercise) ?: 0,
-                                        totalSets = exercise.sets
-                                    )
+                                    if (updated != null && scheduled != null && !updated.isCompleted(week, dayNumber) && updated.allSetsDone(scheduled)) {
+                                        timer.stop()
+                                        store.updateActive { it.toggleCompleted(week, dayNumber, scheduledBench = scheduled.benchSession) }
+                                        syncProfileInBackground()
+                                    } else {
+                                        timer.start(
+                                            seconds = latest.defaultRestSeconds.toLong(),
+                                            exerciseName = exercise.name,
+                                            completedSets = updated?.completedSets(week, dayNumber, exercise) ?: 0,
+                                            totalSets = exercise.sets
+                                        )
+                                    }
                                 }
                             },
                             onOpenBench = openBench,
@@ -983,7 +1000,9 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         profile.scheduleMode,
         profile.trainingTimes,
         profile.reminderOffsets,
-        profile.pauseStartEpochDay
+        profile.pauseStartEpochDay,
+        profile.skipped,
+        profile.deferredEpochDay
     ) {
         ReminderScheduler.reschedule(context, profile)
         // Напоминания о добавках — по дневнику этого профиля.

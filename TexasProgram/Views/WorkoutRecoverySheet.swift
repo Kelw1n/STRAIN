@@ -100,7 +100,9 @@ struct WorkoutRecoverySheet: View {
             // 1. Сдвинуть на следующий день (очередь)
             Button {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                profile.scheduleMode = .queue
+                profile.deferTodayWorkout()
+                WidgetBridge.publish(profile)
+                SocialService.shared.scheduleSync(from: profile)
                 dismiss()
             } label: {
                 actionRow(
@@ -133,6 +135,9 @@ struct WorkoutRecoverySheet: View {
                         holdsProgression: holdWeights,
                         reason: reason
                     )
+                    ReminderScheduler.reschedule(for: profile)
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
                     dismiss()
                 } label: {
                     actionRow(
@@ -150,6 +155,8 @@ struct WorkoutRecoverySheet: View {
             Button {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 profile.startPause(reason: reason)
+                WidgetBridge.publish(profile)
+                SocialService.shared.scheduleSync(from: profile)
                 dismiss()
             } label: {
                 actionRow(
@@ -175,6 +182,8 @@ struct WorkoutRecoverySheet: View {
                     set: { enabled in
                         UISelectionFeedbackGenerator().selectionChanged()
                         profile.toggleDeloadWeek(enabled, week: workout.week)
+                        WidgetBridge.publish(profile)
+                        SocialService.shared.scheduleSync(from: profile)
                     }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {

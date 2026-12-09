@@ -4,12 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.exifinterface.media.ExifInterface
 import com.texasprogram.app.R
 import java.io.File
 
@@ -129,9 +133,9 @@ object ExerciseArt {
         val key = cacheKey(name)
         cache.get(key)?.let { return it }
         val custom = customFile(context, name)
-        val bitmap = if (custom.exists()) {
+        val bitmap = (if (custom.exists()) {
             BitmapFactory.decodeFile(custom.path)
-        } else {
+        } else null) ?: run {
             val id = drawables[key(name)] ?: drawables.getValue("generic")
             cache.get("res:$id") ?: BitmapFactory.decodeResource(context.resources, id)?.let { decoded ->
                 val cleaned = stripLightBackdrop(decoded)
@@ -177,27 +181,60 @@ object ExerciseArt {
     /// Сохраняет свою картинку квадратом 480×480: больше на экране не нужно,
     /// а полноразмерное фото весило бы мегабайты. Вызывать не в главном потоке.
     fun setCustomImage(context: Context, name: String, uri: Uri): Boolean {
-        val source = runCatching {
+        val decoded = runCatching {
             // Сначала размеры, потом декодирование с уменьшением — не тянем в память 12 Мп.
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
             var sample = 1
             while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 480) sample *= 2
             context.contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
             }
         }.getOrNull() ?: return false
+        val exif = runCatching { context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) } }.getOrNull()
+        val rotation = exif?.rotationDegrees?.toFloat() ?: 0f
+        val flipped = exif?.isFlipped == true
+        val source = if (rotation != 0f || flipped) {
+            val matrix = Matrix().apply {
+                if (flipped) postScale(-1f, 1f)
+                if (rotation != 0f) postRotate(rotation)
+            }
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        } else decoded
         val square = squareThumbnail(source, 480)
         val file = customFile(context, name)
         file.parentFile?.mkdirs()
-        val ok = runCatching { file.outputStream().use { square.compress(Bitmap.CompressFormat.JPEG, 85, it) } }.isSuccess
-        if (ok) revision++
+        val temp = File.createTempFile("ex_", ".tmp", file.parentFile)
+        val ok = runCatching {
+            temp.outputStream().use { square.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            try {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }.isSuccess
+        temp.delete()
+        if (ok) bumpRevision()
         return ok
     }
 
     fun removeCustomImage(context: Context, name: String) {
         runCatching { customFile(context, name).delete() }
-        revision++
+        bumpRevision()
+    }
+
+    private fun bumpRevision() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            revision++
+        } else {
+            Handler(Looper.getMainLooper()).post { revision++ }
+        }
     }
 
     fun squareThumbnail(source: Bitmap, side: Int): Bitmap {

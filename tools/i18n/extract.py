@@ -9,6 +9,18 @@ import glob, json, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CYR = re.compile('[А-Яа-яЁё]')
 
+def skip_block_comment(text, i):
+    depth, n = 1, len(text)
+    i += 2
+    while i < n and depth > 0:
+        if text.startswith('/*', i):
+            depth += 1; i += 2
+        elif text.startswith('*/', i):
+            depth -= 1; i += 2
+        else:
+            i += 1
+    return i
+
 def scan(text, lang):
     """Строковые литералы файла: (шаблон, [выражения подстановок])."""
     out = []
@@ -18,7 +30,7 @@ def scan(text, lang):
         if text.startswith('//', i):
             j = text.find('\n', i); i = n if j < 0 else j; continue
         if text.startswith('/*', i):
-            j = text.find('*/', i + 2); i = n if j < 0 else j + 2; continue
+            i = skip_block_comment(text, i); continue
         if c == "'" and lang == 'kt':  # символ: 'a', '\n'
             j = i + 1
             while j < n and text[j] != "'":
@@ -45,7 +57,7 @@ def read(text, i, lang, triple):
             return ''.join(parts), exprs, i + 1
         if not triple and c == '\n':
             return ''.join(parts), exprs, i + 1
-        if c == '\\':
+        if c == '\\' and not (triple and lang == 'kt'):
             nxt = text[i + 1] if i + 1 < n else ''
             if lang == 'swift' and nxt == '(':
                 expr, i = balanced(text, i + 2, '(', ')', lang)
@@ -53,8 +65,9 @@ def read(text, i, lang, triple):
             esc = {'n': '\n', 't': '\t', '"': '"', '\\': '\\', "'": "'", '$': '$', '0': '\0', 'r': '\r'}
             if nxt == 'u' and lang == 'swift' and text[i + 2:i + 3] == '{':
                 j = text.find('}', i)
-                parts.append(chr(int(text[i + 3:j], 16))); i = j + 1; continue
-            if nxt == 'u' and lang == 'kt':
+                if j > i + 2:
+                    parts.append(chr(int(text[i + 3:j], 16))); i = j + 1; continue
+            if nxt == 'u' and lang == 'kt' and i + 6 <= n and re.fullmatch(r'[0-9a-fA-F]{4}', text[i + 2:i + 6]):
                 parts.append(chr(int(text[i + 2:i + 6], 16))); i += 6; continue
             parts.append(esc.get(nxt, nxt)); i += 2; continue
         if lang == 'kt' and c == '$':

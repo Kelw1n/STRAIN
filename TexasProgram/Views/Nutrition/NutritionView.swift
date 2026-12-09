@@ -18,6 +18,7 @@ struct NutritionView: View {
     @State private var addingManually = false
     @State private var showingGuide = false
     @State private var showingKey = false
+    @State private var hasAI = GeminiKeychain.load() != nil
     @State private var weightInput = ""
     @FocusState private var typingWeight: Bool
 
@@ -65,7 +66,7 @@ struct NutritionView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingKey = true } label: {
-                        Image(systemName: GeminiKeychain.load() == nil ? "key" : "key.fill")
+                        Image(systemName: hasAI ? "key.fill" : "key")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.9))
                             .frame(width: 36, height: 36)
@@ -87,6 +88,7 @@ struct NutritionView: View {
             Button(L("Закрыть"), role: .cancel) {}
         }
         .onAppear {
+            hasAI = GeminiKeychain.load() != nil
             store.open(profile.profileID)
             let today = calendar.startOfDay(for: Date())
             if day > today { day = today }
@@ -126,7 +128,9 @@ struct NutritionView: View {
             FoodEntrySheet(original: nil, day: day, recent: store.recentFoods(), onSave: { store.add([$0]) })
         }
 
-        .edgeBackSheet(isPresented: $showingKey) { GeminiKeySheet() }
+        .edgeBackSheet(isPresented: $showingKey, onDismiss: {
+            hasAI = GeminiKeychain.load() != nil
+        }) { GeminiKeySheet() }
     }
 
     // MARK: - Этап метода

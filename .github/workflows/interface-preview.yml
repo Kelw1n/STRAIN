@@ -62,7 +62,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcode="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+          xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$xcode" ]; then
+            xcode="$(ls -d /Applications/Xcode_16*.app | sort -V | tail -n 1)"
+          fi
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
       - name: Use separate preview identifiers

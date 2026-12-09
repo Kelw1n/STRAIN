@@ -103,7 +103,9 @@ jobs:
 
       - name: Check signature
         run: |
+          set -euo pipefail
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify android/app/build/outputs/apk/release/app-release.apk
           "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -E "certificate SHA-256|DN" || true
 
       - name: Upload APK
@@ -144,13 +146,19 @@ jobs:
                 history: ([{versionCode: $code, versionName: $name, notes: $notes, date: $date}]
                           + ($old | map(select(.versionCode < $code))))[:30]}' previous.json > version.json
           cat version.json
-          gh release delete android-latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create android-latest STRAIN.apk version.json \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "STRAIN для Android $STRAIN_VERSION_NAME" \
-            --notes "Открой на Android-телефоне и нажми STRAIN.apk. Если телефон спросит — разреши установку из этого источника. Дальше приложение обновляется само. Что нового: $NOTES"
+          RELEASE_NOTES="Открой на Android-телефоне и нажми STRAIN.apk. Если телефон спросит — разреши установку из этого источника. Дальше приложение обновляется само. Что нового: $NOTES"
+          if gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload android-latest STRAIN.apk version.json --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit android-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "STRAIN для Android $STRAIN_VERSION_NAME" --notes "$RELEASE_NOTES"
+          else
+            gh release create android-latest STRAIN.apk version.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "STRAIN для Android $STRAIN_VERSION_NAME" \
+              --notes "$RELEASE_NOTES"
+          fi
           echo "Прямая ссылка: https://github.com/$GITHUB_REPOSITORY/releases/download/android-latest/STRAIN.apk" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test report

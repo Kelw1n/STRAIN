@@ -136,10 +136,11 @@ enum AchievementCalculator {
     static func progress(for profile: ProgramProfile, now: Date = Date()) -> [AchievementProgress] {
         let bodyWeight = profile.latestBodyWeight
         // История всех движений — одним проходом: дальше медали только читают её.
-        let history = profile.historyByName()
+        let history = profile.allCyclesHistoryByName()
         let squat = best(history.points, names: squatNames, floor: profile.squat5RM)
         let bench = best(history.points, names: benchNames, floor: profile.bench5RM)
         let deadlift = best(history.points, names: deadliftNames, floor: profile.deadlift5RM)
+        let frozen = profile.allFrozenWeekKeys(now: now)
 
         func ratio(_ lift: Double) -> Double {
             guard let bodyWeight, bodyWeight > 0 else { return 0 }
@@ -152,7 +153,7 @@ enum AchievementCalculator {
             case .path: value = Double(profile.completionLog.count)
             case .iron: value = profile.setLog.values.reduce(0) { $0 + $1.tonnage }
             case .records: value = Double(recordCount(names: history.names, points: history.points))
-            case .streak: value = Double(bestWeekStreak(profile.completionLog.map(\.date)))
+            case .streak: value = Double(bestWeekStreak(profile.completionLog.map(\.date), frozenWeekKeys: frozen))
             case .bench: value = ratio(bench)
             case .squat: value = ratio(squat)
             case .deadlift: value = ratio(deadlift)
@@ -215,22 +216,37 @@ enum AchievementCalculator {
         return count
     }
 
-    /// Самая длинная серия календарных недель (пн–вс), в каждой из которых была тренировка.
-    static func bestWeekStreak(_ dates: [Date], calendar base: Calendar = .current) -> Int {
-        var calendar = base
+    /// Самая длинная серия календарных недель (пн–вс), в каждой из которых была тренировка (или неделя была заморожена паузой).
+    static func bestWeekStreak(_ dates: [Date], frozenWeekKeys: Set<String> = [], calendar base: Calendar = .current) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = base.timeZone
         calendar.firstWeekday = 2
         calendar.minimumDaysInFirstWeek = 4
         let weeks = Set(dates.compactMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start })
-        let sorted = weeks.sorted()
+        guard let earliest = weeks.min(), let latest = weeks.max() else { return 0 }
+        var frozenStarts: Set<Date> = []
+        if !frozenWeekKeys.isEmpty {
+            var cur: Date? = earliest
+            var guardCount = 0
+            while let c = cur, c <= latest, guardCount < 1000 {
+                guardCount += 1
+                if frozenWeekKeys.contains(ProgramProfile.weekKey(for: c, calendar: calendar)), !weeks.contains(c) {
+                    frozenStarts.insert(c)
+                }
+                cur = calendar.date(byAdding: .weekOfYear, value: 1, to: c)
+            }
+        }
+        let sorted = weeks.union(frozenStarts).sorted()
         var best = 0
         var run = 0
         var previous: Date?
         for week in sorted {
+            let trained = weeks.contains(week)
             if let previous, let expected = calendar.date(byAdding: .weekOfYear, value: 1, to: previous),
                calendar.isDate(expected, inSameDayAs: week) {
-                run += 1
+                if trained { run += 1 }
             } else {
-                run = 1
+                run = trained ? 1 : 0
             }
             best = max(best, run)
             previous = week
@@ -349,7 +365,7 @@ enum WeeklyStatsBuilder {
             workouts: thisWeek.count,
             volumeKg: (volume * 10).rounded() / 10,
             records: records,
-            streakWeeks: currentStreak(log.map(\.date), now: now, calendar: calendar),
+            streakWeeks: profile.calendarStreak(now: now, calendar: calendar).weeks,
             level: Progression.level(forXP: experience).level,
             xp: experience
         )
@@ -357,17 +373,27 @@ enum WeeklyStatsBuilder {
 
     /// Недели подряд с тренировкой, считая эту. Эта ещё пустая — серия
     /// не прервана, пока не кончилась: считаем с прошлой.
-    static func currentStreak(_ dates: [Date], now: Date = Date(), calendar: Calendar = WeeklyStatsBuilder.calendar) -> Int {
+    static func currentStreak(_ dates: [Date], frozenWeekKeys: Set<String> = [], now: Date = Date(), calendar: Calendar = WeeklyStatsBuilder.calendar) -> Int {
         let weeks = Set(dates.filter { calendar.compare($0, to: now, toGranularity: .day) != .orderedDescending }
             .compactMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start })
         guard var cursor = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return 0 }
-        if !weeks.contains(cursor) {
+        if !weeks.contains(cursor), !frozenWeekKeys.contains(ProgramProfile.weekKey(for: cursor, calendar: calendar)) {
             guard let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) else { return 0 }
             cursor = previous
         }
+        let earliest = weeks.min()
         var count = 0
-        while weeks.contains(cursor) {
-            count += 1
+        var frozenRun = 0
+        while frozenRun < 260 {
+            if weeks.contains(cursor) {
+                count += 1
+                frozenRun = 0
+            } else if frozenWeekKeys.contains(ProgramProfile.weekKey(for: cursor, calendar: calendar)) {
+                if let earliest, cursor < earliest { break }
+                frozenRun += 1
+            } else {
+                break
+            }
             guard let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) else { break }
             cursor = previous
         }
@@ -459,13 +485,13 @@ enum Progression {
 
     static func xp(for profile: ProgramProfile, excluding key: String? = nil) -> Int {
         let log = key.map { excluded in profile.completionLog.filter { $0.key != excluded } } ?? profile.completionLog
-        return xp(log: log, sets: profile.setLog, weeklyGoal: weeklyGoal(for: profile))
+        return xp(log: log, sets: profile.setLog, weeklyGoal: weeklyGoal(for: profile), frozenWeekKeys: profile.allFrozenWeekKeys())
             + profile.challengeAwards.reduce(0) { $0 + $1.xp }
     }
 
     /// Опыт по истории. Порядок тренировок — по дню, при равенстве — по ключу,
     /// чтобы рекорды считались одинаково на любом телефоне.
-    static func xp(log: [CompletionRecord], sets: [String: SetEntry], weeklyGoal: Int, calendar: Calendar = WeeklyStatsBuilder.calendar) -> Int {
+    static func xp(log: [CompletionRecord], sets: [String: SetEntry], weeklyGoal: Int, frozenWeekKeys: Set<String> = [], calendar: Calendar = WeeklyStatsBuilder.calendar) -> Int {
         let workouts = orderedWorkouts(log, calendar: calendar)
         guard !workouts.isEmpty else { return 0 }
 
@@ -508,8 +534,9 @@ enum Progression {
         var run = 0
         var previous: Date?
         for week in weekXP.keys.sorted() {
-            if let previous, let expected = calendar.date(byAdding: .weekOfYear, value: 1, to: previous),
-               calendar.isDate(expected, inSameDayAs: week) {
+            if let previous,
+               let expected = calendar.date(byAdding: .weekOfYear, value: 1, to: previous),
+               calendar.isDate(expected, inSameDayAs: week) || bridgedByFrozen(from: previous, to: week, frozenWeekKeys: frozenWeekKeys, calendar: calendar) {
                 run += 1
             } else {
                 run = 1
@@ -521,6 +548,18 @@ enum Progression {
             total += points * (10 + min(run - 1, maxStreakSteps)) / 10
         }
         return total
+    }
+
+    private static func bridgedByFrozen(from previous: Date, to current: Date, frozenWeekKeys: Set<String>, calendar: Calendar) -> Bool {
+        guard !frozenWeekKeys.isEmpty else { return false }
+        var cur = calendar.date(byAdding: .weekOfYear, value: 1, to: previous)
+        var steps = 0
+        while let c = cur, c < current, steps < 260 {
+            if !frozenWeekKeys.contains(ProgramProfile.weekKey(for: c, calendar: calendar)) { return false }
+            cur = calendar.date(byAdding: .weekOfYear, value: 1, to: c)
+            steps += 1
+        }
+        return true
     }
 
     private struct Workout {
@@ -574,7 +613,10 @@ enum Progression {
         let tier: MonthTier
 
         var id: String { "\(year)-\(month)" }
-        var title: String { "\(L(Progression.monthNames[month])) \(year)" }
+        var title: String {
+            let name = Progression.monthNames.indices.contains(month) ? Progression.monthNames[month] : ""
+            return "\(L(name)) \(year)"
+        }
     }
 
     static let monthNames = ["", "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",

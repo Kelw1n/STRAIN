@@ -99,9 +99,12 @@ object SocialService {
     private const val PREFS = "social"
 
     private lateinit var appContext: Context
+    @Volatile private var initialized = false
+    private val initLock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var syncJob: Job? = null
     private var badgePositionSave: Job? = null
+    private var autoBackupJob: Job? = null
 
     val json = Json {
         ignoreUnknownKeys = true
@@ -112,7 +115,7 @@ object SocialService {
 
     var token by mutableStateOf<String?>(null)
         private set
-    private var accountGeneration = 0L
+    @Volatile private var accountGeneration = 0L
     var me by mutableStateOf<SocialUser?>(null)
         private set
     /// Посты в очереди на отправку — их видно в ленте до того, как они уйдут.
@@ -172,23 +175,27 @@ object SocialService {
     val isPreviewBuild: Boolean get() = ::appContext.isInitialized && appContext.packageName == "com.texasprogram.app.preview"
 
     fun init(context: Context) {
-        if (::appContext.isInitialized) return
-        appContext = context.applicationContext
-        token = prefs().getString("token", null)
-        sharesLive = prefs().getBoolean("share_live", true)
-        autoCloudBackupEnabled = prefs().getBoolean("social_auto_cloud_backup", true)
-        lastCloudBackupAt = prefs().getLong("social_last_cloud_backup_at", 0L)
-        reloadPostQueue()
-        pendingMessages = ChatOutboxStore.loadAll()
-        // Связь вернулась — неотправленное уходит само.
-        runCatching {
-            appContext.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
-                object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) {
-                        scope.launch { flushOutbox() }
+        if (initialized) return
+        synchronized(initLock) {
+            if (initialized) return
+            appContext = context.applicationContext
+            token = prefs().getString("token", null)
+            sharesLive = prefs().getBoolean("share_live", true)
+            autoCloudBackupEnabled = prefs().getBoolean("social_auto_cloud_backup", true)
+            lastCloudBackupAt = prefs().getLong("social_last_cloud_backup_at", 0L)
+            reloadPostQueue()
+            pendingMessages = ChatOutboxStore.loadAll()
+            // Связь вернулась — неотправленное уходит само.
+            runCatching {
+                appContext.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
+                    object : ConnectivityManager.NetworkCallback() {
+                        override fun onAvailable(network: Network) {
+                            scope.launch { flushOutbox() }
+                        }
                     }
-                }
-            )
+                )
+            }
+            initialized = true
         }
     }
 
@@ -213,7 +220,8 @@ object SocialService {
     ): String {
         val generation = accountGeneration
         if (requiresAuth && useToken != token) throw CancellationException("Account changed")
-        val attempts = if (method == "GET") 3 else 1
+        val attempts = if (method == "GET" && !background) 3 else 1
+        val timeoutMs = if (background) 4_000 else 75_000
         val result = withContext(Dispatchers.IO) {
             if (requiresAuth && useToken == null) throw SocialException("Сначала создай профиль STRAIN во вкладке «Профиль».", 401)
             val payload = body?.toByteArray(Charsets.UTF_8) ?: bytes
@@ -227,9 +235,9 @@ object SocialService {
                 }
                 try {
                     connection.requestMethod = method
-                    // Спящий бесплатный сервер просыпается до минуты.
-                    connection.connectTimeout = 75_000
-                    connection.readTimeout = 75_000
+                    // Спящий бесплатный сервер просыпается до минуты; для фонового опроса лимит короткий.
+                    connection.connectTimeout = timeoutMs
+                    connection.readTimeout = timeoutMs
                     connection.setRequestProperty("Accept", "application/json")
                     if (background) connection.setRequestProperty("X-Background-Poll", "1")
                     useToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
@@ -333,6 +341,7 @@ object SocialService {
             accountGeneration++
             syncJob?.cancel()
             liveJob?.cancel()
+            autoBackupJob?.cancel()
             me = null
             unreadMessages = 0
             unseenActivity = 0
@@ -345,6 +354,9 @@ object SocialService {
             pendingMessages.forEach { ChatOutboxStore.remove(it.clientId) }
             pendingMessages = emptyList()
             pendingFailures = emptyMap()
+            saveLastCloudBackupAt(0L)
+            ChallengeStore.clear()
+            if (initialized) SocialNotifier.resetCounts(appContext)
         }
         token = value
         outboxError = null
@@ -568,15 +580,16 @@ object SocialService {
         if (::appContext.isInitialized) prefs().edit().putLong("social_last_cloud_backup_at", ts).apply()
     }
 
-    suspend fun uploadCloudBackup(rawJson: String): CloudBackupMeta {
-        val meta = decode<CloudBackupMeta>(call("PUT", "/me/backup", body = rawJson, requiresAuth = true))
-        meta.updatedAt?.toLong()?.let(::saveLastCloudBackupAt)
+    suspend fun uploadCloudBackup(rawJson: String, useToken: String? = token): CloudBackupMeta {
+        val meta = decode<CloudBackupMeta>(call("PUT", "/me/backup", body = rawJson, requiresAuth = true, useToken = useToken))
+        if (token == useToken) meta.updatedAt?.toLong()?.let(::saveLastCloudBackupAt)
         return meta
     }
 
     suspend fun fetchCloudBackupMeta(): CloudBackupMeta {
-        val meta = decode<CloudBackupMeta>(call("GET", "/me/backup?meta=1", requiresAuth = true))
-        meta.updatedAt?.toLong()?.let(::saveLastCloudBackupAt)
+        val account = token
+        val meta = decode<CloudBackupMeta>(call("GET", "/me/backup?meta=1", requiresAuth = true, useToken = account))
+        if (token == account) saveLastCloudBackupAt(meta.updatedAt?.toLong() ?: 0L)
         return meta
     }
 
@@ -584,18 +597,21 @@ object SocialService {
         decode(call("GET", "/me/backup", requiresAuth = true))
 
     suspend fun deleteCloudBackup() {
-        call("DELETE", "/me/backup", requiresAuth = true)
-        saveLastCloudBackupAt(0L)
+        val account = token
+        call("DELETE", "/me/backup", requiresAuth = true, useToken = account)
+        if (token == account) saveLastCloudBackupAt(0L)
     }
 
     fun maybeAutoBackup(context: Context, profiles: List<ProgramProfile>, activeProfileId: String?) {
-        if (!::appContext.isInitialized) init(context)
-        if (!isSignedIn || !autoCloudBackupEnabled || profiles.isEmpty() || isPreviewBuild) return
+        if (!initialized) init(context)
+        val account = token ?: return
+        if (!autoCloudBackupEnabled || profiles.isEmpty() || isPreviewBuild) return
         if (profiles.none { it.setLog.isNotEmpty() || it.completionLog.isNotEmpty() }) return
+        if (autoBackupJob?.isActive == true) return
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastCloudBackupAt < 24L * 60 * 60 * 1000) return
         val app = context.applicationContext
-        scope.launch {
+        autoBackupJob = scope.launch {
             runCatching {
                 val raw = withContext(Dispatchers.Default) {
                     val dir = NutritionStore.directory(app)
@@ -606,7 +622,8 @@ object SocialService {
                         nutrition = { id -> NutritionStore.read(dir, id) }
                     )
                 }
-                uploadCloudBackup(raw)
+                if (token != account) return@launch
+                uploadCloudBackup(raw, useToken = account)
             }
         }
     }
@@ -1215,11 +1232,16 @@ object SocialService {
 
         fun update(draft: SocialPostDraft) {
             val dir = folder(draft.clientId)
+            val target = File(dir, "draft.json")
             val temp = File(dir, "draft.json.tmp")
             try {
                 temp.writeText(json.encodeToString(draft))
-                Files.move(temp.toPath(), File(dir, "draft.json").toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                try {
+                    Files.move(temp.toPath(), target.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
             } finally {
                 temp.delete()
             }

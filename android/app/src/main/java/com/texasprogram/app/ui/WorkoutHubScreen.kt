@@ -297,39 +297,48 @@ fun WorkoutHubScreen(
         )
     }
     if (showingResumeDialog) {
-        AlertDialog(
-            onDismissRequest = { showingResumeDialog = false },
-            containerColor = Theme.dialog,
-            title = { Text("Возвращение к тренировкам", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "После болезни или перерыва можно начать эту неделю с весами легче на 20%, чтобы мягко втянуться.",
-                    color = Theme.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showingResumeDialog = false
-                    onUpdateProfile(profile.endPause(withDeload = true))
-                }) {
-                    Text("Разгрузка −20%", color = Theme.accent, fontWeight = FontWeight.Bold)
+        ResumePauseDialog(profile, onUpdateProfile) { showingResumeDialog = false }
+    }
+}
+
+@Composable
+internal fun ResumePauseDialog(
+    profile: ProgramProfile,
+    onUpdateProfile: (ProgramProfile) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Theme.dialog,
+        title = { Text("Возвращение к тренировкам", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                "После болезни или перерыва можно начать эту неделю с весами легче на 20%, чтобы мягко втянуться.",
+                color = Theme.textSecondary
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onUpdateProfile(profile.endPause(withDeload = true))
+            }) {
+                Text("Разгрузка −20%", color = Theme.accent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) {
+                    Text("Отмена", color = Theme.textSecondary)
                 }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { showingResumeDialog = false }) {
-                        Text("Отмена", color = Theme.textSecondary)
-                    }
-                    TextButton(onClick = {
-                        showingResumeDialog = false
-                        onUpdateProfile(profile.endPause(withDeload = false))
-                    }) {
-                        Text("Обычные веса", color = Theme.textPrimary, fontWeight = FontWeight.Bold)
-                    }
+                TextButton(onClick = {
+                    onDismiss()
+                    onUpdateProfile(profile.endPause(withDeload = false))
+                }) {
+                    Text("Обычные веса", color = Theme.textPrimary, fontWeight = FontWeight.Bold)
                 }
             }
-        )
-    }
+        }
+    )
 }
 
 private enum class WorkoutHubCard(val key: String, val title: String, val icon: ImageVector) {
@@ -440,7 +449,9 @@ private fun WorkoutHubWidget(
         when (card) {
             WorkoutHubCard.TODAY_PLAN -> Unit
             WorkoutHubCard.STREAK -> {
-                val weeks = remember(profile.completionLog, today) { profile.calendarStreak(today).weeks }
+                val weeks = remember(profile.completionLog, profile.frozenWeeks, profile.pauseStartEpochDay, today) {
+                    profile.calendarStreak(today).weeks
+                }
                 val value = "$weeks ${RuPlural.word(weeks, "неделя", "недели", "недель")}"
                 if (compact) {
                     WorkoutWidgetMetric(value, compact = true)
@@ -667,7 +678,7 @@ private fun TodaysWorkoutPreviewCard(
 }
 
 @Composable
-private fun PausedWorkoutCard(
+internal fun PausedWorkoutCard(
     profile: ProgramProfile,
     enabled: Boolean,
     onResume: () -> Unit

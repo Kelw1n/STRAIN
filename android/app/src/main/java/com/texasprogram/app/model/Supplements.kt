@@ -25,7 +25,7 @@ enum class SupplementSlot(val title: String) {
 /// Время напоминания: часы и минуты по местному времени.
 @Serializable
 data class SupplementReminder(val hour: Int, val minute: Int) {
-    val text: String get() = "%d:%02d".format(hour, minute)
+    val text: String get() = String.format(java.util.Locale.US, "%d:%02d", hour, minute)
 }
 
 /// Одна добавка из списка: креатин, омега-3, витамин D.

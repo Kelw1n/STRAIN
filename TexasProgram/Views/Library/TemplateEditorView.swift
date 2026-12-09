@@ -138,6 +138,7 @@ struct TemplateEditorView: View {
                     Menu {
                         ForEach(RestFormat.options, id: \.self) { seconds in
                             Button {
+                                guard draft.exercises.indices.contains(index) else { return }
                                 draft.exercises[index].restSeconds = seconds
                             } label: {
                                 if seconds == exercise.restSeconds {
@@ -165,7 +166,10 @@ struct TemplateEditorView: View {
                         Button { move(index, by: 1) } label: { Label(L("Ниже"), systemImage: "arrow.down") }
                     }
                     Button(role: .destructive) {
-                        _ = withAnimation(Motion.snappy) { draft.exercises.remove(at: index) }
+                        _ = withAnimation(Motion.snappy) {
+                            guard draft.exercises.indices.contains(index) else { return }
+                            draft.exercises.remove(at: index)
+                        }
                     } label: { Label(L("Убрать упражнение"), systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -192,6 +196,7 @@ struct TemplateEditorView: View {
             }
 
             Button {
+                guard draft.exercises.indices.contains(index) else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 let last = draft.exercises[index].sets.last ?? TemplateSet(weight: 0, reps: 10)
                 withAnimation(Motion.snappy) { draft.exercises[index].sets.append(last) }
@@ -220,7 +225,9 @@ struct TemplateEditorView: View {
             TemplateNumberField(value: weightBinding(exercise, set), placeholder: "—", decimal: true)
             TemplateNumberField(value: repsBinding(exercise, set), placeholder: "0", decimal: false)
             Button {
-                guard draft.exercises[exercise].sets.count > 1 else { return }
+                guard draft.exercises.indices.contains(exercise),
+                      draft.exercises[exercise].sets.indices.contains(set),
+                      draft.exercises[exercise].sets.count > 1 else { return }
                 UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
                 _ = withAnimation(Motion.snappy) { draft.exercises[exercise].sets.remove(at: set) }
             } label: {

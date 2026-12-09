@@ -76,7 +76,7 @@ fun PlanScreen(
     val plan = profile.workoutPlan
     // Открываемся на текущей неделе, а не на первой. Дальше выбор за
     // пользователем, поэтому пересчёта на каждую перерисовку нет.
-    var selectedWeek by remember { mutableIntStateOf(profile.currentWeek) }
+    var selectedWeek by remember(profile.id, profile.programKind, plan.weeks.size) { mutableIntStateOf(profile.currentWeek) }
     val weekListState = rememberLazyListState()
     // Даты берём из расписания: в очереди день недели определяется местом в очереди,
     // а не номером дня в программе.
@@ -117,7 +117,7 @@ fun PlanScreen(
             }
         }
 
-        val week = plan.weeks.firstOrNull { it.number == selectedWeek }
+        val week = plan.weeks.firstOrNull { it.number == selectedWeek } ?: plan.weeks.firstOrNull()
         if (week != null) {
             itemsIndexed(week.days, key = { _, day -> "day-${week.number}-${day.number}" }) { index, day ->
                 DaySummaryCard(

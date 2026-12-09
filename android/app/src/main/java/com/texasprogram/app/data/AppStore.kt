@@ -87,6 +87,9 @@ class AppStore private constructor(val context: Context) {
         val snapshot = profiles
         val active = activeId
         val version = ++revision
+        val toDelete: List<String> = synchronized(pendingDeletes) {
+            if (pendingDeletes.isEmpty()) emptyList() else pendingDeletes.toList().also { pendingDeletes.clear() }
+        }
         writer.execute {
             val saved = runCatching {
                 val serialized = json.encodeToString<List<ProgramProfile>>(snapshot)
@@ -98,18 +101,19 @@ class AppStore private constructor(val context: Context) {
                 if (previous != serialized) editor.putString(KEY_PROFILES_BACKUP, previous ?: serialized)
                 editor.commit().also { success -> if (success) lastSavedProfiles = serialized }
             }.getOrDefault(false)
+            if (saved && toDelete.isNotEmpty()) {
+                for (id in toDelete) {
+                    if (snapshot.none { it.id == id }) {
+                        NutritionStore.delete(NutritionStore.directory(context), id)
+                        com.texasprogram.app.model.CoachHistory.delete(com.texasprogram.app.model.CoachHistory.directory(context.filesDir), id)
+                    }
+                }
+            } else if (!saved && toDelete.isNotEmpty()) {
+                synchronized(pendingDeletes) { pendingDeletes.addAll(toDelete) }
+            }
             main.post {
                 if (version != revision) return@post
                 saveFailed = !saved
-                if (saved && pendingDeletes.isNotEmpty()) {
-                    for (id in pendingDeletes) {
-                        if (profiles.none { it.id == id }) {
-                            NutritionStore.delete(NutritionStore.directory(context), id)
-                            com.texasprogram.app.model.CoachHistory.delete(com.texasprogram.app.model.CoachHistory.directory(context.filesDir), id)
-                        }
-                    }
-                    pendingDeletes.clear()
-                }
             }
         }
     }
@@ -135,7 +139,7 @@ class AppStore private constructor(val context: Context) {
     fun delete(id: String) {
         profiles = profiles.filterNot { it.id == id }
         if (activeId == id) activeId = profiles.firstOrNull()?.id.orEmpty()
-        pendingDeletes.add(id)
+        synchronized(pendingDeletes) { pendingDeletes.add(id) }
         persist()
         // Профилей не осталось: раньше будильник удалённого профиля звенел и дальше.
         if (profiles.isEmpty()) {

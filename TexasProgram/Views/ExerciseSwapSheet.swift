@@ -198,6 +198,8 @@ struct ExerciseSwapSheet: View {
         withAnimation(Motion.snappy) {
             manager.swapExercise(exIdx: index, to: suggestion, scope: scope, profile: profile)
         }
+        WidgetBridge.publish(profile)
+        SocialService.shared.scheduleSync(from: profile)
         dismiss()
     }
 }

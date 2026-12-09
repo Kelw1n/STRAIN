@@ -84,7 +84,7 @@ struct ProfileHeatmapCard: View {
 
     private func grid(cells: [Int], columns: Int) -> some View {
         let step = Self.cell + Self.gap
-        let width = CGFloat(columns) * step - Self.gap
+        let width = max(0, CGFloat(columns) * step - Self.gap)
         let height = Self.monthsHeight + 7 * step - Self.gap
         let labels = monthLabels(count: cells.count, columns: columns)
         return Canvas { context, _ in
@@ -165,7 +165,7 @@ struct ProfileHeatmapCard: View {
 
     /// Подпись месяца над колонкой, с которой он начинается.
     private func monthLabels(count: Int, columns: Int) -> [(column: Int, text: String)] {
-        let calendar = Calendar.current
+        let calendar = ProgramProfile.gregorianCalendar()
         var labels: [(column: Int, text: String)] = []
         var previous: Int?
         for column in 0..<columns {
@@ -174,7 +174,8 @@ struct ProfileHeatmapCard: View {
             let month = calendar.component(.month, from: monday)
             if month != previous {
                 // Первая колонка с обрезком месяца — подпись налезла бы на следующую.
-                if previous != nil || calendar.component(.day, from: monday) <= 7 {
+                if previous != nil || calendar.component(.day, from: monday) <= 7,
+                   Self.monthNames.indices.contains(month - 1) {
                     labels.append((column, Self.monthNames[month - 1]))
                 }
                 previous = month

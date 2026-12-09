@@ -7,7 +7,11 @@ function registerAI(router, { wrap, requireViewer, q, limiter }) {
     const statusLimit = limiter ? limiter(30, 60 * 1000) : () => {};
     const authBeforeJson = (req, res, next) => requireViewer(req)
         .then((me) => { req.viewer = me; next(); })
-        .catch((error) => res.status(error.status || 401).json({ error: error.message || 'Нужно войти в профиль STRAIN' }));
+        .catch((error) => {
+            if (Number.isInteger(error?.status)) return res.status(error.status).json({ error: error.message || 'Нужно войти в профиль STRAIN' });
+            console.error(req.method, req.originalUrl, error);
+            return res.status(500).json({ error: 'Ошибка сервера' });
+        });
     const base = 'https://rusapix.ru/v1';
     let modelCache;
     let geminiModels = [];
@@ -70,13 +74,14 @@ function registerAI(router, { wrap, requireViewer, q, limiter }) {
         const now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
         for (const [id, value] of usage) if (value.day !== day) usage.delete(id);
         const value = usage.get(user) || { day, last: 0 };
-        if (now - value.last < 3000) throw failure(429, 'Лимит ИИ STRAIN: до 60 запросов в сутки. Можно использовать свой ключ.');
+        if (now - value.last < 3000) throw failure(429, 'Подожди пару секунд перед следующим запросом к ИИ.');
         value.last = now; usage.set(user, value);
         const rows = await q(`INSERT INTO ai_usage (user_id, day, requests) VALUES ($1, CURRENT_DATE, 1)
             ON CONFLICT (user_id, day) DO UPDATE SET requests = ai_usage.requests + 1
-            WHERE ai_usage.requests < 60 RETURNING requests`, [user]);
+            WHERE ai_usage.requests < 60 RETURNING day, requests`, [user]);
         if (!rows.length) throw failure(429, 'Дневной лимит ИИ STRAIN исчерпан. Можно использовать свой ключ.');
         value.last = now; usage.set(user, value);
+        return rows[0].day;
     }
     async function slot(signal) {
         if (signal.aborted) throw failure(408, 'Запрос отменён');
@@ -111,29 +116,31 @@ function registerAI(router, { wrap, requireViewer, q, limiter }) {
     }));
     router.post('/ai/generate', authBeforeJson, express.json({ limit: '16mb' }), wrap(async (req, res) => {
         const me = req.viewer || await requireViewer(req);
-        let acquired = false, reserved = false, delivered = false, sentUpstream = false, upstreamFailed = false;
+        let acquired = false, reserved = false, delivered = false, clientClosed = false, reservedDay = null;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 45000);
-        res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+        res.on('close', () => {
+            if (!res.writableEnded) {
+                clientClosed = true;
+                controller.abort();
+            }
+        });
         try {
             const selected = await model();
             const turns = messages(req.body);
             if (waiting.length >= 12) throw failure(429, 'ИИ занят. Попробуй немного позже.');
-            await take(me.id); reserved = true;
+            reservedDay = await take(me.id); reserved = true;
             await slot(controller.signal); acquired = true;
-            sentUpstream = true;
             const response = await fetch(base + '/chat/completions', {
                 method: 'POST', headers: { Authorization: 'Bearer ' + process.env.STRAIN_AI_API_KEY, 'Content-Type': 'application/json' },
                 body: JSON.stringify({ model: selected, messages: turns, temperature: 0.2, max_tokens: Math.min(4096, Math.max(256, Number(req.body?.generationConfig?.maxOutputTokens) || 4096)), stream: false }), signal: controller.signal
             });
             if (!response.ok) {
-                upstreamFailed = true;
                 throw failure(response.status === 429 ? 429 : 503, response.status === 429 ? 'Лимит провайдера ИИ исчерпан. Попробуй позже или выбери свой ключ.' : 'Общий ИИ временно недоступен. Попробуй позже или выбери свой ключ.');
             }
             const reply = await response.json();
-            const text = reply.choices?.[0]?.message?.content;
+            const text = reply?.choices?.[0]?.message?.content;
             if (typeof text !== 'string' || !text.trim()) {
-                upstreamFailed = true;
                 throw failure(502, 'ИИ не вернул ответ. Попробуй ещё раз.');
             }
             delivered = true;
@@ -143,7 +150,12 @@ function registerAI(router, { wrap, requireViewer, q, limiter }) {
         } finally {
             clearTimeout(timeout);
             if (acquired) { active--; pump(); }
-            if (reserved && !delivered && (!sentUpstream || upstreamFailed)) await q('UPDATE ai_usage SET requests = GREATEST(0, requests - 1) WHERE user_id = $1 AND day = CURRENT_DATE', [me.id]).catch(() => {});
+            if (reserved && !delivered && !clientClosed) {
+                const refundSql = reservedDay
+                    ? 'UPDATE ai_usage SET requests = GREATEST(0, requests - 1) WHERE user_id = $1 AND day = $2'
+                    : 'UPDATE ai_usage SET requests = GREATEST(0, requests - 1) WHERE user_id = $1 AND day = CURRENT_DATE';
+                await q(refundSql, reservedDay ? [me.id, reservedDay] : [me.id]).catch(() => {});
+            }
         }
     }));
 }

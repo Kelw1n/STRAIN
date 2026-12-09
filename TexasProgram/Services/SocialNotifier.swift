@@ -84,11 +84,9 @@ final class SocialNotifier {
         let prevMessages = defaults.integer(forKey: lastMessagesKey)
         let prevInvites = defaults.integer(forKey: lastInvitesKey)
 
-        if badges.messages == 0 {
-            defaults.set(0, forKey: lastMessagesKey)
-        } else if badges.messages > prevMessages {
+        if badges.messages != prevMessages {
             defaults.set(badges.messages, forKey: lastMessagesKey)
-            if background {
+            if background && badges.messages > prevMessages {
                 postLocal(
                     id: "strain-social-msg",
                     title: L10n.tr("Новое сообщение в STRAIN"),
@@ -98,11 +96,9 @@ final class SocialNotifier {
         }
 
         let invites = badges.invites ?? 0
-        if invites == 0 {
-            defaults.set(0, forKey: lastInvitesKey)
-        } else if invites > prevInvites {
+        if invites != prevInvites {
             defaults.set(invites, forKey: lastInvitesKey)
-            if background {
+            if background && invites > prevInvites {
                 postLocal(
                     id: "strain-social-invite",
                     title: L10n.tr("Совместная тренировка"),
@@ -110,6 +106,12 @@ final class SocialNotifier {
                 )
             }
         }
+    }
+
+    func resetCounts() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: lastMessagesKey)
+        defaults.removeObject(forKey: lastInvitesKey)
     }
 
     private func postLocal(id: String, title: String, body: String) {

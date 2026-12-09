@@ -391,6 +391,8 @@ final class ProgramProfile {
     var frozenWeeks: [String]?
     /// Номер недели текущего цикла, для которой включена разгрузка (−20% весов).
     var deloadWeek: Int?
+    /// Перенос сегодняшней тренировки на завтра / следующий тренировочный день.
+    var deferredUntil: Date? = nil
 
     init(input: ProgramInput = .demo, name: String = "Профиль") {
         profileID = UUID(); self.name = name; createdAt = .now
@@ -616,6 +618,7 @@ final class ProgramProfile {
         cycleNumber += 1
         peakingActive = false
         deloadWeek = nil
+        deferredUntil = nil
         peakSquat5RM = nil
         peakBench5RM = nil
         peakDeadlift5RM = nil
@@ -630,6 +633,7 @@ final class ProgramProfile {
             euthanasiaInput = euthanasia
         }
         // Волна жима считается от нуля: её номера не привязаны к пространству имён.
+        deferredUntil = nil
         completedBenchSessions = []
         lastCompletionDate = nil
         cycleStartedAt = now
@@ -704,25 +708,31 @@ final class ProgramProfile {
     /// Серия как у REBRN: неделя (пн–вс) засчитана, если в ней была хотя бы одна
     /// тренировка. Начатая неделя серию не обрывает — до воскресенья есть время,
     /// поэтому пустую текущую неделю пропускаем и считаем от прошлой.
+    func allFrozenWeekKeys(now: Date = Date(), calendar base: Calendar = .current) -> Set<String> {
+        let calendar = Self.gregorianCalendar(base)
+        var frozen = Set(frozenWeeks ?? [])
+        if let pStart = pauseStart {
+            var cur = calendar.dateInterval(of: .weekOfYear, for: pStart)?.start
+            let endWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start
+            var steps = 0
+            while let c = cur, let e = endWeek, c <= e, steps < 520 {
+                frozen.insert(Self.weekKey(for: c, calendar: calendar))
+                cur = calendar.date(byAdding: .weekOfYear, value: 1, to: c)
+                steps += 1
+            }
+        }
+        return frozen
+    }
+
     func calendarStreak(now: Date = Date(), calendar base: Calendar = .current) -> CalendarStreak {
-        let calendar = WorkoutScheduler.trainingCalendar(base)
+        let calendar = Self.gregorianCalendar(base)
         var perWeek: [Date: Int] = [:]
         let today = calendar.startOfDay(for: now)
         for record in completionLog where calendar.startOfDay(for: record.date) <= today {
             guard let start = calendar.dateInterval(of: .weekOfYear, for: record.date)?.start else { continue }
             perWeek[start, default: 0] += 1
         }
-        var frozen = Set(frozenWeeks ?? [])
-        if let pStart = pauseStart {
-            var cur = calendar.dateInterval(of: .weekOfYear, for: pStart)?.start
-            let endWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start
-            var steps = 0
-            while let c = cur, let e = endWeek, c <= e, steps < 104 {
-                frozen.insert(Self.weekKey(for: c, calendar: calendar))
-                cur = calendar.date(byAdding: .weekOfYear, value: 1, to: c)
-                steps += 1
-            }
-        }
+        let frozen = allFrozenWeekKeys(now: now, calendar: calendar)
         guard var cursor = calendar.dateInterval(of: .weekOfYear, for: now)?.start else {
             return CalendarStreak(weeks: 0, workouts: 0)
         }
@@ -730,15 +740,21 @@ final class ProgramProfile {
            let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) {
             cursor = previous
         }
+        let earliest = perWeek.keys.min()
         var weeks = 0
         var workouts = 0
         var scanned = 0
-        while scanned < 104 {
+        var frozenRun = 0
+        while scanned < 1000, frozenRun < 260 {
             scanned += 1
             if let count = perWeek[cursor] {
                 weeks += 1
                 workouts += count
-            } else if !frozen.contains(Self.weekKey(for: cursor, calendar: calendar)) {
+                frozenRun = 0
+            } else if frozen.contains(Self.weekKey(for: cursor, calendar: calendar)) {
+                if let earliest, cursor < earliest { break }
+                frozenRun += 1
+            } else {
                 break
             }
             guard let previous = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) else { break }
@@ -821,10 +837,14 @@ final class ProgramProfile {
     /// Недели без оценки идут с обычной прибавкой — поэтому включённый
     /// переключатель сам по себе план не меняет, пока не начнёшь отвечать.
     func autoregulatedIntensity(_ lift: MainLift, week: Int, in plan: WorkoutPlan) -> Double? {
-        guard let first = plan.weeks.first, var value = plannedIntensity(lift, week: first) else { return nil }
+        guard (1...max(plan.weeks.count, 1)).contains(where: { report(lift: lift, week: $0) != nil }),
+              let first = plan.weeks.first, var value = plannedIntensity(lift, week: first) else { return nil }
         for earlier in 1..<max(week, 1) {
             if let outcome = report(lift: lift, week: earlier)?.outcome {
                 value = outcome.next(after: value, isUpper: lift.isUpper)
+            } else if let prevPlan = plan.weeks.first(where: { $0.number == earlier }).flatMap({ plannedIntensity(lift, week: $0) }),
+                      let nextPlan = plan.weeks.first(where: { $0.number == earlier + 1 }).flatMap({ plannedIntensity(lift, week: $0) }) {
+                value = max(0, value + (nextPlan - prevPlan))
             } else {
                 value += 2.5
             }
@@ -952,13 +972,15 @@ final class ProgramProfile {
     /// целиком. Так арифметика остаётся в одном месте, в самом калькуляторе.
     private func applyHolds(to plan: WorkoutPlan) -> WorkoutPlan {
         guard skipped.contains(where: { isCurrentSkip($0) && $0.holdsProgression }) else { return plan }
-        let byNumber = Dictionary(uniqueKeysWithValues: plan.weeks.map { ($0.number, $0) })
+        let byNumber = Dictionary(plan.weeks.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
         return WorkoutPlan(weeks: plan.weeks.map { week in
             let source = effectiveWeek(for: week.number)
             guard source != week.number, let donor = byNumber[source] else { return week }
+            let donorByNumber = Dictionary(donor.days.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
             // Номер и идентификаторы дней остаются своими: по ним считаются отметки.
-            return WorkoutWeekPlan(id: week.id, number: week.number, days: zip(week.days, donor.days).map { own, borrowed in
-                WorkoutDayPlan(id: own.id, number: own.number, title: own.title, exercises: borrowed.exercises)
+            return WorkoutWeekPlan(id: week.id, number: week.number, days: week.days.map { own in
+                guard let borrowed = donorByNumber[own.number] else { return own }
+                return WorkoutDayPlan(id: own.id, number: own.number, title: own.title, exercises: borrowed.exercises)
             })
         }, isPeaking: plan.isPeaking)
     }
@@ -977,15 +999,48 @@ final class ProgramProfile {
     var pauseReason: SkipReason? { SkipReason.fromAny(pauseReasonRaw) }
     var isDeloadActive: Bool { deloadWeek == currentWeek }
 
+    static func gregorianCalendar(_ base: Calendar = .current) -> Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = base.timeZone
+        cal.firstWeekday = 2
+        cal.minimumDaysInFirstWeek = 4
+        return cal
+    }
+
     static func weekKey(for date: Date, calendar base: Calendar = .current) -> String {
-        let cal = WorkoutScheduler.trainingCalendar(base)
+        let cal = gregorianCalendar(base)
         let start = cal.dateInterval(of: .weekOfYear, for: date)?.start ?? cal.startOfDay(for: date)
         let c = cal.dateComponents([.year, .month, .day], from: start)
         return String(format: "%04d-%02d-%02d", c.year ?? 2026, c.month ?? 1, c.day ?? 1)
     }
 
-    func startPause(reason: SkipReason, now: Date = Date(), calendar base: Calendar = .current) {
+    func isDeferredToday(_ now: Date = Date(), calendar base: Calendar = .current) -> Bool {
+        guard let deferredUntil else { return false }
         let cal = WorkoutScheduler.trainingCalendar(base)
+        return cal.startOfDay(for: deferredUntil) > cal.startOfDay(for: now)
+    }
+
+    func deferTodayWorkout(now: Date = Date(), calendar base: Calendar = .current) {
+        let cal = WorkoutScheduler.trainingCalendar(base)
+        deferredUntil = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))
+        if scheduleMode == .weekday {
+            scheduleMode = .queue
+        }
+        ReminderScheduler.reschedule(for: self)
+    }
+
+    func skippedOn(_ date: Date, calendar base: Calendar = .current) -> Bool {
+        let cal = WorkoutScheduler.trainingCalendar(base)
+        return activeSkips.contains { cal.isDate($0.date, inSameDayAs: date) }
+    }
+
+    func skippedDayOn(_ dayNumber: Int, date: Date, calendar base: Calendar = .current) -> Bool {
+        let cal = WorkoutScheduler.trainingCalendar(base)
+        return activeSkips.contains { $0.day == dayNumber && cal.isDate($0.date, inSameDayAs: date) }
+    }
+
+    func startPause(reason: SkipReason, now: Date = Date(), calendar base: Calendar = .current) {
+        let cal = Self.gregorianCalendar(base)
         pauseStart = now
         pauseReasonRaw = reason.rawValue
         var set = Set(frozenWeeks ?? [])
@@ -995,13 +1050,13 @@ final class ProgramProfile {
     }
 
     func endPause(withDeload: Bool, now: Date = Date(), calendar base: Calendar = .current) {
-        let cal = WorkoutScheduler.trainingCalendar(base)
+        let cal = Self.gregorianCalendar(base)
         var set = Set(frozenWeeks ?? [])
         if let start = pauseStart {
             var cursor = cal.dateInterval(of: .weekOfYear, for: start)?.start
             let end = cal.dateInterval(of: .weekOfYear, for: now)?.start
             var guardSteps = 0
-            while let c = cursor, let e = end, c <= e, guardSteps < 104 {
+            while let c = cursor, let e = end, c <= e, guardSteps < 520 {
                 set.insert(Self.weekKey(for: c, calendar: cal))
                 cursor = cal.date(byAdding: .weekOfYear, value: 1, to: c)
                 guardSteps += 1
@@ -1010,6 +1065,7 @@ final class ProgramProfile {
         frozenWeeks = set.isEmpty ? nil : Array(set).sorted()
         pauseStart = nil
         pauseReasonRaw = nil
+        deferredUntil = nil
         if withDeload {
             deloadWeek = currentWeek
         }
@@ -1028,7 +1084,7 @@ final class ProgramProfile {
                 WorkoutDayPlan(id: day.id, number: day.number, title: day.title, exercises: day.exercises.map { ex in
                     guard case .kilograms(let value) = ex.load, value > 0 else { return ex }
                     let step = weightStep(for: ex.name)
-                    let light = max(2.5, Self.roundWeight(value * 0.8, step: step))
+                    let light = min(value, max(step, Self.roundWeight(value * 0.8, step: step)))
                     return ExercisePrescription(
                         id: ex.id, name: ex.name, sets: ex.sets, reps: ex.reps,
                         load: .kilograms(light), isOptional: ex.isOptional,
@@ -1127,6 +1183,19 @@ final class ProgramProfile {
     var loggedExerciseNames: [String] {
         let current = historyByName().names
         return current + pastHistory().keys.filter { !current.contains($0) }.sorted()
+    }
+
+    /// Порядок сохраняется: сначала прошлые циклы, затем текущий.
+    func allCyclesHistoryByName() -> (names: [String], points: [String: [ExerciseHistoryPoint]]) {
+        let past = pastHistory()
+        let current = historyByName()
+        var names = current.names
+        var points = current.points
+        for key in past.keys.sorted() {
+            if !names.contains(key) { names.append(key) }
+            points[key] = (past[key] ?? []) + (points[key] ?? [])
+        }
+        return (names, points)
     }
 
     func fullHistory(forExerciseNamed name: String) -> [ExerciseHistoryPoint] {
@@ -1671,6 +1740,7 @@ final class ProgramProfile {
         copy.autoregulationEnabled = autoregulationEnabled
         copy.weightSteps = weightSteps
         copy.defaultWeightStep = defaultWeightStep
+        copy.deloadWeek = deloadWeek
         copy.completedDayKeys = completedDayKeys
         copy.planEdits = planEdits
         return copy
@@ -1897,16 +1967,21 @@ final class ProgramProfile {
         }
         syncSets(week: week, day: day, filled: done)
         // Возместил пропущенное — задержка снимается сама.
-        if done { skipped.removeAll { $0.week == week && $0.day == day && isCurrentSkip($0) } }
+        if done {
+            deferredUntil = nil
+            skipped.removeAll { $0.week == week && $0.day == day && isCurrentSkip($0) }
+        }
         if done {
             lastCompletionDate = max(lastCompletionDate ?? date, date)
             recordCompletion(week: week, day: day, now: date, durationSeconds: durationSeconds, effort: effort, wave: wave)
-            let dur = Double(durationSeconds ?? 3600)
+            let dur = max(60, Double(durationSeconds ?? 3600))
+            let workoutTitle = "\(name) · Неделя \(week), день \(day)"
+            let start = date.addingTimeInterval(-dur)
             Task {
                 await HealthKitService.shared.saveWorkout(
-                    startDate: now.addingTimeInterval(-dur),
-                    endDate: now,
-                    title: "\(self.name) · Неделя \(week), день \(day)"
+                    startDate: start,
+                    endDate: date,
+                    title: workoutTitle
                 )
             }
         } else {
@@ -1967,8 +2042,14 @@ final class ProgramProfile {
         let key = dayKey(week: week, day: day)
         guard let index = completionLog.firstIndex(where: { $0.key == key }) else {
             let now = Date()
+            if week == Self.freeWeek {
+                setFreeCompleted(day, true, now: now, durationSeconds: durationSeconds, effort: effort)
+                return
+            }
+            setDayCompleted(week: week, day: day, true)
+            syncSets(week: week, day: day, filled: true)
             recordCompletion(week: week, day: day, now: now, durationSeconds: durationSeconds, effort: effort)
-            lastCompletionDate = now
+            lastCompletionDate = max(lastCompletionDate ?? now, now)
             return
         }
         if let durationSeconds { completionLog[index].durationSeconds = durationSeconds }
@@ -2074,7 +2155,15 @@ final class ProgramProfile {
         for k in logKeys {
             setLog[k] = nil
         }
+        if week == Self.freeWeek {
+            setFreeCompleted(day, false)
+            return
+        }
         let dKey = dayKey(week: week, day: day)
+        if carriesBenchWave(day: day),
+           let wave = completionLog.first(where: { $0.key == dKey })?.benchSession ?? benchSession(week: week, day: day) {
+            setBenchCompleted(wave, false)
+        }
         removeProgramCompletion(dKey)
         setDayCompleted(week: week, day: day, false)
     }
@@ -2084,18 +2173,26 @@ final class ProgramProfile {
         programKind.hasBenchWave && (day == 1 || day == 3)
     }
 
+    func dayPlan(week: Int, day: Int) -> WorkoutDayPlan? {
+        workoutPlan.weeks.first { $0.number == week }?.days.first { $0.number == day }
+    }
+
     /// Упражнения тренировки: вспомогательные — из дня программы, жим — из волны.
     func exercises(for workout: ScheduledWorkout) -> [ExercisePrescription] {
-        exercises(day: workout.day, benchSession: workout.benchSession)
+        exercises(day: workout.day, benchSession: workout.benchSession, week: workout.week)
     }
 
     /// То же самое, но по дню напрямую. Экран деталей берёт день из свежего плана,
     /// а не из расписания, собранного до правки, — иначе добавленное упражнение
     /// появлялось бы только после выхода и повторного захода.
-    func exercises(day: WorkoutDayPlan, benchSession: Int?) -> [ExercisePrescription] {
+    func exercises(day: WorkoutDayPlan, benchSession: Int?, week: Int? = nil) -> [ExercisePrescription] {
         guard let session = benchSession,
-              let wave = benchWave.first(where: { $0.id == session })
+              let rawWave = benchWave.first(where: { $0.id == session })
         else { return day.exercises }
+        let resolvedWeek = week ?? Int(day.id.split(separator: "-").first ?? "")
+        let wave = (deloadWeek != nil && deloadWeek == resolvedWeek)
+            ? rawWave.deloaded(step: weightStep(for: rawWave.exerciseName))
+            : rawWave
 
         return day.exercises.map { exercise in
             guard exercise.benchSession != nil else { return exercise }
@@ -2198,6 +2295,7 @@ final class ProgramProfile {
         // Чужое пространство имён не трогаем: сброс внутри пикирования
         // не должен стирать историю основного цикла и наоборот.
         completedDayKeys = completedDayKeys.filter { !isOwnKey($0) }
+        deferredUntil = nil
         completedBenchSessions = []
         // Волна остаётся непрерывной: сколько верхних дней закрыли, столько жимов и сделано.
         var benchDone = 0
@@ -2252,12 +2350,17 @@ final class ProgramProfile {
         let owner = completionLog.first { isOwnKey($0.key) && $0.benchSession == session }
         let target = owner.map { (week: $0.week, day: $0.day) } ?? day(forBenchSession: session)
         setDayCompleted(week: target.week, day: target.day, done)
+        syncSets(week: target.week, day: target.day, filled: done)
         let key = dayKey(week: target.week, day: target.day)
         if !done {
             removeProgramCompletion(key)
-        } else if !completionLog.contains(where: { $0.key == key }) {
-            recordCompletion(week: target.week, day: target.day, now: now, wave: session)
-            lastCompletionDate = now
+        } else {
+            skipped.removeAll { $0.week == target.week && $0.day == target.day && isCurrentSkip($0) }
+            deferredUntil = nil
+            if !completionLog.contains(where: { $0.key == key }) {
+                recordCompletion(week: target.week, day: target.day, now: now, wave: session)
+                lastCompletionDate = max(lastCompletionDate ?? now, now)
+            }
         }
     }
 
@@ -2288,6 +2391,8 @@ final class ProgramProfile {
     var completedDayCount: Int {
         Set(completedDayKeys.filter { isOwnKey($0) }).count
     }
+
+    static func clearCache() { PlanCache.clear() }
 }
 
 
@@ -2337,5 +2442,11 @@ fileprivate enum PlanCache {
         if entries.count > limit { entries.removeLast(entries.count - limit) }
         lock.unlock()
         return plan
+    }
+
+    static func clear() {
+        lock.lock()
+        entries.removeAll()
+        lock.unlock()
     }
 }

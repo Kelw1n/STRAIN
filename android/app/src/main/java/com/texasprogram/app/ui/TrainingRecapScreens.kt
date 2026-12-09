@@ -161,11 +161,11 @@ fun TrainingRecapDialog(recap: TrainingRecap, onDismiss: () -> Unit) {
             add(RecapSlide.SUMMARY)
         }
     }
-    var page by remember { mutableIntStateOf(0) }
-    var forward by remember { mutableStateOf(true) }
+    var page by remember(recap) { mutableIntStateOf(0) }
+    var forward by remember(recap) { mutableStateOf(true) }
     var paused by remember { mutableStateOf(false) }
     val progress = remember { mutableFloatStateOf(0f) }
-    val slide = slides[page.coerceIn(0, slides.size - 1)]
+    val slide = slides.getOrNull(page) ?: slides.first()
 
     fun go(step: Int) {
         val next = page + step
@@ -180,9 +180,9 @@ fun TrainingRecapDialog(recap: TrainingRecap, onDismiss: () -> Unit) {
     }
 
     // Полоска текущего слайда заполняется сама; дошла — следующий. На последнем стоим.
-    LaunchedEffect(page) {
+    LaunchedEffect(page, slides) {
         progress.floatValue = 0f
-        if (slides[page] == RecapSlide.SUMMARY) {
+        if (slides.getOrNull(page) == RecapSlide.SUMMARY) {
             progress.floatValue = 1f
             return@LaunchedEffect
         }
@@ -416,6 +416,7 @@ internal fun RecapSlideContent(slide: RecapSlide, recap: TrainingRecap, restart:
 private fun RecapSummary(recap: TrainingRecap, restart: () -> Unit) {
     val context = LocalContext.current
     val haptics = rememberHapticEngine()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var card by remember(recap) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(recap) {
         card = withContext(Dispatchers.Default) { TrainingRecapCard.render(context, recap) }
@@ -435,7 +436,7 @@ private fun RecapSummary(recap: TrainingRecap, restart: () -> Unit) {
                 .height(52.dp)
                 .pressable(enabled = card != null) {
                     haptics.medium()
-                    card?.let { WorkoutShareCard.share(context, it, "Поделиться итогами", "strain-recap.png") }
+                    card?.let { scope.launch { WorkoutShareCard.shareAsync(context, it, "Поделиться итогами", "strain-recap.png") } }
                 }
                 .clip(CircleShape)
                 .background(Color.White),

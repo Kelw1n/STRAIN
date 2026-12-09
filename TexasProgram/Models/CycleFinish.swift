@@ -230,10 +230,21 @@ extension ProgramProfile {
 
     /// Во сколько раз вырос тяжёлый вес движения от первой недели к последней.
     private func cycleRatio(_ lift: MainLift) -> Double {
-        let plan = workoutPlan
+        if programKind == .upperLower && lift == .bench {
+            guard let first = benchWave.first?.topWeight, first > 0,
+                  let last = benchWave.last?.topWeight else { return 1 }
+            return last / first
+        }
+        let plan: WorkoutPlan = {
+            guard deloadWeek != nil else { return workoutPlan }
+            let clean = planEditingCopy()
+            clean.deloadWeek = nil
+            return clean.workoutPlan
+        }()
+        let names = lift == .squat ? ["Приседания", "Приседания со штангой"] : [lift.rawValue]
         func heaviest(_ week: WorkoutWeekPlan?) -> Double? {
             week?.days.flatMap(\.exercises)
-                .filter { $0.name == lift.rawValue }
+                .filter { names.contains($0.name) }
                 .compactMap { exercise -> Double? in
                     if case .kilograms(let value) = exercise.load { return value }
                     return nil

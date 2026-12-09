@@ -104,7 +104,6 @@ struct WorkoutNoteCard: View {
     let day: Int
 
     @State private var text = ""
-    @State private var loaded = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -140,11 +139,8 @@ struct WorkoutNoteCard: View {
             Text(L("Через месяц по этой строке будет понятно, почему неделя вышла такой."))
                 .font(.caption2).foregroundStyle(.tertiary)
         }
-        .onAppear {
-            // Только при первом появлении: иначе набранное затиралось бы
-            // при каждом обновлении экрана.
-            guard !loaded else { return }
-            loaded = true
+        .task(id: "\(profile.profileID)-\(week)-\(day)-\(profile.note(week: week, day: day))") {
+            guard !typing else { return }
             text = profile.note(week: week, day: day)
         }
     }

@@ -103,9 +103,10 @@ fun CopyProgramButton(
     loadsAuthorProgram: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
-    var loadedDays by remember { mutableStateOf<List<SocialProgramDay>?>(null) }
-    var choosing by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    var loadedDays by remember(author) { mutableStateOf<List<SocialProgramDay>?>(null) }
+    var choosing by remember(author) { mutableStateOf(false) }
+    var loading by remember(author) { mutableStateOf(false) }
+    var loadError by remember(author) { mutableStateOf<String?>(null) }
     val allDays = loadedDays ?: days
 
     fun open(program: CustomProgram) {
@@ -118,15 +119,27 @@ fun CopyProgramButton(
             .fillMaxWidth()
             .height(48.dp)
             .pressable(enabled = !loading) {
+                loadError = null
                 if (loadsAuthorProgram && loadedDays == null) {
                     loading = true
                     scope.launch {
-                        loadedDays = runCatching { SocialService.user(author).programs }.getOrDefault(emptyList())
-                        loading = false
-                        choosing = true
+                        try {
+                            val fetched = SocialService.user(author).programs
+                            loadedDays = fetched
+                            if (workout != null || fetched.isNotEmpty()) choosing = true
+                            else loadError = "У автора нет программы для копирования"
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            loadError = "Не удалось загрузить программу"
+                        } finally {
+                            loading = false
+                        }
                     }
-                } else {
+                } else if (workout != null || allDays.isNotEmpty()) {
                     choosing = true
+                } else {
+                    loadError = "Нет программы для копирования"
                 }
             }
             .clip(RoundedCornerShape(16.dp))
@@ -138,6 +151,9 @@ fun CopyProgramButton(
         else Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = Theme.canvas, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text("Скопировать к себе", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+    loadError?.let {
+        Text(it, color = Theme.warning, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 
     if (choosing) {

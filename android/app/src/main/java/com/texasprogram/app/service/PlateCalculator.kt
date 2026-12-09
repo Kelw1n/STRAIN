@@ -57,50 +57,111 @@ object PlateCalculator {
     }
 
     fun calculate(target: Double, bar: Double, available: List<Double> = standardPlates): Breakdown {
-        val plates = available.filter { it > 0 }.sortedDescending()
-        val safeBar = maxOf(0.0, bar)
-        val safeTarget = maxOf(safeBar, target)
-        var remaining = (safeTarget - safeBar) / 2.0
+        val safeBar = if (bar.isFinite()) maxOf(0.0, bar) else 0.0
+        if (!target.isFinite()) {
+            return Breakdown(target = safeBar, bar = safeBar, perSide = emptyList(), actual = safeBar, remainder = 0.0)
+        }
+        val requested = minOf(maxOf(0.0, target), 2000.0)
+        if (requested <= safeBar) {
+            return Breakdown(
+                target = requested,
+                bar = safeBar,
+                perSide = emptyList(),
+                actual = safeBar,
+                remainder = requested - safeBar
+            )
+        }
+        val plates = available.filter { it.isFinite() && it >= 0.05 }.sortedDescending()
+        val perSideTarget = (requested - safeBar) / 2.0
+        val chosen = solvePerSide(perSideTarget, plates)
+        val actual = safeBar + chosen.sum() * 2.0
+        return Breakdown(
+            target = requested,
+            bar = safeBar,
+            perSide = chosen,
+            actual = actual,
+            remainder = requested - actual
+        )
+    }
+
+    private fun solvePerSide(target: Double, plates: List<Double>): List<Double> {
+        if (target < 0.001 || plates.isEmpty()) return emptyList()
+        val scale = 20.0
+        val capUnits = minOf(kotlin.math.round(target * scale + 0.001).toInt(), 20_000)
+        val plateUnits = plates.map { maxOf(1, kotlin.math.round(it * scale).toInt()) }
+        val maxPlates = 40
+
+        if (capUnits <= 8_000) {
+            val bestCount = IntArray(capUnits + 1) { Int.MAX_VALUE }
+            val prevSum = IntArray(capUnits + 1) { -1 }
+            val pickedIndex = IntArray(capUnits + 1) { -1 }
+            bestCount[0] = 0
+
+            for (pIdx in plateUnits.indices) {
+                val u = plateUnits[pIdx]
+                if (u > capUnits) continue
+                for (s in u..capUnits) {
+                    val prev = bestCount[s - u]
+                    if (prev < maxPlates && prev + 1 < bestCount[s]) {
+                        bestCount[s] = prev + 1
+                        prevSum[s] = s - u
+                        pickedIndex[s] = pIdx
+                    }
+                }
+            }
+            for (s in capUnits downTo 0) {
+                if (bestCount[s] < Int.MAX_VALUE) {
+                    val out = mutableListOf<Double>()
+                    var cur = s
+                    while (cur > 0 && pickedIndex[cur] >= 0) {
+                        out.add(plates[pickedIndex[cur]])
+                        cur = prevSum[cur]
+                    }
+                    return out.sortedDescending()
+                }
+            }
+        }
+
+        var remaining = target
         val chosen = mutableListOf<Double>()
         for (plate in plates) {
-            while (remaining + 0.001 >= plate) {
+            while (remaining + 0.001 >= plate && chosen.size < maxPlates) {
                 chosen.add(plate)
                 remaining -= plate
             }
         }
-        val actual = safeBar + chosen.sum() * 2.0
-        return Breakdown(
-            target = safeTarget,
-            bar = safeBar,
-            perSide = chosen,
-            actual = actual,
-            remainder = safeTarget - actual
-        )
+        return chosen
     }
 
     fun warmupSteps(target: Double, bar: Double, available: List<Double>): List<WarmupStep> {
-        if (target <= bar + 10.0) return emptyList()
+        if (!target.isFinite() || !bar.isFinite()) return emptyList()
+        val safeBar = maxOf(0.0, bar)
+        if (target <= safeBar + 10.0) return emptyList()
         val raw = buildList {
-            if (bar > 0) add("Пустой гриф" to bar)
-            add("50%" to maxOf(bar, round((target * 0.5) / 2.5) * 2.5))
-            add("70%" to maxOf(bar, round((target * 0.7) / 2.5) * 2.5))
-            add("85%" to maxOf(bar, round((target * 0.85) / 2.5) * 2.5))
+            if (safeBar > 0) add("Пустой гриф" to safeBar)
+            add("50%" to maxOf(safeBar, kotlin.math.floor((target * 0.5) / 2.5 + 0.5) * 2.5))
+            add("70%" to maxOf(safeBar, kotlin.math.floor((target * 0.7) / 2.5 + 0.5) * 2.5))
+            add("85%" to maxOf(safeBar, kotlin.math.floor((target * 0.85) / 2.5 + 0.5) * 2.5))
             add("Рабочий" to target)
         }
-        val seen = mutableListOf<Double>()
         val result = mutableListOf<WarmupStep>()
         raw.forEachIndexed { idx, (label, w) ->
-            val b = calculate(w, bar, available)
-            if (seen.none { kotlin.math.abs(it - b.actual) < 0.01 }) {
-                seen.add(b.actual)
-                result.add(WarmupStep(idx, label, b.actual, b.perSide))
+            val b = calculate(w, safeBar, available)
+            val existingIdx = result.indexOfFirst { kotlin.math.abs(it.weight - b.actual) < 0.01 }
+            if (existingIdx >= 0) {
+                if (label == "Рабочий") {
+                    val existing = result[existingIdx]
+                    result[existingIdx] = existing.copy(label = label, weight = b.actual, perSide = b.perSide)
+                }
+                return@forEachIndexed
             }
+            result.add(WarmupStep(idx, label, b.actual, b.perSide))
         }
         return result
     }
 
-    fun formatPerSide(plates: List<Double>): String {
-        if (plates.isEmpty()) return L("Только гриф")
+    fun formatPerSide(plates: List<Double>, bar: Double = 20.0): String {
+        if (plates.isEmpty()) return L(if (bar > 0.0) "Только гриф" else "Без блинов")
         return plates.joinToString(" + ") { formatWeight(it) } + " " + L("кг")
     }
 }

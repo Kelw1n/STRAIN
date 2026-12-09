@@ -35,7 +35,7 @@ object SupplementReminders {
     /// Одно время напоминания и добавки в нём.
     data class Slot(val hour: Int, val minute: Int, val items: List<Supplement>) {
         val minutes: Int get() = hour * 60 + minute
-        val id: String get() = "%02d%02d".format(hour, minute)
+        val id: String get() = String.format(java.util.Locale.US, "%02d%02d", hour, minute)
     }
 
     fun slots(data: SupplementData): List<Slot> =
@@ -68,8 +68,9 @@ object SupplementReminders {
         }
         val slots = slots(data)
         for (slot in slots) {
-            val at = nextOccurrence(slot.hour, slot.minute)
+            if (slot.hour !in 0..23 || slot.minute !in 0..59) continue
             runCatching {
+                val at = nextOccurrence(slot.hour, slot.minute)
                 manager.setRepeating(
                     AlarmManager.RTC_WAKEUP,
                     at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),

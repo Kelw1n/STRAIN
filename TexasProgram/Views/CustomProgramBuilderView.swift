@@ -146,7 +146,7 @@ private struct CustomExerciseForm: View {
 
     private func number(_ text: String) -> Double? {
         let cleaned = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        guard let value = WeightFormat.input(cleaned, minimum: -1000) else { return nil }
+        guard let value = WeightFormat.input(cleaned, minimum: 0), value <= 100 else { return nil }
         return value
     }
 
@@ -176,7 +176,7 @@ private struct CustomExerciseForm: View {
                             name: trimmedName,
                             sets: sets,
                             reps: reps,
-                            kilograms: WeightFormat.input(weightText),
+                            kilograms: WeightFormat.input(weightText, minimum: 0.5),
                             loadText: loadText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : loadText,
                             weeklyIncrement: number(incrementText) ?? 0
                         ))
@@ -184,7 +184,7 @@ private struct CustomExerciseForm: View {
                     } label: {
                         Label(draft.exercise == nil ? L("Добавить") : L("Сохранить"), systemImage: "checkmark.circle.fill")
                     }
-                    .disabled(trimmedName.isEmpty || (!weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && WeightFormat.input(weightText) == nil)
+                    .disabled(trimmedName.isEmpty || (!weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && WeightFormat.input(weightText, minimum: 0.5) == nil)
                               || (!incrementText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && number(incrementText) == nil))
 
                     if let existing = draft.exercise {

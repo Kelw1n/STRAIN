@@ -117,7 +117,7 @@ fun WorkoutRecoveryDialog(
                 title = "Сдвинуть на следующий день",
                 subtitle = "В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт."
             ) {
-                onUpdateProfile(profile.copy(scheduleMode = ScheduleMode.QUEUE))
+                onUpdateProfile(profile.deferTodayWorkout())
                 onDismiss()
             }
 

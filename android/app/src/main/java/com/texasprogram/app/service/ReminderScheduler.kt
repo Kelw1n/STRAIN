@@ -46,8 +46,9 @@ object ReminderScheduler {
         if (!profile.reminderEnabled || profile.isPaused) return
 
         for ((weekday, day, offset, minutes) in plan(profile)) {
-            val at = nextOccurrence(weekday, minutes / 60, minutes % 60)
+            if (minutes !in 0 until 1440) continue
             runCatching {
+                val at = nextOccurrence(weekday, minutes / 60, minutes % 60)
                 manager.setRepeating(
                     AlarmManager.RTC_WAKEUP,
                     at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
@@ -72,7 +73,7 @@ object ReminderScheduler {
             val training = profile.trainingMinutes(weekday)
             profile.activeReminderOffsets.mapNotNull { offset ->
                 val minutes = training - offset
-                if (minutes < 0) null else Planned(weekday, day, offset, minutes)
+                if (minutes !in 0 until 1440) null else Planned(weekday, day, offset, minutes)
             }
         }
     }
@@ -98,8 +99,9 @@ object ReminderScheduler {
         now: LocalDateTime = LocalDateTime.now()
     ): LocalDateTime {
         val target = if (weekday == 1) 7 else weekday - 1
+        require(hour in 0..23 && minute in 0..59) { "Invalid reminder time: $hour:$minute" }
         val time = LocalTime.of(hour, minute)
-        var shift = (target - now.toLocalDate().dayOfWeek.value + 7) % 7
+        var shift = (((target - now.toLocalDate().dayOfWeek.value) % 7) + 7) % 7
         if (shift == 0 && now.toLocalTime() >= time) shift = 7
         val date: LocalDate = now.toLocalDate().plusDays(shift.toLong())
         return LocalDateTime.of(date, time)
@@ -140,13 +142,13 @@ object ReminderScheduler {
 class ReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        SocialNotifier.schedule(context)
         val profile = com.texasprogram.app.data.AppStore.get(context).active ?: return
         ReminderScheduler.reschedule(context, profile)
         val nutrition = com.texasprogram.app.data.NutritionStore
         nutrition.read(nutrition.directory(context), profile.id)?.supplements?.let {
             SupplementReminders.reschedule(context, it)
         }
-        SocialNotifier.schedule(context)
     }
 }
 
@@ -156,7 +158,8 @@ class ReminderReceiver : BroadcastReceiver() {
         // Профилей не осталось — напоминать не о чем: раньше будильник удалённого
         // профиля звенел и дальше.
         val profile = com.texasprogram.app.data.AppStore.get(context).active ?: return
-        if (ReminderScheduler.trainedOn(profile)) return
+        val today = LocalDate.now()
+        if (!profile.reminderEnabled || profile.isPaused || ReminderScheduler.trainedOn(profile, today) || profile.skippedOn(today) || profile.isDeferredToday(today)) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(

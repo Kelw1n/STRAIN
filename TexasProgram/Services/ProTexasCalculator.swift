@@ -14,6 +14,8 @@ enum ProTexasCalculator {
 
     private static let memo = PlanMemo<ProgramInput, WorkoutPlan>()
 
+    static func clearMemo() { memo.clear() }
+
     static func generate(input: ProgramInput) -> WorkoutPlan {
         memo.resolve(input) { value in
             WorkoutPlan(weeks: (1...weekCount).map { week($0, input: value) }, isPeaking: false)
@@ -26,7 +28,7 @@ enum ProTexasCalculator {
     /// Вес интенсивного дня блока — точка отсчёта для всех остальных дней.
     static func intensityWeight(_ base: Double, block: Int) -> Double {
         let offset = blockOffsets.indices.contains(block - 1) ? blockOffsets[block - 1] : blockOffsets.last ?? 0
-        return ProgramCalculator.roundToPlate(base + offset)
+        return ProgramCalculator.roundToPlate(max(0, base + offset))
     }
 
     private static func week(_ number: Int, input: ProgramInput) -> WorkoutWeekPlan {

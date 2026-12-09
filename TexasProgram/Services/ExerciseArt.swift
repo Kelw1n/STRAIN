@@ -20,6 +20,7 @@ final class ExerciseArt {
     /// Файлы своих картинок, которых нет. Миниатюра упражнения рисуется в каждой
     /// карточке ленты, тренировки и рекордов, и без этого списка каждая
     /// перерисовка заново искала на диске файл, которого нет.
+    @ObservationIgnored private let missingLock = NSLock()
     @ObservationIgnored private var missingCustom: Set<String> = []
     @ObservationIgnored private let customDirectory: URL
 
@@ -164,9 +165,14 @@ final class ExerciseArt {
         let file = url.lastPathComponent
         let id = "custom:" + file
         if let hit = cache.object(forKey: id as NSString) { return hit }
-        guard !missingCustom.contains(file) else { return nil }
+        missingLock.lock()
+        let isMissing = missingCustom.contains(file)
+        missingLock.unlock()
+        guard !isMissing else { return nil }
         guard let image = UIImage(contentsOfFile: url.path) else {
+            missingLock.lock()
             missingCustom.insert(file)
+            missingLock.unlock()
             return nil
         }
         cache.setObject(image, forKey: id as NSString)
@@ -182,7 +188,9 @@ final class ExerciseArt {
         let url = customURL(for: name)
         try? data.write(to: url, options: .atomic)
         cache.removeObject(forKey: ("custom:" + url.lastPathComponent) as NSString)
+        missingLock.lock()
         missingCustom.remove(url.lastPathComponent)
+        missingLock.unlock()
         revision += 1
     }
 
@@ -190,7 +198,9 @@ final class ExerciseArt {
         let url = customURL(for: name)
         try? fileManager.removeItem(at: url)
         cache.removeObject(forKey: ("custom:" + url.lastPathComponent) as NSString)
+        missingLock.lock()
         missingCustom.insert(url.lastPathComponent)
+        missingLock.unlock()
         revision += 1
     }
 
@@ -202,9 +212,15 @@ final class ExerciseArt {
         guard let image = image(for: name),
               let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: WidgetStore.appGroup)
         else { return nil }
-        let file = "rest-art-" + Self.key(for: name) + (hasCustomImage(for: name) ? "-custom-\(revision)" : "") + ".png"
+        let suffix = hasCustomImage(for: name) ? "-custom-\(customURL(for: name).deletingPathExtension().lastPathComponent)-\(revision)" : ""
+        let file = "rest-art-" + Self.key(for: name) + suffix + ".png"
         let url = container.appendingPathComponent(file)
         if !fileManager.fileExists(atPath: url.path) {
+            if let oldFiles = try? fileManager.contentsOfDirectory(at: container, includingPropertiesForKeys: nil) {
+                for old in oldFiles where old.lastPathComponent.hasPrefix("rest-art-") && old.lastPathComponent != file {
+                    try? fileManager.removeItem(at: old)
+                }
+            }
             let small = Self.squareThumbnail(image, side: 120)
             guard let data = small.pngData() else { return nil }
             try? data.write(to: url, options: .atomic)
@@ -215,6 +231,7 @@ final class ExerciseArt {
     static func squareThumbnail(_ image: UIImage, side: CGFloat) -> UIImage {
         let size = image.size
         let edge = min(size.width, size.height)
+        guard edge > 0, side > 0 else { return image }
         let crop = CGRect(x: (size.width - edge) / 2, y: (size.height - edge) / 2, width: edge, height: edge)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

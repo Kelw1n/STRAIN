@@ -451,7 +451,7 @@ private fun ExerciseForm(
             CardView(Modifier.appearIn(0)) {
                 SectionLabel("Упражнение")
                 TextRow(value.name, "Название") { value = value.copy(name = it) }
-                WeightStepper(label = "Подходов", text = setsText, step = 1.0) { setsText = it }
+                WeightStepper(label = "Подходов", text = setsText, step = 1.0, unit = null) { setsText = it }
                 TextRow(value.reps, "Повторения, например 8–12") { value = value.copy(reps = it) }
             }
         }

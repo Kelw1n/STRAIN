@@ -146,7 +146,7 @@ struct ActiveWorkoutSessionView: View {
         let tonnage = sessionManager.totalTonnage
         return VStack(spacing: 6) {
             HStack {
-                Text(L("\(done) из \(sessionManager.totalSetsCount) подходов"))
+                Text(L("\(done) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.65))
                 Spacer()
@@ -682,7 +682,7 @@ private struct ExerciseSessionCard: View {
             } onEnd: {
                 reorder.end()
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
             .accessibilityHint(L("Удерживайте, чтобы переставить"))
             .accessibilityActions {
                 if index > 0 {

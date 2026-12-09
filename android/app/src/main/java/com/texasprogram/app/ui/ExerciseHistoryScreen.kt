@@ -256,7 +256,7 @@ fun ExerciseHistoryListScreen(
     contentPadding: PaddingValues
 ) {
     val names = remember(profile) { profile.loggedExerciseNames }
-    val historyMap = remember(profile, names) { names.associateWith { profile.history(it) } }
+    val historyMap = remember(profile, names) { names.associateWith { profile.fullHistory(it) } }
     val pending = profile.backfillableWorkouts
     var confirming by remember { mutableStateOf(false) }
     var filledMessage by remember { mutableStateOf<String?>(null) }
@@ -276,7 +276,7 @@ fun ExerciseHistoryListScreen(
                         Text("Есть отмеченные тренировки", color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        "$pending ${workoutWord(pending)} отмечено, но веса в них не записаны. Можно проставить плановые — история посчитается задним числом.",
+                        "$pending ${com.texasprogram.app.service.RuPlural.word(pending, "тренировка", "тренировки", "тренировок")} отмечено, но веса в них не записаны. Можно проставить плановые — история посчитается задним числом.",
                         color = Theme.textSecondary,
                         fontSize = 12.sp
                     )
@@ -360,16 +360,5 @@ fun ExerciseHistoryListScreen(
             titleContentColor = Theme.textPrimary,
             textContentColor = Theme.textSecondary
         )
-    }
-}
-
-private fun workoutWord(count: Int): String {
-    val last = count % 10
-    val hundred = count % 100
-    return when {
-        hundred in 11..14 -> "тренировок"
-        last == 1 -> "тренировка"
-        last in 2..4 -> "тренировки"
-        else -> "тренировок"
     }
 }

@@ -74,10 +74,13 @@ object CoachHistory {
             directory.mkdirs()
             val name = safeProfileName(profileId)
             val target = File(directory, "$name.json")
-            val temp = File(directory, "$name.json.tmp")
-            temp.writeText(json.encodeToString(messages.takeLast(LIMIT)))
-            if (!temp.renameTo(target)) {
-                target.writeText(temp.readText())
+            val temp = File.createTempFile("$name.", ".tmp", directory)
+            try {
+                temp.writeText(json.encodeToString(messages.takeLast(LIMIT)))
+                if (!temp.renameTo(target)) {
+                    target.writeText(temp.readText())
+                }
+            } finally {
                 temp.delete()
             }
         }
@@ -217,9 +220,9 @@ object Coach {
     }
 
     fun max(lift: MainLift, profile: ProgramProfile): Double = when (lift) {
-        MainLift.SQUAT -> profile.squat5RM
-        MainLift.BENCH -> profile.bench5RM
-        MainLift.DEADLIFT -> profile.deadlift5RM
+        MainLift.SQUAT -> if (profile.isPeaking) (profile.peakSquat5RM ?: profile.squat5RM) else profile.squat5RM
+        MainLift.BENCH -> if (profile.isPeaking) (profile.peakBench5RM ?: profile.bench5RM) else profile.bench5RM
+        MainLift.DEADLIFT -> if (profile.isPeaking) (profile.peakDeadlift5RM ?: profile.deadlift5RM) else profile.deadlift5RM
     }
 
     fun resetWeight(lift: MainLift, profile: ProgramProfile): Double {
@@ -253,9 +256,9 @@ object Coach {
         if (resolve(action, profile) == null) return profile
         return when (action.type) {
             "stall_reset" -> when (val lift = lift(action.lift)) {
-                MainLift.SQUAT -> profile.copy(squat5RM = resetWeight(lift, profile))
-                MainLift.BENCH -> profile.copy(bench5RM = resetWeight(lift, profile))
-                MainLift.DEADLIFT -> profile.copy(deadlift5RM = resetWeight(lift, profile))
+                MainLift.SQUAT -> if (profile.isPeaking) profile.copy(peakSquat5RM = resetWeight(lift, profile)) else profile.copy(squat5RM = resetWeight(lift, profile))
+                MainLift.BENCH -> if (profile.isPeaking) profile.copy(peakBench5RM = resetWeight(lift, profile)) else profile.copy(bench5RM = resetWeight(lift, profile))
+                MainLift.DEADLIFT -> if (profile.isPeaking) profile.copy(peakDeadlift5RM = resetWeight(lift, profile)) else profile.copy(deadlift5RM = resetWeight(lift, profile))
                 null -> profile
             }
             "weight_step" -> {

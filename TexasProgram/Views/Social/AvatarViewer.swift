@@ -189,6 +189,9 @@ extension View {
                 }
                 .presentationBackground(.clear)
                 .preferredColorScheme(.dark)
+            } else {
+                Color.clear
+                    .onAppear { isPresented.wrappedValue = false }
             }
         }
     }

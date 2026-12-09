@@ -453,6 +453,7 @@ private fun RuleRow(title: String, value: String) {
 @Composable
 fun LevelUpOverlay(gain: ProgressionEvents.Gain, onClose: () -> Unit) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptics = rememberHapticEngine()
     val start = remember(gain) { Progression.level(gain.before) }
     val end = remember(gain) { Progression.level(gain.after) }
@@ -524,7 +525,11 @@ fun LevelUpOverlay(gain: ProgressionEvents.Gain, onClose: () -> Unit) {
                             .height(50.dp)
                             .pressable {
                                 haptics.medium()
-                                WorkoutShareCard.share(context, LevelShareCard.render(end), "Поделиться уровнем", "strain-level.png")
+                                scope.launch {
+                                    WorkoutShareCard.renderAndShare(context, "Поделиться уровнем", "strain-level.png") {
+                                        LevelShareCard.render(end)
+                                    }
+                                }
                             }
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF2E2E2E)),

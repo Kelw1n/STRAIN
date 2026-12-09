@@ -149,7 +149,15 @@ struct BenchSessionPlan: Identifiable, Hashable, Codable, Sendable {
         self.topWeight = top
         self.topWeightText = WeightFormat.kilograms(top)
         self.repsText = sets.map(\.reps).joined(separator: " / ")
-        self.weightsText = sets.map { WeightFormat.short($0.weight) }.joined(separator: " / ") + " кг"
+        self.weightsText = sets.map { WeightFormat.short($0.weight) }.joined(separator: " / ") + (L10n.isEnglish ? " kg" : " кг")
+    }
+
+    func deloaded(step: Double, factor: Double = 0.8) -> BenchSessionPlan {
+        let lightSets = sets.map { set in
+            let w = min(set.weight, max(step, ProgramProfile.roundWeight(set.weight * factor, step: step)))
+            return BenchSetPlan(id: set.id, percent: set.percent, weight: w, reps: set.reps, kind: set.kind)
+        }
+        return BenchSessionPlan(id: id, week: week, dayNumber: dayNumber, dayTitle: dayTitle, sets: lightSets)
     }
 
     var accent: LinearGradient { highlight?.gradient ?? Theme.accentGradient }

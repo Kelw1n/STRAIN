@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,14 @@ internal fun SaveableSocialPhoto(
 ) {
     val url = SocialService.imageUrl(imageId)
     if (url == null) {
-        Box(modifier) { content() }
+        val clickableModifier = if (onTap != null) {
+            modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onTap
+            )
+        } else modifier
+        Box(clickableModifier) { content() }
         return
     }
     val context = LocalContext.current

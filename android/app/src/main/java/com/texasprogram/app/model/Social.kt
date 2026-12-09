@@ -421,7 +421,7 @@ data class SocialVoice(val id: String, val durationMs: Int = 0, val waveform: St
         /// «0:07», «1:00».
         fun format(millis: Long): String {
             val total = (millis / 1000).coerceAtLeast(0)
-            return "%d:%02d".format(total / 60, total % 60)
+            return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
         }
     }
 }
@@ -724,7 +724,10 @@ object AchievementCalculator {
                 AchievementKind.PATH -> profile.completionLog.size.toDouble()
                 AchievementKind.IRON -> profile.setLog.values.sumOf { it.tonnage }
                 AchievementKind.RECORDS -> recordCount(profile).toDouble()
-                AchievementKind.STREAK -> bestWeekStreak(profile.completionLog.map { LocalDate.ofEpochDay(it.epochDay) }).toDouble()
+                AchievementKind.STREAK -> bestWeekStreak(
+                    profile.completionLog.map { LocalDate.ofEpochDay(it.epochDay) },
+                    profile.allFrozenWeekKeys()
+                ).toDouble()
                 AchievementKind.BENCH -> ratio(bench)
                 AchievementKind.SQUAT -> ratio(squat)
                 AchievementKind.DEADLIFT -> ratio(deadlift)
@@ -745,7 +748,7 @@ object AchievementCalculator {
     /// с которого начата программа, — он тоже был поднят по-настоящему.
     fun best(profile: ProgramProfile, names: List<String>, floor: Double): Double {
         var best = floor
-        for (name in names) for (point in profile.history(name)) best = maxOf(best, point.best)
+        for (name in names) for (point in profile.fullHistory(name)) best = maxOf(best, point.best)
         return best
     }
 
@@ -755,7 +758,7 @@ object AchievementCalculator {
         var count = 0
         for (name in profile.loggedExerciseNames) {
             var top: Double? = null
-            for (point in profile.history(name)) {
+            for (point in profile.fullHistory(name)) {
                 if (point.best <= 0) continue
                 val current = top
                 if (current == null) top = point.best
@@ -768,14 +771,35 @@ object AchievementCalculator {
         return count
     }
 
-    /// Самая длинная серия календарных недель (пн–вс) с тренировкой в каждой.
-    fun bestWeekStreak(dates: List<LocalDate>): Int {
-        val weeks = dates.map { RuDate.mondayOf(it) }.toSortedSet()
+    /// Самая длинная серия календарных недель (пн–вс) с тренировкой в каждой (или заморозкой).
+    fun bestWeekStreak(dates: List<LocalDate>, frozenWeekKeys: Set<String> = emptySet()): Int {
+        val trainedWeeks = dates.map { RuDate.mondayOf(it) }.toSortedSet()
+        if (trainedWeeks.isEmpty()) return 0
+        val earliest = trainedWeeks.first()
+        val latest = trainedWeeks.last()
+        val frozenStarts = sortedSetOf<LocalDate>()
+        if (frozenWeekKeys.isNotEmpty()) {
+            var cur = earliest
+            var guardCount = 0
+            while (!cur.isAfter(latest) && guardCount < 1000) {
+                guardCount++
+                if (cur.toString() in frozenWeekKeys && cur !in trainedWeeks) {
+                    frozenStarts.add(cur)
+                }
+                cur = cur.plusWeeks(1)
+            }
+        }
+        val combined = (trainedWeeks + frozenStarts).toSortedSet()
         var best = 0
         var run = 0
         var previous: LocalDate? = null
-        for (week in weeks) {
-            run = if (previous != null && previous.plusWeeks(1) == week) run + 1 else 1
+        for (week in combined) {
+            val trained = week in trainedWeeks
+            if (previous != null && previous.plusWeeks(1) == week) {
+                if (trained) run += 1
+            } else {
+                run = if (trained) 1 else 0
+            }
             best = maxOf(best, run)
             previous = week
         }
@@ -849,7 +873,7 @@ object WeeklyStatsBuilder {
         var records = 0
         for (name in profile.loggedExerciseNames) {
             var top: Double? = null
-            for (point in profile.history(name)) {
+            for (point in profile.fullHistory(name)) {
                 if (point.best <= 0) continue
                 val current = top
                 if (current == null) top = point.best
@@ -866,7 +890,7 @@ object WeeklyStatsBuilder {
             workouts = thisWeek.size,
             volumeKg = Math.round(volume * 10) / 10.0,
             records = records,
-            streakWeeks = currentStreak(log.map { LocalDate.ofEpochDay(it.epochDay) }, today),
+            streakWeeks = profile.calendarStreak(today).weeks,
             level = Progression.level(experience).level,
             xp = experience
         )

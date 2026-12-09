@@ -201,6 +201,10 @@ final class WorkoutSessionManager {
 
     /// Тренировка по шаблону — своему, из каталога или сообщества. Программа не двигается.
     func startTemplate(_ template: WorkoutTemplate, profile: ProgramProfile) {
+        if let stale = pendingWorkout, stale.week == ProgramProfile.freeWeek {
+            let staleProfile = pendingProfile ?? profile
+            staleProfile.freeWorkouts.removeAll { $0.day == stale.day.number && !$0.completed }
+        }
         let workout = profile.startWorkout(from: template)
         templateRows = Dictionary(template.exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         pendingProfile = profile
@@ -315,8 +319,13 @@ final class WorkoutSessionManager {
         let bestEst = history.flatMap(\.entries).map { PersonalRecords.estimate(weight: $0.weight, reps: $0.reps) }.max() ?? 0
         let plannedWeight = override ?? plannedWeight(for: presc, profile: profile, workout: workout, last: last)
         let plannedReps = overrideReps ?? presc.plannedReps ?? 10
-        let waveSets = presc.benchSession.flatMap { session in
-            profile.benchWave.first { $0.id == session }?.sets
+        let rawWave = presc.benchSession.flatMap { session in
+            profile.benchWave.first { $0.id == session }
+        }
+        let waveSets = rawWave.map { wave in
+            (profile.deloadWeek != nil && profile.deloadWeek == workout.week)
+                ? wave.deloaded(step: profile.weightStep(for: wave.exerciseName)).sets
+                : wave.sets
         } ?? []
         // Подходы этого дня, уже записанные до старта (точками на «Главном»
         // или в прошлой сессии), приходят отмеченными. Раньше они показывались
@@ -758,7 +767,8 @@ final class WorkoutSessionManager {
 
         profile.setWeightStep(step, for: exercises[exIdx].prescription.name)
 
-        let fresh = profile.exercises(for: workout)
+        let freshDay = profile.dayPlan(week: workout.week, day: workout.day.number) ?? workout.day
+        let fresh = profile.exercises(day: freshDay, benchSession: workout.benchSession, week: workout.week)
         for (offset, idx) in affected.enumerated() {
             if let updated = fresh.first(where: { $0.id == exercises[idx].prescription.id }) {
                 exercises[idx].prescription = updated
@@ -884,6 +894,9 @@ final class WorkoutSessionManager {
         else { return }
         // Тренировку, начатую больше суток назад, не поднимаем: её забыли.
         guard Date().timeIntervalSince(session.startDate) < 24 * 3600 else {
+            if session.workout.week == ProgramProfile.freeWeek {
+                profile.freeWorkouts.removeAll { $0.day == session.workout.day.number && !$0.completed }
+            }
             clearSaved(for: profile.profileID)
             return
         }

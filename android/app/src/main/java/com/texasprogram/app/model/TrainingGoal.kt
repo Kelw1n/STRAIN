@@ -30,7 +30,7 @@ object TrainingGoal {
     fun monthsTitle(months: Int): String =
         if (months == 0) "Без срока" else "$months " + RuPlural.word(months, "месяц", "месяца", "месяцев")
 
-    fun timeText(minutes: Int): String = "%d:%02d".format(minutes / 60, minutes % 60)
+    fun timeText(minutes: Int): String = String.format(java.util.Locale.US, "%d:%02d", minutes / 60, minutes % 60)
 }
 
 /// Минуты от полуночи, когда тренировка в этот день недели.

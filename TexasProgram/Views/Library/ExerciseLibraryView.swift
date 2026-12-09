@@ -114,7 +114,7 @@ struct ExerciseLibraryView: View {
 
         .sheet(isPresented: $scanning) { EquipmentScannerSheet() }
         .sheet(isPresented: $creating) {
-            CustomExerciseSheet { exercise in
+            CustomExerciseSheet(initialName: query) { exercise in
                 profile.saveCustomExercise(exercise)
                 if isPicking { picked.append(exercise) }
             }
@@ -266,7 +266,7 @@ struct ExerciseLibraryView: View {
                 }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -448,12 +448,14 @@ private struct FlowMuscles: View {
 // MARK: - Своё упражнение
 
 struct CustomExerciseSheet: View {
+    var initialName = ""
     let onSave: (LibraryExercise) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var group = "chest"
     @State private var equipment = "barbell"
+    @State private var initialized = false
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -476,6 +478,12 @@ struct CustomExerciseSheet: View {
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
+            .onAppear {
+                guard !initialized else { return }
+                initialized = true
+                let trimmedInitial = initialName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedInitial.isEmpty { name = trimmedInitial }
+            }
             .navigationTitle(L("Создать упражнение"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

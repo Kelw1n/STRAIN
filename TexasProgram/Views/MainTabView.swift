@@ -117,6 +117,8 @@ struct MainTabView: View {
         let weekdays: [Int]
         let times: [String: Int]
         let offsets: [Int]
+        let isPaused: Bool
+        let deferredUntil: Date?
     }
 
     private var reminderSettings: ReminderSettings {
@@ -126,7 +128,9 @@ struct MainTabView: View {
             minute: profile.reminderMinute,
             weekdays: profile.scheduleWeekdays,
             times: profile.trainingTimes,
-            offsets: profile.reminderOffsets
+            offsets: profile.reminderOffsets,
+            isPaused: profile.isPaused,
+            deferredUntil: profile.deferredUntil
         )
     }
 
@@ -370,6 +374,17 @@ struct MainTabView: View {
         }
         .onChange(of: profile.scheduleWeekdays) { _, _ in WidgetBridge.publish(profile) }
         .onChange(of: profile.peakingActive) { _, _ in WidgetBridge.publish(profile) }
+        .onChange(of: profile.skipped) { _, _ in
+            WidgetBridge.publish(profile)
+            ReminderScheduler.reschedule(for: profile)
+        }
+        .onChange(of: profile.pauseStart) { _, _ in WidgetBridge.publish(profile) }
+        .onChange(of: profile.deloadWeek) { _, _ in WidgetBridge.publish(profile) }
+        .onChange(of: profile.cycleNumber) { _, _ in WidgetBridge.publish(profile) }
+        .onChange(of: profile.deferredUntil) { _, _ in WidgetBridge.publish(profile) }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            ReminderScheduler.reschedule(for: profile)
+        }
     }
 }
 
@@ -864,7 +879,7 @@ struct PlanView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
                     weekSelector
-                    if let week = plan.weeks.first(where: { $0.number == selectedWeek }) {
+                    if let week = plan.weeks.first(where: { $0.number == selectedWeek }) ?? plan.weeks.first {
                         VStack(spacing: 14) {
                             ForEach(Array(week.days.enumerated()), id: \.element.id) { index, day in
                                 NavigationLink {
@@ -929,6 +944,11 @@ struct PlanView: View {
                 guard !focusedOnOpen else { return }
                 focusedOnOpen = true
                 selectedWeek = profile.currentWeek
+            }
+            .onChange(of: plan.weeks.map(\.number)) { _, numbers in
+                if !numbers.contains(selectedWeek) {
+                    selectedWeek = numbers.contains(profile.currentWeek) ? profile.currentWeek : (numbers.first ?? 1)
+                }
             }
         }
     }
@@ -1076,7 +1096,7 @@ struct DayDetailView: View {
             date: Date(),
             weekday: 2,
             isCompleted: profile.isCompleted(week: week, day: day.number),
-            benchSession: nil
+            benchSession: currentDay.exercises.compactMap(\.benchSession).first
         )
 
         return ScrollView {
@@ -1545,9 +1565,15 @@ struct SkipButton: View {
         .confirmationDialog(L("Пропустил эту тренировку?"), isPresented: $asking, titleVisibility: .visible) {
             Button(L("Пропустить и задержать веса")) {
                 profile.markSkipped(week: week, day: day, holdsProgression: true)
+                ReminderScheduler.reschedule(for: profile)
+                WidgetBridge.publish(profile)
+                SocialService.shared.scheduleSync(from: profile)
             }
             Button(L("Просто пропустить")) {
                 profile.markSkipped(week: week, day: day, holdsProgression: false)
+                ReminderScheduler.reschedule(for: profile)
+                WidgetBridge.publish(profile)
+                SocialService.shared.scheduleSync(from: profile)
             }
             Button(L("Отмена"), role: .cancel) {}
         } message: {

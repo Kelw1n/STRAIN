@@ -96,9 +96,11 @@ data class ProfileSnapshot(
     val goalStartEpochDay: Long? = null,
     val goalMonths: Int = 0,
     val pauseStart: String? = null,
+    val pauseStartEpochDay: Long? = null,
     val pauseReason: String? = null,
     val frozenWeeks: List<String>? = null,
-    val deloadWeek: Int? = null
+    val deloadWeek: Int? = null,
+    val deferredEpochDay: Long? = null
 )
 
 /// Отчёт авторегуляции в копии. Android хранит номер дня `epochDay`, iOS —
@@ -177,6 +179,7 @@ object BackupService {
 
     private val json = Json {
         ignoreUnknownKeys = true
+        coerceInputValues = true
         encodeDefaults = true
         prettyPrint = true
     }
@@ -294,9 +297,11 @@ object BackupService {
         goalStartEpochDay = profile.goalStartEpochDay,
         goalMonths = profile.goalMonths,
         pauseStart = profile.pauseStartEpochDay?.let(::isoDate),
+        pauseStartEpochDay = profile.pauseStartEpochDay,
         pauseReason = profile.pauseReason?.name?.lowercase(),
         frozenWeeks = profile.frozenWeeks.takeIf { it.isNotEmpty() },
-        deloadWeek = profile.deloadWeek
+        deloadWeek = profile.deloadWeek,
+        deferredEpochDay = profile.deferredEpochDay
     )
 
     fun profile(snapshot: ProfileSnapshot) = ProgramProfile(
@@ -348,7 +353,7 @@ object BackupService {
         },
         workoutNotes = snapshot.workoutNotes,
         exerciseNotes = snapshot.exerciseNotes.orEmpty(),
-        pastExerciseNames = snapshot.pastExerciseNames,
+        pastExerciseNames = snapshot.pastExerciseNames?.mapKeys { exerciseKey(it.key) },
         bodyWeightLog = snapshot.bodyWeightLog.mapNotNull { entry ->
             epochDayOf(entry.date)?.let { com.texasprogram.app.model.BodyWeightEntry(it, entry.weight) }
         },
@@ -381,10 +386,11 @@ object BackupService {
         peakSquat5RM = snapshot.peakSquat5RM,
         peakBench5RM = snapshot.peakBench5RM,
         peakDeadlift5RM = snapshot.peakDeadlift5RM,
-        pauseStartEpochDay = snapshot.pauseStart?.let(::epochDayOf),
+        pauseStartEpochDay = snapshot.pauseStartEpochDay ?: snapshot.pauseStart?.let(::epochDayOf),
         pauseReason = com.texasprogram.app.model.SkipReason.fromAny(snapshot.pauseReason),
         frozenWeeks = snapshot.frozenWeeks.orEmpty(),
-        deloadWeek = snapshot.deloadWeek
+        deloadWeek = snapshot.deloadWeek,
+        deferredEpochDay = snapshot.deferredEpochDay
     )
 
     /// «Эвтаназия» собирает ключи упражнений из движения: Android пишет его
@@ -403,7 +409,7 @@ object BackupService {
 
     /// Дата для iOS: начало дня в местном часовом поясе.
     private fun isoDate(epochDay: Long): String =
-        java.time.LocalDate.ofEpochDay(epochDay).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toString()
+        java.time.LocalDate.ofEpochDay(epochDay).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()
 
     /// Дата из копии iOS обратно в номер дня — в местном часовом поясе.
     private fun epochDayOf(iso: String): Long? = runCatching {

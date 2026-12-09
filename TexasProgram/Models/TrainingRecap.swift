@@ -23,7 +23,9 @@ struct TrainingRecap: Equatable {
         /// «Октябрь 2026», «2026 год».
         var title: String {
             switch self {
-            case .month(let year, let month): return "\(L(TrainingRecap.monthNames[month].capitalized)) \(year)"
+            case .month(let year, let month):
+                let name = TrainingRecap.monthNames.indices.contains(month) ? TrainingRecap.monthNames[month] : ""
+                return "\(L(name.capitalized)) \(year)"
             case .year(let year): return "\(year) год"
             }
         }
@@ -31,7 +33,9 @@ struct TrainingRecap: Equatable {
         /// «октябрь», «2026» — в подписях вроде «Твой октябрь».
         var name: String {
             switch self {
-            case .month(_, let month): return L(TrainingRecap.monthNames[month])
+            case .month(_, let month):
+                let label = TrainingRecap.monthNames.indices.contains(month) ? TrainingRecap.monthNames[month] : ""
+                return L(label)
             case .year(let year): return "\(year)"
             }
         }
@@ -39,7 +43,9 @@ struct TrainingRecap: Equatable {
         /// «в октябре», «за 2026 год».
         var inPhrase: String {
             switch self {
-            case .month(_, let month): return "в " + TrainingRecap.monthPrepositional[month]
+            case .month(_, let month):
+                let prep = TrainingRecap.monthPrepositional.indices.contains(month) ? TrainingRecap.monthPrepositional[month] : ""
+                return "в " + prep
             case .year(let year): return "за \(year) год"
             }
         }
@@ -140,7 +146,7 @@ struct TrainingRecap: Equatable {
     /// Итоги профиля. Подходы берутся прямо из записей: в ключе — день и
     /// упражнение, поэтому прошлые циклы программы тоже попадают в итоги.
     static func build(_ profile: ProgramProfile, period: Period, calendar: Calendar = WorkoutScheduler.trainingCalendar()) -> TrainingRecap {
-        var names: [String: String] = [:]
+        var names: [String: String] = profile.pastExerciseNames ?? [:]
         for week in profile.historyWeeks {
             for day in week.days {
                 for exercise in day.exercises { names[exercise.id] = exercise.name }
@@ -230,10 +236,11 @@ struct TrainingRecap: Equatable {
     }
 
     /// Периоды, за которые есть что показать: этот и прошлый месяц, этот и прошлый год.
-    static func periods(_ log: [CompletionRecord], now: Date = Date(), calendar: Calendar = WorkoutScheduler.trainingCalendar()) -> [Period] {
+    static func periods(_ log: [CompletionRecord], now: Date = Date(), calendar base: Calendar = WorkoutScheduler.trainingCalendar()) -> [Period] {
+        let calendar = ProgramProfile.gregorianCalendar(base)
         let parts = calendar.dateComponents([.year, .month], from: now)
         let year = parts.year ?? 2026
-        let month = parts.month ?? 1
+        let month = min(max(parts.month ?? 1, 1), 12)
         let current = Period.month(year: year, month: month)
         let candidates: [Period] = [current, current.previous, .year(year), .year(year - 1)]
         return candidates.filter { period in

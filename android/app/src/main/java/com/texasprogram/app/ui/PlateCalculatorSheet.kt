@@ -69,6 +69,9 @@ fun PlateCalculatorDialog(
     var enabledPlates by remember { mutableStateOf(PlateCalculator.savedEnabledPlates(context)) }
 
     val available = remember(enabledPlates) { PlateCalculator.standardPlates.filter { it in enabledPlates } }
+    val parsedWeight = remember(weightText) {
+        weightText.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..1000.0 }
+    }
     val breakdown = remember(targetWeight, barWeight, available) {
         PlateCalculator.calculate(targetWeight, barWeight, available)
     }
@@ -117,9 +120,19 @@ fun PlateCalculatorDialog(
                 OutlinedTextField(
                     value = weightText,
                     onValueChange = { raw ->
-                        val cleaned = raw.filter { it.isDigit() || it == ',' || it == '.' }.take(6)
+                        var dotSeen = false
+                        val cleaned = buildString {
+                            for (ch in raw) {
+                                if (ch.isDigit()) append(ch)
+                                else if ((ch == ',' || ch == '.') && !dotSeen) {
+                                    dotSeen = true
+                                    append(ch)
+                                }
+                                if (length >= 6) break
+                            }
+                        }
                         weightText = cleaned
-                        cleaned.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..1000.0 }?.let {
+                        cleaned.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..1000.0 }?.let {
                             targetWeight = it
                         }
                     },
@@ -158,7 +171,7 @@ fun PlateCalculatorDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("На каждую сторону:", color = Theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text(PlateCalculator.formatPerSide(breakdown.perSide), color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    Text(PlateCalculator.formatPerSide(breakdown.perSide, barWeight), color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Black)
                 }
                 BarbellDiagram(breakdown.perSide, barWeight)
                 if (abs(breakdown.remainder) > 0.05) {
@@ -251,20 +264,21 @@ fun PlateCalculatorDialog(
                             Text(L(step.label), color = Theme.textSecondary, fontSize = 12.sp, modifier = Modifier.width(84.dp))
                             Text("${formatWeight(step.weight)} " + L("кг"), color = Theme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.weight(1f))
-                            Text(PlateCalculator.formatPerSide(step.perSide), color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(PlateCalculator.formatPerSide(step.perSide, barWeight), color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
 
             if (onApplyWeight != null) {
+                val canApply = parsedWeight != null
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(CircleShape)
-                        .background(Theme.accent)
-                        .pressable {
+                        .background(if (canApply) Theme.accent else Theme.accent.copy(alpha = 0.35f))
+                        .pressable(enabled = canApply) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onApplyWeight(breakdown.actual)
                             onDismiss()
@@ -316,13 +330,16 @@ private fun BarbellDiagram(perSide: List<Double>, barWeight: Double) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (barWeight > 0) Spacer(Modifier.width(48.dp))
             if (perSide.isEmpty()) {
-                Text(L("Только гриф"), color = Theme.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(L(if (barWeight > 0) "Только гриф" else "Без блинов"), color = Theme.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             } else {
                 perSide.forEach { plate ->
                     val h = when (plate) {

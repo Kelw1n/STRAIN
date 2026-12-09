@@ -82,7 +82,7 @@ fun OnboardingScreen(
     val finishOrAdvance: (ProgramProfile) -> Unit = { built ->
         if (showScheduleStep) createdProfile = built else onSave(built)
     }
-    androidx.activity.compose.BackHandler(enabled = switchingProgram || createdProfile != null) {
+    androidx.activity.compose.BackHandler(enabled = selected != null || createdProfile != null || canCancel || switchingProgram) {
         if (createdProfile != null) createdProfile = null
         else if (selected != null) selected = null
         else onCancel()

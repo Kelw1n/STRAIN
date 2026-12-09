@@ -665,6 +665,7 @@ struct SocialLive: Codable, Hashable, Sendable {
         setsTotal = try c.decodeIfPresent(Int.self, forKey: .setsTotal) ?? 0
         startedAt = try c.decodeIfPresent(Double.self, forKey: .startedAt) ?? 0
         updatedAt = try c.decodeIfPresent(Double.self, forKey: .updatedAt)
+        partnerOnly = try c.decodeIfPresent(Bool.self, forKey: .partnerOnly)
     }
 
     /// «Присед · 3/5».

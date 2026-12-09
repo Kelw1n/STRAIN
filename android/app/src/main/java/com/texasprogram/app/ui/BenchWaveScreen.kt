@@ -75,7 +75,7 @@ fun BenchWaveScreen(
     val sessions = profile.benchWave
     val completed = profile.completedBenchSessions.toSet()
     val next = profile.nextBenchSession
-    var expanded by remember { mutableStateOf(focused ?: next) }
+    var expanded by remember(profile.id, focused) { mutableStateOf(focused ?: next) }
     var pendingStart by remember { mutableStateOf<BenchSessionPlan?>(null) }
     val listState = rememberLazyListState()
 
@@ -173,21 +173,21 @@ private fun startMessage(profile: ProgramProfile, session: BenchSessionPlan): St
     val date = profile.plannedStartDate(session.dayNumber, today)
     val days = ChronoUnit.DAYS.between(today, date)
     val when_ = when (days) {
-        0L -> "сегодня"
-        1L -> "завтра"
+        0L -> com.texasprogram.app.service.L("сегодня")
+        1L -> com.texasprogram.app.service.L("завтра")
         else -> "${RuDate.full(RuDate.weekdayOf(date))}, ${RuDate.dayMonth(date)}"
     }
     val prefix = if (session.id > 1) {
-        "Тренировки 1–${session.id - 1} будут отмечены выполненными вместе с их днями программы."
+        com.texasprogram.app.service.L("Тренировки 1–${session.id - 1} будут отмечены выполненными вместе с их днями программы.")
     } else {
-        "Прогресс волны будет сброшен к началу."
+        com.texasprogram.app.service.L("Прогресс волны будет сброшен к началу.")
     }
     // В режиме по дням недели тренировка встанет на свой день недели, и раньше неё
     // может оказаться другой день программы — поэтому не обещаем «следующая».
     val tail = if (profile.scheduleMode == ScheduleMode.QUEUE) {
-        "Тренировка ${session.id} станет следующей — $when_."
+        com.texasprogram.app.service.L("Тренировка ${session.id} станет следующей — $when_.")
     } else {
-        "Тренировка ${session.id} встанет на $when_."
+        com.texasprogram.app.service.L("Тренировка ${session.id} встанет на $when_.")
     }
     return "$prefix $tail"
 }

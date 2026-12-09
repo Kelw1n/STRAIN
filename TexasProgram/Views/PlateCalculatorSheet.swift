@@ -49,6 +49,7 @@ struct PlateCalculatorSheet: View {
                         warmupCard
                     }
                     if let onApplyWeight {
+                        let invalid = weightText.trimmingCharacters(in: .whitespaces).isEmpty || breakdown.actual <= 0
                         Button {
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             onApplyWeight(breakdown.actual)
@@ -58,9 +59,10 @@ struct PlateCalculatorSheet: View {
                                 .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
                                 .foregroundStyle(.canvas)
                                 .frame(maxWidth: .infinity, minHeight: 50)
-                                .background(Theme.accent, in: Capsule())
+                                .background(invalid ? Color.tone(0.25) : Theme.accent, in: Capsule())
                         }
                         .buttonStyle(.pressable)
+                        .disabled(invalid)
                     }
                 }
                 .padding(.horizontal, 16)

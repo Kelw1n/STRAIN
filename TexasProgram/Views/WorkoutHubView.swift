@@ -184,9 +184,13 @@ struct WorkoutHubView: View {
             ) {
                 Button(L("Продолжить с обычными весами")) {
                     withAnimation(Motion.snappy) { profile.endPause(withDeload: false) }
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
                 }
                 Button(L("Включить неделю разгрузки (−20%)")) {
                     withAnimation(Motion.snappy) { profile.endPause(withDeload: true) }
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
                 }
                 Button(L("Отмена"), role: .cancel) {}
             } message: {

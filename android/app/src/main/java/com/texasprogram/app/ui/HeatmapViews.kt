@@ -89,7 +89,7 @@ fun ProfileHeatmapCard(
     var selected by remember(cells, today) { mutableStateOf<Int?>(null) }
     val haptics = rememberHapticEngine()
     // Подпись месяца над колонкой, с которой он начинается.
-    val months = remember(count, today) {
+    val months = remember(count, today, L10n.isEnglish) {
         val labels = mutableListOf<Pair<Int, String>>()
         var previous: Int? = null
         for (column in 0 until columns) {
@@ -173,7 +173,7 @@ fun ProfileHeatmapCard(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.padding(top = 3.dp).size(12.dp).clip(RoundedCornerShape(3.dp)).background(heatmapColor(cells[chosen])))
-                    Text("${heatmapDay.format(day)} — ${heatmapWord(cells[chosen])}", color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("${heatmapDay.format(day)} — ${L(heatmapWord(cells[chosen]))}", color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
                 if (onEditDate != null) {
                     Text("По истории завершённых тренировок", color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp)

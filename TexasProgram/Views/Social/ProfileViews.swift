@@ -90,7 +90,7 @@ struct ProfileTabView: View {
             .toolbar {
                 if let me = social.me {
                     ToolbarItem(placement: .topBarTrailing) {
-                        ShareLink(item: "Я тренируюсь в STRAIN — найди меня: @\(me.username)") {
+                        ShareLink(item: L("Я тренируюсь в STRAIN — найди меня: @\(me.username)")) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.ink)
@@ -474,7 +474,7 @@ struct ProfileContent<Action: View>: View {
     private var avatar: some View {
         ShowcaseAvatar(poster: user.avatar, motion: user.avatarMotion, username: user.username,
                        badges: user.featuredBadges.compactMap { id in badges.first { $0.id == id } }, accent: user.profileAccent,
-                       positions: movedBadges ?? serverBadgePositions, onMove: moveBadge, onAvatarTap: openAvatar)
+                       positions: movedBadges ?? serverBadgePositions, onMove: user.isMe ? moveBadge : nil, onAvatarTap: openAvatar)
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
             .fullScreenCover(isPresented: $viewingMotion) { MotionAvatarViewer(poster: user.avatar, motion: user.avatarMotion, username: user.username) }
             .navigationScreen(isPresented: $showingLevel) {
@@ -862,6 +862,7 @@ struct EditProfileView: View {
     @State private var featuredBadges: [String] = []
     @State private var profileAccent = "orange"
     @State private var coverPreset: String? = nil
+    @State private var clearedCover = false
     @State private var filled = false
     @State private var badgePositions: [String: ShowcaseBadgePosition] = [:]
     @State private var showingAvatarOptions = false
@@ -932,7 +933,10 @@ struct EditProfileView: View {
             }
             .confirmationDialog(L("Удалить профиль навсегда?"), isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button(L("Удалить профиль и все посты"), role: .destructive) {
+                    guard !saving else { return }
+                    saving = true
                     Task {
+                        defer { saving = false }
                         do {
                             try await social.deleteAccount()
                             dismiss()
@@ -949,7 +953,11 @@ struct EditProfileView: View {
 
     private var covers: some View {
         ZStack(alignment: .bottom) {
-            ProfileCover(imageId: social.me?.cover, motionId: social.me?.coverMotion, preset: coverPreset)
+            ProfileCover(
+                imageId: (coverPreset != nil || clearedCover) ? nil : social.me?.cover,
+                motionId: (coverPreset != nil || clearedCover) ? nil : social.me?.coverMotion,
+                preset: coverPreset
+            )
                 .frame(height: 160)
                 .frame(maxWidth: .infinity)
                 .clipped()
@@ -1238,8 +1246,13 @@ struct EditProfileView: View {
             patch.featuredBadges = featuredBadges
             patch.profileAccent = profileAccent
             if coverPreset != social.me?.coverPreset {
-                if let coverPreset { patch.coverPreset = coverPreset }
-                else { patch.clearCoverPreset = true }
+                if let coverPreset {
+                    patch.coverPreset = coverPreset
+                    patch.cover = ""
+                    patch.coverMotion = ""
+                } else {
+                    patch.clearCoverPreset = true
+                }
             }
             patch.badgePositions = badgePositions.filter { featuredBadges.contains($0.key) }
             patch.weightKg = profile.latestBodyWeight

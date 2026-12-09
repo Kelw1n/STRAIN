@@ -79,6 +79,10 @@ final class RestTimer {
         completedSets: Int = 0,
         totalSets: Int = 0
     ) {
+        guard duration > 0 else {
+            stop()
+            return
+        }
         cancelNotification()
         let started = Date()
         startedAt = started
@@ -175,7 +179,12 @@ final class RestTimer {
         startedAt = nil
         remaining = 0
         total = 0
+        exerciseName = nil
+        setDetails = nil
+        completedSets = 0
+        totalSets = 0
         lastTickSecond = nil
+        cancelNotification()
         endActivity()
         persist()
         if UIApplication.shared.applicationState == .active {

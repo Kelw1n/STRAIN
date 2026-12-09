@@ -6,7 +6,7 @@
 """
 import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from extract import read, CYR
+from extract import read, skip_block_comment, CYR
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 APIS = ['Text', 'Button', 'Label', 'Toggle', 'Picker', 'Section', 'TextField', 'SecureField', 'Stepper',
@@ -15,21 +15,24 @@ MODS = ['navigationTitle', 'alert', 'confirmationDialog', 'accessibilityLabel', 
 CALL = re.compile(r'(?<![\w.])(' + '|'.join(APIS) + r')\(|\.(' + '|'.join(MODS) + r')\(')
 
 def tokens(text):
-    """Позиции вне строк и комментариев: [(start, end, kind)] для литералов."""
-    lits, i, n = [], 0, len(text)
+    """Позиции литералов и не-кодовых областей (комментарии и строки)."""
+    lits, noncode, i, n = [], [], 0, len(text)
     while i < n:
         if text.startswith('//', i):
-            j = text.find('\n', i); i = n if j < 0 else j; continue
+            j = text.find('\n', i); end = n if j < 0 else j
+            noncode.append((i, end)); i = end; continue
         if text.startswith('/*', i):
-            j = text.find('*/', i + 2); i = n if j < 0 else j + 2; continue
+            end = skip_block_comment(text, i)
+            noncode.append((i, end)); i = end; continue
         if text[i] == '"':
             triple = text.startswith('"""', i)
             start = i
             lit, _, i = read(text, i + (3 if triple else 1), 'swift', triple)
             lits.append((start, i, lit, triple))
+            noncode.append((start, i))
             continue
         i += 1
-    return lits
+    return lits, noncode
 
 def first_arg_end(text, i, lits_by_start):
     """Конец первого аргумента: запятая или скобка на нулевой глубине."""
@@ -45,14 +48,16 @@ def first_arg_end(text, i, lits_by_start):
         elif c == ',' and depth == 0: return i
         elif text.startswith('//', i):
             j = text.find('\n', i); i = n if j < 0 else j; continue
+        elif text.startswith('/*', i):
+            i = skip_block_comment(text, i); continue
         i += 1
     return n
 
 def process(path):
     text = open(path, encoding='utf-8').read()
-    lits = tokens(text)
+    lits, noncode = tokens(text)
     starts = {s: e for s, e, _, _ in lits}
-    inside = lambda pos: any(s < pos < e for s, e, _, _ in lits)
+    inside = lambda pos: any(s <= pos < e for s, e in noncode)
     wraps = set()
     for m in CALL.finditer(text):
         if inside(m.start()): continue

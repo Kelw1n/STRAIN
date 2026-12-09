@@ -12,6 +12,7 @@ struct ActivityProgressView: View {
     @State private var showingMuscleSheet = false
     @State private var restoringHistory = false
     @State private var editingWorkoutDate: CompletionRecord?
+    @State private var showingResumeConfirm = false
     /// Путь разделов: повторное нажатие на вкладку возвращает к началу.
     @State private var path = NavigationPath()
 
@@ -101,6 +102,27 @@ struct ActivityProgressView: View {
             }
             .navigationScreen(isPresented: $showingMuscleSheet) {
                 MuscleGroupsDetailSheet(profile: profile)
+            }
+            .confirmationDialog(
+                L("Возвращение к тренировкам"),
+                isPresented: $showingResumeConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(L("Продолжить с обычными весами")) {
+                    withAnimation(Motion.snappy) { profile.endPause(withDeload: false) }
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
+                    onStartWorkout()
+                }
+                Button(L("Включить неделю разгрузки (−20%)")) {
+                    withAnimation(Motion.snappy) { profile.endPause(withDeload: true) }
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
+                    onStartWorkout()
+                }
+                Button(L("Отмена"), role: .cancel) {}
+            } message: {
+                Text(L("После болезни или перерыва можно начать эту неделю с весами легче на 20%, чтобы мягко втянуться."))
             }
             .navigationDestination(for: Route.self) { route in
                 // Низ списка не прячется под плавающей панелью вкладок.
@@ -271,20 +293,26 @@ struct ActivityProgressView: View {
             }
 
             // Кнопка «НАЧАТЬ ТРЕНИРОВКУ» внутри карточки
-            Button {
-                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                onStartWorkout()
-            } label: {
-                Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
-                    .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
-                    .tracking(1.0)
-                    .foregroundStyle(.canvas)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                    .background(Color.ink, in: Capsule())
+            if profile.schedule.focus != nil {
+                Button {
+                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                    if profile.isPaused {
+                        showingResumeConfirm = true
+                    } else {
+                        onStartWorkout()
+                    }
+                } label: {
+                    Text(L(profile.isPaused ? "ВЕРНУТЬСЯ И НАЧАТЬ" : "НАЧАТЬ ТРЕНИРОВКУ"))
+                        .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                        .tracking(1.0)
+                        .foregroundStyle(.canvas)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Color.ink, in: Capsule())
+                }
+                .buttonStyle(.pressable)
+                .padding(.top, 4)
             }
-            .buttonStyle(.pressable)
-            .padding(.top, 4)
         }
         .padding(18)
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -309,7 +337,10 @@ struct ActivityProgressView: View {
         guard seconds > 0 else { return "—" }
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
-        return hours > 0 ? "\(hours) ч \(minutes) м" : "\(minutes) мин"
+        if hours > 0 {
+            return minutes > 0 ? "\(hours) ч \(minutes) м" : "\(hours) ч"
+        }
+        return "\(max(1, minutes)) мин"
     }
 
     // MARK: - Карточка «Замеры и фото»

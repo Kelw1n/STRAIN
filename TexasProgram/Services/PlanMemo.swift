@@ -24,4 +24,11 @@ final class PlanMemo<Key: Equatable, Value> {
         lock.unlock()
         return built
     }
+
+    func clear() {
+        lock.lock()
+        key = nil
+        value = nil
+        lock.unlock()
+    }
 }

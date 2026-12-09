@@ -202,7 +202,7 @@ fun StreakCard(current: Int, best: Int, modifier: Modifier = Modifier) {
                 Text("НЕДЕЛИ ПЛАНА", color = Theme.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("$current", color = Theme.textPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(weekWord(current), color = Theme.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+                    Text(com.texasprogram.app.service.RuPlural.word(current, "неделя", "недели", "недель"), color = Theme.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
                 }
                 Text("подряд закрыты целиком", color = Theme.textSecondary, fontSize = 11.sp)
             }
@@ -217,17 +217,6 @@ fun StreakCard(current: Int, best: Int, modifier: Modifier = Modifier) {
                 )
             }
         }
-    }
-}
-
-/// «1 неделя», «2 недели», «5 недель» — без этого счётчик читается коряво.
-private fun weekWord(count: Int): String {
-    val tens = count % 100
-    if (tens in 11..14) return "недель"
-    return when (count % 10) {
-        1 -> "неделя"
-        2, 3, 4 -> "недели"
-        else -> "недель"
     }
 }
 

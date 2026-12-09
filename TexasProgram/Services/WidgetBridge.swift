@@ -9,6 +9,23 @@ enum WidgetBridge {
     }
 
     static func publish(_ profile: ProgramProfile, now: Date = Date()) {
+        if profile.isPaused {
+            WidgetStore.save(WidgetSnapshot(
+                relative: L("На паузе"),
+                dateText: RuDate.dayMonth(now, calendar: WorkoutScheduler.trainingCalendar()),
+                weekText: profile.pauseReason.map { L($0.title) } ?? L("Восстановление"),
+                title: L(profile.programKind.rawValue),
+                benchSession: nil,
+                benchTopWeight: nil,
+                doneDays: profile.completedDayCount,
+                totalDays: profile.totalDays,
+                isRestToday: true,
+                updatedAt: now
+            ))
+            WidgetCenter.shared.reloadAllTimelines()
+            return
+        }
+
         let schedule = profile.schedule
         let calendar = WorkoutScheduler.trainingCalendar()
 
@@ -32,6 +49,7 @@ enum WidgetBridge {
         let bench = focus.benchSession.flatMap { session in
             profile.benchWave.first { $0.id == session }
         }
+        let safeTop = bench.map { Int(min(max($0.topWeight.isFinite ? $0.topWeight.rounded() : 0, 0), 10000)) }
 
         WidgetStore.save(WidgetSnapshot(
             relative: L(schedule.relativeTitle(for: focus)),
@@ -39,7 +57,7 @@ enum WidgetBridge {
             weekText: L("Неделя \(focus.week)"),
             title: L(focus.fullTitle),
             benchSession: focus.benchSession,
-            benchTopWeight: bench.map { Int($0.topWeight.rounded()) },
+            benchTopWeight: safeTop,
             doneDays: profile.completedDayCount,
             totalDays: profile.totalDays,
             isRestToday: schedule.isRestDay,

@@ -86,10 +86,10 @@ struct PostCardView: View {
     }
 
     private var shareText: String {
-        var lines = ["@\(post.author.username) — \(post.title)"]
-        lines.append("Время \(SocialFormat.duration(post.durationSeconds)) · объём \(SocialFormat.grouped(post.volumeKg)) кг")
+        var lines = ["@\(post.author.username) — \(L(post.title))"]
+        lines.append(L("Время \(SocialFormat.duration(post.durationSeconds)) · объём \(SocialFormat.grouped(post.volumeKg)) кг"))
         for exercise in post.workout.exercises {
-            if let best = exercise.best { lines.append("\(exercise.name): \(exercise.sets.count) × \(best.text)") }
+            if let best = exercise.best { lines.append("\(L(exercise.name)): \(exercise.sets.count) × \(L(best.text))") }
         }
         lines.append("STRAIN")
         return lines.joined(separator: "\n")

@@ -224,8 +224,21 @@ class NutritionStore(private val directory: File) {
             val temporary = File.createTempFile("diary-", ".tmp", directory)
             try {
                 temporary.writeText(json.encodeToString(NutritionData.serializer(), data))
-                java.nio.file.Files.move(temporary.toPath(), file(directory, profileId).toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                val target = file(directory, profileId).toPath()
+                try {
+                    java.nio.file.Files.move(
+                        temporary.toPath(),
+                        target,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        temporary.toPath(),
+                        target,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
             } finally {
                 temporary.delete()
             }

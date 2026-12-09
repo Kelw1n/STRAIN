@@ -98,9 +98,11 @@ object MuscleGroupAnalytics {
             }
         }
         for (edit in profile.planEdits) {
-            edit.targetKey?.let { idToName[it] = edit.name }
-            idToName[edit.id] = edit.name
+            if ((edit.kind == com.texasprogram.app.model.PlanEditKind.ADD || edit.kind == com.texasprogram.app.model.PlanEditKind.REPLACE) && edit.name.isNotBlank()) {
+                idToName[edit.id] = edit.name
+            }
         }
+        profile.pastExerciseNames?.forEach { (k, v) -> idToName[k] = v }
 
         var loggedSetsCount = 0
         for ((key, _) in profile.setLog) {
@@ -199,8 +201,9 @@ object WeeklyMuscleVolume {
             }
         }
         for (edit in profile.planEdits) {
-            edit.targetKey?.let { idToName[it] = edit.name }
-            idToName[edit.id] = edit.name
+            if ((edit.kind == com.texasprogram.app.model.PlanEditKind.ADD || edit.kind == com.texasprogram.app.model.PlanEditKind.REPLACE) && edit.name.isNotBlank()) {
+                idToName[edit.id] = edit.name
+            }
         }
         profile.pastExerciseNames?.forEach { (k, v) -> idToName[k] = v }
 

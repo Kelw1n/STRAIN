@@ -113,6 +113,8 @@ enum FullBodyCalculator {
 
     private static let memo = PlanMemo<Key, WorkoutPlan>()
 
+    static func clearMemo() { memo.clear() }
+
     static func generate(input: ProgramInput, level: FullBodyLevel) -> WorkoutPlan {
         memo.resolve(Key(input: input, level: level)) { key in
             WorkoutPlan(

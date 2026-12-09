@@ -164,6 +164,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS activity_seen_at TIMESTAMPTZ NOT NULL
 CREATE INDEX IF NOT EXISTS comments_reply_user ON comments (reply_to_user);
 CREATE INDEX IF NOT EXISTS messages_pair ON messages (LEAST(sender, recipient), GREATEST(sender, recipient), created_at DESC);
 CREATE INDEX IF NOT EXISTS messages_unread ON messages (recipient) WHERE read_at IS NULL;
+CREATE INDEX IF NOT EXISTS messages_image_idx ON messages (image) WHERE image IS NOT NULL;
+CREATE INDEX IF NOT EXISTS messages_voice_idx ON messages (voice) WHERE voice IS NOT NULL;
+CREATE INDEX IF NOT EXISTS users_avatar_idx ON users (avatar_id) WHERE avatar_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS users_cover_idx ON users (cover_id) WHERE cover_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS posts_photos_gin ON posts USING GIN (photos);
 -- Совместная тренировка: приглашение, ответ и кто уже закончил.
 CREATE TABLE IF NOT EXISTS together (
     id TEXT PRIMARY KEY,
@@ -520,7 +525,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             // Ответ уже ушёл — второй ответ уронил бы процесс необработанной ошибкой.
             if (res.headersSent) return console.error(req.method, req.originalUrl, error);
             if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
-            if (error && error.code === '23505') return res.status(409).json({ error: 'Такой юзернейм уже занят' });
+            if (error && error.code === '23505') {
+                const msg = String(error.constraint || '').includes('username') ? 'Такой юзернейм уже занят' : 'Запись уже существует';
+                return res.status(409).json({ error: msg });
+            }
             console.error(req.method, req.originalUrl, error);
             res.status(500).json({ error: 'Ошибка сервера' });
         });
@@ -528,7 +536,11 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     const authBeforeRaw = (req, res, next) => requireViewer(req)
         .then((me) => { req.viewer = me; next(); })
-        .catch((error) => res.status(error.status || 401).json({ error: error.message || 'Нужно войти в профиль STRAIN' }));
+        .catch((error) => {
+            if (Number.isInteger(error?.status)) return res.status(error.status).json({ error: error.message || 'Нужно войти в профиль STRAIN' });
+            console.error(req.method, req.originalUrl, error);
+            return res.status(500).json({ error: 'Ошибка сервера' });
+        });
 
     require('./ai').registerAI(router, { wrap, requireViewer, q, limiter });
 
@@ -716,21 +728,14 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const me = await requireViewer(req, '*');
         profileLimit(me.id);
         const body = req.body || {};
-        const sets = [];
-        const params = [];
+        const assignments = new Map();
         const stats = body.stats !== undefined ? statsOf(jsonLimited(body.stats, 4_000, {})) : undefined;
-        const blankProgress = stats?.xp === 0 && (stats.level ?? 1) <= 1 && (stats.workouts ?? 0) === 0;
+        const rawStats = body.stats && typeof body.stats === 'object' ? body.stats : null;
+        const blankProgress = Boolean(stats) && (stats.xp === 0 || (rawStats && rawStats.level === undefined && rawStats.xp === undefined && (stats.volumeKg ?? 0) === 0)) && (stats.level ?? 1) <= 1 && (stats.workouts ?? 0) === 0;
         const set = (column, value, protectProgress = false) => {
-            params.push(value);
-            const incoming = `$${params.length}`;
             // Старый клиент может прислать пустую сводку после потери журнала.
             // Проверяем накопленный опыт в той же строке, которую обновляем.
-            if (blankProgress && protectProgress) {
-                sets.push(`${column} = CASE WHEN (CASE WHEN jsonb_typeof(stats->'xp') = 'number'
-                    THEN (stats->>'xp')::numeric ELSE 0 END) > 0 THEN ${column} ELSE ${incoming} END`);
-            } else {
-                sets.push(`${column} = ${incoming}`);
-            }
+            assignments.set(column, { column, value, protectProgress: Boolean(blankProgress && protectProgress) });
         };
         if (body.username !== undefined) {
             const username = text(body.username, 24).toLowerCase();
@@ -773,11 +778,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
                 if (typeof body.coverPreset !== 'string' || !profileShowcase.coverPresets.has(body.coverPreset)) {
                     throw new HttpError(400, 'Неизвестная тема обложки');
                 }
+                resolvedCover = null;
                 set('cover_preset', body.coverPreset);
-                if (body.cover === undefined) {
-                    set('cover_id', null);
-                    set('cover_motion', null);
-                }
+                set('cover_id', null);
+                set('cover_motion', null);
             }
         }
         if (body.avatarMotion !== undefined) {
@@ -788,7 +792,11 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         if (body.coverMotion !== undefined) {
             const motion = await ownMotion(body.coverMotion);
             if (motion && !(resolvedCover !== undefined ? resolvedCover : me.cover_id)) throw new HttpError(400, 'Для анимации нужен кадр обложки');
-            set('cover_motion', motion);
+            if (!resolvedCover && motion === null) {
+                set('cover_motion', null);
+            } else {
+                set('cover_motion', motion);
+            }
         }
         if (body.profileAccent !== undefined) {
             if (!profileShowcase.accents.has(body.profileAccent)) throw new HttpError(400, 'Неизвестный цвет профиля');
@@ -813,9 +821,22 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         if (body.heatmap !== undefined) set('heatmap', JSON.stringify(heatmapOf(body.heatmap)), true);
         if (body.records !== undefined) set('records', JSON.stringify(recordsOf(jsonLimited(body.records, 16_000, []))), true);
         if (stats !== undefined) set('stats', JSON.stringify(stats), true);
-        if (sets.length === 0) return res.json(await userView(me, me));
+        if (assignments.size === 0) return res.json(await userView(me, me));
+        const sets = [];
+        const params = [];
+        for (const item of assignments.values()) {
+            params.push(item.value);
+            const incoming = `$${params.length}`;
+            if (item.protectProgress) {
+                sets.push(`${item.column} = CASE WHEN (CASE WHEN jsonb_typeof(stats->'xp') = 'number'
+                    THEN (stats->>'xp')::numeric ELSE 0 END) > 0 THEN ${item.column} ELSE ${incoming} END`);
+            } else {
+                sets.push(`${item.column} = ${incoming}`);
+            }
+        }
         params.push(me.id);
         const [updated] = await q(`UPDATE users SET ${sets.join(', ')} WHERE id = $${params.length} RETURNING *`, params);
+        if (!updated) throw new HttpError(404, 'Профиль не найден');
         if (stats !== undefined) await rememberWeek(updated, updated.stats);
         if (me.avatar_id && me.avatar_id !== updated.avatar_id) await dropImageIfUnused(me.avatar_id).catch(() => {});
         if (me.cover_id && me.cover_id !== updated.cover_id) await dropImageIfUnused(me.cover_id).catch(() => {});
@@ -981,10 +1002,21 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // Файлы отдаются как есть всем, кто знает адрес: браузер не должен
     // угадывать в них страницу со скриптом.
     function sendMedia(res, row) {
-        // Файл по одному адресу никогда не меняется — телефон кэширует его навсегда.
-        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        // Файл по одному адресу никогда не меняется — телефон кэширует его локально.
+        res.set('Cache-Control', 'private, max-age=31536000, immutable');
         res.set('X-Content-Type-Options', 'nosniff');
         res.type(row.mime).send(row.data);
+    }
+
+    function validVoiceBytes(data, mime) {
+        if (!Buffer.isBuffer(data) || data.length < 4) return false;
+        if (mime === 'audio/mp4' || mime === 'audio/m4a' || mime === 'audio/x-m4a') {
+            return data.length >= 8 && data.toString('ascii', 4, 8) === 'ftyp';
+        }
+        if (mime === 'audio/aac') {
+            return (data[0] === 0xff && (data[1] & 0xf0) === 0xf0) || (data.length >= 8 && data.toString('ascii', 4, 8) === 'ftyp');
+        }
+        return false;
     }
 
     function validImageBytes(data, mime) {
@@ -1045,6 +1077,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const me = req.viewer || await requireViewer(req);
         voiceLimit(me.id);
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(400, 'Пустое голосовое');
+        const voiceMime = mediaType(req);
+        if (!validVoiceBytes(req.body, voiceMime)) throw new HttpError(400, 'Неподдерживаемый формат голосового');
         const durationMs = Math.round(Number(req.query.durationMs));
         if (!Number.isFinite(durationMs) || durationMs < 300) throw new HttpError(400, 'Слишком короткое голосовое');
         if (durationMs > MAX_VOICE_MS) throw new HttpError(400, 'Голосовое — не длиннее минуты');
@@ -1052,7 +1086,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const id = newId();
         await q(
             'INSERT INTO voices (id, owner, mime, duration_ms, waveform, data) VALUES ($1, $2, $3, $4, $5, $6)',
-            [id, me.id, mediaType(req), durationMs, waveform, req.body]
+            [id, me.id, voiceMime, durationMs, waveform, req.body]
         );
         await q(`DELETE FROM voices v WHERE v.owner = $1 AND v.created_at < now() - interval '1 hour'
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.voice = v.id)`, [me.id]);
@@ -1202,13 +1236,20 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             root = target.reply_to || target.id;
             replyUser = target.user_id;
         }
-        const rows = await q(
-            `INSERT INTO comments (id, post_id, user_id, text, reply_to, reply_to_user)
-             SELECT $1, id, $3, $4, $5, $6 FROM posts WHERE id = $2 RETURNING id`,
-            [newId(), req.params.id, me.id, body, root, replyUser]
-        );
+        let rows;
+        try {
+            rows = await q(
+                `INSERT INTO comments (id, post_id, user_id, text, reply_to, reply_to_user)
+                 SELECT $1, id, $3, $4, $5, $6 FROM posts WHERE id = $2 RETURNING id`,
+                [newId(), req.params.id, me.id, body, root, replyUser]
+            );
+        } catch (error) {
+            if (error && error.code === '23503') throw new HttpError(404, 'Комментарий удалён');
+            throw error;
+        }
         if (!rows[0]) throw new HttpError(404, 'Пост удалён');
         const created = await q(`${COMMENT_SELECT} WHERE c.id = $1`, [rows[0].id]);
+        if (!created[0]) throw new HttpError(404, 'Комментарий не найден');
         res.status(201).json(commentView(created[0]));
     }));
 
@@ -1411,6 +1452,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             range = `AND m.deleted_at IS NULL AND date_trunc('milliseconds', m.created_at) < $${params.length}`;
         }
         const order = pagedChanges ? 'm.updated_at, m.id' : 'm.created_at DESC, m.id DESC';
+        const [{ db_now: dbNow }] = await q('SELECT (extract(epoch from now()) * 1000)::bigint AS db_now');
+        const dbNowMs = Number(dbNow) || Date.now();
         const rows = await q(
             `${MESSAGE_SELECT}
              WHERE ${PAIR_SQL} ${range}
@@ -1420,8 +1463,9 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         if (!before && !olderCursor) {
             await q(
                 `UPDATE messages SET read_at = now(), updated_at = now()
-                 WHERE sender = $1 AND recipient = $2 AND read_at IS NULL AND deleted_at IS NULL`,
-                [other.id, me.id]
+                 WHERE sender = $1 AND recipient = $2 AND read_at IS NULL AND deleted_at IS NULL
+                 AND created_at <= to_timestamp($3 / 1000.0)`,
+                [other.id, me.id, dbNowMs]
             );
         }
         const responseTime = Date.now();
@@ -1436,9 +1480,9 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             next: !since && rows.length === limit ? messages[messages.length - 1].createdAt : null,
             nextCursor: !since && rows.length === limit ? writeCursor(last.page_time, last.id) : null,
             changeCursor: moreChanges ? writeCursor(last.change_time, last.id) : null,
-            // С запасом: часы базы и сервера могут чуть расходиться, а повтор
-            // уже полученного приложение просто заменит тем же.
-            serverTime: responseTime - SINCE_OVERLAP_MS,
+            // С запасом от времени БД до SELECT: часы базы и сервера могут чуть расходиться,
+            // а повтор уже полученного приложение просто заменит тем же.
+            serverTime: Math.max(0, dbNowMs - SINCE_OVERLAP_MS),
             typing: responseTime - typedAt < TYPING_TTL_MS,
             lastSeen: new Date(other.last_seen).getTime(),
             live: liveView(other)
@@ -1501,8 +1545,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         // Повтор отправки после обрыва связи возвращает уже созданное сообщение.
         const existing = inserted[0]
             ? inserted[0]
-            : (await q('SELECT id FROM messages WHERE sender = $1 AND client_id = $2', [me.id, clientId]))[0];
-        if (!existing) throw new HttpError(409, 'Сообщение уже удалено');
+            : (await q('SELECT id, deleted_at FROM messages WHERE sender = $1 AND recipient = $2 AND client_id = $3', [me.id, other.id, clientId]))[0];
+        if (!existing || existing.deleted_at) throw new HttpError(409, 'Сообщение уже удалено');
         const row = (await q(`${MESSAGE_SELECT} WHERE m.id = $1`, [existing.id]))[0];
         if (!row) throw new HttpError(409, 'Сообщение уже удалено');
         res.status(inserted[0] ? 201 : 200).json(messageView(row, me));
@@ -1525,6 +1569,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         ))[0];
         if (!row) throw new HttpError(404, 'Сообщение не найдено');
         const updated = (await q(`${MESSAGE_SELECT} WHERE m.id = $1`, [row.id]))[0];
+        if (!updated) throw new HttpError(404, 'Сообщение не найдено');
         res.json(messageView(updated, me));
     }));
 
@@ -1539,10 +1584,15 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const body = text(req.body && req.body.text, 2000);
         if (!body && !own.image) throw new HttpError(400, 'Пустое сообщение — лучше удали его');
         if (body !== own.text) {
-            await q('UPDATE messages SET text = $2, edited_at = now(), updated_at = now() WHERE id = $1', [own.id, body]);
+            const editedRows = await q(
+                'UPDATE messages SET text = $2, edited_at = now(), updated_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id',
+                [own.id, body]
+            );
+            if (!editedRows[0]) throw new HttpError(404, 'Сообщение не найдено');
             await touchReplies(own.id);
         }
         const row = (await q(`${MESSAGE_SELECT} WHERE m.id = $1`, [own.id]))[0];
+        if (!row) throw new HttpError(404, 'Сообщение не найдено');
         res.json(messageView(row, me));
     }));
 
@@ -2048,9 +2098,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             await q("UPDATE challenge_members SET status = 'declined', updated_at = now() WHERE challenge_id = $1 AND user_id = $2 AND status = 'invited'", [row.id, me.id]);
         } else {
             if (challengeStatus(row) === 'finished') throw new HttpError(409, 'Челлендж уже закончился');
-            await q("UPDATE challenge_members SET status = 'left', updated_at = now() WHERE challenge_id = $1 AND user_id = $2", [row.id, me.id]);
+            await q("UPDATE challenge_members SET status = 'left', updated_at = now() WHERE challenge_id = $1 AND user_id = $2 AND status = 'joined'", [row.id, me.id]);
         }
         const fresh = (await q('SELECT * FROM challenges WHERE id = $1', [row.id]))[0];
+        if (!fresh) throw new HttpError(404, 'Челлендж не найден');
         res.json((await challengeViews([fresh], me))[0]);
     }));
 

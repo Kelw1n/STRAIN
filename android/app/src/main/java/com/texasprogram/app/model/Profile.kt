@@ -134,7 +134,9 @@ data class ProgramProfile(
     val pauseReason: SkipReason? = null,
     val frozenWeeks: List<String> = emptyList(),
     /// Номер недели текущего цикла в разгрузке (−20% весов).
-    val deloadWeek: Int? = null
+    val deloadWeek: Int? = null,
+    /// Перенос сегодняшней тренировки на следующий день.
+    val deferredEpochDay: Long? = null
 ) {
 
     // MARK: - Входные данные и план
@@ -159,7 +161,7 @@ data class ProgramProfile(
     /// Общий кэш остаётся — новый экземпляр с теми же входными данными
     /// (поменяли, например, время отдыха) берёт готовый план.
     val workoutPlan: WorkoutPlan by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, customProgram, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, deloadWeek)
+        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, customProgram, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, deloadWeek, deferredEpochDay)
         // Порядок обязателен: сначала задержка подменяет неделю расчёта, потом
         // правки подставляют свои упражнения. Наоборот задержка стёрла бы
         // то, что пользователь вписал руками.
@@ -275,7 +277,11 @@ data class ProgramProfile(
         val key = dayKey(week, day)
         if (completionLog.none { it.key == key }) {
             val today = LocalDate.now()
-            return copy(lastCompletionEpochDay = today.toEpochDay()).recordCompletion(week, day, today, durationSeconds, effort)
+            val base = if (week == FREE_WEEK || isCompleted(week, day)) this else setDayCompleted(week, day, true)
+            return base.copy(
+                lastCompletionEpochDay = maxOf(base.lastCompletionEpochDay ?: today.toEpochDay(), today.toEpochDay()),
+                deferredEpochDay = null
+            ).recordCompletion(week, day, today, durationSeconds, effort)
         }
         return copy(completionLog = completionLog.map {
             if (it.key == key) it.copy(durationSeconds = durationSeconds ?: it.durationSeconds, effort = effort ?: it.effort) else it
@@ -373,11 +379,22 @@ data class ProgramProfile(
     /// Недели без оценки идут с обычной прибавкой — поэтому включённый
     /// переключатель сам по себе план не меняет, пока не начнёшь отвечать.
     fun autoregulatedIntensity(lift: MainLift, week: Int, plan: WorkoutPlan): Double? {
+        if ((1..maxOf(plan.weeks.size, 1)).none { report(lift, it) != null }) return null
         val first = plan.weeks.firstOrNull() ?: return null
         var value = plannedIntensity(lift, first) ?: return null
         for (earlier in 1 until maxOf(week, 1)) {
             val outcome = report(lift, earlier)?.outcome
-            value = outcome?.next(value, lift.isUpper) ?: (value + 2.5)
+            if (outcome != null) {
+                value = outcome.next(value, lift.isUpper)
+            } else {
+                val prevPlan = plan.weeks.firstOrNull { it.number == earlier }?.let { plannedIntensity(lift, it) }
+                val nextPlan = plan.weeks.firstOrNull { it.number == earlier + 1 }?.let { plannedIntensity(lift, it) }
+                if (prevPlan != null && nextPlan != null) {
+                    value = maxOf(0.0, value + (nextPlan - prevPlan))
+                } else {
+                    value += 2.5
+                }
+            }
         }
         return ProgramCalculator.roundToPlate(value)
     }
@@ -500,8 +517,10 @@ data class ProgramProfile(
             val source = effectiveWeek(week.number)
             val donor = byNumber[source]
             if (source == week.number || donor == null) return@map week
+            val donorByNumber = donor.days.associateBy { it.number }
             // Номера и идентификаторы дней остаются своими: по ним считаются отметки.
-            week.copy(days = week.days.zip(donor.days).map { (own, borrowed) ->
+            week.copy(days = week.days.map { own ->
+                val borrowed = donorByNumber[own.number] ?: return@map own
                 own.copy(exercises = borrowed.exercises)
             })
         })
@@ -516,7 +535,7 @@ data class ProgramProfile(
                     val load = ex.load as? LoadPrescription.Kilograms ?: return@map ex
                     if (load.value <= 0) return@map ex
                     val step = weightStep(ex.name)
-                    val light = maxOf(2.5, roundWeight(load.value * 0.8, step))
+                    val light = minOf(load.value, maxOf(step, roundWeight(load.value * 0.8, step)))
                     ex.copy(load = LoadPrescription.Kilograms(light))
                 })
             })
@@ -528,28 +547,53 @@ data class ProgramProfile(
 
     private fun weekKey(date: LocalDate): String = RuDate.mondayOf(date).toString()
 
+    fun isDeferredToday(today: LocalDate = LocalDate.now()): Boolean =
+        deferredEpochDay?.let { it > today.toEpochDay() } ?: false
+
+    fun deferTodayWorkout(today: LocalDate = LocalDate.now()): ProgramProfile =
+        copy(
+            deferredEpochDay = today.plusDays(1).toEpochDay(),
+            scheduleMode = if (scheduleMode == ScheduleMode.WEEKDAY) ScheduleMode.QUEUE else scheduleMode
+        )
+
+    fun skippedOn(date: LocalDate = LocalDate.now()): Boolean {
+        val dayEpoch = date.toEpochDay()
+        return skipped.any { isCurrentSkip(it) && it.epochDay == dayEpoch }
+    }
+
+    fun skippedDayOn(dayNumber: Int, date: LocalDate = LocalDate.now()): Boolean {
+        val dayEpoch = date.toEpochDay()
+        return skipped.any { isCurrentSkip(it) && it.day == dayNumber && it.epochDay == dayEpoch }
+    }
+
+    fun allFrozenWeekKeys(today: LocalDate = LocalDate.now()): Set<String> {
+        val set = frozenWeeks.toMutableSet()
+        pauseStartEpochDay?.let { startEpoch ->
+            var cursor = RuDate.mondayOf(LocalDate.ofEpochDay(startEpoch))
+            val end = RuDate.mondayOf(today)
+            var guardSteps = 0
+            while (!cursor.isAfter(end) && guardSteps < 520) {
+                set.add(cursor.toString())
+                cursor = cursor.plusWeeks(1)
+                guardSteps++
+            }
+        }
+        return set
+    }
+
     fun startPause(reason: SkipReason, today: LocalDate = LocalDate.now()): ProgramProfile {
         val updatedFrozen = (frozenWeeks + weekKey(today)).distinct().sorted()
         return copy(pauseStartEpochDay = today.toEpochDay(), pauseReason = reason, frozenWeeks = updatedFrozen)
     }
 
     fun endPause(withDeload: Boolean, today: LocalDate = LocalDate.now()): ProgramProfile {
-        val set = frozenWeeks.toMutableSet()
-        pauseStartEpochDay?.let { startEpoch ->
-            var cursor = RuDate.mondayOf(LocalDate.ofEpochDay(startEpoch))
-            val endMonday = RuDate.mondayOf(today)
-            var guardSteps = 0
-            while (!cursor.isAfter(endMonday) && guardSteps < 104) {
-                set.add(cursor.toString())
-                cursor = cursor.plusWeeks(1)
-                guardSteps++
-            }
-        }
+        val frozen = allFrozenWeekKeys(today)
         return copy(
             pauseStartEpochDay = null,
             pauseReason = null,
-            frozenWeeks = set.sorted(),
-            deloadWeek = if (withDeload) currentWeek else deloadWeek
+            frozenWeeks = frozen.sorted(),
+            deloadWeek = if (withDeload) currentWeek else deloadWeek,
+            deferredEpochDay = null
         )
     }
 
@@ -1001,7 +1045,7 @@ data class ProgramProfile(
         val exercises = workoutPlan.weeks.firstOrNull { it.number == week }
             ?.days?.firstOrNull { it.number == day }?.exercises.orEmpty()
         return exercises.filter { names.contains(it.name) }
-            .flatMap { exercise -> loggedSets(week, day, exercise).mapNotNull { setEntry(week, day, exercise, it)?.weight } }
+            .flatMap { exercise -> entries(week, day, exercise).map { it.weight } }
             .maxOrNull()
     }
 
@@ -1026,29 +1070,25 @@ data class ProgramProfile(
     /// поэтому пустую текущую неделю пропускаем и считаем от прошлой.
     fun calendarStreak(today: LocalDate = LocalDate.now()): CalendarStreak {
         val perWeek = completionLog.filter { it.epochDay <= today.toEpochDay() }.groupingBy { RuDate.mondayOf(LocalDate.ofEpochDay(it.epochDay)) }.eachCount()
-        val frozen = frozenWeeks.toMutableSet()
-        pauseStartEpochDay?.let { startEpoch ->
-            var c = RuDate.mondayOf(LocalDate.ofEpochDay(startEpoch))
-            val end = RuDate.mondayOf(today)
-            var guardSteps = 0
-            while (!c.isAfter(end) && guardSteps < 104) {
-                frozen.add(c.toString())
-                c = c.plusWeeks(1)
-                guardSteps++
-            }
-        }
+        val frozen = allFrozenWeekKeys(today)
         var cursor = RuDate.mondayOf(today)
         if (perWeek[cursor] == null && cursor.toString() !in frozen) cursor = cursor.minusWeeks(1)
+        val earliest = perWeek.keys.minOrNull()
         var weeks = 0
         var workouts = 0
         var scanned = 0
-        while (scanned < 104) {
+        var frozenRun = 0
+        while (scanned < 1000 && frozenRun < 260) {
             scanned++
             val count = perWeek[cursor]
             if (count != null) {
                 weeks++
                 workouts += count
-            } else if (cursor.toString() !in frozen) {
+                frozenRun = 0
+            } else if (cursor.toString() in frozen) {
+                if (earliest != null && cursor.isBefore(earliest)) break
+                frozenRun++
+            } else {
                 break
             }
             cursor = cursor.minusWeeks(1)
@@ -1118,12 +1158,16 @@ data class ProgramProfile(
     ///
     /// Отметки не стираются: они остаются под префиксом прошлого цикла и просто
     /// перестают быть видимыми. История и графики от этого сквозные.
-    fun startNewCycle(squat: Double, bench: Double, deadlift: Double, today: LocalDate = LocalDate.now()): ProgramProfile =
-        copy(
+    fun startNewCycle(squat: Double, bench: Double, deadlift: Double, today: LocalDate = LocalDate.now()): ProgramProfile {
+        val archivedNames = workoutPlan.weeks.flatMap { it.days }.flatMap { it.exercises }
+            .filter { it.key != it.name }.associate { it.key to it.name }
+        return copy(
             skipped = skipped.map { if (it.cycleNumber == null && belongsToCurrentCycle(it)) it.copy(cycleNumber = cycleNumber) else it },
+            pastExerciseNames = if (archivedNames.isEmpty()) pastExerciseNames else (pastExerciseNames.orEmpty() + archivedNames),
             cycleNumber = cycleNumber + 1,
             peakingActive = false,
             deloadWeek = null,
+            deferredEpochDay = null,
             peakSquat5RM = null,
             peakBench5RM = null,
             peakDeadlift5RM = null,
@@ -1144,6 +1188,7 @@ data class ProgramProfile(
             scheduleAnchorWeek = 0,
             scheduleAnchorEpochDay = null
         )
+    }
 
     /// Starts the selected program on the same profile with its existing journals.
     fun switchProgram(next: ProgramProfile, today: LocalDate = LocalDate.now()): ProgramProfile {
@@ -1268,9 +1313,11 @@ data class ProgramProfile(
     /// упражнения больше нет, а его закрытые подходы остались бы в хранилище.
     fun removeEdit(edit: PlanEdit): ProgramProfile {
         val suffix = "|" + edit.id
+        val logToken = suffix + "|"
         return copy(
             planEdits = planEdits.filterNot { it.id == edit.id },
-            setProgress = setProgress.filterNot { it.key.endsWith(suffix) }
+            setProgress = setProgress.filterNot { it.key.endsWith(suffix) },
+            setLog = setLog.filterNot { it.key.contains(logToken) }
         )
     }
 
@@ -1345,10 +1392,11 @@ data class ProgramProfile(
         }
         val done = !isCompleted(week, day)
         var next = setDayCompleted(week, day, done)
-        // Возместил пропущенное — задержка снимается сама.
-        if (done) next = next.copy(skipped = next.skipped.filterNot {
-            it.week == week && it.day == day && isCurrentSkip(it)
-        })
+        // Возместил пропущенное — задержка и перенос снимаются сами.
+        if (done) next = next.copy(
+            skipped = next.skipped.filterNot { it.week == week && it.day == day && isCurrentSkip(it) },
+            deferredEpochDay = null
+        )
         val wave = if (!carriesBenchWave(day)) null else if (done) {
             scheduledBench ?: nextBenchSession
         } else {
@@ -1468,8 +1516,16 @@ data class ProgramProfile(
         val prefix = dayKey(week, day) + "|"
         val updatedProgress = setProgress.filterNot { it.key.startsWith(prefix) }
         val updatedLog = setLog.filterNot { it.key.startsWith(prefix) }
+        if (week == FREE_WEEK) {
+            return setFreeCompleted(day, false).copy(
+                setProgress = updatedProgress,
+                setLog = updatedLog
+            )
+        }
         val dKey = dayKey(week, day)
-        return setDayCompleted(week, day, false).removeProgramCompletion(dKey).copy(
+        val wave = completionLog.firstOrNull { it.key == dKey }?.benchSession ?: benchSession(week, day)
+        val base = if (wave != null && carriesBenchWave(day)) setBenchCompleted(wave, false) else this
+        return base.setDayCompleted(week, day, false).removeProgramCompletion(dKey).copy(
             setProgress = updatedProgress,
             setLog = updatedLog
         )
@@ -1500,15 +1556,21 @@ data class ProgramProfile(
 
     /// Упражнения тренировки: вспомогательные — из дня программы, жим — из волны.
     fun exercises(workout: ScheduledWorkout): List<ExercisePrescription> {
-        return exercises(workout.day, workout.benchSession)
+        return exercises(workout.day, workout.benchSession, workout.week)
     }
 
-    fun exercises(day: WorkoutDayPlan, benchSession: Int? = null): List<ExercisePrescription> {
+    fun exercises(day: WorkoutDayPlan, benchSession: Int? = null, week: Int? = null): List<ExercisePrescription> {
         val session = benchSession ?: return day.exercises
-        val wave = benchWave.firstOrNull { it.id == session } ?: return day.exercises
+        val rawWave = benchWave.firstOrNull { it.id == session } ?: return day.exercises
+        val resolvedWeek = week ?: day.id.substringBefore('-').toIntOrNull()
+        val wave = if (deloadWeek != null && deloadWeek == resolvedWeek) {
+            rawWave.deloaded(step = weightStep(rawWave.exerciseName))
+        } else {
+            rawWave
+        }
         return day.exercises.map { exercise ->
             if (exercise.benchSession == null) exercise
-            else ExercisePrescription(
+            else exercise.copy(
                 name = wave.exerciseName,
                 sets = wave.sets.size,
                 reps = wave.repsText,
@@ -1563,11 +1625,19 @@ data class ProgramProfile(
         val done = !isBenchCompleted(session)
         val owner = completionLog.firstOrNull { isOwnKey(it.key) && it.benchSession == session }
         val (week, day) = owner?.let { it.week to it.day } ?: dayForBenchSession(session)
-        val next = setBenchCompleted(session, done).setDayCompleted(week, day, done)
+        var next = setBenchCompleted(session, done).setDayCompleted(week, day, done).syncSets(week, day, done)
         val key = dayKey(week, day)
         if (!done) return next.removeProgramCompletion(key)
-        if (next.completionLog.any { it.key == key }) return next
-        return next.copy(lastCompletionEpochDay = today.toEpochDay()).recordCompletion(week, day, today, wave = session)
+        val epochDay = today.toEpochDay()
+        next = next.copy(
+            skipped = next.skipped.filterNot { it.week == week && it.day == day && isCurrentSkip(it) },
+            deferredEpochDay = null
+        )
+        if (next.completionLog.any { it.key == key }) {
+            return next.copy(lastCompletionEpochDay = maxOf(lastCompletionEpochDay ?: epochDay, epochDay))
+        }
+        return next.copy(lastCompletionEpochDay = maxOf(lastCompletionEpochDay ?: epochDay, epochDay))
+            .recordCompletion(week, day, today, wave = session)
     }
 
     private fun setBenchCompleted(session: Int, done: Boolean): ProgramProfile {
@@ -1674,6 +1744,7 @@ data class ProgramProfile(
         return copy(
             completedDayKeys = completedDayKeys.filterNot(::isOwnKey) + keys,
             completedBenchSessions = benches,
+            deferredEpochDay = null,
             scheduleAnchorWeek = 0,
             scheduleAnchorEpochDay = null
         )

@@ -84,10 +84,20 @@ object ChallengeStore {
     /// челленджам — на сервер, опыт за места в законченных — в профиль.
     /// Награды дописываются к свежему профилю, а не к этому снимку: пока шёл
     /// запрос, в профиле могли отметить подход.
+    fun clear() {
+        challenges = emptyList()
+        loaded = false
+        error = null
+        SocialService.challengeInvites = 0
+    }
+
     suspend fun sync(profile: ProgramProfile, onAwards: (List<ChallengeAward>) -> Unit) = lock.withLock {
         this.profile = profile
         save = onAwards
-        if (!SocialService.isSignedIn) return@withLock
+        if (!SocialService.isSignedIn) {
+            clear()
+            return@withLock
+        }
         refresh()
         if (SocialService.isPreviewBuild) return@withLock
         val now = System.currentTimeMillis()

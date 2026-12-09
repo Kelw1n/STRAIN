@@ -111,14 +111,12 @@ object EuthanasiaCalculator {
     /// Тестовая неделя плюс семь инверсий.
     const val WEEK_COUNT = 8
 
-    private var cacheKey: Any? = null
-    private var cacheValue: WorkoutPlan? = null
+    @Volatile private var cache: Pair<EuthanasiaInput, WorkoutPlan>? = null
 
     fun generate(input: EuthanasiaInput): WorkoutPlan {
-        cacheValue?.let { if (cacheKey == input) return it }
+        cache?.let { if (it.first == input) return it.second }
         val plan = WorkoutPlan(weeks = (1..WEEK_COUNT).map { week(it, input) }, isPeaking = false)
-        cacheKey = input
-        cacheValue = plan
+        cache = input to plan
         return plan
     }
 

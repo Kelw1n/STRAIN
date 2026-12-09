@@ -19,14 +19,12 @@ object ProTexasCalculator {
     /// Сдвиг веса интенсивного дня по блокам: −20, −10, свой 5ПМ, дальше по 2,5 кг.
     val blockOffsets = listOf(-20.0, -10.0, 0.0, 2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5)
 
-    private var cacheKey: Any? = null
-    private var cacheValue: WorkoutPlan? = null
+    @Volatile private var cache: Pair<ProgramInput, WorkoutPlan>? = null
 
     fun generate(input: ProgramInput): WorkoutPlan {
-        cacheValue?.let { if (cacheKey == input) return it }
+        cache?.let { if (it.first == input) return it.second }
         val plan = WorkoutPlan(weeks = (1..WEEK_COUNT).map { week(it, input) }, isPeaking = false)
-        cacheKey = input
-        cacheValue = plan
+        cache = input to plan
         return plan
     }
 

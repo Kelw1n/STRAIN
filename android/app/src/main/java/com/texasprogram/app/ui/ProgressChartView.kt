@@ -63,12 +63,15 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
                 Triple("Тяга", recordColor, sorted.mapNotNull { r -> r.deadlift?.let { r.epochDay to it } })
             ).filter { it.third.size >= 2 }
 
-            val allWeights = series.flatMap { it.third.map { point -> point.second } }
-            val minWeight = (allWeights.minOrNull() ?: 0.0)
-            val maxWeight = (allWeights.maxOrNull() ?: 1.0)
-            val minDay = days.first()
-            val maxDay = days.last()
-            ChartData(series, minWeight, maxWeight, minDay, maxDay)
+            if (series.isEmpty()) null
+            else {
+                val allWeights = series.flatMap { it.third.map { point -> point.second } }
+                val minWeight = allWeights.min()
+                val maxWeight = allWeights.max()
+                val minDay = days.first()
+                val maxDay = days.last()
+                ChartData(series, minWeight, maxWeight, minDay, maxDay)
+            }
         }
     }
 

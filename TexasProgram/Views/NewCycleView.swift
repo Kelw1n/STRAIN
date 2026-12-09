@@ -75,7 +75,10 @@ struct NewCycleView: View {
                     guard let squat = number(squatText),
                           let bench = number(benchText),
                           let deadlift = number(deadliftText) else { return }
+                    WorkoutSessionManager.shared.forgetProfile(profile.profileID)
                     profile.startNewCycle(squat: squat, bench: bench, deadlift: deadlift)
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
                     dismiss()
                     onStarted()
                 }

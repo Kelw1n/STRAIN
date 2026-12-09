@@ -9,12 +9,19 @@ import UserNotifications
 enum ReminderScheduler {
 
     private static let prefix = "strain-workout-"
+    private static let genLock = NSLock()
+    private static var generation: Int = 0
 
     /// Пересобирает расписание напоминаний под текущие настройки профиля.
     ///
     /// Всегда сначала снимает старые: поменялся день недели или время —
     /// прошлое уведомление осталось бы висеть.
     static func reschedule(for profile: ProgramProfile) {
+        genLock.lock()
+        generation += 1
+        let expected = generation
+        genLock.unlock()
+
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
 
@@ -25,11 +32,18 @@ enum ReminderScheduler {
 
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
+            genLock.lock()
+            let current = generation
+            genLock.unlock()
+            guard current == expected else { return }
             for request in requests { center.add(request) }
         }
     }
 
     static func cancel() {
+        genLock.lock()
+        generation += 1
+        genLock.unlock()
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 
@@ -60,6 +74,8 @@ enum ReminderScheduler {
     static func plan(for profile: ProgramProfile, now: Date = Date(), calendar: Calendar = .current) -> [UNNotificationRequest] {
         guard profile.reminderEnabled, !profile.isPaused else { return [] }
         let trainedToday = profile.completionLog.contains { calendar.isDate($0.date, inSameDayAs: now) }
+            || profile.skippedOn(now, calendar: calendar)
+            || profile.isDeferredToday(now, calendar: calendar)
         let today = calendar.component(.weekday, from: now)
 
         return profile.weekdays.enumerated().flatMap { index, weekday -> [UNNotificationRequest] in

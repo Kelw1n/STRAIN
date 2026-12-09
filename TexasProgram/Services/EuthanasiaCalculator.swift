@@ -113,6 +113,8 @@ enum EuthanasiaCalculator {
 
     private static let memo = PlanMemo<EuthanasiaInput, WorkoutPlan>()
 
+    static func clearMemo() { memo.clear() }
+
     static func generate(input: EuthanasiaInput) -> WorkoutPlan {
         memo.resolve(input) { value in
             WorkoutPlan(weeks: (1...weekCount).map { week($0, input: value) }, isPeaking: false)

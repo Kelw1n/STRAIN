@@ -371,7 +371,12 @@ object WorkoutSessionManager {
         val planned = weight ?: plannedWeight(presc, profile, workout, last)
         val reps = repsOverride ?: presc.plannedReps ?: 10
         val waveSets = presc.benchSession?.let { session ->
-            profile.benchWave.firstOrNull { it.id == session }?.sets
+            val raw = profile.benchWave.firstOrNull { it.id == session }
+            if (raw != null && profile.deloadWeek != null && profile.deloadWeek == workout.week) {
+                raw.deloaded(step = profile.weightStep(raw.exerciseName)).sets
+            } else {
+                raw?.sets
+            }
         }.orEmpty()
         // Подходы этого дня, уже записанные до старта (точками на «Главном»
         // или в прошлой сессии), приходят отмеченными. Раньше они показывались
@@ -890,7 +895,11 @@ object WorkoutSessionManager {
             try {
                 file.parentFile?.mkdirs()
                 tmp.writeText(data)
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                try {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
                 true
             } catch (_: java.io.IOException) {
                 tmp.delete()

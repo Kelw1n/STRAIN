@@ -285,9 +285,9 @@ internal fun ChatWorkoutCard(workout: SocialChatWorkout, fromMe: Boolean, onOpen
         }
         Text(workout.title, color = cardInk, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            CardStat(SocialFormat.duration(workout.durationSeconds), "время")
-            CardStat("${SocialFormat.grouped(workout.volumeKg)} кг", "объём")
-            CardStat("${workout.sets}", RuPlural.word(workout.sets, "подход", "подхода", "подходов"))
+            CardStat(SocialFormat.duration(workout.durationSeconds), "время", cardInk)
+            CardStat("${SocialFormat.grouped(workout.volumeKg)} кг", "объём", cardInk)
+            CardStat("${workout.sets}", RuPlural.word(workout.sets, "подход", "подхода", "подходов"), cardInk)
         }
         val exercises = workout.workout.exercises
         if (exercises.isNotEmpty()) {
@@ -336,10 +336,10 @@ internal fun ChatWorkoutCard(workout: SocialChatWorkout, fromMe: Boolean, onOpen
 }
 
 @Composable
-private fun CardStat(value: String, title: String) {
+private fun CardStat(value: String, title: String, ink: Color = Theme.ink) {
     Column {
-        Text(value, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(title, color = Theme.ink.copy(alpha = 0.55f), fontSize = 11.sp)
+        Text(value, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(title, color = ink.copy(alpha = 0.55f), fontSize = 11.sp)
     }
 }
 
