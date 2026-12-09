@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,18 +27,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +52,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,7 +65,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ExerciseLibrary
 import com.texasprogram.app.model.LoadPrescription
+import com.texasprogram.app.model.SkipReason
 import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.model.goalWeek
 import com.texasprogram.app.model.isProgramFinished
@@ -91,7 +101,8 @@ fun WorkoutHubScreen(
     onStartWorkout: (ScheduledWorkout) -> Unit,
     onOpenPlan: () -> Unit,
     onOpenToday: () -> Unit = {},
-    onUpdateProfile: (ProgramProfile) -> Unit = {}
+    onUpdateProfile: (ProgramProfile) -> Unit = {},
+    onOpenProfile: () -> Unit = {}
 ) {
     val haptics = rememberHapticEngine()
     var showingMenu by remember { mutableStateOf(false) }
@@ -108,15 +119,21 @@ fun WorkoutHubScreen(
     val preferences = remember(context) { context.getSharedPreferences("workout_hub", Context.MODE_PRIVATE) }
     var layout by remember(preferences) {
         val entries = WorkoutHubCard.entries.associateBy { it.key }
-        val saved = preferences.getString("cards", "").orEmpty().split(",").mapNotNull(entries::get).distinct()
-        mutableStateOf(if (WorkoutHubCard.TODAY_PLAN in saved) saved else listOf(WorkoutHubCard.TODAY_PLAN) + saved)
+        val raw = preferences.getString("cards_v2", null)
+        val initial = if (raw == null) {
+            WorkoutHubCard.entries.toList()
+        } else {
+            val saved = raw.split(",").mapNotNull(entries::get).distinct()
+            if (WorkoutHubCard.TODAY_PLAN in saved) saved else listOf(WorkoutHubCard.TODAY_PLAN) + saved
+        }
+        mutableStateOf(initial)
     }
     var compactCards by remember(preferences) {
         mutableStateOf(preferences.getStringSet("compact_cards", emptySet()).orEmpty().toSet())
     }
     fun saveCards(cards: List<WorkoutHubCard>) {
         layout = cards
-        preferences.edit().putString("cards", cards.joinToString(",") { it.key }).apply()
+        preferences.edit().putString("cards_v2", cards.joinToString(",") { it.key }).apply()
     }
     fun toggleSize(card: WorkoutHubCard) {
         compactCards = if (card.key in compactCards) compactCards - card.key else compactCards + card.key
@@ -156,7 +173,7 @@ fun WorkoutHubScreen(
         modifier = Modifier.fillMaxSize(),
         state = listState,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(if (editing) 12.dp else 10.dp)
     ) {
         if (editing) {
             stickyHeader(key = "editor") {
@@ -166,48 +183,13 @@ fun WorkoutHubScreen(
                     saveCards(layout.toMutableList().apply { add(index, card) })
                 }, onDone = { editing = false })
             }
-        } else {
-            item(key = "title") {
-                ScreenTitle("Тренировка") {
-                    IconButton(onClick = { editing = true }) {
-                        Icon(Icons.Filled.Tune, L10n.tr("Настроить экран тренировки"), tint = Theme.ink)
-                    }
-                    Box {
-                        IconButton(onClick = { showingMenu = true }) {
-                            Icon(Icons.Filled.MoreHoriz, L10n.tr("Ещё"), tint = Theme.ink)
-                        }
-                        DropdownMenu(expanded = showingMenu, onDismissRequest = { showingMenu = false }) {
-                            val items = listOf(
-                                "План" to onOpenPlan,
-                                "План на сегодня" to onOpenToday,
-                                "Калькулятор блинов" to { showingPlateCalc = true }
-                            ) +
-                                WorkoutHubCard.entries
-                                    .filter { it != WorkoutHubCard.TODAY_PLAN && it != WorkoutHubCard.PROGRAM && it !in layout }
-                                    .map { card -> card.title to { openCard(card) } }
-                            items.forEach { (label, action) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = {
-                                        showingMenu = false
-                                        action()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        items(layout, key = { it.key }) { card ->
-            val index = layout.indexOf(card)
-            val compact = card.key in compactCards
-            Column(
-                Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(if (editing) Theme.tone(0xFF161616) else Color.Transparent)
-            ) {
-                if (editing) {
+            items(layout, key = { it.key }) { card ->
+                val index = layout.indexOf(card)
+                val compact = card.key in compactCards
+                Column(
+                    Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(Theme.tone(0xFF161616))
+                ) {
                     WorkoutWidgetControls(
                         card = card,
                         compact = compact,
@@ -225,44 +207,127 @@ fun WorkoutHubScreen(
                         }
                     )
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Theme.hairline)
-                }
 
-                if (card == WorkoutHubCard.TODAY_PLAN) {
-                    when {
-                        profile.isPaused -> PausedWorkoutCard(
-                            profile = profile,
-                            enabled = !editing,
-                            onResume = { showingResumeDialog = true }
-                        )
-                        focus != null -> TodaysWorkoutPreviewCard(
-                            profile = profile,
-                            workout = focus,
-                            subtitle = schedule.relativeTitle(focus),
-                            canStart = !editing,
-                            onStart = if (isRunning) null else {
-                                {
-                                    haptics.light()
-                                    onStartWorkout(focus)
-                                }
-                            },
-                            onRecovery = if (isRunning) null else {
-                                {
-                                    haptics.light()
-                                    recoveryWorkout = focus
+                    if (card == WorkoutHubCard.TODAY_PLAN) {
+                        when {
+                            profile.isPaused -> PausedWorkoutCard(
+                                profile = profile,
+                                enabled = false,
+                                onResume = { showingResumeDialog = true }
+                            )
+                            focus != null -> TodaysWorkoutPreviewCard(
+                                profile = profile,
+                                workout = focus,
+                                subtitle = schedule.relativeTitle(focus),
+                                canStart = false,
+                                onStart = null,
+                                onRecovery = null
+                            )
+                            profile.isProgramFinished -> ProgramFinishedCard(profile) {}
+                            else -> RestDayCard()
+                        }
+                    } else {
+                        WorkoutHubWidget(card, profile, today, focus?.week, compact, editing = true) { openCard(card) }
+                    }
+                }
+            }
+        } else {
+            item(key = "title") {
+                ScreenTitle("Тренировка") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { editing = true }) {
+                            Icon(Icons.Filled.Tune, L10n.tr("Настроить экран тренировки"), tint = Theme.ink)
+                        }
+                        Box {
+                            IconButton(onClick = { showingMenu = true }) {
+                                Icon(Icons.Filled.MoreHoriz, L10n.tr("Ещё"), tint = Theme.ink)
+                            }
+                            DropdownMenu(expanded = showingMenu, onDismissRequest = { showingMenu = false }) {
+                                val items = listOf(
+                                    "План" to onOpenPlan,
+                                    "План на сегодня" to onOpenToday,
+                                    "Калькулятор блинов" to { showingPlateCalc = true }
+                                ) +
+                                    WorkoutHubCard.entries
+                                        .filter { it != WorkoutHubCard.TODAY_PLAN && it != WorkoutHubCard.PROGRAM && it !in layout }
+                                        .map { card -> card.title to { openCard(card) } }
+                                items.forEach { (label, action) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            showingMenu = false
+                                            action()
+                                        }
+                                    )
                                 }
                             }
-                        )
-                        profile.isProgramFinished -> ProgramFinishedCard(profile) {
-                            if (!editing) showingCycleFinish = true
                         }
-                        else -> RestDayCard()
+                        Spacer(Modifier.width(2.dp))
+                        ProfileAvatarButton(profile, onOpenProfile)
                     }
-                } else {
-                    WorkoutHubWidget(card, profile, today, focus?.week, compact, editing) { openCard(card) }
+                }
+            }
+
+            item(key = "hero-today") {
+                when {
+                    profile.isPaused -> PausedWorkoutCard(
+                        profile = profile,
+                        enabled = true,
+                        onResume = { showingResumeDialog = true }
+                    )
+                    focus != null -> TodaysWorkoutPreviewCard(
+                        profile = profile,
+                        workout = focus,
+                        subtitle = schedule.relativeTitle(focus),
+                        canStart = true,
+                        onStart = if (isRunning) null else {
+                            {
+                                haptics.light()
+                                onStartWorkout(focus)
+                            }
+                        },
+                        onRecovery = if (isRunning) null else {
+                            {
+                                haptics.light()
+                                recoveryWorkout = focus
+                            }
+                        }
+                    )
+                    profile.isProgramFinished -> ProgramFinishedCard(profile) {
+                        showingCycleFinish = true
+                    }
+                    else -> RestDayCard()
+                }
+            }
+
+            if (WorkoutHubCard.STREAK in layout) {
+                item(key = "hero-streak") {
+                    WorkoutStreakHeroCard(profile = profile, today = today) {
+                        openCard(WorkoutHubCard.STREAK)
+                    }
+                }
+            }
+
+            val bentoRows = layout.filter { it != WorkoutHubCard.TODAY_PLAN && it != WorkoutHubCard.STREAK }.chunked(2)
+            items(bentoRows, key = { row -> row.joinToString("-") { it.key } }) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { card ->
+                        WorkoutHubBentoTile(
+                            card = card,
+                            profile = profile,
+                            today = today,
+                            focusWeek = focus?.week,
+                            modifier = Modifier.weight(1f),
+                            onClick = { openCard(card) }
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
-
     }
 
     if (showingStreak) {
@@ -554,14 +619,16 @@ private fun TodaysWorkoutPreviewCard(
     val totalSets = remember(exercises) { exercises.sumOf { maxOf(it.sets, 1) } }
     val estMinutes = remember(totalSets) { maxOf(15, (((totalSets * 3.5) / 5.0).roundToInt()) * 5) }
 
+    val previewExercises = remember(exercises) { exercises.take(4) }
+    val hiddenCount = (exercises.size - previewExercises.size).coerceAtLeast(0)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -573,13 +640,13 @@ private fun TodaysWorkoutPreviewCard(
                     color = Theme.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
+                    letterSpacing = 1.1.sp
                 )
                 Text(
                     text = workout.fullTitle,
                     color = Theme.ink,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Black
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -608,8 +675,8 @@ private fun TodaysWorkoutPreviewCard(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            exercises.forEach { ex ->
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            previewExercises.forEach { ex ->
                 val setsLabel = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps
                 val targetWeight = (ex.load as? LoadPrescription.Kilograms)?.value
                     ?: profile.accessoryHint(ex, workout.week, workout.day.number)?.weight
@@ -623,14 +690,14 @@ private fun TodaysWorkoutPreviewCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(Theme.tone(0xFF1C1C1F))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Filled.FitnessCenter,
                         contentDescription = null,
                         tint = Theme.accent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -651,11 +718,20 @@ private fun TodaysWorkoutPreviewCard(
                     )
                 }
             }
+            if (hiddenCount > 0) {
+                Text(
+                    text = "+ ещё $hiddenCount",
+                    color = Theme.ink.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 12.dp)
+                )
+            }
         }
         if (onStart != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
+                Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(CircleShape)
                     .background(Theme.ink).clickable(enabled = canStart, onClick = onStart).padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -667,7 +743,7 @@ private fun TodaysWorkoutPreviewCard(
                         .fillMaxWidth()
                         .clip(CircleShape)
                         .clickable(enabled = canStart, onClick = onRecovery)
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("Не смог пойти / Пауза", color = Theme.ink.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -684,37 +760,50 @@ internal fun PausedWorkoutCard(
     onResume: () -> Unit
 ) {
     val reason = profile.pauseReason
+    val reasonIcon = when (reason) {
+        SkipReason.ILLNESS -> Icons.Filled.MedicalServices
+        SkipReason.VACATION -> Icons.Filled.Flight
+        SkipReason.BUSY -> Icons.Filled.Bedtime
+        null -> Icons.Filled.Pause
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(reason?.emoji ?: "⏸️", fontSize = 26.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Theme.ink.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(reasonIcon, contentDescription = null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     L("ПАУЗА") + (reason?.let { " · ${L(it.title)}" } ?: ""),
                     color = Theme.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
+                    letterSpacing = 1.1.sp
                 )
-                Text("Серия недель заморожена", color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Серия недель заморожена", color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
         Text(
             "Напоминания о тренировках временно отключены. Когда будешь готов вернуться — нажми кнопку ниже.",
             color = Theme.ink.copy(alpha = 0.55f),
-            fontSize = 13.sp
+            fontSize = 12.5.sp
         )
         Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 44.dp)
                 .clip(CircleShape)
                 .background(Theme.accent)
                 .clickable(enabled = enabled, onClick = onResume)
@@ -731,24 +820,225 @@ private fun RestDayCard() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.ink.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
-            .padding(24.dp),
+            .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("🌙", fontSize = 36.sp)
+        Icon(Icons.Filled.Bedtime, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(28.dp))
         Text(
-            text = "Сегодня день отдыха",
+            text = "Сегодня отдых",
             color = Theme.ink,
-            fontSize = 18.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = "Восстановление — неотъемлемая часть прогресса.",
             color = Theme.ink.copy(alpha = 0.5f),
-            fontSize = 13.sp
+            fontSize = 12.5.sp,
+            textAlign = TextAlign.Center
         )
+    }
+}
+
+@Composable
+private fun WorkoutStreakHeroCard(
+    profile: ProgramProfile,
+    today: LocalDate,
+    onClick: () -> Unit
+) {
+    val weeks = remember(profile.completionLog, profile.frozenWeeks, profile.pauseStartEpochDay, today) {
+        profile.calendarStreak(today).weeks
+    }
+    val accent = Theme.accent
+    val accentDeep = Theme.accentDeep
+    val idleFill = Theme.ink.copy(alpha = 0.09f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Theme.tone(0xFF161616))
+            .pressable(onClick = onClick)
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Серия активностей", color = Theme.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Этот месяц", color = Theme.ink.copy(alpha = 0.45f), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                Icon(Icons.Filled.ChevronRight, null, tint = Theme.ink.copy(alpha = 0.45f), modifier = Modifier.size(14.dp))
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.widthIn(min = 76.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(Modifier.size(width = 48.dp, height = 58.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val path = Path().apply {
+                            moveTo(0.54f * w, 0.02f * h)
+                            cubicTo(0.76f * w, 0.24f * h, 0.90f * w, 0.46f * h, 0.88f * w, 0.66f * h)
+                            cubicTo(0.88f * w, 0.86f * h, 0.72f * w, 0.98f * h, 0.50f * w, 0.98f * h)
+                            cubicTo(0.28f * w, 0.98f * h, 0.12f * w, 0.86f * h, 0.12f * w, 0.66f * h)
+                            cubicTo(0.12f * w, 0.50f * h, 0.17f * w, 0.38f * h, 0.25f * w, 0.32f * h)
+                            cubicTo(0.28f * w, 0.36f * h, 0.31f * w, 0.43f * h, 0.35f * w, 0.44f * h)
+                            cubicTo(0.42f * w, 0.28f * h, 0.44f * w, 0.14f * h, 0.54f * w, 0.02f * h)
+                            close()
+                        }
+                        if (weeks > 0) {
+                            drawPath(path, Brush.linearGradient(listOf(accent, accentDeep)))
+                        } else {
+                            drawPath(path, idleFill)
+                        }
+                    }
+                    RollingText(
+                        text = "$weeks",
+                        style = TextStyle(
+                            color = if (weeks > 0) Color.White else Theme.ink.copy(alpha = 0.35f),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+                Text(
+                    text = RuPlural.word(weeks, "неделя", "недели", "недель"),
+                    color = if (weeks > 0) Theme.ink else Theme.ink.copy(alpha = 0.65f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            WorkoutMonthCalendar(profile, today)
+        }
+
+        if (weeks == 0) {
+            Text(
+                "Запиши тренировку, чтобы начать серию",
+                color = Theme.ink.copy(alpha = 0.45f),
+                fontSize = 12.5.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkoutHubBentoTile(
+    card: WorkoutHubCard,
+    profile: ProgramProfile,
+    today: LocalDate,
+    focusWeek: Int?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .heightIn(min = 140.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Theme.tone(0xFF161616))
+            .pressable(onClick = onClick)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = card.title,
+                color = Theme.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(Icons.Filled.ChevronRight, null, tint = Theme.ink.copy(alpha = 0.38f), modifier = Modifier.size(15.dp))
+        }
+
+        when (card) {
+            WorkoutHubCard.GOAL -> {
+                val (done, target) = remember(profile, today) { profile.weekGoal(today) }
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    SegmentedRing(target, done, Modifier.fillMaxSize(), strokeWidth = 4.5.dp)
+                    Icon(
+                        if (done >= target) Icons.Filled.Check else Icons.Filled.CalendarToday,
+                        null,
+                        modifier = Modifier.size(17.dp),
+                        tint = if (done >= target) Theme.accent else Theme.ink.copy(alpha = 0.75f)
+                    )
+                }
+            }
+            WorkoutHubCard.PROGRAM -> TileNeutralBadge(Icons.Filled.Layers)
+            WorkoutHubCard.TEMPLATES -> TileNeutralBadge(Icons.Filled.ViewAgenda)
+            WorkoutHubCard.EXERCISES -> TileNeutralBadge(Icons.Filled.FitnessCenter)
+            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.STREAK -> Unit
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            when (card) {
+                WorkoutHubCard.GOAL -> {
+                    val (done, target) = remember(profile, today) { profile.weekGoal(today) }
+                    Text("На этой неделе", color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(
+                        "$done из $target ${RuPlural.word(target, "тренировки", "тренировок", "тренировок")}",
+                        color = Theme.ink.copy(alpha = 0.55f),
+                        fontSize = 12.5.sp,
+                        maxLines = 1
+                    )
+                }
+                WorkoutHubCard.PROGRAM -> {
+                    Text(profile.programKind.title, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(focusWeek?.let { "Неделя $it" } ?: "План тренировок", color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.5.sp, maxLines = 1)
+                }
+                WorkoutHubCard.TEMPLATES -> {
+                    val count = profile.workoutTemplates.size
+                    val latest = profile.workoutTemplates.maxByOrNull { it.createdAt }?.name ?: "Свои и каталог"
+                    Text(
+                        "$count ${RuPlural.word(count, "шаблон", "шаблона", "шаблонов")}",
+                        color = Theme.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(latest, color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                WorkoutHubCard.EXERCISES -> {
+                    val count = remember(profile.customExercises) { ExerciseLibrary.all(profile.customExercises).size }
+                    Text(
+                        "$count ${RuPlural.word(count, "упражнение", "упражнения", "упражнений")}",
+                        color = Theme.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text("Техника и мышцы", color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.5.sp, maxLines = 1)
+                }
+                WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.STREAK -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun TileNeutralBadge(icon: ImageVector) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Theme.ink.copy(alpha = 0.08f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = Theme.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
     }
 }

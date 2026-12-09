@@ -120,7 +120,7 @@ class SnapshotTest {
     fun feedTab() = paparazzi.snapshot("01-feed-tab") {
         Screen {
             FeedScreen(profile, padding, onFindPeople = {}, onCreateProfile = {})
-            LiquidGlassTabBar(MainTabItem.TODAY, onTabSelected = {}, modifier = Modifier.align(Alignment.BottomCenter))
+            LiquidGlassTabBar(MainTabItem.COMMUNITY, onTabSelected = {}, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
 
@@ -135,7 +135,7 @@ class SnapshotTest {
                     }
                 }
             }
-            LiquidGlassTabBar(MainTabItem.TODAY, onTabSelected = {}, modifier = Modifier.align(Alignment.BottomCenter))
+            LiquidGlassTabBar(MainTabItem.COMMUNITY, onTabSelected = {}, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
 

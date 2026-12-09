@@ -91,9 +91,8 @@ import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.ui.AppBackground
 import com.texasprogram.app.ui.BenchWaveScreen
 import com.texasprogram.app.ui.BodyWeightScreen
-import com.texasprogram.app.ui.CommunityScreen
-import com.texasprogram.app.ui.FeedScreen
 import com.texasprogram.app.ui.ProfileTabScreen
+import com.texasprogram.app.ui.SocialHubScreen
 import com.texasprogram.app.service.ChallengeStore
 import com.texasprogram.app.service.SocialService
 import com.texasprogram.app.ui.DayCustomizeScreen
@@ -318,7 +317,7 @@ private fun AppRoot(store: AppStore, timer: RestTimer) {
 
 @Composable
 private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTimer, onAddProfile: () -> Unit) {
-    var tab by remember(profile.id) { mutableStateOf(MainTabItem.TODAY) }
+    var tab by remember(profile.id) { mutableStateOf(MainTabItem.WORKOUT) }
     var benchFocus by remember { mutableStateOf<Int?>(null) }
     var showPlan by remember { mutableStateOf(false) }
     var dayDetail by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -329,8 +328,9 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     var historyFor by remember { mutableStateOf<String?>(null) }
     var showNotes by remember { mutableStateOf(false) }
     var showBodyWeight by remember { mutableStateOf(false) }
-    // Прежний экран «Сегодня» — из «Тренировки»; настройки — за шестерёнкой в профиле.
+    // Прежний экран «Сегодня» — из «Тренировки»; профиль — по аватарке; настройки — в профиле.
     var showToday by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
 
@@ -458,7 +458,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
 
     val covered = WorkoutSessionManager.isPresented || showPlan || dayDetail != null || customizing != null ||
         benchFocus != null || showHistoryList || historyFor != null || showNotes || showBodyWeight ||
-        showToday || showSettings || showGuide
+        showToday || showProfile || showSettings || showGuide
     var backAnimation by remember { mutableIntStateOf(0) }
     var horizontalBack by remember { mutableStateOf(false) }
     LaunchedEffect(backAnimation) {
@@ -491,6 +491,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
             showPlan -> showPlan = false
             showGuide -> showGuide = false
             showSettings -> showSettings = false
+            showProfile -> showProfile = false
             showToday -> showToday = false
         }
     }
@@ -508,19 +509,14 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         // а не весь этот экран — и открываемая вкладка не пересобирается заново.
         KeepAliveTabs(selectedTab = { tab }, frozen = covered, modifier = tabBackdrop.source()) { current ->
             when (current) {
-                MainTabItem.TODAY -> FeedScreen(
-                    profile = profile,
-                    contentPadding = contentPadding,
-                    onFindPeople = { tab = MainTabItem.COMMUNITY },
-                    onCreateProfile = { tab = MainTabItem.PROFILE }
-                )
                 MainTabItem.WORKOUT -> WorkoutHubScreen(
                     profile = profile,
                     contentPadding = contentPadding,
                     onStartWorkout = { workout -> startWorkout(workout) },
                     onOpenPlan = { showPlan = true },
                     onOpenToday = { showToday = true },
-                    onUpdateProfile = { updated -> store.update(updated.id) { updated } }
+                    onUpdateProfile = { updated -> store.update(updated.id) { updated } },
+                    onOpenProfile = { showProfile = true }
                 )
                 MainTabItem.PROGRESS -> ProgressScreen(
                     profile = profile,
@@ -528,23 +524,19 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                     onOpenHistory = { showHistoryList = true },
                     onOpenNotes = { showNotes = true },
                     onOpenBodyWeight = { showBodyWeight = true },
-                    onUpdate = { updated -> store.update(updated.id) { updated } }
+                    onUpdate = { updated -> store.update(updated.id) { updated } },
+                    onOpenProfile = { showProfile = true }
                 )
                 MainTabItem.NUTRITION -> com.texasprogram.app.ui.NutritionScreen(
                     profile = profile,
                     contentPadding = contentPadding,
-                    onUpdate = { updated -> store.update(updated.id) { updated } }
+                    onUpdate = { updated -> store.update(updated.id) { updated } },
+                    onOpenProfile = { showProfile = true }
                 )
-                MainTabItem.COMMUNITY -> CommunityScreen(
+                MainTabItem.COMMUNITY -> SocialHubScreen(
                     profile = profile,
                     contentPadding = contentPadding,
-                    onCreateProfile = { tab = MainTabItem.PROFILE }
-                )
-                MainTabItem.PROFILE -> ProfileTabScreen(
-                    profile = profile,
-                    contentPadding = contentPadding,
-                    onSettings = { showSettings = true },
-                    onUpdateProfile = { updated -> store.updateActive { current -> if (current.id == updated.id) updated else current } }
+                    onOpenProfile = { showProfile = true }
                 )
             }
         }
@@ -595,10 +587,11 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                     onTabSelected = { tab = it },
                     // Повторное нажатие: из вложенного экрана — к началу вкладки, на нём — наверх.
                     onReselect = { com.texasprogram.app.ui.TabReselect.fire(it) },
-                    // Новые сообщения — на «Друзьях», новая активность — на «Главном».
+                    // Новая активность, сообщения или вызовы — на «Сообществе».
                     badges = buildSet {
-                        if (SocialService.unreadMessages > 0 || SocialService.challengeInvites > 0) add(MainTabItem.COMMUNITY)
-                        if (SocialService.unseenActivity > 0) add(MainTabItem.TODAY)
+                        if (SocialService.unseenActivity > 0 || SocialService.unreadMessages > 0 || SocialService.challengeInvites > 0) {
+                            add(MainTabItem.COMMUNITY)
+                        }
                     }
                 )
             }
@@ -660,6 +653,30 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                         contentPadding = screenPadding(bottomExtra = 110.dp)
                     )
                     CloseButton(Modifier.align(Alignment.TopEnd)) { showToday = false }
+                }
+            }
+        }
+
+        AnimatedContent(
+            targetState = showProfile,
+            transitionSpec = { Motion.modalEnter() togetherWith backExit(Motion.modalExit()) },
+            label = "profile"
+        ) { visible ->
+            if (visible) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.texasprogram.app.ui.LocalTabActive provides (!showSettings && !showGuide)
+                ) {
+                    Box(Modifier.fillMaxSize().background(Theme.base)) {
+                        ProfileTabScreen(
+                            profile = profile,
+                            contentPadding = screenPadding(bottomExtra = 32.dp),
+                            onSettings = { showSettings = true },
+                            onUpdateProfile = { updated ->
+                                store.updateActive { current -> if (current.id == updated.id) updated else current }
+                            },
+                            onClose = { showProfile = false }
+                        )
+                    }
                 }
             }
         }

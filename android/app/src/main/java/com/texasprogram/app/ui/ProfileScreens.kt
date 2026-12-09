@@ -124,7 +124,13 @@ import kotlinx.coroutines.launch
 
 /// Свой профиль. Настройки приложения — за шестерёнкой справа вверху.
 @Composable
-fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onSettings: () -> Unit, onUpdateProfile: (ProgramProfile) -> Unit = {}) {
+fun ProfileTabScreen(
+    profile: ProgramProfile,
+    contentPadding: PaddingValues,
+    onSettings: () -> Unit,
+    onUpdateProfile: (ProgramProfile) -> Unit = {},
+    onClose: (() -> Unit)? = null
+) {
     var editingWorkoutDate by remember { mutableStateOf<CompletionRecord?>(null) }
     editingWorkoutDate?.let { record ->
         WorkoutDatePickerDialog(initial = LocalDate.ofEpochDay(record.epochDay), onSelect = { date ->
@@ -172,9 +178,6 @@ fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onS
     val records = remember(profile) { PersonalRecords.records(profile) }
     val heatmap = remember(profile) { TrainingHeatmap.build(profile) }
     val listState = rememberLazyListState()
-    OnTabReselect(MainTabItem.PROFILE) {
-        if (navigator.stack.isNotEmpty()) navigator.stack.clear() else listState.scrollToTop()
-    }
 
     SocialHost(navigator, screen = { route ->
         SocialRouteScreen(route, navigator, contentPadding, profile, onPostChange = ::replace)
@@ -232,6 +235,16 @@ fun ProfileTabScreen(profile: ProgramProfile, contentPadding: PaddingValues, onS
                     CircularProgressIndicator(color = Theme.ink)
                 }
                 else -> SignUpScreen(contentPadding)
+            }
+
+            if (onClose != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = contentPadding.calculateTopPadding(), start = 16.dp)
+                ) {
+                    RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", onClose)
+                }
             }
 
             // Поделиться и настройки — поверх шапки, как кнопки в REBRN.

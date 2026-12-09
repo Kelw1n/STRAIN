@@ -52,6 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -95,17 +100,154 @@ fun SocialRouteScreen(
     }
 }
 
+@Composable
+fun SocialHubScreen(
+    profile: ProgramProfile,
+    contentPadding: PaddingValues,
+    onOpenProfile: () -> Unit
+) {
+    val navigator = rememberSocialNavigator()
+    var segment by rememberSaveable { mutableIntStateOf(0) }
+    var openedFriends by rememberSaveable { mutableStateOf(false) }
+    var feedReselectTick by remember { mutableIntStateOf(0) }
+    var friendsReselectTick by remember { mutableIntStateOf(0) }
+    var postUpdate by remember { mutableStateOf<Pair<String, SocialPost?>?>(null) }
+    var postUpdateTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(segment) {
+        if (segment == 1) openedFriends = true
+    }
+
+    OnTabReselect(MainTabItem.COMMUNITY) {
+        if (navigator.stack.isNotEmpty()) {
+            navigator.stack.clear()
+        } else if (segment == 0) {
+            feedReselectTick++
+        } else {
+            friendsReselectTick++
+        }
+    }
+
+    val friendsBadge = SocialService.unreadMessages + SocialService.challengeInvites
+    val innerPadding = PaddingValues(
+        start = 16.dp,
+        end = 16.dp,
+        top = 4.dp,
+        bottom = contentPadding.calculateBottomPadding()
+    )
+
+    SocialHost(
+        navigator = navigator,
+        screen = { route ->
+            SocialRouteScreen(route, navigator, contentPadding, profile) { id, updated ->
+                postUpdate = id to updated
+                postUpdateTick++
+            }
+        }
+    ) {
+        Column(Modifier.fillMaxSize().background(Theme.canvas)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = contentPadding.calculateTopPadding(),
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = 8.dp
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (SocialService.isSignedIn) {
+                    ActivityBell { navigator.push(SocialRoute.Activity) }
+                }
+                SegmentedControl(
+                    options = listOf(
+                        "Лента",
+                        if (friendsBadge > 0) "Друзья · $friendsBadge" else "Друзья"
+                    ),
+                    selectedIndex = segment,
+                    modifier = Modifier.weight(1f)
+                ) { next ->
+                    if (next == 1) openedFriends = true
+                    segment = next
+                }
+                ProfileAvatarButton(profile, onOpenProfile)
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val feedActive = segment == 0
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(if (feedActive) 1f else 0f)
+                        .graphicsLayer { alpha = if (feedActive) 1f else 0f }
+                        .then(if (!feedActive) Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }.clearAndSetSemantics {} else Modifier)
+                ) {
+                    FeedScreen(
+                        profile = profile,
+                        contentPadding = innerPadding,
+                        onFindPeople = {
+                            openedFriends = true
+                            segment = 1
+                        },
+                        onCreateProfile = onOpenProfile,
+                        embedded = true,
+                        externalNavigator = navigator,
+                        reselectTick = feedReselectTick,
+                        postUpdate = postUpdate,
+                        postUpdateTick = postUpdateTick
+                    )
+                }
+                if (openedFriends || segment == 1) {
+                    val friendsActive = segment == 1
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(if (friendsActive) 1f else 0f)
+                            .graphicsLayer { alpha = if (friendsActive) 1f else 0f }
+                            .then(if (!friendsActive) Modifier.pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                }
+                            }.clearAndSetSemantics {} else Modifier)
+                    ) {
+                        CommunityScreen(
+                            profile = profile,
+                            contentPadding = innerPadding,
+                            onCreateProfile = onOpenProfile,
+                            embedded = true,
+                            externalNavigator = navigator,
+                            reselectTick = friendsReselectTick
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - Лента
 
-/// Вкладка «Главное»: тренировки всех, кто пользуется STRAIN, или только подписок.
+/// Тренировки всех, кто пользуется STRAIN, или только подписок.
 @Composable
 fun FeedScreen(
     profile: ProgramProfile,
     contentPadding: PaddingValues,
     onFindPeople: () -> Unit,
-    onCreateProfile: () -> Unit
+    onCreateProfile: () -> Unit,
+    embedded: Boolean = false,
+    externalNavigator: SocialNavigator? = null,
+    reselectTick: Int = 0,
+    postUpdate: Pair<String, SocialPost?>? = null,
+    postUpdateTick: Int = 0
 ) {
-    val navigator = rememberSocialNavigator()
+    val ownNavigator = rememberSocialNavigator()
+    val navigator = externalNavigator ?: ownNavigator
     val scope = rememberCoroutineScope()
     var feedScope by rememberSaveable { mutableStateOf(SocialService.FeedScope.ALL) }
     val posts = remember { mutableStateListOf<SocialPost>() }
@@ -116,7 +258,7 @@ fun FeedScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var scopeMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    /// Обновление по повторному нажатию на «Главное» — с крутилкой сверху.
+    /// Обновление по повторному нажатию на «Лента» — с крутилкой сверху.
     var tabRefreshing by remember { mutableStateOf(false) }
 
     fun cache() {
@@ -190,13 +332,13 @@ fun FeedScreen(
         }
     }
 
-    // Повторное нажатие на «Главное»: из поста или профиля — назад к ленте,
-    // в самой ленте — наверх и свежие тренировки.
-    OnTabReselect(MainTabItem.TODAY) {
-        if (navigator.stack.isNotEmpty()) {
-            navigator.stack.clear()
-            return@OnTabReselect
-        }
+    LaunchedEffect(postUpdateTick) {
+        val update = postUpdate ?: return@LaunchedEffect
+        replace(update.first, update.second)
+    }
+
+    LaunchedEffect(reselectTick) {
+        if (!embedded || reselectTick == 0) return@LaunchedEffect
         listState.scrollToTop()
         if (!loading) {
             tabRefreshing = true
@@ -204,6 +346,26 @@ fun FeedScreen(
                 reload()
             } finally {
                 tabRefreshing = false
+            }
+        }
+    }
+
+    if (!embedded) {
+        // Повторное нажатие: из поста или профиля — назад к ленте,
+        // в самой ленте — наверх и свежие тренировки.
+        OnTabReselect(MainTabItem.COMMUNITY) {
+            if (navigator.stack.isNotEmpty()) {
+                navigator.stack.clear()
+                return@OnTabReselect
+            }
+            listState.scrollToTop()
+            if (!loading) {
+                tabRefreshing = true
+                try {
+                    reload()
+                } finally {
+                    tabRefreshing = false
+                }
             }
         }
     }
@@ -236,53 +398,68 @@ fun FeedScreen(
         }
     }
 
-    SocialHost(navigator, screen = { route ->
-        SocialRouteScreen(route, navigator, contentPadding, profile, onPostChange = ::replace)
-    }) {
+    @Composable
+    fun FeedBody() {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().background(Theme.canvas),
             contentPadding = contentPadding
         ) {
-            item(key = "header") {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        Row(
-                            Modifier.pressable(enabled = SocialService.isSignedIn) { scopeMenu = true },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (feedScope == SocialService.FeedScope.ALL) "Главное" else "Подписки",
-                                color = Theme.ink,
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                            if (SocialService.isSignedIn) {
-                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Выбрать ленту", tint = Theme.ink.copy(alpha = 0.5f))
+            if (!embedded) {
+                item(key = "header") {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            Row(
+                                Modifier.pressable(enabled = SocialService.isSignedIn) { scopeMenu = true },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (feedScope == SocialService.FeedScope.ALL) "Главное" else "Подписки",
+                                    color = Theme.ink,
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                if (SocialService.isSignedIn) {
+                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Выбрать ленту", tint = Theme.ink.copy(alpha = 0.5f))
+                                }
+                            }
+                            DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
+                                SocialService.FeedScope.entries.forEach { item ->
+                                    DropdownMenuItem(
+                                        text = { Text(if (item == SocialService.FeedScope.ALL) "Все в STRAIN" else "Мои подписки") },
+                                        trailingIcon = { if (item == feedScope) Icon(Icons.Filled.Check, contentDescription = null) },
+                                        onClick = {
+                                            scopeMenu = false
+                                            if (item != feedScope) {
+                                                selectScope(item)
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
-                        DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
-                            SocialService.FeedScope.entries.forEach { item ->
-                                DropdownMenuItem(
-                                    text = { Text(if (item == SocialService.FeedScope.ALL) "Все в STRAIN" else "Мои подписки") },
-                                    trailingIcon = { if (item == feedScope) Icon(Icons.Filled.Check, contentDescription = null) },
-                                    onClick = {
-                                        scopeMenu = false
-                                        if (item != feedScope) {
-                                            selectScope(item)
-                                        }
-                                    }
-                                )
-                            }
+                        Spacer(Modifier.weight(1f))
+                        if (SocialService.isSignedIn) ActivityBell { navigator.push(SocialRoute.Activity) }
+                        Box(
+                            Modifier.size(42.dp).pressable(onClick = onFindPeople).clip(CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Search, contentDescription = "Найти людей", tint = Theme.ink)
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    if (SocialService.isSignedIn) ActivityBell { navigator.push(SocialRoute.Activity) }
-                    Box(
-                        Modifier.size(42.dp).pressable(onClick = onFindPeople).clip(CircleShape),
-                        contentAlignment = Alignment.Center
+                }
+            } else if (SocialService.isSignedIn) {
+                item(key = "embedded-scope") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Filled.Search, contentDescription = "Найти людей", tint = Theme.ink)
+                        FeedScopePill("Все", selected = feedScope == SocialService.FeedScope.ALL) {
+                            selectScope(SocialService.FeedScope.ALL)
+                        }
+                        FeedScopePill("Подписки", selected = feedScope == SocialService.FeedScope.FOLLOWING) {
+                            selectScope(SocialService.FeedScope.FOLLOWING)
+                        }
                     }
                 }
             }
@@ -339,6 +516,36 @@ fun FeedScreen(
                 }
             }
         }
+    }
+
+    if (embedded) {
+        FeedBody()
+    } else {
+        SocialHost(navigator, screen = { route ->
+            SocialRouteScreen(route, navigator, contentPadding, profile, onPostChange = ::replace)
+        }) {
+            FeedBody()
+        }
+    }
+}
+
+@Composable
+private fun FeedScopePill(title: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(32.dp)
+            .pressable(onClick = onClick)
+            .clip(CircleShape)
+            .background(if (selected) Theme.ink else Theme.tone(0xFF202022))
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            title,
+            color = if (selected) Theme.canvas else Theme.ink.copy(alpha = 0.72f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -471,8 +678,16 @@ private fun FeedEmpty(scope: SocialService.FeedScope, onFindPeople: () -> Unit) 
 /// Вкладка «Друзья»: поиск по юзернейму, люди, которые недавно тренировались,
 /// рейтинг недели и личные сообщения.
 @Composable
-fun CommunityScreen(profile: ProgramProfile, contentPadding: PaddingValues, onCreateProfile: () -> Unit) {
-    val navigator = rememberSocialNavigator()
+fun CommunityScreen(
+    profile: ProgramProfile,
+    contentPadding: PaddingValues,
+    onCreateProfile: () -> Unit,
+    embedded: Boolean = false,
+    externalNavigator: SocialNavigator? = null,
+    reselectTick: Int = 0
+) {
+    val ownNavigator = rememberSocialNavigator()
+    val navigator = externalNavigator ?: ownNavigator
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     /// 0 — люди, 1 — рейтинг недели, 2 — личные сообщения.
@@ -508,18 +723,24 @@ fun CommunityScreen(profile: ProgramProfile, contentPadding: PaddingValues, onCr
     }
 
     val listState = rememberLazyListState()
-    OnTabReselect(MainTabItem.COMMUNITY) {
-        if (navigator.stack.isNotEmpty()) navigator.stack.clear() else listState.scrollToTop()
+    LaunchedEffect(reselectTick) {
+        if (embedded && reselectTick > 0) listState.scrollToTop()
+    }
+    if (!embedded) {
+        OnTabReselect(MainTabItem.COMMUNITY) {
+            if (navigator.stack.isNotEmpty()) navigator.stack.clear() else listState.scrollToTop()
+        }
     }
 
-    SocialHost(navigator, screen = { route -> SocialRouteScreen(route, navigator, contentPadding, profile) }) {
+    @Composable
+    fun CommunityBody() {
         LazyColumn(
             Modifier.fillMaxSize().background(Theme.canvas),
             state = listState,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item { ScreenTitle("Друзья") }
+            if (!embedded) item { ScreenTitle("Друзья") }
             if (SocialService.isSignedIn) {
                 item {
                     val unread = SocialService.unreadMessages
@@ -617,6 +838,14 @@ fun CommunityScreen(profile: ProgramProfile, contentPadding: PaddingValues, onCr
             if (loading && people.isEmpty()) {
                 item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Theme.ink, modifier = Modifier.size(24.dp)) } }
             }
+        }
+    }
+
+    if (embedded) {
+        CommunityBody()
+    } else {
+        SocialHost(navigator, screen = { route -> SocialRouteScreen(route, navigator, contentPadding, profile) }) {
+            CommunityBody()
         }
     }
 }

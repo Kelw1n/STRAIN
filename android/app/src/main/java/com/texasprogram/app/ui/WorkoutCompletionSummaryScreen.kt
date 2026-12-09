@@ -5,6 +5,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,11 +34,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlusOne
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +53,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -106,6 +115,7 @@ fun WorkoutCompletionSummaryScreen(
 
     var durationSeconds by remember { mutableIntStateOf(maxOf(WorkoutSessionManager.elapsedSeconds, 60)) }
     var showingDurationPicker by remember { mutableStateOf(false) }
+    var expandedPanel by remember { mutableStateOf<SummaryPanel?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(5)
@@ -135,9 +145,9 @@ fun WorkoutCompletionSummaryScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(top = topInset + 8.dp, bottom = 120.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Шапка: кнопка назад + Заголовок
+            // Шапка: кнопка назад + компактный заголовок
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -160,299 +170,335 @@ fun WorkoutCompletionSummaryScreen(
                     )
                 }
 
-                Column(
+                Text(
+                    text = L("Итоги тренировки"),
+                    color = Theme.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Твоя тренировка",
-                        color = Theme.ink,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Время, усилие и заметка — в историю",
-                        color = Theme.ink.copy(alpha = 0.55f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                        .padding(horizontal = 12.dp)
+                )
 
                 Spacer(Modifier.size(38.dp))
             }
 
-            SummaryHeroSection(profile = profile, durationSeconds = durationSeconds)
+            SummaryHeroSection(
+                profile = profile,
+                durationSeconds = durationSeconds,
+                onEditDuration = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showingDurationPicker = true
+                }
+            )
 
-            // ФОТО И ВИДЕО (0/5)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "ФОТО (${selectedImages.size}/5)",
-                    color = Theme.ink.copy(alpha = 0.45f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 4.dp)
+            // Горизонтальные компактные чипы действий
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SummaryActionChip(
+                    icon = Icons.Filled.CameraAlt,
+                    label = if (selectedImages.isEmpty()) L("+ Фото") else L("Фото") + " · ${selectedImages.size}",
+                    active = expandedPanel == SummaryPanel.PHOTOS || selectedImages.isNotEmpty(),
+                    onClick = { expandedPanel = if (expandedPanel == SummaryPanel.PHOTOS) null else SummaryPanel.PHOTOS }
                 )
+                SummaryActionChip(
+                    icon = Icons.Filled.Bolt,
+                    label = if (effortScore == null) L("Усилие") else L("Усилие") + " · ${effortScore}/10",
+                    active = expandedPanel == SummaryPanel.EFFORT || effortScore != null,
+                    onClick = { expandedPanel = if (expandedPanel == SummaryPanel.EFFORT) null else SummaryPanel.EFFORT }
+                )
+                SummaryActionChip(
+                    icon = Icons.Filled.Edit,
+                    label = L("Заметка"),
+                    active = expandedPanel == SummaryPanel.NOTE || workoutDescription.isNotBlank(),
+                    onClick = { expandedPanel = if (expandedPanel == SummaryPanel.NOTE) null else SummaryPanel.NOTE }
+                )
+                SummaryActionChip(
+                    icon = Icons.Filled.Public,
+                    label = L("В ленту"),
+                    active = expandedPanel == SummaryPanel.PUBLISH || (SocialService.isSignedIn && publishToFeed),
+                    onClick = { expandedPanel = if (expandedPanel == SummaryPanel.PUBLISH) null else SummaryPanel.PUBLISH }
+                )
+                if (SocialService.isSignedIn) {
+                    SummaryActionChip(
+                        icon = Icons.Filled.PersonAdd,
+                        label = if (recipients.isEmpty()) L("Друзьям") else L("Друзьям") + " · ${recipients.size}",
+                        active = expandedPanel == SummaryPanel.FRIENDS || recipients.isNotEmpty(),
+                        onClick = { expandedPanel = if (expandedPanel == SummaryPanel.FRIENDS) null else SummaryPanel.FRIENDS }
+                    )
+                }
+                SummaryActionChip(
+                    icon = Icons.Filled.Share,
+                    label = L("Сторис"),
+                    active = expandedPanel == SummaryPanel.SHARE,
+                    onClick = { expandedPanel = if (expandedPanel == SummaryPanel.SHARE) null else SummaryPanel.SHARE }
+                )
+            }
 
+            if (expandedPanel == null && SocialService.isSignedIn) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Theme.tone(0xFF161616))
+                        .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        L("Опубликовать в ленте STRAIN"),
+                        color = Theme.ink,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.material3.Switch(
+                        checked = publishToFeed,
+                        onCheckedChange = { WorkoutSessionManager.updateSharing(it, recipients) },
+                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Theme.accent)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = expandedPanel == SummaryPanel.PHOTOS,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "ФОТО (${selectedImages.size}/5)",
+                        color = Theme.ink.copy(alpha = 0.45f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Theme.tone(0xFF161616))
+                            .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selectedImages.isEmpty()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "Добавь фото к тренировке",
+                                        color = Theme.ink,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "до 5 штук · первое ляжет на карточку для сторис",
+                                        color = Theme.ink.copy(alpha = 0.50f),
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PhotoSourceTile(Icons.Filled.CameraAlt, "Снять", large = true, modifier = Modifier.weight(1f), onClick = ::openCamera)
+                                    PhotoSourceTile(Icons.Filled.PhotoLibrary, "Галерея", large = true, modifier = Modifier.weight(1f), onClick = ::openGallery)
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                selectedImages.forEach { uri ->
+                                    androidx.compose.runtime.key(uri) {
+                                        // Миниатюра 80 dp: 12 Мп целиком в память не тянем — на слабых
+                                        // телефонах пять таких фото роняли экран итогов.
+                                        val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uri) {
+                                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                decodeThumbnail(context, uri, 240)
+                                            }
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .size(80.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(Theme.tone(0xFF242428))
+                                        ) {
+                                            if (bitmap != null) {
+                                                Image(
+                                                    bitmap = bitmap!!.asImageBitmap(),
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(4.dp)
+                                                    .size(22.dp)
+                                                    .pressable { selectedImages.remove(uri) }
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.7f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = "Удалить",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (selectedImages.size < 5) {
+                                    PhotoSourceTile(Icons.Filled.CameraAlt, "Снять", large = false, onClick = ::openCamera)
+                                    PhotoSourceTile(Icons.Filled.PhotoLibrary, "Галерея", large = false, onClick = ::openGallery)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = expandedPanel == SummaryPanel.NOTE,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
                         .background(Theme.tone(0xFF161616))
                         .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
                 ) {
-                    if (selectedImages.isEmpty()) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "Добавь фото к тренировке",
-                                    color = Theme.ink,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "до 5 штук · первое ляжет на карточку для сторис",
-                                    color = Theme.ink.copy(alpha = 0.50f),
-                                    fontSize = 13.sp
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PhotoSourceTile(Icons.Filled.CameraAlt, "Снять", large = true, modifier = Modifier.weight(1f), onClick = ::openCamera)
-                                PhotoSourceTile(Icons.Filled.PhotoLibrary, "Галерея", large = true, modifier = Modifier.weight(1f), onClick = ::openGallery)
-                            }
-                        }
-                    } else {
+                    Column {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            selectedImages.forEach { uri ->
-                                androidx.compose.runtime.key(uri) {
-                                    // Миниатюра 80 dp: 12 Мп целиком в память не тянем — на слабых
-                                    // телефонах пять таких фото роняли экран итогов.
-                                    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uri) {
-                                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                            decodeThumbnail(context, uri, 240)
-                                        }
-                                    }
+                            OutlinedTextField(
+                                value = workoutTitle,
+                                onValueChange = { workoutTitle = it },
+                                placeholder = { Text("Название тренировки", color = Theme.ink.copy(alpha = 0.35f)) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Theme.ink,
+                                    unfocusedTextColor = Theme.ink,
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                textStyle = androidx.compose.ui.text.TextStyle(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = Theme.ink.copy(alpha = 0.35f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .size(80.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(Theme.tone(0xFF242428))
-                                    ) {
-                                        if (bitmap != null) {
-                                            Image(
-                                                bitmap = bitmap!!.asImageBitmap(),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(4.dp)
-                                                .size(22.dp)
-                                                .pressable { selectedImages.remove(uri) }
-                                                .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = 0.7f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Close,
-                                                contentDescription = "Удалить",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (selectedImages.size < 5) {
-                                PhotoSourceTile(Icons.Filled.CameraAlt, "Снять", large = false, onClick = ::openCamera)
-                                PhotoSourceTile(Icons.Filled.PhotoLibrary, "Галерея", large = false, onClick = ::openGallery)
-                            }
+                        HorizontalDivider(color = Theme.ink.copy(alpha = 0.08f), thickness = 1.dp)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            OutlinedTextField(
+                                value = workoutDescription,
+                                onValueChange = WorkoutSessionManager::updateNote,
+                                placeholder = { Text("Описание", color = Theme.ink.copy(alpha = 0.35f)) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Theme.ink,
+                                    unfocusedTextColor = Theme.ink,
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp),
+                                minLines = 3,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = Theme.ink.copy(alpha = 0.35f),
+                                modifier = Modifier
+                                    .padding(top = 8.dp)
+                                    .size(16.dp)
+                            )
                         }
                     }
                 }
             }
 
-            // НАЗВАНИЕ И ОПИСАНИЕ
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Theme.tone(0xFF161616))
-                    .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+            AnimatedVisibility(
+                visible = expandedPanel == SummaryPanel.EFFORT,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
             ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = workoutTitle,
-                            onValueChange = { workoutTitle = it },
-                            placeholder = { Text("Название тренировки", color = Theme.ink.copy(alpha = 0.35f)) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Theme.ink,
-                                unfocusedTextColor = Theme.ink,
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent
-                            ),
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = null,
-                            tint = Theme.ink.copy(alpha = 0.35f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-
-                    HorizontalDivider(color = Theme.ink.copy(alpha = 0.08f), thickness = 1.dp)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        OutlinedTextField(
-                            value = workoutDescription,
-                            onValueChange = WorkoutSessionManager::updateNote,
-                            placeholder = { Text("Описание", color = Theme.ink.copy(alpha = 0.35f)) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Theme.ink,
-                                unfocusedTextColor = Theme.ink,
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent
-                            ),
-                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp),
-                            minLines = 3,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = null,
-                            tint = Theme.ink.copy(alpha = 0.35f),
-                            modifier = Modifier
-                                .padding(top = 8.dp)
-                                .size(16.dp)
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "УСИЛИЕ",
+                        color = Theme.ink.copy(alpha = 0.45f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    EffortSlider(score = effortScore, onChange = { effortScore = it })
                 }
             }
 
-            // ВРЕМЯ
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "ВРЕМЯ",
-                    color = Theme.ink.copy(alpha = 0.45f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Theme.tone(0xFF161616))
-                        .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
-                        .padding(18.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = formatDurationRu(durationSeconds),
-                                color = Theme.ink,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                text = "В приложении: ${formatDurationRu(WorkoutSessionManager.elapsedSeconds)}",
-                                color = Theme.ink.copy(alpha = 0.50f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-
-                        Spacer(Modifier.weight(1f))
-
-                        Box(
-                            modifier = Modifier
-                                .pressable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showingDurationPicker = true
-                                }
-                                .clip(CircleShape)
-                                .background(Theme.accent)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Изменить",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
+            AnimatedVisibility(
+                visible = expandedPanel == SummaryPanel.PUBLISH,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                PublishSection(publishToFeed) { WorkoutSessionManager.updateSharing(it, recipients) }
             }
 
-            // УСИЛИЕ
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "УСИЛИЕ",
-                    color = Theme.ink.copy(alpha = 0.45f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                EffortSlider(score = effortScore, onChange = { effortScore = it })
-            }
-
-            // ЛЕНТА STRAIN
-            PublishSection(publishToFeed) { WorkoutSessionManager.updateSharing(it, recipients) }
-
-            // ДРУЗЬЯМ В ПЕРЕПИСКУ
-            if (SocialService.isSignedIn) {
+            AnimatedVisibility(
+                visible = expandedPanel == SummaryPanel.FRIENDS && SocialService.isSignedIn,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
                 FriendsSection(recipients) { name ->
                     WorkoutSessionManager.updateSharing(publishToFeed, if (name in recipients) recipients - name else recipients + name)
                 }
             }
 
-            // КАРТОЧКА ДЛЯ СТОРИС
-            ShareCardSection(
-                title = workoutTitle.ifBlank { L(workout.fullTitle) },
-                durationSeconds = durationSeconds,
-                photo = selectedImages.firstOrNull()
-            )
+            AnimatedVisibility(
+                visible = expandedPanel == SummaryPanel.SHARE,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                ShareCardSection(
+                    title = workoutTitle.ifBlank { L(workout.fullTitle) },
+                    durationSeconds = durationSeconds,
+                    photo = selectedImages.firstOrNull()
+                )
+            }
         }
 
-        // Нижняя фиксированная кнопка «ДАЛЬШЕ»
+        // Нижняя фиксированная кнопка «ГОТОВО»
         var finishing by remember { mutableStateOf(false) }
         Box(
             modifier = Modifier
@@ -505,7 +551,7 @@ fun WorkoutCompletionSummaryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "ДАЛЬШЕ",
+                    text = L("ГОТОВО"),
                     color = Theme.canvas,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Black
@@ -710,8 +756,51 @@ private fun feedDraft(title: String, description: String, durationSeconds: Int, 
     )
 }
 
+private enum class SummaryPanel { PHOTOS, EFFORT, NOTE, PUBLISH, FRIENDS, SHARE }
+
 @Composable
-private fun SummaryHeroSection(profile: ProgramProfile, durationSeconds: Int) {
+private fun SummaryActionChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .pressable(onClick = onClick)
+            .clip(CircleShape)
+            .background(if (active) Theme.accent.copy(alpha = 0.16f) else Theme.tone(0xFF161616))
+            .border(
+                1.dp,
+                if (active) Theme.accent.copy(alpha = 0.5f) else Theme.ink.copy(alpha = 0.08f),
+                CircleShape
+            )
+            .padding(horizontal = 13.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) Theme.accent else Theme.ink.copy(alpha = 0.72f),
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            color = if (active) Theme.ink else Theme.ink.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SummaryHeroSection(
+    profile: ProgramProfile,
+    durationSeconds: Int,
+    onEditDuration: () -> Unit
+) {
     val tonnage = WorkoutSessionManager.totalTonnage
     val sets = WorkoutSessionManager.totalCompletedSets
     val records = WorkoutSessionManager.exercises.mapNotNull { ex ->
@@ -720,13 +809,18 @@ private fun SummaryHeroSection(profile: ProgramProfile, durationSeconds: Int) {
     }
     val prevTonnage = remember(profile) { profile.lastWorkoutTonnage }
     val delta = prevTonnage?.takeIf { it > 0 && tonnage > 0 }?.let { tonnage - it }
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        revealed = true
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(Theme.tone(0xFF161616))
-            .border(1.dp, Theme.accent.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+            .border(1.dp, Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -735,7 +829,7 @@ private fun SummaryHeroSection(profile: ProgramProfile, durationSeconds: Int) {
                 Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Theme.accent.copy(alpha = 0.16f)),
+                    .background(Theme.ink.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(22.dp))
@@ -765,9 +859,23 @@ private fun SummaryHeroSection(profile: ProgramProfile, durationSeconds: Int) {
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SummaryMetricTile(L("ТОННАЖ"), if (tonnage > 0) formatTonnage(tonnage) else "—", Modifier.weight(1f))
-            SummaryMetricTile(L("ПОДХОДЫ"), "$sets", Modifier.weight(1f))
-            SummaryMetricTile(L("ВРЕМЯ"), formatClock(durationSeconds), Modifier.weight(1f))
+            SummaryMetricTile(
+                label = L("ТОННАЖ"),
+                value = if (!revealed) "0" else if (tonnage > 0) formatTonnage(tonnage) else "—",
+                modifier = Modifier.weight(1f)
+            )
+            SummaryMetricTile(
+                label = L("ПОДХОДЫ"),
+                value = if (!revealed) "0" else "$sets",
+                modifier = Modifier.weight(1f)
+            )
+            SummaryMetricTile(
+                label = L("ВРЕМЯ"),
+                value = if (!revealed) "00:00" else formatClock(durationSeconds),
+                modifier = Modifier.weight(1f),
+                editable = true,
+                onClick = onEditDuration
+            )
         }
 
         if (records.isNotEmpty()) {
@@ -815,16 +923,44 @@ private fun SummaryHeroSection(profile: ProgramProfile, durationSeconds: Int) {
 }
 
 @Composable
-private fun SummaryMetricTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun SummaryMetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    editable: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    val base = modifier
+        .let { if (onClick != null) it.pressable(onClick = onClick) else it }
+        .clip(RoundedCornerShape(14.dp))
+        .background(Theme.tone(0xFF1F1F22))
+        .padding(vertical = 10.dp, horizontal = 8.dp)
     Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Theme.tone(0xFF1F1F22))
-            .padding(vertical = 10.dp, horizontal = 8.dp),
+        base,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(value, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(label, color = Theme.ink.copy(alpha = 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        RollingText(
+            text = value,
+            style = androidx.compose.ui.text.TextStyle(
+                color = Theme.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black
+            )
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(label, color = Theme.ink.copy(alpha = 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            if (editable) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    tint = Theme.ink.copy(alpha = 0.45f),
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        }
     }
 }

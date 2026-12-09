@@ -16,8 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,7 +101,16 @@ fun WorkoutRecoveryDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text(item.emoji, fontSize = 18.sp)
+                        Icon(
+                            imageVector = when (item) {
+                                SkipReason.ILLNESS -> Icons.Filled.MedicalServices
+                                SkipReason.VACATION -> Icons.Filled.Flight
+                                SkipReason.BUSY -> Icons.Filled.Bedtime
+                            },
+                            contentDescription = null,
+                            tint = if (selected) Theme.canvas else Theme.textPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
                         Text(
                             L(item.title),
                             color = if (selected) Theme.canvas else Theme.textPrimary,

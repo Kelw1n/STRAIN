@@ -71,6 +71,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -86,6 +87,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -402,6 +404,20 @@ private class SessionActions(
         manager.setWeight(value, ex, sIdx, it, update)
     }
 
+    fun adjustExactWeight(ex: Int, sIdx: Int, delta: Double) = withProfile {
+        val current = manager.exercises.getOrNull(ex)?.sets?.getOrNull(sIdx)?.weight ?: return@withProfile
+        val next = (kotlin.math.round((current + delta) * 4.0) / 4.0).coerceIn(0.0, 1000.0)
+        haptics.selection()
+        manager.setWeight(next, ex, sIdx, it, update)
+    }
+
+    fun adjustExactReps(ex: Int, sIdx: Int, delta: Int) = withProfile {
+        val current = manager.exercises.getOrNull(ex)?.sets?.getOrNull(sIdx)?.reps ?: return@withProfile
+        val next = (current + delta).coerceIn(0, 999)
+        haptics.selection()
+        manager.setReps(next, ex, sIdx, it, update)
+    }
+
     fun exerciseNote(name: String): String = profile()?.exerciseNote(name).orEmpty()
 
     fun setExerciseNote(name: String, note: String) = withProfile {
@@ -616,6 +632,12 @@ fun ActiveWorkoutSessionScreen(
     val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val exercises = WorkoutSessionManager.exercises
     val compact = reorder.isActive
+    var focusedField by remember { mutableStateOf<FocusedWorkoutField?>(null) }
+    var keyboardPlateTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    LaunchedEffect(keyboardVisible) {
+        if (!keyboardVisible) focusedField = null
+    }
 
     Box(
         Modifier
@@ -679,6 +701,13 @@ fun ActiveWorkoutSessionScreen(
                         compact = compact,
                         lifted = lifted,
                         actions = actions,
+                        onFocusChange = { field, isFocused ->
+                            if (isFocused) focusedField = field
+                            else if (focusedField == field) focusedField = null
+                        },
+                        onAutoCollapsed = {
+                            if (focusedField?.exIndex == index) focusManager.clearFocus()
+                        },
                         modifier = Modifier
                             .zIndex(if (lifted) 1f else 0f)
                             .graphicsLayer {
@@ -701,6 +730,29 @@ fun ActiveWorkoutSessionScreen(
                             primary = exercises.isEmpty()
                         ) { addingExercises = true }
                     }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = keyboardVisible && focusedField != null,
+                enter = fadeIn(tween(140)) + slideInVertically { it },
+                exit = fadeOut(tween(120)) + slideOutVertically { it }
+            ) {
+                val target = focusedField
+                val targetExercise = target?.let { exercises.getOrNull(it.exIndex) }
+                val targetSet = target?.let { targetExercise?.sets?.getOrNull(it.setIndex) }
+                if (target != null && targetExercise != null && targetSet != null) {
+                    WorkoutKeyboardBar(
+                        target = target,
+                        step = actions.step(targetExercise.prescription.name),
+                        onAdjustWeight = { delta -> actions.adjustExactWeight(target.exIndex, target.setIndex, delta) },
+                        onAdjustReps = { delta -> actions.adjustExactReps(target.exIndex, target.setIndex, delta) },
+                        onOpenPlates = {
+                            focusManager.clearFocus()
+                            keyboardPlateTarget = target.exIndex to target.setIndex
+                        },
+                        onDone = { focusManager.clearFocus() }
+                    )
                 }
             }
         }
@@ -794,6 +846,95 @@ fun ActiveWorkoutSessionScreen(
                 )
             }
         }
+
+        keyboardPlateTarget?.let { (exIdx, sIdx) ->
+            val ex = exercises.getOrNull(exIdx)
+            val set = ex?.sets?.getOrNull(sIdx)
+            if (ex != null && set != null) {
+                PlateCalculatorDialog(
+                    initialWeight = maxOf(0.0, set.weight),
+                    exerciseName = ex.prescription.name,
+                    onApplyWeight = { newWeight -> actions.applyExactWeight(exIdx, sIdx, newWeight) },
+                    onDismiss = { keyboardPlateTarget = null }
+                )
+            } else {
+                keyboardPlateTarget = null
+            }
+        }
+    }
+}
+
+private data class FocusedWorkoutField(
+    val exIndex: Int,
+    val setIndex: Int,
+    val isWeight: Boolean
+)
+
+@Composable
+private fun WorkoutKeyboardBar(
+    target: FocusedWorkoutField,
+    step: Double,
+    onAdjustWeight: (Double) -> Unit,
+    onAdjustReps: (Int) -> Unit,
+    onOpenPlates: () -> Unit,
+    onDone: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().background(Theme.tone(0xFF1A1A1D))) {
+        HorizontalDivider(color = Theme.hairline)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (target.isWeight) {
+                KeyboardChip("−${formatWeight(step)}", Theme.ink) { onAdjustWeight(-step) }
+                KeyboardChip("+${formatWeight(step)}", Theme.accent) { onAdjustWeight(step) }
+                Row(
+                    Modifier
+                        .height(34.dp)
+                        .pressable(onClick = onOpenPlates)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Theme.ink.copy(alpha = 0.08f))
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Filled.Scale, null, tint = Theme.ink, modifier = Modifier.size(14.dp))
+                    Text(L("Блины"), color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                KeyboardChip("−1", Theme.ink) { onAdjustReps(-1) }
+                KeyboardChip("+1", Theme.accent) { onAdjustReps(1) }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                L("Готово"),
+                color = Theme.accent,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .pressable(onClick = onDone)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeyboardChip(label: String, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(34.dp)
+            .pressable(onClick = onClick)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Theme.ink.copy(alpha = 0.08f))
+            .padding(horizontal = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -887,18 +1028,24 @@ private fun SessionProgressStrip() {
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "$done/$total " + L("подходов"),
-                color = Theme.ink.copy(alpha = 0.55f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
+            RollingText(
+                text = "$done/$total ${L("подходов")}",
+                style = TextStyle(
+                    color = Theme.ink.copy(alpha = 0.55f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                )
             )
             Spacer(Modifier.weight(1f))
-            Text(
-                text = if (tonnage > 0) formatTonnage(tonnage) else "0 " + L("кг"),
-                color = if (tonnage > 0) Theme.accent else Theme.ink.copy(alpha = 0.45f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
+            RollingText(
+                text = if (tonnage > 0) formatTonnage(tonnage) else "0 ${L("кг")}",
+                style = TextStyle(
+                    color = if (tonnage > 0) Theme.accent else Theme.ink.copy(alpha = 0.45f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                )
             )
         }
         Box(
@@ -931,36 +1078,135 @@ private fun ExerciseSessionCard(
     compact: Boolean,
     lifted: Boolean,
     actions: SessionActions,
+    onFocusChange: (FocusedWorkoutField, Boolean) -> Unit,
+    onAutoCollapsed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberHapticEngine()
+    val allDone = exercise.sets.isNotEmpty() && exercise.doneCount == exercise.sets.size
+    var autoCollapsed by remember(exercise.id) { mutableStateOf(allDone) }
+    val isDoneCollapsed = !compact && allDone && autoCollapsed
+
+    val recordCount = exercise.sets.count { it.isDone && it.isRecord }
+    var prevRecords by remember(exercise.id) { mutableIntStateOf(recordCount) }
+    var prFlash by remember(exercise.id) { mutableStateOf(false) }
+
+    LaunchedEffect(recordCount) {
+        if (recordCount > prevRecords) {
+            haptics.success()
+            prFlash = true
+        }
+        prevRecords = recordCount
+    }
+    LaunchedEffect(prFlash) {
+        if (!prFlash) return@LaunchedEffect
+        delay(1100)
+        prFlash = false
+    }
+
+    val currentOnAutoCollapsed by rememberUpdatedState(onAutoCollapsed)
+    LaunchedEffect(allDone) {
+        if (allDone) {
+            delay(420)
+            currentOnAutoCollapsed()
+            autoCollapsed = true
+        } else {
+            autoCollapsed = false
+        }
+    }
+
     val shape = RoundedCornerShape(24.dp)
     val background by animateColorAsState(if (lifted) CardLifted else CardColor, Motion.fade(200), label = "card")
     val borderAlpha by animateFloatAsState(if (lifted) 0.7f else 0f, Motion.fade(200), label = "border")
+    val prBorderAlpha by animateFloatAsState(if (prFlash) 1f else 0f, Motion.fade(260), label = "prBorder")
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (compact) Modifier.height(ROW_HEIGHT) else Modifier.animateContentSize(Motion.snappy()))
-            .background(background, shape)
-            .border(1.5.dp, Theme.accent.copy(alpha = borderAlpha), shape)
-            .padding(if (compact) 12.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        ExerciseHeader(exercise, index, count, compact, lifted, actions)
-        if (!compact) {
-            // Разминка — пока не сделан первый рабочий подход.
-            val context = LocalContext.current
-            if (WarmUp.enabled(context) && exercise.doneCount == 0) {
-                val warmUp = exercise.warmUpSteps
-                if (warmUp.isNotEmpty()) {
-                    WarmUpRow(warmUp, exercise.completedWarmUp) { step ->
-                        if (!actions.toggleWarmUp(exercise.id, step)) {
-                            android.widget.Toast.makeText(context, L("Не удалось сохранить файл"), android.widget.Toast.LENGTH_LONG).show()
+    val cardModifier = modifier
+        .fillMaxWidth()
+        .then(if (compact) Modifier.height(ROW_HEIGHT) else Modifier.animateContentSize(Motion.card()))
+        .background(background, shape)
+        .then(
+            if (prBorderAlpha > 0.01f) {
+                Modifier.border(
+                    2.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Theme.warning.copy(alpha = prBorderAlpha),
+                            Theme.accent.copy(alpha = prBorderAlpha),
+                            Theme.warning.copy(alpha = prBorderAlpha)
+                        )
+                    ),
+                    shape
+                )
+            } else {
+                Modifier.border(1.5.dp, Theme.accent.copy(alpha = borderAlpha), shape)
+            }
+        )
+
+    if (isDoneCollapsed) {
+        val doneSets = exercise.sets.filter { it.isDone }
+        val best = doneSets.maxWithOrNull(compareBy<ActiveSetState> { it.weight }.thenBy { it.reps })
+        val summary = when {
+            best != null && best.weight > 0 -> "${exercise.doneCount}/${exercise.sets.size} · ${formatWeight(best.weight)} ${L("кг")} × ${best.reps}"
+            best != null && best.reps > 0 -> "${exercise.doneCount}/${exercise.sets.size} · ${best.reps}"
+            else -> "${exercise.doneCount}/${exercise.sets.size}"
+        }
+        Row(
+            modifier = cardModifier
+                .clip(shape)
+                .clickable { autoCollapsed = false }
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Theme.success, modifier = Modifier.size(22.dp))
+            ExerciseThumb(name = exercise.prescription.name, size = 40.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = exercise.prescription.name,
+                    color = Theme.ink.copy(alpha = 0.9f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = summary,
+                    color = Theme.ink.copy(alpha = 0.55f),
+                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+                )
+            }
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = L("Развернуть"), tint = Theme.ink.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
+        }
+    } else {
+        Column(
+            modifier = cardModifier.padding(if (compact) 12.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            ExerciseHeader(
+                exercise = exercise,
+                index = index,
+                count = count,
+                compact = compact,
+                lifted = lifted,
+                canCollapse = allDone && !compact,
+                onCollapse = { autoCollapsed = true },
+                actions = actions
+            )
+            if (!compact) {
+                // Разминка — пока не сделан первый рабочий подход.
+                val context = LocalContext.current
+                if (WarmUp.enabled(context) && exercise.doneCount == 0) {
+                    val warmUp = exercise.warmUpSteps
+                    if (warmUp.isNotEmpty()) {
+                        WarmUpRow(warmUp, exercise.completedWarmUp) { step ->
+                            if (!actions.toggleWarmUp(exercise.id, step)) {
+                                android.widget.Toast.makeText(context, L("Не удалось сохранить файл"), android.widget.Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                 }
+                SetsTable(exercise, index, actions, onFocusChange)
             }
-            SetsTable(exercise, index, actions)
         }
     }
 }
@@ -1015,6 +1261,8 @@ private fun ExerciseHeader(
     count: Int,
     compact: Boolean,
     lifted: Boolean,
+    canCollapse: Boolean,
+    onCollapse: () -> Unit,
     actions: SessionActions
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1113,40 +1361,22 @@ private fun ExerciseHeader(
                 }
             }
             if (!compact) {
-                // Отдых и калькулятор блинов — под названием.
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier
-                            .pressable { actions.chooseRest(index) }
-                            .background(Theme.ink.copy(alpha = 0.10f), CircleShape)
-                            .clip(CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Filled.Timer, "Время отдыха", tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
-                        Text(
-                            text = String.format(Locale.US, "%02d:%02d", exercise.restSeconds / 60, exercise.restSeconds % 60),
-                            color = Theme.ink.copy(alpha = 0.85f),
-                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
-                        )
-                    }
-                    Row(
-                        Modifier
-                            .pressable {
-                                val active = exercise.sets.firstOrNull { !it.isDone } ?: exercise.sets.lastOrNull()
-                                plateCalcWeight = active?.weight ?: 60.0
-                                showingPlateCalc = true
-                            }
-                            .background(Theme.ink.copy(alpha = 0.10f), CircleShape)
-                            .clip(CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Filled.Scale, null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(12.dp))
-                        Text(L("Блины"), color = Theme.ink.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                // Отдых — под названием.
+                Row(
+                    Modifier
+                        .pressable { actions.chooseRest(index) }
+                        .background(Theme.ink.copy(alpha = 0.10f), CircleShape)
+                        .clip(CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Filled.Timer, "Время отдыха", tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
+                    Text(
+                        text = String.format(Locale.US, "%02d:%02d", exercise.restSeconds / 60, exercise.restSeconds % 60),
+                        color = Theme.ink.copy(alpha = 0.85f),
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+                    )
                 }
             }
             if (compact) {
@@ -1160,15 +1390,26 @@ private fun ExerciseHeader(
         }
 
         if (!compact) {
-            Box {
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .pressable { menuExpanded = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.MoreHoriz, "Действия с упражнением", tint = Theme.ink.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (canCollapse) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .pressable(onClick = onCollapse),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowUp, L("Свернуть упражнение"), tint = Theme.ink.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+                    }
                 }
+                Box {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .pressable { menuExpanded = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.MoreHoriz, "Действия с упражнением", tint = Theme.ink.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+                    }
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
@@ -1245,6 +1486,7 @@ private fun ExerciseHeader(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -1261,7 +1503,12 @@ private fun MenuItem(title: String, icon: ImageVector, color: Color = Theme.ink,
 // MARK: - Подходы
 
 @Composable
-private fun SetsTable(exercise: ActiveExerciseState, exIndex: Int, actions: SessionActions) {
+private fun SetsTable(
+    exercise: ActiveExerciseState,
+    exIndex: Int,
+    actions: SessionActions,
+    onFocusChange: (FocusedWorkoutField, Boolean) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             ColumnTitle("#", Modifier.width(38.dp))
@@ -1294,60 +1541,35 @@ private fun SetsTable(exercise: ActiveExerciseState, exIndex: Int, actions: Sess
                     isCurrent = !set.isDone && (0 until position).all { sets[it].isDone },
                     canDelete = sets.size > 1,
                     highlighted = set.id == justAdded,
-                    actions = actions
+                    actions = actions,
+                    onFocusChange = onFocusChange
                 )
             }
         }
 
-        val step = actions.step(exercise.prescription.name)
         Row(
-            Modifier.padding(top = 4.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier
+                .padding(top = 4.dp)
+                .fillMaxWidth()
+                .pressable {
+                    actions.addSet(exIndex)
+                    justAdded = WorkoutSessionManager.exercises.getOrNull(exIndex)?.sets?.lastOrNull()?.id
+                    val hints = context.getSharedPreferences(HINTS, Context.MODE_PRIVATE)
+                    val shown = hints.getInt(HINT_DELETE_SET, 0)
+                    if (shown < 3) {
+                        showsHint = true
+                        hints.edit().putInt(HINT_DELETE_SET, shown + 1).apply()
+                    }
+                }
+                .background(FieldColor, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .padding(vertical = 11.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier
-                    .pressable { actions.adjustWeight(exIndex, -step) }
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(FieldColor)
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("−${formatWeight(step)}", color = Theme.ink.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
-            Row(
-                Modifier
-                    .weight(1f)
-                    .pressable {
-                        actions.addSet(exIndex)
-                        justAdded = WorkoutSessionManager.exercises.getOrNull(exIndex)?.sets?.lastOrNull()?.id
-                        val hints = context.getSharedPreferences(HINTS, Context.MODE_PRIVATE)
-                        val shown = hints.getInt(HINT_DELETE_SET, 0)
-                        if (shown < 3) {
-                            showsHint = true
-                            hints.edit().putInt(HINT_DELETE_SET, shown + 1).apply()
-                        }
-                    }
-                    .background(FieldColor, RoundedCornerShape(14.dp))
-                    .clip(RoundedCornerShape(14.dp))
-                    .padding(vertical = 11.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Add, null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Добавить подход", color = Theme.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Box(
-                Modifier
-                    .pressable { actions.adjustWeight(exIndex, step) }
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(FieldColor)
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("+${formatWeight(step)}", color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+            Icon(Icons.Filled.Add, null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Добавить подход", color = Theme.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
 
         AnimatedVisibility(
@@ -1390,8 +1612,24 @@ private fun SetRow(
     isCurrent: Boolean,
     canDelete: Boolean,
     highlighted: Boolean,
-    actions: SessionActions
+    actions: SessionActions,
+    onFocusChange: (FocusedWorkoutField, Boolean) -> Unit
 ) {
+    val wave = remember(set.id) { Animatable(0f) }
+    var showWave by remember(set.id) { mutableStateOf(false) }
+    var wasDone by remember(set.id) { mutableStateOf(set.isDone) }
+
+    LaunchedEffect(set.isDone) {
+        if (!wasDone && set.isDone) {
+            showWave = true
+            wave.snapTo(0f)
+            wave.animateTo(1f, tween(550))
+            showWave = false
+        }
+        wasDone = set.isDone
+    }
+
+    val rowShape = RoundedCornerShape(14.dp)
     SwipeToDelete(
         enabled = canDelete,
         onDelete = {
@@ -1400,7 +1638,29 @@ private fun SetRow(
             if (at >= 0) actions.delete(exIndex, at)
         }
     ) {
-        SetRowContent(set, position, exIndex, isCurrent, canDelete, highlighted, actions)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(rowShape)
+                .background(if (set.isDone) Theme.success.copy(alpha = 0.06f) else Color.Transparent)
+                .drawBehind {
+                    if (!showWave) return@drawBehind
+                    val bandWidth = maxOf(80.dp.toPx(), size.width * 0.45f)
+                    val startX = -bandWidth + wave.value * (size.width + bandWidth * 2f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, Theme.accent.copy(alpha = 0.28f), Color.Transparent),
+                            startX = startX,
+                            endX = startX + bandWidth
+                        ),
+                        topLeft = Offset(startX, 0f),
+                        size = Size(bandWidth, size.height)
+                    )
+                }
+                .padding(vertical = 2.dp)
+        ) {
+            SetRowContent(set, position, exIndex, isCurrent, canDelete, highlighted, actions, onFocusChange)
+        }
     }
 }
 
@@ -1412,7 +1672,8 @@ private fun SetRowContent(
     isCurrent: Boolean,
     canDelete: Boolean,
     highlighted: Boolean,
-    actions: SessionActions
+    actions: SessionActions,
+    onFocusChange: (FocusedWorkoutField, Boolean) -> Unit
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1425,13 +1686,13 @@ private fun SetRowContent(
                     Spacer(Modifier.weight(1f))
                     CheckButton(done = set.isDone) { actions.toggle(exIndex, position) }
                 }
-                SetInputPair(set, exIndex, position, actions, showLabels = true)
+                SetInputPair(set, exIndex, position, actions, showLabels = true, onFocusChange = onFocusChange)
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SetNumber(set, position, exIndex, isCurrent, canDelete, highlighted, actions)
                 PreviousSetButton(set, exIndex, position, actions)
-                SetInputPair(set, exIndex, position, actions, Modifier.weight(1f))
+                SetInputPair(set, exIndex, position, actions, Modifier.weight(1f), onFocusChange = onFocusChange)
                 CheckButton(done = set.isDone) { actions.toggle(exIndex, position) }
             }
         }
@@ -1449,20 +1710,39 @@ private fun PreviousSetButton(set: ActiveSetState, exIndex: Int, position: Int, 
 }
 
 @Composable
-private fun SetInputPair(set: ActiveSetState, exIndex: Int, position: Int, actions: SessionActions,
-    modifier: Modifier = Modifier, showLabels: Boolean = false) {
+private fun SetInputPair(
+    set: ActiveSetState,
+    exIndex: Int,
+    position: Int,
+    actions: SessionActions,
+    modifier: Modifier = Modifier,
+    showLabels: Boolean = false,
+    onFocusChange: (FocusedWorkoutField, Boolean) -> Unit
+) {
     val repsFocus = remember(set.id) { FocusRequester() }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             if (showLabels) Text("Вес, кг", color = Theme.textSecondary, fontSize = 13.sp)
-            SetNumberField(value = set.weight, decimal = true, isDone = set.isDone,
-                label = "Вес, подход ${position + 1}", nextFocus = repsFocus, modifier = Modifier.fillMaxWidth()
+            SetNumberField(
+                value = set.weight,
+                decimal = true,
+                isDone = set.isDone,
+                label = "Вес, подход ${position + 1}",
+                nextFocus = repsFocus,
+                modifier = Modifier.fillMaxWidth(),
+                onFocusChange = { onFocusChange(FocusedWorkoutField(exIndex, position, isWeight = true), it) }
             ) { actions.weight(exIndex, position, it) }
         }
         Column(Modifier.weight(1f)) {
             if (showLabels) Text("Повторы", color = Theme.textSecondary, fontSize = 13.sp)
-            SetNumberField(value = set.reps.toDouble(), decimal = false, isDone = set.isDone,
-                label = "Повторы, подход ${position + 1}", focus = repsFocus, modifier = Modifier.fillMaxWidth()
+            SetNumberField(
+                value = set.reps.toDouble(),
+                decimal = false,
+                isDone = set.isDone,
+                label = "Повторы, подход ${position + 1}",
+                focus = repsFocus,
+                modifier = Modifier.fillMaxWidth(),
+                onFocusChange = { onFocusChange(FocusedWorkoutField(exIndex, position, isWeight = false), it) }
             ) { actions.reps(exIndex, position, it.toInt()) }
         }
     }
@@ -1732,6 +2012,7 @@ private fun SetNumberField(
     nextFocus: FocusRequester? = null,
     focus: FocusRequester? = null,
     modifier: Modifier = Modifier,
+    onFocusChange: (Boolean) -> Unit = {},
     onCommit: (Double) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
@@ -1794,6 +2075,7 @@ private fun SetNumberField(
                     text = TextFieldValue(formatted, TextRange(formatted.length))
                 }
                 focused = state.isFocused
+                onFocusChange(state.isFocused)
             },
         decorationBox = { inner ->
             Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) { inner() }

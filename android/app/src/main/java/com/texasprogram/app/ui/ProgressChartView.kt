@@ -3,6 +3,8 @@ package com.texasprogram.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,20 +20,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.CompletionRecord
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.service.RuDate
 import java.time.LocalDate
 
@@ -75,8 +86,22 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
         }
     }
 
+    val haptics = rememberHapticEngine()
+    val hairline = Theme.hairline
+    val guideColor = Theme.textSecondary.copy(alpha = 0.55f)
+    var scrubbedDay by remember(chartData) { mutableStateOf<Long?>(null) }
+
     CardView(modifier) {
-        Text("Рабочие веса", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Рабочие веса", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            if (scrubbedDay != null) {
+                RollingText(
+                    RuDate.shortDayMonth(LocalDate.ofEpochDay(scrubbedDay!!)),
+                    TextStyle(color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                )
+            }
+        }
 
         if (chartData == null) {
             Text("Пока нечего показывать", color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -89,11 +114,61 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
         }
 
         val (series, minWeight, maxWeight, minDay, maxDay) = chartData
+        val distinctDays = remember(chartData) {
+            series.flatMap { s -> s.third.map { it.first } }.distinct().sorted()
+        }
+
+        fun nearestDay(touchX: Float, width: Float): Long? {
+            if (distinctDays.isEmpty()) return null
+            if (maxDay == minDay) return distinctDays.first()
+            var bestDay = distinctDays.first()
+            var bestDist = Float.MAX_VALUE
+            distinctDays.forEach { day ->
+                val px = ((day - minDay).toFloat() / (maxDay - minDay).toFloat()) * width
+                val dist = kotlin.math.abs(px - touchX)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestDay = day
+                }
+            }
+            return bestDay
+        }
 
         Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(180.dp)
+                .pointerInput(chartData) {
+                    detectTapGestures { offset ->
+                        val next = nearestDay(offset.x, size.width.toFloat())
+                        if (next != null) {
+                            val resolved = if (next == scrubbedDay) null else next
+                            if (resolved != null) haptics.selection()
+                            scrubbedDay = resolved
+                        }
+                    }
+                }
+                .pointerInput(chartData) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            val next = nearestDay(offset.x, size.width.toFloat())
+                            if (next != null && next != scrubbedDay) {
+                                haptics.selection()
+                                scrubbedDay = next
+                            }
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val next = nearestDay(change.position.x, size.width.toFloat())
+                            if (next != null && next != scrubbedDay) {
+                                haptics.selection()
+                                scrubbedDay = next
+                            }
+                        },
+                        onDragEnd = { scrubbedDay = null },
+                        onDragCancel = { scrubbedDay = null }
+                    )
+                }
         ) {
             fun x(day: Long): Float =
                 if (maxDay == minDay) size.width / 2
@@ -109,10 +184,21 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
             for (i in 0..3) {
                 val gy = size.height * i / 3f
                 drawLine(
-                    Theme.hairline,
+                    hairline,
                     Offset(0f, gy),
                     Offset(size.width, gy),
                     strokeWidth = 1f
+                )
+            }
+
+            if (scrubbedDay != null) {
+                val sx = x(scrubbedDay!!)
+                drawLine(
+                    guideColor,
+                    Offset(sx, 0f),
+                    Offset(sx, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
                 )
             }
 
@@ -123,22 +209,38 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
                     val py = y(weight)
                     if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
                 }
-                drawPath(path, color, style = Stroke(width = 5f))
+                drawPath(path, color, style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 points.forEach { (day, weight) ->
-                    drawCircle(color, radius = 5f, center = Offset(x(day), y(weight)))
+                    val center = Offset(x(day), y(weight))
+                    if (day == scrubbedDay) {
+                        drawCircle(color.copy(alpha = 0.25f), radius = 14f, center = center)
+                        drawCircle(color, radius = 8f, center = center)
+                    } else {
+                        drawCircle(color, radius = 5f, center = center)
+                    }
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            series.forEach { (name, color, _) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            series.forEach { (name, color, points) ->
+                val matchedWeight = scrubbedDay?.let { day -> points.firstOrNull { it.first == day }?.second }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Spacer(Modifier.size(8.dp).clip(CircleShape).background(color))
-                    Text(name, color = Theme.textSecondary, fontSize = 11.sp)
+                    if (matchedWeight != null) {
+                        RollingText(
+                            "$name ${formatWeight(matchedWeight)}",
+                            TextStyle(color = Theme.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        )
+                    } else {
+                        Text(name, color = Theme.textSecondary, fontSize = 11.sp)
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
-            Text("${minWeight.toInt()}–${maxWeight.toInt()} кг", color = Theme.textTertiary, fontSize = 11.sp)
+            if (scrubbedDay == null) {
+                Text("${minWeight.toInt()}–${maxWeight.toInt()} кг", color = Theme.textTertiary, fontSize = 11.sp)
+            }
         }
     }
 }

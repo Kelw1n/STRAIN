@@ -88,7 +88,8 @@ import kotlin.math.abs
 fun NutritionScreen(
     profile: ProgramProfile,
     contentPadding: PaddingValues,
-    onUpdate: (ProgramProfile) -> Unit
+    onUpdate: (ProgramProfile) -> Unit,
+    onOpenProfile: () -> Unit = {}
 ) {
     val context = LocalContext.current
     // Открываем дневник профиля до первого кадра.
@@ -109,7 +110,8 @@ fun NutritionScreen(
         contentPadding = contentPadding,
         actions = remember(store) { NutritionActions(store) },
         hasKey = { GeminiKeyStore.load(context) != null },
-        onUpdate = onUpdate
+        onUpdate = onUpdate,
+        onOpenProfile = onOpenProfile
     )
 }
 
@@ -136,7 +138,8 @@ fun NutritionContent(
     actions: NutritionActions,
     hasKey: () -> Boolean,
     onUpdate: (ProgramProfile) -> Unit,
-    today: LocalDate = LocalDate.now()
+    today: LocalDate = LocalDate.now(),
+    onOpenProfile: () -> Unit = {}
 ) {
     val haptics = rememberHapticEngine()
     var dayNumber by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
@@ -183,20 +186,23 @@ fun NutritionContent(
     ) {
         item(key = "title") {
             ScreenTitle("Питание") {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .pressable { showingKey = true }
-                        .clip(CircleShape)
-                        .background(NutritionColors.chip),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        if (keySaved) Icons.Filled.Key else Icons.Outlined.Key,
-                        contentDescription = "Ключ Google для фото еды",
-                        tint = Theme.ink.copy(alpha = 0.9f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .pressable { showingKey = true }
+                            .clip(CircleShape)
+                            .background(NutritionColors.chip),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (keySaved) Icons.Filled.Key else Icons.Outlined.Key,
+                            contentDescription = "Ключ Google для фото еды",
+                            tint = Theme.ink.copy(alpha = 0.9f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    ProfileAvatarButton(profile, onOpenProfile)
                 }
             }
         }

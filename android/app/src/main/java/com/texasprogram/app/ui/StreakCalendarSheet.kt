@@ -277,7 +277,7 @@ fun SegmentedRing(total: Int, filled: Int, modifier: Modifier = Modifier, stroke
         val sweep = 360f / count
         for (index in 0 until count) {
             drawArc(
-                color = if (index < filled) accent else Theme.ink.copy(alpha = 0.14f),
+                color = if (index < filled) accent else Theme.ink.copy(alpha = 0.24f),
                 startAngle = -90f + index * sweep + gap / 2,
                 sweepAngle = (sweep - gap).coerceAtLeast(1f),
                 useCenter = false,

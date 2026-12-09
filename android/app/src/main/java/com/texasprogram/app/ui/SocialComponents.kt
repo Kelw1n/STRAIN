@@ -70,6 +70,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -78,9 +80,11 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.texasprogram.app.model.AchievementKind
 import com.texasprogram.app.model.CustomProgram
+import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.SocialBadge
 import com.texasprogram.app.model.SocialPost
 import com.texasprogram.app.model.SocialProgramDay
+import com.texasprogram.app.service.L
 import com.texasprogram.app.service.SocialService
 
 // MARK: - Фото с сервера
@@ -169,6 +173,24 @@ fun Avatar(imageId: String?, username: String, size: Dp = 44.dp, modifier: Modif
                 )
             }
         }
+    }
+}
+
+@Composable
+fun ProfileAvatarButton(profile: ProgramProfile, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = L("Профиль")
+    Box(
+        modifier
+            .size(36.dp)
+            .pressable(onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        Avatar(
+            imageId = SocialService.me?.avatar,
+            username = SocialService.me?.username ?: profile.name,
+            size = 32.dp
+        )
     }
 }
 

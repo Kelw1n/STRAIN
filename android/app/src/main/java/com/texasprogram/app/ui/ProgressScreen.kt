@@ -62,7 +62,8 @@ fun ProgressScreen(
     onOpenHistory: () -> Unit = {},
     onOpenNotes: () -> Unit = {},
     onOpenBodyWeight: () -> Unit = {},
-    onUpdate: (ProgramProfile) -> Unit = {}
+    onUpdate: (ProgramProfile) -> Unit = {},
+    onOpenProfile: () -> Unit = {}
 ) {
     val plan = profile.workoutPlan
     val done = profile.completedDayCount
@@ -93,7 +94,7 @@ fun ProgressScreen(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item(key = "title") { ScreenTitle("Прогресс") }
+        item(key = "title") { ScreenTitle("Прогресс") { ProfileAvatarButton(profile, onOpenProfile) } }
         item(key = "level") { LevelCard(profile) }
         if (undated.isNotEmpty()) {
             item(key = "restore-workout-dates") {

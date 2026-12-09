@@ -3,6 +3,8 @@ package com.texasprogram.app.ui
 import com.texasprogram.app.model.historyTitle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +35,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,10 +152,16 @@ private fun Stat(title: String, value: String) {
 /// План пунктиром, факт точками: видно и то, что назначено, и то, что вышло.
 @Composable
 private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier = Modifier) {
+    var scrubbedIndex by remember(points) { mutableStateOf<Int?>(null) }
+    val haptics = rememberHapticEngine()
+    val scrubbed = scrubbedIndex?.let { points.getOrNull(it) }
+    val accent = Theme.accent
+    val hairline = Theme.hairline
+    val tertiary = Theme.textTertiary
+    val guideColor = Theme.textSecondary.copy(alpha = 0.55f)
+
     CardView(modifier) {
         val archived = points.any { it.archiveKey != null }
-        Text(if (archived) "Вес по тренировкам" else "Вес по неделям", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-
         fun position(index: Int) = if (archived) index + 1 else points[index].week
         val facts = points.mapIndexed { index, point -> position(index) to point.best }
         val plans = points.mapIndexedNotNull { index, point -> point.planned?.let { position(index) to it } }
@@ -158,10 +171,84 @@ private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier 
         val minWeek = facts.minOf { it.first }
         val maxWeek = facts.maxOf { it.first }
 
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (archived) "Вес по тренировкам" else "Вес по неделям",
+                color = Theme.textPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            if (scrubbed != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RollingText(
+                        "${formatWeight(scrubbed.best)} кг",
+                        TextStyle(color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        if (archived) "#${scrubbedIndex!! + 1}" else "нед. ${scrubbed.week}",
+                        color = Theme.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        fun nearestIndex(touchX: Float, width: Float): Int? {
+            if (facts.isEmpty()) return null
+            if (maxWeek == minWeek) return 0
+            var bestIdx = 0
+            var bestDist = Float.MAX_VALUE
+            facts.forEachIndexed { idx, (week, _) ->
+                val px = ((week - minWeek).toFloat() / (maxWeek - minWeek).toFloat()) * width
+                val dist = kotlin.math.abs(px - touchX)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestIdx = idx
+                }
+            }
+            return bestIdx
+        }
+
         Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(170.dp)
+                .pointerInput(points) {
+                    detectTapGestures { offset ->
+                        val next = nearestIndex(offset.x, size.width.toFloat())
+                        if (next != null) {
+                            val resolved = if (next == scrubbedIndex) null else next
+                            if (resolved != null) haptics.selection()
+                            scrubbedIndex = resolved
+                        }
+                    }
+                }
+                .pointerInput(points) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            val next = nearestIndex(offset.x, size.width.toFloat())
+                            if (next != null && next != scrubbedIndex) {
+                                haptics.selection()
+                                scrubbedIndex = next
+                            }
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val next = nearestIndex(change.position.x, size.width.toFloat())
+                            if (next != null && next != scrubbedIndex) {
+                                haptics.selection()
+                                scrubbedIndex = next
+                            }
+                        },
+                        onDragEnd = { scrubbedIndex = null },
+                        onDragCancel = { scrubbedIndex = null }
+                    )
+                }
         ) {
             fun x(week: Int): Float =
                 if (maxWeek == minWeek) size.width / 2
@@ -175,7 +262,7 @@ private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier 
 
             for (i in 0..3) {
                 val gy = size.height * i / 3f
-                drawLine(Theme.hairline, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
+                drawLine(hairline, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
             }
 
             if (plans.size >= 2) {
@@ -185,12 +272,49 @@ private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier 
                 }
                 drawPath(
                     path,
-                    Theme.textTertiary,
+                    tertiary,
                     style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
                 )
             }
 
-            facts.forEach { (week, weight) -> drawCircle(Theme.accent, radius = 7f, center = Offset(x(week), y(weight))) }
+            if (facts.size >= 2) {
+                val linePath = Path()
+                facts.forEachIndexed { index, (week, weight) ->
+                    val px = x(week)
+                    val py = y(weight)
+                    if (index == 0) linePath.moveTo(px, py) else linePath.lineTo(px, py)
+                }
+                val areaPath = Path().apply {
+                    addPath(linePath)
+                    lineTo(x(facts.last().first), size.height)
+                    lineTo(x(facts.first().first), size.height)
+                    close()
+                }
+                drawPath(areaPath, Brush.verticalGradient(listOf(accent.copy(alpha = 0.24f), Color.Transparent)))
+                drawPath(linePath, accent, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+
+            val scrubbedFact = scrubbedIndex?.let { facts.getOrNull(it) }
+            if (scrubbedFact != null) {
+                val sx = x(scrubbedFact.first)
+                drawLine(
+                    guideColor,
+                    Offset(sx, 0f),
+                    Offset(sx, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                )
+            }
+
+            facts.forEachIndexed { index, (week, weight) ->
+                val center = Offset(x(week), y(weight))
+                if (index == scrubbedIndex) {
+                    drawCircle(accent.copy(alpha = 0.25f), radius = 16f, center = center)
+                    drawCircle(accent, radius = 9f, center = center)
+                } else {
+                    drawCircle(accent, radius = 6f, center = center)
+                }
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {

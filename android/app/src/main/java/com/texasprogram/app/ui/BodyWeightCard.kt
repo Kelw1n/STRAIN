@@ -4,6 +4,8 @@ import com.texasprogram.app.service.L10n
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,10 +47,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -276,11 +280,33 @@ private fun ChartCard(series: List<BodyWeightEntry>) {
     // Полкило сверху и снизу, чтобы ровный вес не прилипал к краю графика.
     val low = minWeight - 0.5
     val high = maxWeight + 0.5
+    var scrubbedIndex by remember(series) { mutableStateOf<Int?>(null) }
+    val haptics = rememberHapticEngine()
+    val scrubbed = scrubbedIndex?.let { series.getOrNull(it) }
+
     CardView(corner = 22.dp, spacing = 12.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Динамика", color = Theme.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("${signedKilograms(total)} с первого замера", color = Theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (scrubbed != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RollingText(
+                        "${formatWeight(scrubbed.weight)} кг",
+                        TextStyle(color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        RuDate.shortDayMonth(LocalDate.ofEpochDay(scrubbed.epochDay)),
+                        color = Theme.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else {
+                Text("${signedKilograms(total)} с первого замера", color = Theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Row(Modifier.fillMaxWidth().height(170.dp)) {
             Column(
@@ -291,7 +317,19 @@ private fun ChartCard(series: List<BodyWeightEntry>) {
                     Text(formatWeight(Math.round(it * 10) / 10.0), color = Theme.textTertiary, fontSize = 10.sp)
                 }
             }
-            WeightChart(series, low, high, Modifier.weight(1f).fillMaxHeight())
+            WeightChart(
+                series = series,
+                low = low,
+                high = high,
+                scrubbedIndex = scrubbedIndex,
+                onScrubIndexChange = { next ->
+                    if (next != scrubbedIndex) {
+                        if (next != null) haptics.selection()
+                        scrubbedIndex = next
+                    }
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
         }
         Row(Modifier.fillMaxWidth()) {
             Text(RuDate.shortDayMonth(LocalDate.ofEpochDay(series.first().epochDay)), color = Theme.textTertiary, fontSize = 10.sp)
@@ -303,12 +341,58 @@ private fun ChartCard(series: List<BodyWeightEntry>) {
 
 /// График по датам, а не по номерам замеров: пропуск в неделю виден как пропуск.
 @Composable
-private fun WeightChart(series: List<BodyWeightEntry>, low: Double, high: Double, modifier: Modifier) {
+private fun WeightChart(
+    series: List<BodyWeightEntry>,
+    low: Double,
+    high: Double,
+    scrubbedIndex: Int?,
+    onScrubIndexChange: (Int?) -> Unit,
+    modifier: Modifier
+) {
     val accent = Theme.accent
     val grid = Theme.hairline
-    Canvas(modifier) {
-        val minDay = series.first().epochDay
-        val maxDay = series.last().epochDay
+    val guideColor = Theme.textSecondary.copy(alpha = 0.55f)
+    val minDay = series.first().epochDay
+    val maxDay = series.last().epochDay
+
+    fun nearestIndex(touchX: Float, width: Float, pad: Float): Int? {
+        if (series.isEmpty()) return null
+        if (maxDay == minDay) return 0
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        series.forEachIndexed { idx, entry ->
+            val px = pad + (entry.epochDay - minDay).toFloat() / (maxDay - minDay).toFloat() * (width - pad * 2)
+            val dist = kotlin.math.abs(px - touchX)
+            if (dist < bestDist) {
+                bestDist = dist
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
+
+    Canvas(
+        modifier
+            .pointerInput(series) {
+                detectTapGestures { offset ->
+                    val next = nearestIndex(offset.x, size.width.toFloat(), 6.dp.toPx())
+                    onScrubIndexChange(if (next == scrubbedIndex) null else next)
+                }
+            }
+            .pointerInput(series) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        onScrubIndexChange(nearestIndex(offset.x, size.width.toFloat(), 6.dp.toPx()))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        onScrubIndexChange(nearestIndex(change.position.x, size.width.toFloat(), 6.dp.toPx()))
+                    },
+                    onDragEnd = { onScrubIndexChange(null) },
+                    onDragCancel = { onScrubIndexChange(null) }
+                )
+            }
+    ) {
         val span = (high - low).takeIf { it > 0 } ?: 1.0
         val pad = 6.dp.toPx()
         fun x(day: Long): Float =
@@ -335,8 +419,23 @@ private fun WeightChart(series: List<BodyWeightEntry>, low: Double, high: Double
         }
         drawPath(area, Brush.verticalGradient(listOf(accent.copy(alpha = 0.3f), Color.Transparent)))
         drawPath(line, accent, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val last = series.last()
-        drawCircle(accent, 4.5.dp.toPx(), Offset(x(last.epochDay), y(last.weight)))
+        val scrubbed = scrubbedIndex?.let { series.getOrNull(it) }
+        if (scrubbed != null) {
+            val sx = x(scrubbed.epochDay)
+            val sy = y(scrubbed.weight)
+            drawLine(
+                guideColor,
+                Offset(sx, 0f),
+                Offset(sx, size.height),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+            )
+            drawCircle(accent.copy(alpha = 0.25f), 9.dp.toPx(), Offset(sx, sy))
+            drawCircle(accent, 5.dp.toPx(), Offset(sx, sy))
+        } else {
+            val last = series.last()
+            drawCircle(accent, 4.5.dp.toPx(), Offset(x(last.epochDay), y(last.weight)))
+        }
     }
 }
 
