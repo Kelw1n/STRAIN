@@ -31,6 +31,9 @@ struct RebrnRestTimerCard: View {
                     Text(timer.elapsedText)
                         .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink.opacity(0.85))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: false))
+                        .animation(.snappy(duration: 0.25), value: timer.elapsedText)
                 }
 
                 // Средняя строка: иконка упражнения + название + точки подходов и вес

@@ -196,11 +196,16 @@ struct ActiveWorkoutSessionView: View {
                 Text(L("\(done) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.65))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: done)
                 Spacer()
                 Text(tonnage > 0 ? WeightFormat.kilograms(tonnage) : L("0 кг"))
                     .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(tonnage > 0 ? Theme.accent : Color.ink.opacity(0.45))
                     .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: tonnage)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -660,12 +665,14 @@ private struct ExerciseSessionCard: View {
     @State private var justAdded: UUID?
     @State private var showsDeleteHint = false
     @State private var autoCollapsed = false
+    @State private var prFlash = false
     @AppStorage("hint.deleteSet") private var deleteHintsShown = 0
 
     @AppStorage(WarmUp.settingKey) private var warmUpEnabled = true
 
     private var manager: WorkoutSessionManager { .shared }
     private var doneCount: Int { exercise.sets.filter(\.isDone).count }
+    private var recordCount: Int { exercise.sets.filter { $0.isDone && $0.isRecord }.count }
     private var allSetsDone: Bool { !exercise.sets.isEmpty && doneCount == exercise.sets.count }
     private var isDoneCollapsed: Bool { !compact && allSetsDone && autoCollapsed }
     private var bestSetSummary: String {
@@ -722,12 +729,25 @@ private struct ExerciseSessionCard: View {
         .frame(height: compact ? ExerciseReorder.rowHeight : nil, alignment: .top)
         .background(Color.tone(lifted ? 0.12 : 0.086), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(
-                    lifted ? Theme.accent.opacity(0.7) : (isDoneCollapsed ? Theme.success.opacity(0.30) : Color.clear),
-                    lineWidth: lifted ? 1.5 : (isDoneCollapsed ? 1 : 0)
-                )
+            if prFlash {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Theme.warning, Theme.accent, Theme.warning],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 2
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(
+                        lifted ? Theme.accent.opacity(0.7) : (isDoneCollapsed ? Theme.success.opacity(0.30) : Color.clear),
+                        lineWidth: lifted ? 1.5 : (isDoneCollapsed ? 1 : 0)
+                    )
+            }
         }
+        .shadow(color: prFlash ? Theme.accent.opacity(0.45) : .clear, radius: prFlash ? 14 : 0)
         .edgeBackSheet(isPresented: $grouping) {
             SupersetSelectionView(profile: profile, initialID: exercise.id)
         }
@@ -767,6 +787,17 @@ private struct ExerciseSessionCard: View {
             } else {
                 withAnimation(Motion.card) { autoCollapsed = false }
             }
+        }
+        .onChange(of: recordCount) { oldCount, newCount in
+            guard newCount > oldCount else { return }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            withAnimation(Motion.snappy) { prFlash = true }
+        }
+        .task(id: prFlash) {
+            guard prFlash else { return }
+            try? await Task.sleep(for: .milliseconds(1100))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.45)) { prFlash = false }
         }
         .onChange(of: holding) { _, isHolding in
             // Жест отменила система (звонок, уведомление) — onEnded не придёт.
@@ -1143,6 +1174,7 @@ private struct SetRowView: View {
 
     @Environment(RestTimer.self) private var restTimer
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var manager: WorkoutSessionManager { .shared }
 
     /// Насколько строку смахнули влево (≤ 0) и ширина строки.
@@ -1150,11 +1182,31 @@ private struct SetRowView: View {
     @State private var rowWidth: CGFloat = 0
     /// Дотянули до порога: отпустишь — подход удалится.
     @State private var armed = false
+    @State private var waveOffset: CGFloat = -1
+    @State private var showWave = false
 
     private var threshold: CGFloat { max(90, rowWidth * 0.38) }
 
     var body: some View {
         rowContent
+            .padding(.vertical, 2)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Theme.success.opacity(set.isDone ? 0.06 : 0))
+            }
+            .overlay {
+                if showWave && rowWidth > 0 {
+                    LinearGradient(
+                        colors: [.clear, Theme.accent.opacity(0.28), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: max(80, rowWidth * 0.45))
+                    .offset(x: waveOffset * rowWidth)
+                    .allowsHitTesting(false)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .background {
                 GeometryReader { proxy in
                     Color.clear
@@ -1167,6 +1219,18 @@ private struct SetRowView: View {
             .background(alignment: .trailing) { deleteStrip }
             .rowSwipe(enabled: canDelete, fallback: swipeGesture, onChange: swipeChanged, onEnd: swipeEnded)
             .sensoryFeedback(.impact(weight: .medium), trigger: armed) { _, isArmed in isArmed }
+            .onChange(of: set.isDone) { wasDone, isNowDone in
+                guard !wasDone && isNowDone else { return }
+                UIImpactFeedbackGenerator(style: set.isRecord ? .heavy : .medium).impactOccurred()
+                guard !reduceMotion else { return }
+                waveOffset = -1
+                showWave = true
+                withAnimation(.easeOut(duration: 0.55)) { waveOffset = 1.2 }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(580))
+                    showWave = false
+                }
+            }
             .accessibilityAction(named: "Удалить подход") {
                 if canDelete { delete() }
             }

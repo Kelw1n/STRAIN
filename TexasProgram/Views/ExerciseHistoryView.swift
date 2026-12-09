@@ -19,6 +19,15 @@ private struct ExerciseHistoryContent: View {
     @Bindable var profile: ProgramProfile
     let name: String
     let points: [ExerciseHistoryPoint]
+    @State private var selectedPosition: Int?
+
+    private func scrubbedPoint(acrossCycles: Bool) -> (position: Int, point: ExerciseHistoryPoint)? {
+        guard let selectedPosition, !points.isEmpty else { return nil }
+        let items = points.enumerated().map { idx, point in
+            (position: acrossCycles ? idx + 1 : point.week, point: point)
+        }
+        return items.min(by: { abs($0.position - selectedPosition) < abs($1.position - selectedPosition) })
+    }
 
     var body: some View {
         ScrollView {
@@ -97,8 +106,27 @@ private struct ExerciseHistoryContent: View {
     /// План линией, факт точками: видно и то, что назначено, и то, что вышло.
     private var chart: some View {
         let acrossCycles = points.contains { $0.archiveKey != nil }
+        let picked = scrubbedPoint(acrossCycles: acrossCycles)
         return CardView {
-            Text(L(acrossCycles ? "Вес по тренировкам" : "Вес по неделям")).font(.title3.weight(.bold))
+            if let picked {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(WeightFormat.kilogramsPrecise(picked.point.best))
+                        .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                        .foregroundStyle(Theme.accent)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(Motion.snappy, value: picked.point.best)
+                    Text(picked.point.archiveKey == nil
+                         ? profile.historyTitle(week: picked.point.week, day: picked.point.day)
+                         : L("Прошлый цикл · Неделя \(picked.point.week), день \(picked.point.day)"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                }
+            } else {
+                Text(L(acrossCycles ? "Вес по тренировкам" : "Вес по неделям")).font(.title3.weight(.bold))
+            }
             Chart {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                     let position = acrossCycles ? index + 1 : point.week
@@ -111,6 +139,18 @@ private struct ExerciseHistoryContent: View {
                         .foregroundStyle(Color.secondary.opacity(0.55))
                         .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 3]))
                     }
+                    AreaMark(
+                        x: .value("Тренировка", position),
+                        y: .value("Факт", point.best)
+                    )
+                    .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
+                    LineMark(
+                        x: .value("Тренировка", position),
+                        y: .value("Факт", point.best),
+                        series: .value("Ряд", "факт")
+                    )
+                    .foregroundStyle(Theme.accent)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     PointMark(
                         x: .value("Тренировка", position),
                         y: .value("Факт", point.best)
@@ -118,7 +158,26 @@ private struct ExerciseHistoryContent: View {
                     .foregroundStyle(Theme.accentGradient)
                     .symbolSize(70)
                 }
+                if let picked {
+                    RuleMark(x: .value("Тренировка", picked.position))
+                        .foregroundStyle(Theme.accent.opacity(0.55))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                    PointMark(
+                        x: .value("Тренировка", picked.position),
+                        y: .value("Факт", picked.point.best)
+                    )
+                    .foregroundStyle(Theme.accent.opacity(0.25))
+                    .symbolSize(200)
+                    PointMark(
+                        x: .value("Тренировка", picked.position),
+                        y: .value("Факт", picked.point.best)
+                    )
+                    .foregroundStyle(Theme.accent)
+                    .symbolSize(85)
+                }
             }
+            .chartXSelection(value: $selectedPosition)
+            .sensoryFeedback(.selection, trigger: picked.map { "\($0.point.week)-\($0.point.day)-\($0.position)" })
             .chartYAxis {
                 AxisMarks(position: .leading) { value in
                     AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))

@@ -27,6 +27,9 @@ struct WorkoutHubView: View {
         let saved = storedCards.split(separator: ",")
             .compactMap { WorkoutHubCard(rawValue: String($0)) }
             .filter { seen.insert($0).inserted }
+        if storedCards.isEmpty {
+            return [.todayPlan, .streak, .goal, .program, .templates]
+        }
         return seen.contains(.todayPlan) ? saved : [.todayPlan] + saved
     }
 
@@ -36,41 +39,51 @@ struct WorkoutHubView: View {
         let compact = Set(compactCards.split(separator: ",").map(String.init))
         return NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 12) {
-                    ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                        VStack(spacing: 0) {
-                            if editing {
+                VStack(spacing: 14) {
+                    if editing {
+                        ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                            VStack(spacing: 0) {
                                 editorControls(card, at: index, cards: cards, compact: compact)
                                     .padding(.horizontal, 8)
                                 Divider().padding(.horizontal, 16)
-                            }
-                            if card == .todayPlan {
-                                if profile.isPaused {
-                                    pauseCard
-                                } else if let focus = schedule.focus {
-                                    todaysWorkoutPreview(workout: focus, subtitle: schedule.relativeTitle(for: focus))
-                                } else if profile.isProgramFinished {
-                                    ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
-                                        .disabled(editing)
+                                if card == .todayPlan {
+                                    heroPlanCard(schedule: schedule)
                                 } else {
-                                    restDayCard
+                                    Button { open(card) } label: {
+                                        WorkoutHubWidget(
+                                            card: card, profile: profile, schedule: schedule,
+                                            compact: compact.contains(card.rawValue),
+                                            editing: editing
+                                        )
+                                    }
+                                    .buttonStyle(PressableStyle(scale: 0.99))
+                                    .disabled(editing)
                                 }
-                            } else {
-                                Button { open(card) } label: {
-                                    WorkoutHubWidget(
-                                        card: card, profile: profile, schedule: schedule,
-                                        compact: compact.contains(card.rawValue),
-                                        editing: editing
-                                    )
+                            }
+                            .background(
+                                Theme.surface(scheme),
+                                in: RoundedRectangle(cornerRadius: 22)
+                            )
+                        }
+                    } else {
+                        heroPlanCard(schedule: schedule)
+                        let bentoCards = cards.filter { $0 != .todayPlan }
+                        if !bentoCards.isEmpty {
+                            LazyVGrid(
+                                columns: [
+                                    GridItem(.flexible(), spacing: 12),
+                                    GridItem(.flexible(), spacing: 12)
+                                ],
+                                spacing: 12
+                            ) {
+                                ForEach(bentoCards) { card in
+                                    Button { open(card) } label: {
+                                        WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
+                                    }
+                                    .buttonStyle(PressableStyle(scale: 0.985))
                                 }
-                                .buttonStyle(PressableStyle(scale: 0.99))
-                                .disabled(editing)
                             }
                         }
-                        .background(
-                            editing ? Theme.surface(scheme) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 22)
-                        )
                     }
 
                     Spacer(minLength: 120)
@@ -289,20 +302,67 @@ struct WorkoutHubView: View {
         .accessibilityLabel(L(card.title))
     }
 
+    @ViewBuilder
+    private func heroPlanCard(schedule: WorkoutSchedule) -> some View {
+        let weekGoal = profile.weekGoal()
+        let goalFraction = Double(min(weekGoal.done, max(weekGoal.target, 1))) / Double(max(weekGoal.target, 1))
+        Group {
+            if profile.isPaused {
+                pauseCard
+            } else if let focus = schedule.focus {
+                todaysWorkoutPreview(workout: focus, subtitle: schedule.relativeTitle(for: focus))
+            } else if profile.isProgramFinished {
+                ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
+                    .disabled(editing)
+            } else {
+                restDayCard
+            }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Theme.accent.opacity(0.22 + 0.28 * goalFraction),
+                            Color.ink.opacity(0.06)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        }
+        .background {
+            if !editing {
+                RadialGradient(
+                    colors: [Theme.accent.opacity(0.14 + 0.20 * goalFraction), .clear],
+                    center: .center,
+                    startRadius: 10,
+                    endRadius: 220
+                )
+                .blur(radius: 24)
+                .padding(-10)
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
     private func todaysWorkoutPreview(workout: ScheduledWorkout, subtitle: String) -> some View {
         let exercises = profile.exercises(for: workout)
         let totalSets = exercises.reduce(0) { $0 + max($1.sets, 1) }
         let estMinutes = max(15, Int((Double(totalSets) * 3.5 / 5.0).rounded()) * 5)
+        let previewExercises = Array(exercises.prefix(4))
+        let hiddenCount = max(0, exercises.count - previewExercises.count)
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(L(subtitle).uppercased())
                         .font(.system(size: 11, weight: .bold))
                         .tracking(1.2)
                         .foregroundStyle(Theme.accent)
                     Text(L(workout.fullTitle))
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 21, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                 }
                 Spacer()
@@ -325,7 +385,7 @@ struct WorkoutHubView: View {
             }
 
             VStack(spacing: 8) {
-                ForEach(exercises) { ex in
+                ForEach(previewExercises) { ex in
                     let setsLabel = ex.sets > 0 ? "\(ex.sets) × \(ex.reps)" : ex.reps
                     let targetWeight: String? = {
                         if case .kilograms(let w) = ex.load { return WeightFormat.kilogramsPrecise(w) }
@@ -352,7 +412,14 @@ struct WorkoutHubView: View {
                             .foregroundStyle(Color.ink.opacity(0.65))
                             .lineLimit(1)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
+                }
+                if hiddenCount > 0 {
+                    Text(L("+ ещё \(hiddenCount)"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.ink.opacity(0.55))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 36)
                 }
             }
 
@@ -676,6 +743,160 @@ private struct MonthDot: View {
                     .fill(Color.ink)
                     .frame(width: 8, height: 2)
                     .offset(y: 5)
+            }
+        }
+    }
+}
+
+private struct WorkoutHubBentoTile: View {
+    @Environment(\.colorScheme) private var scheme
+    let card: WorkoutHubCard
+    let profile: ProgramProfile
+    let schedule: WorkoutSchedule
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: card.icon)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.accent.opacity(0.13), in: Circle())
+                    .accessibilityHidden(true)
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.ink.opacity(0.38))
+                    .accessibilityHidden(true)
+            }
+
+            Spacer(minLength: 4)
+
+            tileBody
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 136, alignment: .topLeading)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.ink.opacity(0.07), lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var tileBody: some View {
+        switch card {
+        case .todayPlan:
+            EmptyView()
+        case .streak:
+            let weeks = profile.calendarStreak().weeks
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(weeks)")
+                        .font(.system(size: 30, weight: .black, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(Motion.snappy, value: weeks)
+                    Text(L(RuPlural.word(weeks, "неделя", "недели", "недель")))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.ink.opacity(0.6))
+                }
+                weekDotsStrip
+            }
+        case .goal:
+            let goal = profile.weekGoal()
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        SegmentedRing(total: goal.target, filled: goal.done, lineWidth: 5)
+                        Image(systemName: goal.done >= goal.target ? "checkmark" : "target")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .frame(width: 46, height: 46)
+                    .accessibilityHidden(true)
+
+                    Text("\(goal.done)/\(goal.target)")
+                        .font(.system(size: 24, weight: .black, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(Motion.snappy, value: goal.done)
+                }
+                Text(L("Цель недели"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.ink.opacity(0.6))
+            }
+        case .program:
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L(profile.programKind.rawValue))
+                    .font(.system(size: 16, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(schedule.focus.map { L("Неделя \($0.week)") } ?? L("Программы"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.ink.opacity(0.55))
+            }
+        case .templates:
+            let templates = profile.workoutTemplates
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(templates.count)")
+                    .font(.system(size: 28, weight: .black, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(Motion.snappy, value: templates.count)
+                Text(L("Мои тренировки"))
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.ink)
+                    .lineLimit(1)
+                Text(templates.max(by: { $0.createdAt < $1.createdAt })?.name ?? L("Свои и каталог"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.ink.opacity(0.55))
+                    .lineLimit(1)
+            }
+        case .exercises:
+            let count = profile.exerciseLibrary.count
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(count)")
+                    .font(.system(size: 28, weight: .black, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(Motion.snappy, value: count)
+                Text(L("Упражнения"))
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.ink)
+                    .lineLimit(1)
+                Text(L("Техника и мышцы"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.ink.opacity(0.55))
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var weekDotsStrip: some View {
+        let calendar = WorkoutScheduler.trainingCalendar()
+        let today = calendar.startOfDay(for: Date())
+        let weekInterval = calendar.dateInterval(of: .weekOfYear, for: today)
+        let weekStart = weekInterval?.start ?? today
+        let done = Set(profile.completionLog.map { calendar.startOfDay(for: $0.date) })
+        let weekdays = Set(profile.weekdays)
+        return HStack(spacing: 5) {
+            ForEach(0..<7, id: \.self) { offset in
+                let day = calendar.date(byAdding: .day, value: offset, to: weekStart) ?? today
+                MonthDot(
+                    date: day,
+                    today: today,
+                    isDone: done.contains(day),
+                    isTrainingDay: weekdays.contains(calendar.component(.weekday, from: day))
+                )
             }
         }
     }

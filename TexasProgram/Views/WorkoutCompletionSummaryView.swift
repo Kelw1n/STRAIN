@@ -4,10 +4,13 @@ import PhotosUI
 /// Экран подведения итогов тренировки «Твоя тренировка» в стиле REBRN
 struct WorkoutCompletionSummaryView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var profile: ProgramProfile
     let workout: ScheduledWorkout
 
     @Bindable var sessionManager = WorkoutSessionManager.shared
+
+    private enum SummaryPanel: Hashable { case photo, effort, note, feed, friends, story }
 
     @State private var workoutTitle: String = ""
     /// Оценка усилия 1–10; пусто — не ставили.
@@ -21,6 +24,8 @@ struct WorkoutCompletionSummaryView: View {
     @State private var publishToFeed = true
     /// Кому из друзей отправить тренировку карточкой в переписку.
     @State private var recipients: Set<String> = []
+    @State private var expandedPanel: SummaryPanel? = nil
+    @State private var revealed = false
 
     // Редактирование времени тренировки
     @State private var durationSeconds: Int = 0
@@ -35,43 +40,34 @@ struct WorkoutCompletionSummaryView: View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 ScrollView {
-                    VStack(spacing: 20) {
+                    VStack(spacing: 16) {
                         // НАГРАДНАЯ СВОДКА ТРЕНИРОВКИ
                         summaryHeroSection
 
-                        // ФОТО (0/5)
-                        photoVideoSection
+                        // КОМПАКТНЫЕ ЧИПЫ ДЕЙСТВИЙ
+                        actionChipsRow
 
-                        // НАЗВАНИЕ И ОПИСАНИЕ ТРЕНИРОВКИ
-                        titleAndDescriptionSection
-
-                        // ВРЕМЯ
-                        timeSection
-
-                        // УСИЛИЕ
-                        effortSection
-
-                        // ЛЕНТА STRAIN
-                        publishSection
-
-                        // ДРУЗЬЯМ В ПЕРЕПИСКУ
-                        if SocialService.shared.isSignedIn {
-                            friendsSection
+                        if expandedPanel == nil && SocialService.shared.isSignedIn {
+                            inlineFeedToggle
+                                .transition(.opacity)
                         }
 
-                        // КАРТОЧКА ДЛЯ СТОРИС
-                        shareSection
+                        if let panel = expandedPanel {
+                            expandedPanelView(panel)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
 
                         // Зазор под нижнюю кнопку
-                        Spacer(minLength: 90)
+                        Spacer(minLength: 96)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 16)
                 }
                 .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
                 .background(Color.canvas.ignoresSafeArea())
 
-                // Нижняя большая белая кнопка «ДАЛЬШЕ»
+                // Нижняя большая кнопка «ГОТОВО»
                 bottomActionButton
                     .padding(.horizontal, 16)
                     .padding(.bottom, 20)
@@ -108,15 +104,9 @@ struct WorkoutCompletionSummaryView: View {
                 }
 
                 ToolbarItem(placement: .principal) {
-                    VStack(spacing: 2) {
-                        Text(L("Твоя тренировка"))
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.ink)
-
-                        Text(L("Время, усилие и заметка — в историю"))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.ink.opacity(0.55))
-                    }
+                    Text(L("Итоги тренировки"))
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.ink)
                 }
             }
             .edgeBackSheet(isPresented: $showingDurationPicker) {
@@ -126,12 +116,43 @@ struct WorkoutCompletionSummaryView: View {
                 ShareSheet(items: [item.image])
                     .presentationDetents([.medium, .large])
             }
+            .onChange(of: selectedPhotoItems) { _, newItems in
+                guard !newItems.isEmpty else { return }
+                Task {
+                    var loaded: [UIImage] = []
+                    for item in newItems {
+                        if let data = try? await item.loadTransferable(type: Data.self),
+                           let image = UIImage(data: data) {
+                            loaded.append(image.downscaled())
+                        }
+                    }
+                    await MainActor.run {
+                        selectedImages = Array((selectedImages + loaded).prefix(5))
+                        // Сбрасываем выбор: следующий заход в галерею добавляет, а не заменяет.
+                        selectedPhotoItems = []
+                    }
+                }
+            }
+            .cameraSheet(isPresented: $showingCamera) { image in
+                guard selectedImages.count < 5 else { return }
+                selectedImages.append(image.downscaled())
+            }
         }
         .onAppear {
             workoutTitle = L(workout.fullTitle)
             durationSeconds = max(sessionManager.elapsedSeconds, 60)
             pickerHours = durationSeconds / 3600
             pickerMinutes = (durationSeconds % 3600) / 60
+            if reduceMotion {
+                revealed = true
+            } else {
+                revealed = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    withAnimation(.spring(response: 0.65, dampingFraction: 0.86)) {
+                        revealed = true
+                    }
+                }
+            }
         }
     }
 
@@ -140,13 +161,16 @@ struct WorkoutCompletionSummaryView: View {
     private var summaryHeroSection: some View {
         let tonnage = sessionManager.totalTonnage
         let setsCount = sessionManager.totalCompletedSets
+        let shownTonnage = revealed ? tonnage : 0
+        let shownSets = revealed ? setsCount : 0
+        let shownDuration = revealed ? durationSeconds : 0
         let prSets = sessionManager.exercises.flatMap { ex in
             ex.sets.filter(\.isRecord).map { (name: ex.prescription.name, weight: $0.weight, reps: $0.reps) }
         }
         let prevTonnage = profile.lastWorkoutTonnage
         let delta = prevTonnage.map { tonnage - $0 }
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 16) {
             HStack {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.seal.fill")
@@ -172,9 +196,39 @@ struct WorkoutCompletionSummaryView: View {
             }
 
             HStack(spacing: 12) {
-                heroMetric(title: L("Объём"), value: tonnage > 0 ? WeightFormat.kilograms(tonnage) : L("—"))
-                heroMetric(title: L("Подходы"), value: "\(setsCount)")
-                heroMetric(title: L("Время"), value: formatDuration(durationSeconds))
+                heroMetric(
+                    title: L("Объём"),
+                    value: tonnage > 0 ? WeightFormat.kilograms(shownTonnage) : L("—")
+                )
+                heroMetric(title: L("Подходы"), value: "\(shownSets)")
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    pickerHours = durationSeconds / 3600
+                    pickerMinutes = (durationSeconds % 3600) / 60
+                    showingDurationPicker = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(formatDuration(shownDuration))
+                                .font(.system(size: 22, weight: .heavy, design: Theme.fontDesign))
+                                .foregroundStyle(.ink)
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Image(systemName: "pencil")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        Text(L("Время"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.ink.opacity(0.5))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(L("Изменить время тренировки"))
             }
 
             if let delta, abs(delta) >= 5 {
@@ -203,19 +257,31 @@ struct WorkoutCompletionSummaryView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RadialGradient(
+                colors: [Theme.accent.opacity(prSets.isEmpty ? 0.16 : 0.28), .clear],
+                center: .center,
+                startRadius: 10,
+                endRadius: 210
+            )
+            .blur(radius: 26)
+            .padding(-12)
+            .allowsHitTesting(false)
+        }
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(prSets.isEmpty ? Color.ink.opacity(0.06) : Theme.accent.opacity(0.35), lineWidth: 1)
+                .strokeBorder(prSets.isEmpty ? Theme.accent.opacity(0.18) : Theme.accent.opacity(0.45), lineWidth: 1)
         )
     }
 
     private func heroMetric(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                .font(.system(size: 22, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
                 .monospacedDigit()
+                .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title)
@@ -223,6 +289,118 @@ struct WorkoutCompletionSummaryView: View {
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Ряд компактных чипов
+
+    private var actionChipsRow: some View {
+        let signedIn = SocialService.shared.isSignedIn
+        let hasNote = !sessionManager.noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || workoutTitle.trimmingCharacters(in: .whitespacesAndNewlines) != L(workout.fullTitle)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                summaryChip(
+                    panel: .photo,
+                    icon: "camera.fill",
+                    title: selectedImages.isEmpty ? L("+ Фото") : L("Фото · \(selectedImages.count)"),
+                    highlighted: !selectedImages.isEmpty
+                )
+                summaryChip(
+                    panel: .effort,
+                    icon: "gauge.medium",
+                    title: effortScore.map { L("Усилие · \($0)/10") } ?? L("Усилие"),
+                    highlighted: effortScore != nil
+                )
+                summaryChip(
+                    panel: .note,
+                    icon: "note.text",
+                    title: L("Заметка"),
+                    highlighted: hasNote
+                )
+                summaryChip(
+                    panel: .feed,
+                    icon: "globe",
+                    title: L("В ленту"),
+                    highlighted: signedIn && publishToFeed
+                )
+                if signedIn {
+                    summaryChip(
+                        panel: .friends,
+                        icon: "paperplane.fill",
+                        title: recipients.isEmpty ? L("Друзьям") : L("Друзьям · \(recipients.count)"),
+                        highlighted: !recipients.isEmpty
+                    )
+                }
+                summaryChip(
+                    panel: .story,
+                    icon: "square.and.arrow.up",
+                    title: L("Сторис"),
+                    highlighted: false
+                )
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private func summaryChip(panel: SummaryPanel, icon: String, title: String, highlighted: Bool) -> some View {
+        let selected = expandedPanel == panel
+        return Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(Motion.card) {
+                expandedPanel = selected ? nil : panel
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .bold))
+                Text(title)
+                    .font(.system(size: 13, weight: .bold))
+            }
+            .foregroundStyle(selected ? .canvas : (highlighted ? Theme.accent : .ink.opacity(0.85)))
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(
+                selected ? Color.ink : (highlighted ? Theme.accent.opacity(0.14) : Color.tone(0.12)),
+                in: Capsule()
+            )
+            .overlay(
+                Capsule().strokeBorder(
+                    highlighted && !selected ? Theme.accent.opacity(0.35) : Color.clear,
+                    lineWidth: 1
+                )
+            )
+        }
+        .buttonStyle(.pressable)
+    }
+
+    private var inlineFeedToggle: some View {
+        Toggle(isOn: $publishToFeed) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                Text(L("Опубликовать в ленте STRAIN"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.ink)
+            }
+        }
+        .tint(Theme.accent)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.tone(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func expandedPanelView(_ panel: SummaryPanel) -> some View {
+        switch panel {
+        case .photo: photoVideoSection
+        case .effort: effortSection
+        case .note: titleAndDescriptionSection
+        case .feed: publishSection
+        case .friends:
+            if SocialService.shared.isSignedIn { friendsSection }
+        case .story: shareSection
+        }
     }
 
     // MARK: - Секция Фото
@@ -291,27 +469,6 @@ struct WorkoutCompletionSummaryView: View {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Color.ink.opacity(0.08), lineWidth: 1)
             )
-            .onChange(of: selectedPhotoItems) { _, newItems in
-                guard !newItems.isEmpty else { return }
-                Task {
-                    var loaded: [UIImage] = []
-                    for item in newItems {
-                        if let data = try? await item.loadTransferable(type: Data.self),
-                           let image = UIImage(data: data) {
-                            loaded.append(image.downscaled())
-                        }
-                    }
-                    await MainActor.run {
-                        selectedImages = Array((selectedImages + loaded).prefix(5))
-                        // Сбрасываем выбор: следующий заход в галерею добавляет, а не заменяет.
-                        selectedPhotoItems = []
-                    }
-                }
-            }
-            .cameraSheet(isPresented: $showingCamera) { image in
-                guard selectedImages.count < 5 else { return }
-                selectedImages.append(image.downscaled())
-            }
         }
     }
 
@@ -502,53 +659,6 @@ struct WorkoutCompletionSummaryView: View {
         )
     }
 
-    // MARK: - Секция Время
-
-    private var timeSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("ВРЕМЯ"))
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.ink.opacity(0.45))
-                .padding(.leading, 4)
-
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(formatDuration(durationSeconds))
-                        .font(.system(size: 26, weight: .black, design: Theme.fontDesign))
-                        .foregroundStyle(.ink)
-
-                    Text(L("В приложении: \(formatDuration(sessionManager.elapsedSeconds))"))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color.ink.opacity(0.50))
-                }
-
-                Spacer()
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    pickerHours = durationSeconds / 3600
-                    pickerMinutes = (durationSeconds % 3600) / 60
-                    showingDurationPicker = true
-                } label: {
-                    Text(L("Изменить"))
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Theme.accent, in: Capsule())
-                }
-                .buttonStyle(.pressable)
-            }
-            .padding(18)
-            .background(Color.tone(0.10))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color.ink.opacity(0.08), lineWidth: 1)
-            )
-        }
-    }
-
     // MARK: - Секция Усилие
 
     private var effortSection: some View {
@@ -625,13 +735,13 @@ struct WorkoutCompletionSummaryView: View {
         }
     }
 
-    // MARK: - Нижняя кнопка «ДАЛЬШЕ»
+    // MARK: - Нижняя кнопка «ГОТОВО»
 
     private var bottomActionButton: some View {
         Button {
             handleComplete()
         } label: {
-            Text(L("ДАЛЬШЕ"))
+            Text(L("ГОТОВО"))
                 .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.canvas)
                 .frame(maxWidth: .infinity)

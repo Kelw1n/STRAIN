@@ -13,6 +13,7 @@ struct ActivityProgressView: View {
     @State private var restoringHistory = false
     @State private var editingWorkoutDate: CompletionRecord?
     @State private var showingResumeConfirm = false
+    @State private var selectedVolumeBar: String?
     /// Путь разделов: повторное нажатие на вкладку возвращает к началу.
     @State private var path = NavigationPath()
 
@@ -240,11 +241,20 @@ struct ActivityProgressView: View {
                 Text(L("Время, объём и тренировки"))
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
-                Text(records.isEmpty
-                     ? (profile.completionLog.isEmpty ? L("Появятся после первой тренировки") : L("За этот период тренировок нет"))
-                     : "\(selectedPeriod == "Всё время" ? "За всё время" : "За \(selectedPeriod)")")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ink.opacity(0.45))
+                if let key = selectedVolumeBar, let idx = Int(key), recent.indices.contains(idx) {
+                    Text("\(RuDate.shortDayMonth(recent[idx].0.date)) · \(WeightFormat.tonnage(recent[idx].1))")
+                        .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Theme.accent)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(Motion.snappy, value: key)
+                } else {
+                    Text(records.isEmpty
+                         ? (profile.completionLog.isEmpty ? L("Появятся после первой тренировки") : L("За этот период тренировок нет"))
+                         : "\(selectedPeriod == "Всё время" ? "За всё время" : "За \(selectedPeriod)")")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.ink.opacity(0.45))
+                }
             }
 
             HStack(spacing: 0) {
@@ -261,9 +271,12 @@ struct ActivityProgressView: View {
                             y: .value("Объём", item.1)
                         )
                         .foregroundStyle(Theme.accentGradient)
+                        .opacity(selectedVolumeBar == nil || selectedVolumeBar == "\(idx)" ? 1 : 0.35)
                         .cornerRadius(6)
                     }
                 }
+                .chartXSelection(value: $selectedVolumeBar)
+                .sensoryFeedback(.selection, trigger: selectedVolumeBar)
                 .frame(height: 120)
                 .chartYAxis(.hidden)
                 .chartXAxis {
@@ -326,6 +339,8 @@ struct ActivityProgressView: View {
                 .foregroundStyle(.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+                .animation(Motion.snappy, value: value)
             Text(title)
                 .font(.system(size: 11))
                 .foregroundStyle(Color.ink.opacity(0.45))
@@ -394,6 +409,9 @@ struct ActivityProgressView: View {
                         Text(WeightFormat.kilogramsPrecise(weight))
                             .font(.system(size: 20, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(Motion.snappy, value: weight)
                         Text(L("Текущий вес"))
                             .font(.system(size: 11))
                             .foregroundStyle(Color.ink.opacity(0.45))

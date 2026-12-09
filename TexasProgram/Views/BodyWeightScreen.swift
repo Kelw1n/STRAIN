@@ -16,9 +16,15 @@ struct BodyWeightScreen: View {
     @State private var chestInput = ""
     @State private var bicepsInput = ""
     @State private var thighInput = ""
+    @State private var selectedDate: Date?
     @FocusState private var typing: Bool
 
     private var series: [BodyWeightEntry] { profile.bodyWeightSeries }
+
+    private var scrubbedEntry: BodyWeightEntry? {
+        guard let selectedDate, !series.isEmpty else { return nil }
+        return series.min(by: { abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate)) })
+    }
 
     var body: some View {
         ScreenNavigationStack {
@@ -169,13 +175,28 @@ struct BodyWeightScreen: View {
     // MARK: График
 
     private var chartCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(L("Динамика"))
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.ink)
+        let picked = scrubbedEntry
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                if let picked {
+                    HStack(spacing: 8) {
+                        Text(WeightFormat.kilogramsPrecise(picked.weight))
+                            .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                            .foregroundStyle(Theme.accent)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(Motion.snappy, value: picked.weight)
+                        Text(RuDate.shortDayMonth(picked.date))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.ink.opacity(0.65))
+                    }
+                } else {
+                    Text(L("Динамика"))
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.ink)
+                }
                 Spacer()
-                if let first = series.first, let last = series.last {
+                if picked == nil, let first = series.first, let last = series.last {
                     let total = last.weight - first.weight
                     Text((total > 0 ? "+" : total < 0 ? "−" : "") + WeightFormat.decimal(abs(total)) + L(" кг с первого замера"))
                         .font(.system(size: 12, weight: .semibold))
@@ -195,7 +216,20 @@ struct BodyWeightScreen: View {
                         .foregroundStyle(Theme.accent)
                         .symbolSize(60)
                 }
+                if let picked, item.id == picked.id {
+                    RuleMark(x: .value("Дата", picked.date))
+                        .foregroundStyle(Theme.accent.opacity(0.55))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                    PointMark(x: .value("Дата", picked.date), y: .value("Вес", picked.weight))
+                        .foregroundStyle(Theme.accent.opacity(0.25))
+                        .symbolSize(200)
+                    PointMark(x: .value("Дата", picked.date), y: .value("Вес", picked.weight))
+                        .foregroundStyle(Theme.accent)
+                        .symbolSize(75)
+                }
             }
+            .chartXSelection(value: $selectedDate)
+            .sensoryFeedback(.selection, trigger: picked?.date)
             .chartYScale(domain: .automatic(includesZero: false))
             .chartYAxis {
                 AxisMarks(position: .leading) { value in
