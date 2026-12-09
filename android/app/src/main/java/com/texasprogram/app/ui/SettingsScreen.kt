@@ -928,6 +928,12 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
         }
 
         val lastTs = SocialService.lastCloudBackupAt
+        if (SocialService.cloudBackupNeedsReview) {
+            Text(
+                "Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона.",
+                color = Theme.warning, fontSize = 12.sp
+            )
+        }
         if (lastTs > 0L) {
             val formatted = remember(lastTs, com.texasprogram.app.service.L10n.isEnglish) {
                 Instant.ofEpochMilli(lastTs)

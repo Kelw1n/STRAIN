@@ -2920,5 +2920,6 @@
   "Неверная версия облачной копии": "Invalid cloud backup version",
   "Неделя разгрузки: снизь рабочий вес до {} кг.": "Deload week: reduce the working weight to {} kg.",
   "Неделя разгрузки: снизь рабочий вес до {}.": "Deload week: reduce the working weight to {}.",
-  "Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.": "The cloud backup has changed on another device. Restore it or confirm replacing it in Settings."
+  "Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.": "The cloud backup has changed on another device. Restore it or confirm replacing it in Settings.",
+  "Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона.": "Automatic backups are paused: there is a different copy in the cloud. Restore it or confirm replacing it with data from this phone."
 }

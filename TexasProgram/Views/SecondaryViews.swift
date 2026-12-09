@@ -484,6 +484,11 @@ struct SettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if SocialService.shared.cloudBackupNeedsReview {
+                            Text(L("Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона."))
+                                .font(.caption)
+                                .foregroundStyle(Theme.warning)
+                        }
                     } header: {
                         Text(L("Облачная копия STRAIN"))
                     } footer: {

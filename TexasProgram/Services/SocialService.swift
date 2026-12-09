@@ -132,6 +132,7 @@ final class SocialService {
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var autoBackupTask: Task<Void, Never>?
     @ObservationIgnored private var cloudBackupGeneration = 0
+    private(set) var cloudBackupNeedsReview = false
     @ObservationIgnored private var discardedDrafts: Set<String> = []
     @ObservationIgnored private var sendingDraftId: String?
     /// Связь вернулась — неотправленное уходит само.
@@ -594,11 +595,13 @@ final class SocialService {
         cloudBackupGeneration += 1
         autoBackupTask?.cancel()
         autoBackupTask = nil
+        cloudBackupNeedsReview = false
         UserDefaults.standard.removeObject(forKey: "social_cloud_backup_revision")
     }
 
     func didRestoreCloudBackup(_ payload: CloudBackupPayload, account: String) {
         guard token == account else { return }
+        cloudBackupNeedsReview = false
         UserDefaults.standard.set(payload.revision, forKey: "social_cloud_backup_revision")
         lastCloudBackupAt = payload.updatedAt
     }
@@ -612,12 +615,20 @@ final class SocialService {
         }
         guard generation == cloudBackupGeneration else { throw CancellationError() }
         guard remote.revision == expectedRevision else {
+            cloudBackupNeedsReview = true
             throw SocialError(message: "Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.", status: 412)
         }
         let headers = expectedRevision.map { ["If-Match": "\"\($0)\""] } ?? ["If-None-Match": "*"]
-        let meta: CloudBackupMeta = try await request("PUT", "/me/backup", data: data, contentType: "application/json", requiresAuth: true, token: account, headers: headers)
+        let meta: CloudBackupMeta
+        do {
+            meta = try await request("PUT", "/me/backup", data: data, contentType: "application/json", requiresAuth: true, token: account, headers: headers)
+        } catch {
+            if (error as? SocialError)?.status == 412 { cloudBackupNeedsReview = true }
+            throw error
+        }
         guard generation == cloudBackupGeneration else { throw CancellationError() }
         UserDefaults.standard.set(meta.revision, forKey: "social_cloud_backup_revision")
+        cloudBackupNeedsReview = false
         if let updatedAt = meta.updatedAt { lastCloudBackupAt = updatedAt }
         return meta
     }
@@ -625,6 +636,7 @@ final class SocialService {
     func fetchCloudBackupMeta() async throws -> CloudBackupMeta {
         guard let account = token else { throw SocialError.signedOut }
         let meta: CloudBackupMeta = try await request("GET", "/me/backup", query: [URLQueryItem(name: "meta", value: "1")], requiresAuth: true, token: account)
+        cloudBackupNeedsReview = meta.exists == true && meta.revision != cloudBackupRevision
         lastCloudBackupAt = meta.updatedAt ?? 0
         return meta
     }

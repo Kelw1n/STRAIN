@@ -590,16 +590,20 @@ object SocialService {
         get() = if (initialized) prefs().getString("social_cloud_backup_revision", null) else null
 
     private var cloudBackupGeneration = 0
+    var cloudBackupNeedsReview by mutableStateOf(false)
+        private set
 
     fun invalidateCloudBackupBase() {
         cloudBackupGeneration++
         autoBackupJob?.cancel()
         autoBackupJob = null
+        cloudBackupNeedsReview = false
         if (initialized) prefs().edit().remove("social_cloud_backup_revision").apply()
     }
 
     fun didRestoreCloudBackup(payload: CloudBackupPayload, account: String) {
         if (token != account) return
+        cloudBackupNeedsReview = false
         prefs().edit().putString("social_cloud_backup_revision", payload.revision).apply()
         saveLastCloudBackupAt(payload.updatedAt.toLong())
     }
@@ -611,12 +615,19 @@ object SocialService {
         if (!remote.conditionalWrites) throw SocialException("Для безопасного сохранения копии нужно обновить сервер STRAIN.")
         if (generation != cloudBackupGeneration) throw CancellationException("Local history changed")
         if (remote.revision != expectedRevision) {
+            cloudBackupNeedsReview = true
             throw SocialException("Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.", 412)
         }
         val headers = if (expectedRevision == null) mapOf("If-None-Match" to "*") else mapOf("If-Match" to "\"$expectedRevision\"")
-        val meta = decode<CloudBackupMeta>(call("PUT", "/me/backup", body = rawJson, requiresAuth = true, useToken = useToken, headers = headers))
+        val meta = try {
+            decode<CloudBackupMeta>(call("PUT", "/me/backup", body = rawJson, requiresAuth = true, useToken = useToken, headers = headers))
+        } catch (e: SocialException) {
+            if (e.status == 412) cloudBackupNeedsReview = true
+            throw e
+        }
         if (generation != cloudBackupGeneration) throw CancellationException("Local history changed")
         prefs().edit().putString("social_cloud_backup_revision", meta.revision).apply()
+        cloudBackupNeedsReview = false
         if (token == useToken) meta.updatedAt?.toLong()?.let(::saveLastCloudBackupAt)
         return meta
     }
@@ -624,6 +635,7 @@ object SocialService {
     suspend fun fetchCloudBackupMeta(): CloudBackupMeta {
         val account = token
         val meta = decode<CloudBackupMeta>(call("GET", "/me/backup?meta=1", requiresAuth = true, useToken = account))
+        cloudBackupNeedsReview = meta.exists == true && meta.revision != cloudBackupRevision
         if (token == account) saveLastCloudBackupAt(meta.updatedAt?.toLong() ?: 0L)
         return meta
     }
