@@ -36,6 +36,14 @@ enum SkipReason: String, Codable, CaseIterable, Identifiable, Hashable, Sendable
         }
     }
 
+    var icon: String {
+        switch self {
+        case .illness: return "cross.case.fill"
+        case .vacation: return "airplane"
+        case .busy: return "moon.zzz.fill"
+        }
+    }
+
     static func fromAny(_ raw: String?) -> SkipReason? {
         guard let raw else { return nil }
         return SkipReason(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())

@@ -742,8 +742,8 @@ private struct ExerciseSessionCard: View {
             } else {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(
-                        lifted ? Theme.accent.opacity(0.7) : (isDoneCollapsed ? Theme.success.opacity(0.30) : Color.clear),
-                        lineWidth: lifted ? 1.5 : (isDoneCollapsed ? 1 : 0)
+                        lifted ? Theme.accent.opacity(0.7) : Color.clear,
+                        lineWidth: lifted ? 1.5 : 0
                     )
             }
         }

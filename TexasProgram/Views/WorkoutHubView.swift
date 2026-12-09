@@ -7,7 +7,7 @@ struct WorkoutHubView: View {
     let onStartWorkout: (ScheduledWorkout) -> Void
     var onOpenBench: ((Int) -> Void)?
 
-    @AppStorage("workout_hub_cards") private var storedCards = ""
+    @AppStorage("workout_hub_cards_v2") private var storedCards = ""
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
     @State private var path = NavigationPath()
     @State private var editing = false
@@ -28,7 +28,7 @@ struct WorkoutHubView: View {
             .compactMap { WorkoutHubCard(rawValue: String($0)) }
             .filter { seen.insert($0).inserted }
         if storedCards.isEmpty {
-            return [.todayPlan, .streak, .goal, .program, .templates]
+            return [.todayPlan, .streak, .goal, .program, .templates, .exercises]
         }
         return seen.contains(.todayPlan) ? saved : [.todayPlan] + saved
     }
@@ -67,7 +67,13 @@ struct WorkoutHubView: View {
                         }
                     } else {
                         heroPlanCard(schedule: schedule)
-                        let bentoCards = cards.filter { $0 != .todayPlan }
+                        if cards.contains(.streak) {
+                            Button { open(.streak) } label: {
+                                WorkoutStreakHeroCard(profile: profile)
+                            }
+                            .buttonStyle(PressableStyle(scale: 0.99))
+                        }
+                        let bentoCards = cards.filter { $0 != .todayPlan && $0 != .streak }
                         if !bentoCards.isEmpty {
                             LazyVGrid(
                                 columns: [
@@ -158,7 +164,7 @@ struct WorkoutHubView: View {
             .navigationScreen(isPresented: $showingGoalSheet) {
                 GoalSettingsSheet(profile: profile)
             }
-            .navigationScreen(isPresented: $showingStreak) {
+            .sheet(isPresented: $showingStreak) {
                 StreakCalendarSheet(profile: profile)
             }
             .navigationScreen(isPresented: $showingToday, onDismiss: {
@@ -304,46 +310,15 @@ struct WorkoutHubView: View {
 
     @ViewBuilder
     private func heroPlanCard(schedule: WorkoutSchedule) -> some View {
-        let weekGoal = profile.weekGoal()
-        let goalFraction = Double(min(weekGoal.done, max(weekGoal.target, 1))) / Double(max(weekGoal.target, 1))
-        Group {
-            if profile.isPaused {
-                pauseCard
-            } else if let focus = schedule.focus {
-                todaysWorkoutPreview(workout: focus, subtitle: schedule.relativeTitle(for: focus))
-            } else if profile.isProgramFinished {
-                ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
-                    .disabled(editing)
-            } else {
-                restDayCard
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Theme.accent.opacity(0.22 + 0.28 * goalFraction),
-                            Color.ink.opacity(0.06)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        }
-        .background {
-            if !editing {
-                RadialGradient(
-                    colors: [Theme.accent.opacity(0.14 + 0.20 * goalFraction), .clear],
-                    center: .center,
-                    startRadius: 10,
-                    endRadius: 220
-                )
-                .blur(radius: 24)
-                .padding(-10)
-                .allowsHitTesting(false)
-            }
+        if profile.isPaused {
+            pauseCard
+        } else if let focus = schedule.focus {
+            todaysWorkoutPreview(workout: focus, subtitle: schedule.relativeTitle(for: focus))
+        } else if profile.isProgramFinished {
+            ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
+                .disabled(editing)
+        } else {
+            restDayCard
         }
     }
 
@@ -461,8 +436,14 @@ struct WorkoutHubView: View {
         let reason = profile.pauseReason
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Text(reason?.emoji ?? "⏸️")
-                    .font(.system(size: 28))
+                Circle()
+                    .fill(Color.ink.opacity(0.08))
+                    .frame(width: 44, height: 44)
+                    .overlay {
+                        Image(systemName: reason?.icon ?? "pause.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.ink.opacity(0.85))
+                    }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("ПАУЗА") + (reason.map { " · \(L($0.title))" } ?? ""))
                         .font(.system(size: 11, weight: .bold))
@@ -703,7 +684,7 @@ struct SegmentedRing: View {
                 let end = Double(index + 1) / Double(count) - gap / 2
                 Circle()
                     .trim(from: start, to: max(start, end))
-                    .stroke(index < filled ? Theme.accent : Color.ink.opacity(0.14),
+                    .stroke(index < filled ? Theme.accent : Color.ink.opacity(0.24),
                             style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
@@ -720,6 +701,7 @@ private struct MonthDot: View {
     let today: Date
     let isDone: Bool
     let isTrainingDay: Bool
+    var size: CGFloat = 11
 
     var body: some View {
         ZStack {
@@ -730,21 +712,100 @@ private struct MonthDot: View {
                     Circle().fill(Color.ink.opacity(0.16))
                 } else {
                     Circle().strokeBorder(
-                        isTrainingDay ? Theme.accent : Color.ink.opacity(0.18),
+                        isTrainingDay ? Theme.accent : Color.ink.opacity(0.22),
                         lineWidth: 1.6
                     )
                 }
             }
         }
-        .frame(width: 11, height: 11)
+        .frame(width: size, height: size)
         .overlay(alignment: .bottom) {
             if date == today {
                 Capsule()
                     .fill(Color.ink)
-                    .frame(width: 8, height: 2)
-                    .offset(y: 5)
+                    .frame(width: size > 11 ? 9 : 8, height: 2)
+                    .offset(y: size > 11 ? 6 : 5)
             }
         }
+    }
+}
+
+private struct WorkoutStreakHeroCard: View {
+    @Environment(\.colorScheme) private var scheme
+    let profile: ProgramProfile
+
+    var body: some View {
+        let weeks = profile.calendarStreak().weeks
+        let calendar = WorkoutScheduler.trainingCalendar()
+        let today = calendar.startOfDay(for: Date())
+        let rows = StreakCalendarSheet.weeks(of: today, calendar: calendar)
+        let done = Set(profile.completionLog.map { calendar.startOfDay(for: $0.date) })
+        let weekdays = Set(profile.weekdays)
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(L("Серия активностей"))
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.ink)
+                Spacer()
+                HStack(spacing: 4) {
+                    Text(L("Этот месяц"))
+                        .font(.system(size: 14, weight: .medium))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(Color.ink.opacity(0.45))
+            }
+
+            HStack(alignment: .center, spacing: 16) {
+                VStack(spacing: 4) {
+                    ZStack {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 72, weight: .regular))
+                            .foregroundStyle(weeks > 0 ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.ink.opacity(0.08)))
+                        Text("\(weeks)")
+                            .font(.system(size: 28, weight: .black, design: Theme.fontDesign))
+                            .monospacedDigit()
+                            .foregroundStyle(weeks > 0 ? Color.canvas : Color.tone(0.06))
+                            .contentTransition(.numericText())
+                            .animation(Motion.snappy, value: weeks)
+                            .offset(y: 9)
+                    }
+                    Text(L(RuPlural.word(weeks, "неделя", "недели", "недель")))
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(weeks > 0 ? .ink : Color.ink.opacity(0.65))
+                }
+                .frame(minWidth: 94)
+
+                Spacer(minLength: 8)
+
+                VStack(spacing: 7) {
+                    ForEach(rows, id: \.self) { row in
+                        HStack(spacing: 7) {
+                            ForEach(row, id: \.self) { day in
+                                MonthDot(
+                                    date: calendar.isDate(day, equalTo: today, toGranularity: .month) ? day : nil,
+                                    today: today,
+                                    isDone: done.contains(day),
+                                    isTrainingDay: weekdays.contains(calendar.component(.weekday, from: day)),
+                                    size: 13
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if weeks == 0 {
+                Text(L("Запиши тренировку, чтобы начать серию"))
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.ink.opacity(0.45))
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 
@@ -755,149 +816,128 @@ private struct WorkoutHubBentoTile: View {
     let schedule: WorkoutSchedule
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: card.icon)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.accent.opacity(0.13), in: Circle())
-                    .accessibilityHidden(true)
-
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L(card.title))
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(.ink)
+                    .lineLimit(1)
                 Spacer(minLength: 4)
-
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.38))
                     .accessibilityHidden(true)
             }
 
+            tileGraphic
+                .padding(.top, 2)
+
             Spacer(minLength: 4)
 
-            tileBody
+            tileFooter
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 136, alignment: .topLeading)
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 186, alignment: .topLeading)
         .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.ink.opacity(0.07), lineWidth: 1)
-        )
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     @ViewBuilder
-    private var tileBody: some View {
+    private var tileGraphic: some View {
         switch card {
-        case .todayPlan:
-            EmptyView()
-        case .streak:
-            let weeks = profile.calendarStreak().weeks
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text("\(weeks)")
-                        .font(.system(size: 30, weight: .black, design: Theme.fontDesign))
-                        .foregroundStyle(.ink)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .animation(Motion.snappy, value: weeks)
-                    Text(L(RuPlural.word(weeks, "неделя", "недели", "недель")))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.ink.opacity(0.6))
-                }
-                weekDotsStrip
-            }
         case .goal:
             let goal = profile.weekGoal()
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        SegmentedRing(total: goal.target, filled: goal.done, lineWidth: 5)
-                        Image(systemName: goal.done >= goal.target ? "checkmark" : "target")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Theme.accent)
-                    }
-                    .frame(width: 46, height: 46)
-                    .accessibilityHidden(true)
+            ZStack {
+                SegmentedRing(total: goal.target, filled: goal.done, lineWidth: 5.5)
+                Image(systemName: goal.done >= goal.target ? "checkmark" : "calendar")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(goal.done >= goal.target ? Theme.accent : Color.ink.opacity(0.75))
+            }
+            .frame(width: 64, height: 64)
+            .accessibilityHidden(true)
+        case .program:
+            tileBadge("square.3.layers.3d")
+        case .templates:
+            tileBadge("list.bullet.rectangle")
+        case .exercises:
+            tileBadge("dumbbell")
+        case .todayPlan, .streak:
+            EmptyView()
+        }
+    }
 
-                    Text("\(goal.done)/\(goal.target)")
-                        .font(.system(size: 24, weight: .black, design: Theme.fontDesign))
-                        .foregroundStyle(.ink)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .animation(Motion.snappy, value: goal.done)
-                }
-                Text(L("Цель недели"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.ink.opacity(0.6))
+    private func tileBadge(_ symbol: String) -> some View {
+        Circle()
+            .fill(Color.ink.opacity(0.08))
+            .frame(width: 56, height: 56)
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(Color.ink.opacity(0.8))
+            }
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var tileFooter: some View {
+        switch card {
+        case .goal:
+            let goal = profile.weekGoal()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("На этой неделе"))
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.ink)
+                    .lineLimit(1)
+                Text(L("\(goal.done) из \(goal.target) \(RuPlural.word(goal.target, "тренировки", "тренировок", "тренировок"))"))
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.ink.opacity(0.55))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(Motion.snappy, value: goal.done)
             }
         case .program:
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(L(profile.programKind.rawValue))
-                    .font(.system(size: 16, weight: .bold, design: Theme.fontDesign))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(schedule.focus.map { L("Неделя \($0.week)") } ?? L("Программы"))
-                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                Text(schedule.focus.map { L("Неделя \($0.week)") } ?? L("План тренировок"))
+                    .font(.system(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.55))
+                    .lineLimit(1)
             }
         case .templates:
             let templates = profile.workoutTemplates
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(templates.count)")
-                    .font(.system(size: 28, weight: .black, design: Theme.fontDesign))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("\(templates.count) \(RuPlural.word(templates.count, "шаблон", "шаблона", "шаблонов"))"))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.snappy, value: templates.count)
-                Text(L("Мои тренировки"))
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(templates.max(by: { $0.createdAt < $1.createdAt })?.name ?? L("Свои и каталог"))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
         case .exercises:
             let count = profile.exerciseLibrary.count
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(count)")
-                    .font(.system(size: 28, weight: .black, design: Theme.fontDesign))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("\(count) \(RuPlural.word(count, "упражнение", "упражнения", "упражнений"))"))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.snappy, value: count)
-                Text(L("Упражнения"))
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(L("Техника и мышцы"))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
-        }
-    }
-
-    private var weekDotsStrip: some View {
-        let calendar = WorkoutScheduler.trainingCalendar()
-        let today = calendar.startOfDay(for: Date())
-        let weekInterval = calendar.dateInterval(of: .weekOfYear, for: today)
-        let weekStart = weekInterval?.start ?? today
-        let done = Set(profile.completionLog.map { calendar.startOfDay(for: $0.date) })
-        let weekdays = Set(profile.weekdays)
-        return HStack(spacing: 5) {
-            ForEach(0..<7, id: \.self) { offset in
-                let day = calendar.date(byAdding: .day, value: offset, to: weekStart) ?? today
-                MonthDot(
-                    date: day,
-                    today: today,
-                    isDone: done.contains(day),
-                    isTrainingDay: weekdays.contains(calendar.component(.weekday, from: day))
-                )
-            }
+        case .todayPlan, .streak:
+            EmptyView()
         }
     }
 }

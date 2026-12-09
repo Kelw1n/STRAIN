@@ -73,7 +73,8 @@ struct WorkoutRecoverySheet: View {
                         holdWeights = (item == .illness)
                     } label: {
                         VStack(spacing: 4) {
-                            Text(item.emoji).font(.system(size: 20))
+                            Image(systemName: item.icon)
+                                .font(.system(size: 19, weight: .semibold))
                             Text(L(item.title))
                                 .font(.system(size: 11, weight: .bold))
                                 .lineLimit(2)

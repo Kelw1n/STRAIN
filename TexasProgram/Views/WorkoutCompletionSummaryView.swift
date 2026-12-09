@@ -257,21 +257,10 @@ struct WorkoutCompletionSummaryView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RadialGradient(
-                colors: [Theme.accent.opacity(prSets.isEmpty ? 0.16 : 0.28), .clear],
-                center: .center,
-                startRadius: 10,
-                endRadius: 210
-            )
-            .blur(radius: 26)
-            .padding(-12)
-            .allowsHitTesting(false)
-        }
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(prSets.isEmpty ? Theme.accent.opacity(0.18) : Theme.accent.opacity(0.45), lineWidth: 1)
+                .strokeBorder(prSets.isEmpty ? Color.clear : Theme.accent.opacity(0.30), lineWidth: 1)
         )
     }
 
