@@ -19,6 +19,20 @@ private final class WorkoutNumberNavigation {
     }
 }
 
+private struct FocusedWorkoutField {
+    let exerciseIndex: Int
+    let setIndex: Int
+    let isWeight: Bool
+}
+
+private struct FocusedPlateTarget: Identifiable {
+    let id = UUID()
+    let exerciseIndex: Int
+    let setIndex: Int
+    let exerciseName: String
+    let initialWeight: Double
+}
+
 // MARK: - Экран активной тренировки
 
 struct ActiveWorkoutSessionView: View {
@@ -32,6 +46,29 @@ struct ActiveWorkoutSessionView: View {
     @State private var addingExercises = false
     @State private var editingNumbers = false
     @State private var numberNavigation = WorkoutNumberNavigation()
+    @State private var plateTarget: FocusedPlateTarget?
+
+    private var focusedField: FocusedWorkoutField? {
+        guard let active = numberNavigation.active else { return nil }
+        let isWeight: Bool
+        let rawID: String
+        if active.hasSuffix("-weight") {
+            isWeight = true
+            rawID = String(active.dropLast("-weight".count))
+        } else if active.hasSuffix("-reps") {
+            isWeight = false
+            rawID = String(active.dropLast("-reps".count))
+        } else {
+            return nil
+        }
+        guard let uuid = UUID(uuidString: rawID) else { return nil }
+        for (exIdx, ex) in sessionManager.exercises.enumerated() {
+            if let sIdx = ex.sets.firstIndex(where: { $0.id == uuid }) {
+                return FocusedWorkoutField(exerciseIndex: exIdx, setIndex: sIdx, isWeight: isWeight)
+            }
+        }
+        return nil
+    }
 
     private var numberFieldIDs: [String] {
         sessionManager.exercises.flatMap { exercise in
@@ -107,6 +144,16 @@ struct ActiveWorkoutSessionView: View {
                 ExerciseLibraryView(profile: profile, onPick: { items in
                     sessionManager.addExercises(items, profile: profile)
                 }, pickTitle: "Добавить")
+            }
+            .sheet(item: $plateTarget) { target in
+                PlateCalculatorSheet(
+                    initialWeight: target.initialWeight,
+                    exerciseName: target.exerciseName
+                ) { newWeight in
+                    withAnimation(Motion.snappy) {
+                        sessionManager.setWeight(newWeight, exIdx: target.exerciseIndex, sIdx: target.setIndex, profile: profile)
+                    }
+                }
             }
             .confirmationDialog(L("Время отдыха"), isPresented: Binding(
                 get: { sessionManager.customRestTargetExerciseIndex != nil },
@@ -233,12 +280,7 @@ struct ActiveWorkoutSessionView: View {
                 .buttonStyle(.pressable)
                 .accessibilityLabel(L("Свернуть тренировку"))
 
-                if editingNumbers {
-                    HStack(spacing: 0) {
-                        numberArrow("chevron.up", delta: -1, label: "Предыдущее поле")
-                        numberArrow("chevron.down", delta: 1, label: "Следующее поле")
-                    }
-                } else { SessionClock(size: 26) }
+                SessionClock(size: 26)
             }
         }
 
@@ -277,17 +319,72 @@ struct ActiveWorkoutSessionView: View {
                 .buttonStyle(.pressable)
             }
         }
+
+        ToolbarItemGroup(placement: .keyboard) {
+            if let target = focusedField,
+               sessionManager.exercises.indices.contains(target.exerciseIndex),
+               sessionManager.exercises[target.exerciseIndex].sets.indices.contains(target.setIndex) {
+                let exercise = sessionManager.exercises[target.exerciseIndex]
+                let set = exercise.sets[target.setIndex]
+                if target.isWeight {
+                    let step = profile.weightStep(for: exercise.prescription.name)
+                    Button("−\(WeightFormat.plain(step))") {
+                        adjustFocusedWeight(target, delta: -step)
+                    }
+                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+
+                    Button("+\(WeightFormat.plain(step))") {
+                        adjustFocusedWeight(target, delta: step)
+                    }
+                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(Theme.accent)
+
+                    Button {
+                        dismissNumberKeyboard()
+                        plateTarget = FocusedPlateTarget(
+                            exerciseIndex: target.exerciseIndex,
+                            setIndex: target.setIndex,
+                            exerciseName: exercise.prescription.name,
+                            initialWeight: max(0, set.weight)
+                        )
+                    } label: {
+                        Label(L("Блины"), systemImage: "circle.grid.cross")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                } else {
+                    Button("−1") {
+                        adjustFocusedReps(target, delta: -1)
+                    }
+                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+
+                    Button("+1") {
+                        adjustFocusedReps(target, delta: 1)
+                    }
+                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(Theme.accent)
+                }
+            }
+            Spacer()
+            Button { numberNavigation.move(-1) } label: {
+                Image(systemName: "chevron.up")
+            }
+            .disabled(!numberNavigation.canMove(-1))
+            .accessibilityLabel(L("Предыдущее поле"))
+
+            Button { numberNavigation.move(1) } label: {
+                Image(systemName: "chevron.down")
+            }
+            .disabled(!numberNavigation.canMove(1))
+            .accessibilityLabel(L("Следующее поле"))
+
+            Button(L("Готово")) { dismissNumberKeyboard() }
+                .fontWeight(.bold)
+        }
     }
 
     // MARK: - Плашка рекорда
-
-    private func numberArrow(_ icon: String, delta: Int, label: String) -> some View {
-        Button { numberNavigation.move(delta) } label: {
-            Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 44, height: 44)
-        }
-        .disabled(!numberNavigation.canMove(delta))
-        .accessibilityLabel(L(label))
-    }
 
     @ViewBuilder
     private var recordBanner: some View {
@@ -423,6 +520,24 @@ struct ActiveWorkoutSessionView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
+    private func adjustFocusedWeight(_ target: FocusedWorkoutField, delta: Double) {
+        guard sessionManager.exercises.indices.contains(target.exerciseIndex),
+              sessionManager.exercises[target.exerciseIndex].sets.indices.contains(target.setIndex) else { return }
+        let current = sessionManager.exercises[target.exerciseIndex].sets[target.setIndex].weight
+        let next = min(1000, max(0, ((current + delta) * 4).rounded() / 4))
+        sessionManager.setWeight(next, exIdx: target.exerciseIndex, sIdx: target.setIndex, profile: profile)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func adjustFocusedReps(_ target: FocusedWorkoutField, delta: Int) {
+        guard sessionManager.exercises.indices.contains(target.exerciseIndex),
+              sessionManager.exercises[target.exerciseIndex].sets.indices.contains(target.setIndex) else { return }
+        let current = sessionManager.exercises[target.exerciseIndex].sets[target.setIndex].reps
+        let next = min(999, max(0, current + delta))
+        sessionManager.setReps(next, exIdx: target.exerciseIndex, sIdx: target.setIndex, profile: profile)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     private func handleFinishTapped() {
         dismissNumberKeyboard()
         if sessionManager.totalCompletedSets == 0 {
@@ -532,6 +647,7 @@ private struct ExerciseSessionCard: View {
     let lifted: Bool
     let reorder: ExerciseReorder
 
+    @Environment(WorkoutNumberNavigation.self) private var numberNavigation
     @GestureState private var holding = false
     /// Только что добавленный подход: его номер пару секунд пульсирует, а под
     /// кнопкой — подсказка, как убрать лишний (первые три раза).
@@ -543,12 +659,31 @@ private struct ExerciseSessionCard: View {
     @State private var warmUpSaveFailed = false
     @State private var justAdded: UUID?
     @State private var showsDeleteHint = false
+    @State private var autoCollapsed = false
     @AppStorage("hint.deleteSet") private var deleteHintsShown = 0
 
     @AppStorage(WarmUp.settingKey) private var warmUpEnabled = true
 
     private var manager: WorkoutSessionManager { .shared }
     private var doneCount: Int { exercise.sets.filter(\.isDone).count }
+    private var allSetsDone: Bool { !exercise.sets.isEmpty && doneCount == exercise.sets.count }
+    private var isDoneCollapsed: Bool { !compact && allSetsDone && autoCollapsed }
+    private var bestSetSummary: String {
+        let done = exercise.sets.filter(\.isDone)
+        let best = done.max { lhs, rhs in
+            if lhs.weight != rhs.weight { return lhs.weight < rhs.weight }
+            return lhs.reps < rhs.reps
+        }
+        if let best {
+            if best.weight > 0 {
+                return "\(doneCount)/\(exercise.sets.count) · \(WeightFormat.kilogramsPrecise(best.weight)) × \(best.reps)"
+            }
+            if best.reps > 0 {
+                return "\(doneCount)/\(exercise.sets.count) · \(best.reps)"
+            }
+        }
+        return "\(doneCount)/\(exercise.sets.count)"
+    }
     private var workoutIsCompleted: Bool {
         guard let workout = manager.activeWorkout else { return true }
         return profile.isCompleted(week: workout.week, day: workout.day.number)
@@ -562,27 +697,36 @@ private struct ExerciseSessionCard: View {
     }
     var body: some View {
         let warmUp = exercise.warmUpSteps
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            // Разминка — пока не сделан первый рабочий подход.
-            if !compact, warmUpEnabled, doneCount == 0, !warmUp.isEmpty {
-                WarmUpRow(steps: warmUp, done: exercise.completedWarmUp ?? []) { step in
-                    warmUpSaveFailed = !manager.toggleWarmUp(step, exerciseID: exercise.id)
+        Group {
+            if isDoneCollapsed {
+                collapsedDoneRow
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    // Разминка — пока не сделан первый рабочий подход.
+                    if !compact, warmUpEnabled, doneCount == 0, !warmUp.isEmpty {
+                        WarmUpRow(steps: warmUp, done: exercise.completedWarmUp ?? []) { step in
+                            warmUpSaveFailed = !manager.toggleWarmUp(step, exerciseID: exercise.id)
+                        }
+                        .alert(L("Не удалось сохранить файл"), isPresented: $warmUpSaveFailed) { Button(L("OK")) {} }
+                        .transition(.opacity)
+                    }
+                    if !compact {
+                        setsTable
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    }
                 }
-                .alert(L("Не удалось сохранить файл"), isPresented: $warmUpSaveFailed) { Button(L("OK")) {} }
-                .transition(.opacity)
-            }
-            if !compact {
-                setsTable
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             }
         }
-        .padding(compact ? 12 : 16)
+        .padding(compact ? 12 : (isDoneCollapsed ? 14 : 16))
         .frame(height: compact ? ExerciseReorder.rowHeight : nil, alignment: .top)
         .background(Color.tone(lifted ? 0.12 : 0.086), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Theme.accent.opacity(lifted ? 0.7 : 0), lineWidth: 1.5)
+                .strokeBorder(
+                    lifted ? Theme.accent.opacity(0.7) : (isDoneCollapsed ? Theme.success.opacity(0.30) : Color.clear),
+                    lineWidth: lifted ? 1.5 : (isDoneCollapsed ? 1 : 0)
+                )
         }
         .edgeBackSheet(isPresented: $grouping) {
             SupersetSelectionView(profile: profile, initialID: exercise.id)
@@ -607,10 +751,69 @@ private struct ExerciseSessionCard: View {
                 }
             }
         }
+        .onAppear {
+            if allSetsDone { autoCollapsed = true }
+        }
+        .task(id: allSetsDone) {
+            if allSetsDone {
+                try? await Task.sleep(for: .milliseconds(420))
+                guard !Task.isCancelled && allSetsDone else { return }
+                if let active = numberNavigation.active,
+                   let uuid = UUID(uuidString: active.replacingOccurrences(of: "-weight", with: "").replacingOccurrences(of: "-reps", with: "")),
+                   exercise.sets.contains(where: { $0.id == uuid }) {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+                withAnimation(Motion.card) { autoCollapsed = true }
+            } else {
+                withAnimation(Motion.card) { autoCollapsed = false }
+            }
+        }
         .onChange(of: holding) { _, isHolding in
             // Жест отменила система (звонок, уведомление) — onEnded не придёт.
             if !isHolding { reorder.end() }
         }
+    }
+
+    private var collapsedDoneRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Theme.success)
+
+            ExerciseThumb(name: exercise.prescription.name, size: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exercise.prescription.name)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Color.ink.opacity(0.9))
+                    .lineLimit(1)
+                Text(bestSetSummary)
+                    .font(.system(size: 13, weight: .medium, design: Theme.fontDesign))
+                    .foregroundStyle(Color.ink.opacity(0.55))
+                    .monospacedDigit()
+            }
+
+            Spacer(minLength: 4)
+
+            Image(systemName: "chevron.down")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.ink.opacity(0.4))
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(Motion.card) { autoCollapsed = false }
+        }
+        .reorderHold(fallback: reorderGesture) {
+            if !reorder.isActive { reorder.begin(id: exercise.id, index: index) }
+        } onChange: { dy in
+            reorder.update(translation: dy, count: count)
+        } onEnd: {
+            reorder.end()
+        }
+        .accessibilityAction(named: L("Развернуть")) {
+            withAnimation(Motion.card) { autoCollapsed = false }
+        }
+        .accessibilityHint(L("Нажмите, чтобы развернуть упражнение, или удерживайте, чтобы переставить"))
     }
 
     // MARK: Шапка
@@ -637,13 +840,10 @@ private struct ExerciseSessionCard: View {
                             .foregroundStyle(Theme.accent)
                     }
                     if !compact {
-                        HStack(spacing: 6) {
-                            // Отдых — под названием, как в REBRN: справа он отнимал место,
-                            // и «Приседания» рвались посреди слова.
-                            restChip
-                            plateCalcChip
-                        }
-                        .transition(.opacity)
+                        // Отдых — под названием, как в REBRN: справа он отнимал место,
+                        // и «Приседания» рвались посреди слова.
+                        restChip
+                            .transition(.opacity)
                         let stickyNote = profile.exerciseNote(for: exercise.prescription.name)
                         if !stickyNote.isEmpty {
                             Button {
@@ -694,8 +894,23 @@ private struct ExerciseSessionCard: View {
             }
 
             if !compact {
-                menu
-                    .transition(.opacity)
+                HStack(spacing: 4) {
+                    if allSetsDone {
+                        Button {
+                            withAnimation(Motion.card) { autoCollapsed = true }
+                        } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Color.ink.opacity(0.5))
+                                .frame(width: 30, height: 30)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.pressable)
+                        .accessibilityLabel(L("Свернуть упражнение"))
+                    }
+                    menu
+                }
+                .transition(.opacity)
             }
         }
     }
@@ -734,26 +949,6 @@ private struct ExerciseSessionCard: View {
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(Self.restLabel(exercise.restSeconds))
-    }
-
-    private var plateCalcChip: some View {
-        Button {
-            let active = exercise.sets.first(where: { !$0.isDone }) ?? exercise.sets.last
-            plateCalcWeight = max(0, active?.weight ?? 60)
-            showingPlateCalculator = true
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "circle.grid.cross")
-                    .font(.system(size: 11, weight: .bold))
-                Text(L("Блины"))
-                    .font(.system(size: 12, weight: .bold))
-            }
-            .foregroundStyle(Color.ink.opacity(0.85))
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Color.ink.opacity(0.10), in: Capsule())
-        }
-        .buttonStyle(.pressable)
     }
 
     /// «Отдых 2 минуты 30 секунд» — с согласованными словами и без «0 секунд».
@@ -882,62 +1077,29 @@ private struct ExerciseSessionCard: View {
                 ))
             }
 
-            let step = profile.weightStep(for: exercise.prescription.name)
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(Motion.snappy) {
-                        manager.adjustActiveSetWeight(exIdx: index, delta: -step, profile: profile)
+            Button {
+                withAnimation(Motion.reorder) { manager.addSet(to: index, profile: profile) }
+                let added = manager.exercises.indices.contains(index) ? manager.exercises[index].sets.last?.id : nil
+                withAnimation(Motion.snappy) {
+                    justAdded = added
+                    if deleteHintsShown < 3 {
+                        showsDeleteHint = true
+                        deleteHintsShown += 1
                     }
-                } label: {
-                    Text("−\(WeightFormat.plain(step))")
-                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
-                        .foregroundStyle(Color.ink.opacity(0.85))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 11)
-                        .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(.pressable)
-                .accessibilityLabel(L("Уменьшить вес на \(WeightFormat.kilogramsPrecise(step))"))
-
-                Button {
-                    withAnimation(Motion.reorder) { manager.addSet(to: index, profile: profile) }
-                    let added = manager.exercises.indices.contains(index) ? manager.exercises[index].sets.last?.id : nil
-                    withAnimation(Motion.snappy) {
-                        justAdded = added
-                        if deleteHintsShown < 3 {
-                            showsDeleteHint = true
-                            deleteHintsShown += 1
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .bold))
-                        Text(L("Добавить подход"))
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .foregroundStyle(Color.ink.opacity(0.85))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .bold))
+                    Text(L("Добавить подход"))
+                        .font(.system(size: 14, weight: .semibold))
                 }
-                .buttonStyle(.pressable)
-
-                Button {
-                    withAnimation(Motion.snappy) {
-                        manager.adjustActiveSetWeight(exIdx: index, delta: step, profile: profile)
-                    }
-                } label: {
-                    Text("+\(WeightFormat.plain(step))")
-                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 11)
-                        .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel(L("Увеличить вес на \(WeightFormat.kilogramsPrecise(step))"))
+                .foregroundStyle(Color.ink.opacity(0.85))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            .buttonStyle(.pressable)
             .padding(.top, 4)
 
             if showsDeleteHint {

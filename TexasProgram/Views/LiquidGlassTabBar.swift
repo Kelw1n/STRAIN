@@ -1,24 +1,20 @@
 import SwiftUI
 
 enum MainTabItem: String, CaseIterable, Identifiable {
-    case today = "Главное"
     case workout = "Тренировка"
-    case progress = "Активность"
+    case progress = "Прогресс"
     case nutrition = "Питание"
-    case community = "Друзья"
-    case profile = "Профиль"
+    case community = "Сообщество"
 
     var id: String { rawValue }
 
     /// Контурная иконка — так вкладка выглядит вне линзы.
     var icon: String {
         switch self {
-        case .today: return "house"
         case .workout: return "dumbbell"
         case .progress: return "chart.bar"
         case .nutrition: return "fork.knife"
-        case .community: return "person.3"
-        case .profile: return "person.crop.circle"
+        case .community: return "person.2"
         }
     }
 

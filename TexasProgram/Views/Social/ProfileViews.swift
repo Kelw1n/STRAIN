@@ -69,7 +69,6 @@ struct ProfileTabView: View {
                             records: stats.records,
                             heatmap: stats.heatmap
                         )
-                        .tabScrollAnchor(.profile)
                     }
                     .refreshable {
                         await social.refreshMe()
@@ -122,9 +121,6 @@ struct ProfileTabView: View {
             }
         }
         .onAppear { social.scheduleSync(from: profile) }
-        .onTabReselect(.profile) {
-            if path.isEmpty { TabReselection.shared.scrollToTop(.profile) } else { path = NavigationPath() }
-        }
     }
 
     private func replace(_ id: String, _ value: SocialPost?) {

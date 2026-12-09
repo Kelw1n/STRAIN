@@ -4,6 +4,9 @@ import SwiftUI
 /// рейтинг недели и личные сообщения.
 struct CommunityView: View {
     var onCreateProfile: () -> Void
+    var navigationPath: Binding<NavigationPath>? = nil
+    var embedded = false
+    var reselectTick: Int = 0
 
     private enum Part: Hashable { case people, rating, messages }
 
@@ -13,16 +16,51 @@ struct CommunityView: View {
     @State private var people: [SocialUserShort] = []
     @State private var loading = false
     @State private var error: String?
-    @State private var path = NavigationPath()
+    @State private var localPath = NavigationPath()
     @State private var ratingVersion = 0
     @State private var searchID = UUID()
 
+    private var pathBinding: Binding<NavigationPath> { navigationPath ?? $localPath }
+    private var path: NavigationPath {
+        get { pathBinding.wrappedValue }
+        nonmutating set { pathBinding.wrappedValue = newValue }
+    }
+
     private var social: SocialService { .shared }
 
+    @ViewBuilder
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
+            if embedded {
+                communityScroll
+            } else {
+                NavigationStack(path: pathBinding) {
+                    communityScroll
+                        .accountNavigation(path: pathBinding)
+                        .navigationTitle(L("Друзья"))
+                        .navigationBarTitleDisplayMode(.large)
+                        .navigationDestination(for: FeedRoute.self) { route in
+                            route.destination(path: pathBinding) { _, _ in }
+                        }
+                }
+                .onTabReselect(.community) {
+                    if path.isEmpty { TabReselection.shared.scrollToTop(.community) } else { path = NavigationPath() }
+                }
+            }
+        }
+        .task(id: [query, social.me?.id ?? ""]) {
+            // Небольшая пауза: не дёргаем сервер на каждую букву.
+            try? await Task.sleep(nanoseconds: query.isEmpty ? 0 : 350_000_000)
+            guard !Task.isCancelled else { return }
+            await search()
+        }
+    }
+
+    private var communityScroll: some View {
+        ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    Color.clear.frame(height: 0).id("community-top")
                     if social.isSignedIn {
                         Picker(L("Раздел"), selection: $section) {
                             Text(L("Люди")).tag(Part.people)
@@ -45,7 +83,7 @@ struct CommunityView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .tabScrollAnchor(.community)
+                .modifier(ConditionalTabScrollAnchor(tab: .community, active: !embedded))
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
@@ -53,21 +91,9 @@ struct CommunityView: View {
                 if section == .rating { ratingVersion += 1 }
             }
             .background(Color.canvas.ignoresSafeArea())
-            .accountNavigation(path: $path)
-            .navigationTitle(L("Друзья"))
-            .navigationBarTitleDisplayMode(.large)
-            .navigationDestination(for: FeedRoute.self) { route in
-                route.destination(path: $path) { _, _ in }
+            .onChange(of: reselectTick) { _, _ in
+                withAnimation(Motion.snappy) { proxy.scrollTo("community-top", anchor: .top) }
             }
-        }
-        .onTabReselect(.community) {
-            if path.isEmpty { TabReselection.shared.scrollToTop(.community) } else { path = NavigationPath() }
-        }
-        .task(id: [query, social.me?.id ?? ""]) {
-            // Небольшая пауза: не дёргаем сервер на каждую букву.
-            try? await Task.sleep(nanoseconds: query.isEmpty ? 0 : 350_000_000)
-            guard !Task.isCancelled else { return }
-            await search()
         }
     }
 

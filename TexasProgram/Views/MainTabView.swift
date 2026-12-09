@@ -28,9 +28,7 @@ struct MainTabView: View {
     @Environment(RestTimer.self) private var restTimer
     @Query(sort: [SortDescriptor(\ProgramProfile.createdAt)]) private var profiles: [ProgramProfile]
     @Bindable var profile: ProgramProfile
-    @State private var selectedTab: MainTabItem = .today
-    @State private var showingSettings = false
-    @State private var lastPrimaryTab: MainTabItem = .today
+    @State private var selectedTab: MainTabItem = .workout
     @State private var benchFocus: Int?
     @State private var showingBench = false
     @Bindable var sessionManager = WorkoutSessionManager.shared
@@ -52,10 +50,9 @@ struct MainTabView: View {
 
     /// Открытые хотя бы раз вкладки живут дальше: при возврате экран не
     /// собирается заново — без пустого кадра, перезагрузки ленты и рывка.
-    @State private var visitedTabs: Set<MainTabItem> = [.today]
+    @State private var visitedTabs: Set<MainTabItem> = [.workout]
 
     private func select(_ tab: MainTabItem) {
-        if tab != .profile { lastPrimaryTab = tab }
         visitedTabs.insert(tab)
         selectedTab = tab
     }
@@ -64,24 +61,19 @@ struct MainTabView: View {
         Binding(get: { selectedTab }, set: { select($0) })
     }
 
-    /// Точки: новые сообщения — на «Друзьях», новая активность — на «Главном».
+    /// Точка на «Сообществе» — при новых уведомлениях, сообщениях или вызовах.
     private var tabBadges: Set<MainTabItem> {
         var badges: Set<MainTabItem> = []
-        if SocialService.shared.unreadMessages > 0 || SocialService.shared.challengeInvites > 0 { badges.insert(.community) }
-        if SocialService.shared.unseenActivity > 0 { badges.insert(.today) }
+        let social = SocialService.shared
+        if social.unseenActivity > 0 || social.unreadMessages > 0 || social.challengeInvites > 0 {
+            badges.insert(.community)
+        }
         return badges
     }
 
     @ViewBuilder
     private func screen(for tab: MainTabItem) -> some View {
         switch tab {
-        case .today:
-            // «Главное» — лента тренировок, как в REBRN. Прежний экран дня
-            // открывается кнопкой в «Тренировке».
-            FeedView(
-                onFindPeople: { select(.community) },
-                onCreateProfile: { select(.profile) }
-            )
         case .workout:
             WorkoutHubView(
                 profile: profile,
@@ -103,9 +95,7 @@ struct MainTabView: View {
         case .nutrition:
             NutritionView(profile: profile)
         case .community:
-            CommunityView(onCreateProfile: { select(.profile) })
-        case .profile:
-            ProfileTabView(profile: profile, onSettings: { showingSettings = true })
+            SocialHubView()
         }
     }
 
@@ -177,10 +167,8 @@ struct MainTabView: View {
         }
     }
 
-    private var primaryTabs: [MainTabItem] { MainTabItem.allCases.filter { $0 != .profile } }
-
     private var systemSelection: Binding<MainTabItem> {
-        Binding(get: { selectedTab == .profile ? lastPrimaryTab : selectedTab }, set: { tab in
+        Binding(get: { selectedTab }, set: { tab in
             if tab == selectedTab { TabReselection.shared.fire(tab) }
             else { select(tab) }
         })
@@ -212,16 +200,9 @@ struct MainTabView: View {
         )
     }
 
-    private var legacyBenchPresented: Binding<Bool> {
-        Binding(get: {
-            if #available(iOS 26.0, *) { return false }
-            return showingBench
-        }, set: { showingBench = $0 })
-    }
-
     private var systemTabs: some View {
         TabView(selection: systemSelection) {
-            ForEach(primaryTabs) { tab in
+            ForEach(MainTabItem.allCases) { tab in
                 TabScreen(tab: tab, profileID: ObjectIdentifier(profile), programKind: profile.programKind) {
                     screen(for: tab)
                 }
@@ -248,6 +229,7 @@ struct MainTabView: View {
                             screen(for: tab)
                         }
                             .equatable()
+                            .environment(\.accountNavigation, nativeAccountContext(for: tab))
                             .transition(.identity)
                             .opacity(active ? 1 : 0)
                             .allowsHitTesting(active)
@@ -328,12 +310,6 @@ struct MainTabView: View {
                 ActiveWorkoutSessionView(profile: profile, workout: workout)
                     .edgeSwipeBack { sessionManager.isPresented = false }
             }
-        }
-        .edgeBackSheet(isPresented: $showingSettings) {
-            SettingsView(profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile)
-        }
-        .edgeBackSheet(isPresented: legacyBenchPresented) {
-            BenchWaveView(profile: profile, focused: $benchFocus, onClose: { showingBench = false })
         }
     }
 

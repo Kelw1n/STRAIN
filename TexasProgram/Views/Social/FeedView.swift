@@ -4,6 +4,10 @@ import SwiftUI
 struct FeedView: View {
     var onFindPeople: () -> Void
     var onCreateProfile: () -> Void
+    var navigationPath: Binding<NavigationPath>? = nil
+    var embedded = false
+    var reselectTick: Int = 0
+    var postUpdate: SocialPostUpdate? = nil
 
     @Environment(\.accountNavigation) private var account
     @State private var scope: SocialService.FeedScope = .all
@@ -13,22 +17,100 @@ struct FeedView: View {
     @State private var loading = false
     @State private var loadingMore = false
     @State private var error: String?
-    @State private var path = NavigationPath()
+    @State private var localPath = NavigationPath()
     @State private var confirmDiscard = false
-    /// Обновление по повторному нажатию на «Главное» — с крутилкой сверху.
+    /// Обновление по повторному нажатию на «Лента» — с крутилкой сверху.
     @State private var tabRefreshing = false
+
+    private var pathBinding: Binding<NavigationPath> { navigationPath ?? $localPath }
+    private var path: NavigationPath {
+        get { pathBinding.wrappedValue }
+        nonmutating set { pathBinding.wrappedValue = newValue }
+    }
 
     private var social: SocialService { .shared }
 
+    @ViewBuilder
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
+            if embedded {
+                feedScroll
+            } else {
+                NavigationStack(path: pathBinding) {
+                    feedScroll
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) { scopeMenu }
+                            ToolbarItem(placement: .topBarTrailing) {
+                                HStack(spacing: 18) {
+                                    if social.isSignedIn {
+                                        Button { path.append(FeedRoute.activity) } label: {
+                                            Image(systemName: "bell")
+                                                .font(.system(size: 18, weight: .semibold))
+                                                .foregroundStyle(.ink)
+                                                .overlay(alignment: .topTrailing) {
+                                                    if social.unseenActivity > 0 {
+                                                        Circle()
+                                                            .fill(Theme.record)
+                                                            .frame(width: 9, height: 9)
+                                                            .offset(x: 3, y: -2)
+                                                    }
+                                                }
+                                        }
+                                        .accessibilityLabel(social.unseenActivity > 0 ? L("Активность, есть новое") : L("Активность"))
+                                    }
+                                    Button(action: onFindPeople) {
+                                        Image(systemName: "magnifyingglass")
+                                            .font(.system(size: 18, weight: .semibold))
+                                            .foregroundStyle(.ink)
+                                    }
+                                    .accessibilityLabel(L("Найти людей"))
+                                }
+                            }
+                        }
+                        .accountNavigation(path: pathBinding)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .navigationDestination(for: FeedRoute.self) { route in
+                            route.destination(path: pathBinding) { id, value in replace(id, with: value) }
+                        }
+                }
+                .onTabReselect(.community) {
+                    guard path.isEmpty else {
+                        path = NavigationPath()
+                        return
+                    }
+                    TabReselection.shared.scrollToTop(.community)
+                    triggerTabRefresh()
+                }
+            }
+        }
+        .onChange(of: postUpdate?.token) { _, _ in
+            if let update = postUpdate { replace(update.id, with: update.post) }
+        }
+        .task(id: "\(scope.rawValue)-\(social.feedVersion)") { await reload() }
+        // Кто в зале — раз в минуту, пока лента на экране.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                await social.refreshLive()
+            }
+        }
+    }
+
+    private var feedScroll: some View {
+        ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id("feed-top")
                     if tabRefreshing {
                         ProgressView().tint(.ink)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .transition(.opacity)
+                    }
+                    if embedded && social.isSignedIn {
+                        embeddedScopeBar
+                            .padding(.top, 8)
+                            .padding(.bottom, 4)
                     }
                     if !social.isSignedIn {
                         signUpTeaser.padding(.bottom, 8)
@@ -74,70 +156,47 @@ struct FeedView: View {
                     Spacer(minLength: 110)
                 }
                 .padding(.horizontal, 16)
-                .tabScrollAnchor(.today)
             }
             .scrollIndicators(.hidden)
             .refreshable { await reload() }
             .background(Color.canvas.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { scopeMenu }
-                ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 18) {
-                        if social.isSignedIn {
-                            Button { path.append(FeedRoute.activity) } label: {
-                                Image(systemName: "bell")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(.ink)
-                                    .overlay(alignment: .topTrailing) {
-                                        if social.unseenActivity > 0 {
-                                            Circle()
-                                                .fill(Theme.record)
-                                                .frame(width: 9, height: 9)
-                                                .offset(x: 3, y: -2)
-                                        }
-                                    }
-                            }
-                            .accessibilityLabel(social.unseenActivity > 0 ? L("Активность, есть новое") : L("Активность"))
-                        }
-                        Button(action: onFindPeople) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.ink)
-                        }
-                        .accessibilityLabel(L("Найти людей"))
-                    }
-                }
-            }
-            .accountNavigation(path: $path)
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: FeedRoute.self) { route in
-                route.destination(path: $path) { id, value in replace(id, with: value) }
+            .onChange(of: reselectTick) { _, _ in
+                withAnimation(Motion.snappy) { proxy.scrollTo("feed-top", anchor: .top) }
+                triggerTabRefresh()
             }
         }
-        // Повторное нажатие на «Главное»: из поста или профиля — назад к ленте,
-        // в самой ленте — наверх и свежие тренировки.
-        .onTabReselect(.today) {
-            guard path.isEmpty else {
-                path = NavigationPath()
-                return
-            }
-            TabReselection.shared.scrollToTop(.today)
-            guard !loading else { return }
-            Task {
-                withAnimation(Motion.snappy) { tabRefreshing = true }
-                await reload()
-                withAnimation(Motion.snappy) { tabRefreshing = false }
-            }
-        }
-        .task(id: "\(scope.rawValue)-\(social.feedVersion)") { await reload() }
-        // Кто в зале — раз в минуту, пока лента на экране.
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 60_000_000_000)
-                await social.refreshLive()
-            }
-        }
+    }
 
+    private var embeddedScopeBar: some View {
+        HStack(spacing: 8) {
+            scopePill(.all, title: L("Все"))
+            scopePill(.following, title: L("Подписки"))
+            Spacer()
+        }
+    }
+
+    private func scopePill(_ item: SocialService.FeedScope, title: String) -> some View {
+        let active = scope == item
+        return Button {
+            withAnimation(Motion.snappy) { selectScope(item) }
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(active ? Color.canvas : Color.ink.opacity(0.72))
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .background(active ? Color.ink : Color.tone(0.12), in: Capsule())
+        }
+        .buttonStyle(.pressable)
+    }
+
+    private func triggerTabRefresh() {
+        guard !loading else { return }
+        Task {
+            withAnimation(Motion.snappy) { tabRefreshing = true }
+            await reload()
+            withAnimation(Motion.snappy) { tabRefreshing = false }
+        }
     }
 
     private var scopeMenu: some View {
