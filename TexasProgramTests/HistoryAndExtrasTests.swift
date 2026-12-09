@@ -204,6 +204,21 @@ final class HistoryAndExtrasTests: XCTestCase {
         XCTAssertEqual(profile.accessoryHint(for: exercise, week: week + 1, day: day)?.weight, 52.5)
     }
 
+    func testDeloadStartedMidweekKeepsItsOriginalAccessoryBaselineInBackup() throws {
+        let profile = texas()
+        let (exercise, week, day) = try accessory(profile)
+        let top = try XCTUnwrap(exercise.topReps)
+        profile.recordSet(week: week, day: day, exercise: exercise, index: 0, reps: top, weight: 50)
+        profile.toggleDeloadWeek(true, week: week)
+        XCTAssertEqual(profile.accessoryHint(for: exercise, week: week, day: day + 1)?.weight, 40)
+        // Перезаписали тот же подход уже на разгрузке — исходная база не теряется.
+        profile.recordSet(week: week, day: day, exercise: exercise, index: 0, reps: top, weight: 40)
+        XCTAssertEqual(profile.accessoryStartingWeight(for: exercise.name, week: week, day: day + 1, fallback: 40), 40)
+        XCTAssertEqual(profile.accessoryHint(for: exercise, week: week + 1, day: day)?.weight, 50)
+        let archive = try BackupService.archive(from: BackupService.export([profile], socialToken: nil))
+        XCTAssertEqual(archive.profiles.first?.deloadAccessoryWeights?[ProgramProfile.weightStepKey(exercise.name)], 50)
+    }
+
     /// Незакрытые подходы — не повод прибавлять, даже если в сделанных верх диапазона.
     func testAccessoryNeedsEverySetLogged() throws {
         let profile = texas()

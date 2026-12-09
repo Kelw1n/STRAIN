@@ -391,6 +391,8 @@ final class ProgramProfile {
     var frozenWeeks: [String]?
     /// Номер недели текущего цикла, для которой включена разгрузка (−20% весов).
     var deloadWeek: Int?
+    /// Рабочие веса подсобки в момент включения разгрузки, до снижения.
+    var deloadAccessoryWeights: [String: Double]? = nil
     /// Перенос сегодняшней тренировки на завтра / следующий тренировочный день.
     var deferredUntil: Date? = nil
 
@@ -618,6 +620,7 @@ final class ProgramProfile {
         cycleNumber += 1
         peakingActive = false
         deloadWeek = nil
+        deloadAccessoryWeights = nil
         deferredUntil = nil
         peakSquat5RM = nil
         peakBench5RM = nil
@@ -1067,13 +1070,25 @@ final class ProgramProfile {
         pauseReasonRaw = nil
         deferredUntil = nil
         if withDeload {
-            deloadWeek = currentWeek
+            toggleDeloadWeek(true)
         }
         ReminderScheduler.reschedule(for: self)
     }
 
     func toggleDeloadWeek(_ enabled: Bool, week: Int? = nil) {
-        deloadWeek = enabled ? (week ?? currentWeek) : nil
+        let target = week ?? currentWeek
+        if enabled, deloadWeek != target || deloadAccessoryWeights == nil {
+            let names = Set(workoutPlan.weeks.first { $0.number == target }?.days.flatMap { $0.exercises.filter(\.needsOwnWeight).map(\.name) } ?? [])
+            var weights: [String: Double] = [:]
+            for name in names {
+                if let weight = history(forExerciseNamed: name).last(where: { $0.week != Self.freeWeek && $0.week <= target })?.entries.map(\.weight).max(), weight > 0 {
+                    weights[Self.weightStepKey(name)] = weight
+                }
+            }
+            deloadAccessoryWeights = weights
+        }
+        deloadWeek = enabled ? target : nil
+        if !enabled { deloadAccessoryWeights = nil }
     }
 
     func deloadWeight(_ weight: Double, for name: String, week: Int) -> Double {
@@ -1086,6 +1101,9 @@ final class ProgramProfile {
     /// занятие этой недели снова отнимало бы 20% от уже сниженного веса.
     func accessoryStartingWeight(for name: String, week: Int, day: Int, fallback: Double) -> Double {
         guard deloadWeek != nil else { return fallback }
+        if deloadWeek == week, let baseline = deloadAccessoryWeights?[Self.weightStepKey(name)] {
+            return deloadWeight(baseline, for: name, week: week)
+        }
         let previous = history(forExerciseNamed: name).filter { point in
             if week == Self.freeWeek { return !(point.week == week && point.day == day) }
             return point.week != Self.freeWeek && (point.week, point.day) < (week, day)
@@ -1095,7 +1113,7 @@ final class ProgramProfile {
         let weight = last?.entries.map(\.weight).max() ?? fallback
         // Если движение впервые записали уже на разгрузке, повторяем выбранный
         // человеком вес, а не снижаем его заново.
-        if last?.week == deloadWeek { return weight }
+        if last?.week == deloadWeek { return deloadAccessoryWeights?[Self.weightStepKey(name)] ?? weight }
         return deloadWeight(weight, for: name, week: week)
     }
 
@@ -1552,12 +1570,19 @@ final class ProgramProfile {
         let allTop = last.entries.allSatisfy { $0.reps >= top }
 
         if deloadWeek == week {
-            let light = last.week == deloadWeek ? working : deloadWeight(working, for: exercise.name, week: week)
+            let baseline = deloadAccessoryWeights?[Self.weightStepKey(exercise.name)]
+            let light = baseline.map { deloadWeight($0, for: exercise.name, week: week) }
+                ?? (last.week == deloadWeek ? working : deloadWeight(working, for: exercise.name, week: week))
             return AccessoryHint(
                 weight: light, isStepUp: false,
                 text: "Неделя разгрузки: снизь рабочий вес до \(WeightFormat.kilogramsPrecise(light)).",
                 isDeload: true
             )
+        }
+
+        if last.week == deloadWeek, let baseline = deloadAccessoryWeights?[Self.weightStepKey(exercise.name)] {
+            return AccessoryHint(weight: baseline, isStepUp: false,
+                text: "Держи \(WeightFormat.kilogramsPrecise(baseline)) и добери до \(top) в каждом подходе — тогда вес вырастет.")
         }
 
         if allSets && allTop {
@@ -1773,6 +1798,7 @@ final class ProgramProfile {
         copy.weightSteps = weightSteps
         copy.defaultWeightStep = defaultWeightStep
         copy.deloadWeek = deloadWeek
+        copy.deloadAccessoryWeights = deloadAccessoryWeights
         copy.completedDayKeys = completedDayKeys
         copy.planEdits = planEdits
         return copy

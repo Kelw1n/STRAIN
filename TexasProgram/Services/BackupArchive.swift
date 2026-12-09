@@ -81,6 +81,7 @@ struct ProfileSnapshot: Codable, Equatable, Sendable {
     var pauseReason: String? = nil
     var frozenWeeks: [String]? = nil
     var deloadWeek: Int? = nil
+    var deloadAccessoryWeights: [String: Double]? = nil
     var deferredEpochDay: Int? = nil
 }
 
@@ -339,6 +340,7 @@ enum BackupService {
             pauseReason: profile.pauseReasonRaw,
             frozenWeeks: profile.frozenWeeks,
             deloadWeek: profile.deloadWeek,
+            deloadAccessoryWeights: profile.deloadAccessoryWeights,
             deferredEpochDay: profile.deferredUntil.map(epochDay)
         )
     }
@@ -493,6 +495,7 @@ enum BackupService {
         result.pauseReasonRaw = SkipReason.fromAny(snapshot.pauseReason)?.rawValue
         result.frozenWeeks = snapshot.frozenWeeks
         result.deloadWeek = snapshot.deloadWeek
+        result.deloadAccessoryWeights = snapshot.deloadAccessoryWeights
         result.deferredUntil = snapshot.deferredEpochDay.map { BackupService.date($0) }
     }
 

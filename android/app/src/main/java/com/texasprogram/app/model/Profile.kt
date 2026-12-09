@@ -135,6 +135,7 @@ data class ProgramProfile(
     val frozenWeeks: List<String> = emptyList(),
     /// Номер недели текущего цикла в разгрузке (−20% весов).
     val deloadWeek: Int? = null,
+    val deloadAccessoryWeights: Map<String, Double>? = null,
     /// Перенос сегодняшней тренировки на следующий день.
     val deferredEpochDay: Long? = null
 ) {
@@ -553,11 +554,14 @@ data class ProgramProfile(
     // Уже разгруженные подходы не становятся базой для повторного снижения.
     fun accessoryStartingWeight(name: String, week: Int, day: Int, fallback: Double): Double {
         if (deloadWeek == null) return fallback
+        if (deloadWeek == week) deloadAccessoryWeights?.get(weightStepKey(name))?.let {
+            return deloadWeight(it, name, week)
+        }
         val previous = previousPoints(name, week, day)
         val regular = previous.filterNot { it.week == deloadWeek }
         val last = regular.lastOrNull() ?: previous.lastOrNull()
         val weight = last?.entries?.maxOfOrNull { it.weight } ?: fallback
-        if (last?.week == deloadWeek) return weight
+        if (last?.week == deloadWeek) return deloadAccessoryWeights?.get(weightStepKey(name)) ?: weight
         return deloadWeight(weight, name, week)
     }
 
@@ -604,16 +608,26 @@ data class ProgramProfile(
 
     fun endPause(withDeload: Boolean, today: LocalDate = LocalDate.now()): ProgramProfile {
         val frozen = allFrozenWeekKeys(today)
-        return copy(
+        val resumed = copy(
             pauseStartEpochDay = null,
             pauseReason = null,
             frozenWeeks = frozen.sorted(),
-            deloadWeek = if (withDeload) currentWeek else deloadWeek,
             deferredEpochDay = null
         )
+        return if (withDeload) resumed.withDeloadWeek(resumed.currentWeek) else resumed
     }
 
-    fun withDeloadWeek(week: Int?): ProgramProfile = copy(deloadWeek = week)
+    fun withDeloadWeek(week: Int?): ProgramProfile {
+        if (week == null) return copy(deloadWeek = null, deloadAccessoryWeights = null)
+        if (week == deloadWeek && deloadAccessoryWeights != null) return this
+        val names = workoutPlan.weeks.firstOrNull { it.number == week }?.days.orEmpty()
+            .flatMap { it.exercises }.filter { it.needsOwnWeight }.map { it.name }.distinct()
+        val weights = names.mapNotNull { name ->
+            history(name).lastOrNull { it.week != FREE_WEEK && it.week <= week }?.entries?.maxOfOrNull { it.weight }
+                ?.takeIf { it > 0 }?.let { weightStepKey(name) to it }
+        }.toMap()
+        return copy(deloadWeek = week, deloadAccessoryWeights = weights)
+    }
 
     /// «Не пришёл на тренировку». Пропуск не отмечает день выполненным —
     /// тренировка остаётся в расписании, её ещё можно закрыть.
@@ -850,12 +864,19 @@ data class ProgramProfile(
         }
 
         if (deloadWeek == week) {
-            val light = if (last.week == deloadWeek) working else deloadWeight(working, exercise.name, week)
+            val baseline = deloadAccessoryWeights?.get(weightStepKey(exercise.name))
+            val light = baseline?.let { deloadWeight(it, exercise.name, week) }
+                ?: if (last.week == deloadWeek) working else deloadWeight(working, exercise.name, week)
             return AccessoryHint(
                 weight = light, isStepUp = false,
                 text = "Неделя разгрузки: снизь рабочий вес до ${formatWeight(light)} кг.",
                 isDeload = true
             )
+        }
+
+        if (last.week == deloadWeek) deloadAccessoryWeights?.get(weightStepKey(exercise.name))?.let { baseline ->
+            return AccessoryHint(weight = baseline, isStepUp = false,
+                text = "Держи ${formatWeight(baseline)} кг и добери до $top в каждом подходе — тогда вес вырастет.")
         }
 
         // Верх диапазона должен быть закрыт во всех подходах, а не в одном.
@@ -1193,6 +1214,7 @@ data class ProgramProfile(
             cycleNumber = cycleNumber + 1,
             peakingActive = false,
             deloadWeek = null,
+            deloadAccessoryWeights = null,
             deferredEpochDay = null,
             peakSquat5RM = null,
             peakBench5RM = null,

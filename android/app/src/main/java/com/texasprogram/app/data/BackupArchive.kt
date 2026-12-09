@@ -100,6 +100,7 @@ data class ProfileSnapshot(
     val pauseReason: String? = null,
     val frozenWeeks: List<String>? = null,
     val deloadWeek: Int? = null,
+    val deloadAccessoryWeights: Map<String, Double>? = null,
     val deferredEpochDay: Long? = null
 )
 
@@ -301,6 +302,7 @@ object BackupService {
         pauseReason = profile.pauseReason?.name?.lowercase(),
         frozenWeeks = profile.frozenWeeks.takeIf { it.isNotEmpty() },
         deloadWeek = profile.deloadWeek,
+        deloadAccessoryWeights = profile.deloadAccessoryWeights,
         deferredEpochDay = profile.deferredEpochDay
     )
 
@@ -390,6 +392,7 @@ object BackupService {
         pauseReason = com.texasprogram.app.model.SkipReason.fromAny(snapshot.pauseReason),
         frozenWeeks = snapshot.frozenWeeks.orEmpty(),
         deloadWeek = snapshot.deloadWeek,
+        deloadAccessoryWeights = snapshot.deloadAccessoryWeights,
         deferredEpochDay = snapshot.deferredEpochDay
     )
 
