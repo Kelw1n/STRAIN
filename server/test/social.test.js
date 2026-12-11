@@ -45,12 +45,14 @@ test('лента, профили, подписки, фото и коммента
         return { status: response.status, data, headers: response.headers };
     };
 
+    let outsider;
     await t.test('регистрация проверяет юзернейм и не даёт занять чужой', async () => {
         assert.equal((await call('POST', '/register', { body: { username: 'ab' } })).status, 400);
         assert.equal((await call('POST', '/register', { body: { username: 'Плохо имя' } })).status, 400);
         assert.equal((await call('POST', '/register', { body: { username: 'admin' } })).status, 409);
         const ok = await call('POST', '/register', { body: { username: 'Kelw1n' } });
         assert.equal(ok.status, 201);
+        outsider = ok.data;
         assert.equal(ok.data.user.username, 'kelw1n');
         assert.match(ok.data.token, /^[a-f0-9]{64}$/);
         assert.equal((await call('POST', '/register', { body: { username: 'kelw1n' } })).status, 409);
@@ -309,7 +311,6 @@ test('лента, профили, подписки, фото и коммента
         assert.equal(spoken.status, 201);
         assert.deepEqual(spoken.data.voice, { id: voice.id, durationMs: 4200, waveform: '0f3a' });
         assert.equal((await call('GET', `/voices/${voice.id}`)).status, 401, 'без авторизации голосовое недоступно');
-        const outsider = (await call('POST', '/register', { body: { username: 'eavesdropper' } })).data;
         assert.equal((await call('GET', `/voices/${voice.id}`, { token: outsider.token })).status, 404, 'постороннему голосовое недоступно');
         const back = await call('GET', `/voices/${voice.id}`, { token: friend.token });
         assert.equal(back.status, 200);
