@@ -22,6 +22,7 @@ struct ProfileTabView: View {
     @State private var loadingPosts = false
     @State private var postsError: String?
     @State private var showingEdit = false
+    @State private var showingSigningDetails = false
     @State private var statsCache = ProfileStatsCache()
 
     private var social: SocialService { .shared }
@@ -87,6 +88,11 @@ struct ProfileTabView: View {
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
             .toolbar {
+                if AppSigningStatus.shared.info != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        AppSigningBadgeButton { showingSigningDetails = true }
+                    }
+                }
                 if let me = social.me {
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: L("Я тренируюсь в STRAIN — найди меня: @\(me.username)")) {
@@ -115,6 +121,9 @@ struct ProfileTabView: View {
                 case .achievements:
                     AchievementsView(progress: statsCache.stats(for: profile).progress)
                 }
+            }
+            .sheet(isPresented: $showingSigningDetails) {
+                AppSigningDetailsView()
             }
             .edgeBackSheet(isPresented: $showingEdit) {
                 EditProfileView(profile: profile)

@@ -2936,5 +2936,6 @@
   "2. Продли подпись установленного STRAIN через этот установщик.": "2. Renew the signing of your installed STRAIN app using that installer.",
   "3. Снова открой STRAIN — дата обновится автоматически.": "3. Open STRAIN again — the date updates automatically.",
   "Проверка обновлений STRAIN ищет новые версии приложения. Для продления срока подписи нужен установщик.": "STRAIN’s update check finds new app versions. To renew signing, use your installer.",
-  "Дата показывает окончание профиля подписи. Apple может отозвать сертификат раньше этой даты.": "The date shows when the signing profile expires. Apple may revoke the certificate before that date."
+  "Дата показывает окончание профиля подписи. Apple может отозвать сертификат раньше этой даты.": "The date shows when the signing profile expires. Apple may revoke the certificate before that date.",
+  "Истёк": "Expired"
 }

@@ -1614,6 +1614,7 @@ private struct AccountNavigation: ViewModifier {
                                 AvatarView(imageId: SocialService.shared.me?.avatar,
                                            username: SocialService.shared.me?.username ?? account.profile.name,
                                            size: 30)
+                                    .overlay(alignment: .topTrailing) { AppSigningAlertDot() }
                             }
                             .accessibilityLabel(L("Профиль"))
                         }

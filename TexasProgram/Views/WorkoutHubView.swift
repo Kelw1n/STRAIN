@@ -67,7 +67,6 @@ struct WorkoutHubView: View {
                         }
                     } else {
                         heroPlanCard(schedule: schedule)
-                        AppSigningStatusRow()
                         if cards.contains(.streak) {
                             Button { open(.streak) } label: {
                                 WorkoutStreakHeroCard(profile: profile)

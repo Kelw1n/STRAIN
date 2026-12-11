@@ -9,6 +9,21 @@ private enum SigningPresentation {
         }
     }
 
+    static func badgeColor(_ urgency: AppSigningInfo.Urgency, scheme: ColorScheme) -> Color {
+        switch urgency {
+        case .normal: return .secondary
+        case .warning, .critical, .expired: return color(urgency, scheme: scheme)
+        }
+    }
+
+    static func dotColor(_ urgency: AppSigningInfo.Urgency) -> Color {
+        switch urgency {
+        case .normal: return .clear
+        case .warning: return Theme.warning
+        case .critical, .expired: return .red
+        }
+    }
+
     static func countdown(_ info: AppSigningInfo, at date: Date, locale: Locale) -> String {
         let seconds = info.remaining(at: date)
         guard seconds > 0 else { return L("Срок подписи истёк") }
@@ -23,124 +38,139 @@ private enum SigningPresentation {
         formatter.zeroFormattingBehavior = .dropAll
         return formatter.string(from: seconds) ?? L("Срок подписи недоступен")
     }
+
+    static func compactCountdown(_ info: AppSigningInfo, at date: Date, locale: Locale) -> String {
+        let seconds = info.remaining(at: date)
+        guard seconds > 0 else { return L("Истёк") }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let formatter = DateComponentsFormatter()
+        formatter.calendar = calendar
+        formatter.unitsStyle = .abbreviated
+        formatter.maximumUnitCount = 1
+        formatter.zeroFormattingBehavior = .dropAll
+        if seconds >= 48 * 3_600 {
+            formatter.allowedUnits = [.day]
+            return formatter.string(from: seconds) ?? L("Истёк")
+        } else if seconds >= 3_600 {
+            formatter.allowedUnits = [.hour]
+            return formatter.string(from: seconds) ?? L("Истёк")
+        } else {
+            formatter.allowedUnits = [.minute]
+            return formatter.string(from: max(seconds, 60)) ?? L("Истёк")
+        }
+    }
 }
 
-/// Компактный счётчик на главной; в сборках без доступного профиля его нет.
-struct AppSigningStatusRow: View {
+/// Миниатюрный индикатор срока подписи в шапке профиля.
+struct AppSigningBadgeButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var locale
-    @State private var showingDetails = false
+    let action: () -> Void
 
     var body: some View {
         if let info = AppSigningStatus.shared.info {
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let urgency = info.urgency(at: context.date)
-                Button { showingDetails = true } label: {
-                    HStack(spacing: 12) {
+                Button(action: action) {
+                    HStack(spacing: 3) {
                         Image(systemName: urgency == .normal ? "signature" : "exclamationmark.triangle.fill")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(SigningPresentation.color(urgency, scheme: scheme))
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(urgency == .normal ? L("Срок подписи") : L("Пора продлить подпись"))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            Text(SigningPresentation.countdown(info, at: context.date, locale: locale))
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(SigningPresentation.color(urgency, scheme: scheme))
-                                .monospacedDigit()
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(SigningPresentation.compactCountdown(info, at: context.date, locale: locale))
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
                     }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                    .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20))
-                    .contentShape(RoundedRectangle(cornerRadius: 20))
+                    .foregroundStyle(SigningPresentation.badgeColor(urgency, scheme: scheme))
+                    .fixedSize()
                 }
-                .buttonStyle(.pressable)
+                .accessibilityLabel(L("Срок подписи"))
             }
-            .sheet(isPresented: $showingDetails) { AppSigningDetailsView() }
         }
     }
 }
 
-struct AppSigningSection: View {
+/// Маленькая точка на аватарке профиля, когда до окончания подписи остаётся меньше 48 часов.
+struct AppSigningAlertDot: View {
+    var body: some View {
+        if let info = AppSigningStatus.shared.info {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let urgency = info.urgency(at: context.date)
+                if urgency != .normal {
+                    Circle()
+                        .fill(SigningPresentation.dotColor(urgency))
+                        .frame(width: 9, height: 9)
+                        .overlay(Circle().stroke(Color.canvas, lineWidth: 1.5))
+                        .offset(x: 1, y: -1)
+                }
+            }
+        }
+    }
+}
+
+struct AppSigningDetailsView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var locale
-    @State private var showingHelp = false
-
-    var body: some View {
-        Section {
-            if let info = AppSigningStatus.shared.info {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(SigningPresentation.countdown(info, at: context.date, locale: locale))
-                            .font(.headline)
-                            .foregroundStyle(SigningPresentation.color(info.urgency(at: context.date), scheme: scheme))
-                            .monospacedDigit()
-                        Text(L("Действует до") + " " + info.expirationDate.formatted(
-                            .dateTime.day().month(.wide).year().hour().minute().locale(locale)
-                        ))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                }
-            } else {
-                Label(L("Срок подписи недоступен"), systemImage: "questionmark.circle")
-                    .foregroundStyle(.secondary)
-            }
-            Button(L("Как продлить подпись")) { showingHelp = true }
-        } header: {
-            Text(L("Подпись приложения"))
-        } footer: {
-            Text(AppSigningStatus.shared.info == nil
-                 ? L("Этот способ установки не передал дату окончания подписи. Проверь срок в своём установщике.")
-                 : L("Срок взят из подписи этой установки. После переподписания он обновится при открытии STRAIN."))
-        }
-        .sheet(isPresented: $showingHelp) { AppSigningHelpView() }
-    }
-}
-
-private struct AppSigningDetailsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            Form { AppSigningSection() }
-                .navigationTitle(L("Срок подписи"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } } }
+            Form {
+                Section {
+                    if let info = AppSigningStatus.shared.info {
+                        TimelineView(.periodic(from: .now, by: 60)) { context in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(SigningPresentation.countdown(info, at: context.date, locale: locale))
+                                    .font(.headline)
+                                    .foregroundStyle(SigningPresentation.color(info.urgency(at: context.date), scheme: scheme))
+                                    .monospacedDigit()
+                                Text(L("Действует до") + " " + info.expirationDate.formatted(
+                                    .dateTime.day().month(.wide).year().hour().minute().locale(locale)
+                                ))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    } else {
+                        Label(L("Срок подписи недоступен"), systemImage: "questionmark.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                    NavigationLink(L("Как продлить подпись")) {
+                        AppSigningHelpView()
+                    }
+                } header: {
+                    Text(L("Подпись приложения"))
+                } footer: {
+                    Text(AppSigningStatus.shared.info == nil
+                         ? L("Этот способ установки не передал дату окончания подписи. Проверь срок в своём установщике.")
+                         : L("Срок взят из подписи этой установки. После переподписания он обновится при открытии STRAIN."))
+                }
+            }
+            .navigationTitle(L("Срок подписи"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
 }
 
 private struct AppSigningHelpView: View {
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Text(L("1. Открой установщик, через который ставил STRAIN: например, SideStore, AltStore, Sideloadly или iloader."))
-                    Text(L("2. Продли подпись установленного STRAIN через этот установщик."))
-                    Text(L("3. Снова открой STRAIN — дата обновится автоматически."))
-                } footer: {
-                    Text(L("Проверка обновлений STRAIN ищет новые версии приложения. Для продления срока подписи нужен установщик."))
-                }
-                Section {
-                    Text(L("Дата показывает окончание профиля подписи. Apple может отозвать сертификат раньше этой даты."))
-                        .foregroundStyle(.secondary)
-                }
+        List {
+            Section {
+                Text(L("1. Открой установщик, через который ставил STRAIN: например, SideStore, AltStore, Sideloadly или iloader."))
+                Text(L("2. Продли подпись установленного STRAIN через этот установщик."))
+                Text(L("3. Снова открой STRAIN — дата обновится автоматически."))
+            } footer: {
+                Text(L("Проверка обновлений STRAIN ищет новые версии приложения. Для продления срока подписи нужен установщик."))
             }
-            .navigationTitle(L("Как продлить подпись"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } } }
+            Section {
+                Text(L("Дата показывает окончание профиля подписи. Apple может отозвать сертификат раньше этой даты."))
+                    .foregroundStyle(.secondary)
+            }
         }
-        .presentationDetents([.medium, .large])
+        .navigationTitle(L("Как продлить подпись"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
