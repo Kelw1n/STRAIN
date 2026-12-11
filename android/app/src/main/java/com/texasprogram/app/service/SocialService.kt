@@ -1004,6 +1004,18 @@ object SocialService {
         runCatching { call("DELETE", "/me/live", requiresAuth = true) }
     }
 
+    suspend fun sendCheer(username: String, preset: LiveCheerPreset): Boolean {
+        if (isPreviewBuild || token == null) return false
+        val body = buildJsonObject { put("preset", preset.id) }.toString()
+        return runCatching { call("POST", "/users/${q(username)}/cheer", body = body, requiresAuth = true) }.isSuccess
+    }
+
+    suspend fun pollCheers(): List<SocialLiveCheer> {
+        if (isPreviewBuild || token == null) return emptyList()
+        return runCatching { decode<SocialCheersPage>(call("GET", "/me/cheers", requiresAuth = true)).cheers }
+            .getOrDefault(emptyList())
+    }
+
     fun updateSharesLive(value: Boolean) {
         sharesLive = value
         if (::appContext.isInitialized) prefs().edit().putBoolean("share_live", value).apply()

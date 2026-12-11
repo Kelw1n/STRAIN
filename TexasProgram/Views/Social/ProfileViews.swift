@@ -71,6 +71,7 @@ struct ProfileTabView: View {
                             heatmap: stats.heatmap
                         )
                     }
+                    .coordinateSpace(name: "profileScroll")
                     .refreshable {
                         await social.refreshMe()
                         social.scheduleSync(from: profile)
@@ -302,6 +303,7 @@ struct UserProfileView: View {
                 ProgressView().tint(.ink).padding(40)
             }
         }
+        .coordinateSpace(name: "profileScroll")
         .refreshable { await reload() }
         .background(Color.canvas.ignoresSafeArea())
         .navigationTitle("@\(username)")
@@ -378,6 +380,7 @@ struct ProfileContent<Action: View>: View {
     /// Своя карта года — с телефона, у чужого — из его профиля.
     var heatmap: SocialHeatmap? = nil
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = 0
     @State private var showingRecords = false
     @State private var viewingAvatar = false
@@ -423,12 +426,19 @@ struct ProfileContent<Action: View>: View {
     private var header: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottom) {
-                ProfileCover(imageId: user.cover, motionId: user.coverMotion, preset: user.coverPreset, blendsWithBackground: true)
-                    .frame(height: 170)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .padding(.horizontal, -16)
+                GeometryReader { geo in
+                    let minY = geo.frame(in: .named("profileScroll")).minY
+                    let stretch = !reduceMotion && minY > 0 ? minY : 0
+                    let parallax = !reduceMotion && minY < 0 ? min(-minY * 0.35, 68) : 0
+                    ProfileCover(imageId: user.cover, motionId: user.coverMotion, preset: user.coverPreset, blendsWithBackground: true)
+                        .frame(width: geo.size.width, height: 170 + stretch)
+                        .clipped()
+                        .offset(y: minY > 0 ? -stretch : parallax)
+                }
+                .frame(height: 170)
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
+                .padding(.horizontal, -16)
                 avatar
                     .offset(y: 58)
             }

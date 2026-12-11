@@ -512,6 +512,31 @@ data class SocialTogetherState(
 @Serializable
 data class SocialLiveFriend(val user: SocialUserShort, val live: SocialLive)
 
+/// Быстрые реакции поддержки другу во время живой тренировки.
+enum class LiveCheerPreset(val id: String, val emoji: String, val title: String) {
+    FIRE("fire", "\uD83D\uDD25", "Огонь!"),
+    PUSH("push", "\uD83D\uDCAA", "Жми до конца!"),
+    LIGHTWEIGHT("lightweight", "\u26A1\uFE0F", "Лёгкий вес!"),
+    BEAST("beast", "\uD83E\uDD81", "Машина!");
+
+    companion object {
+        fun fromId(id: String): LiveCheerPreset = entries.firstOrNull { it.id == id } ?: FIRE
+    }
+}
+
+@Serializable
+data class SocialLiveCheer(
+    val id: String,
+    val preset: String = "fire",
+    val sender: SocialUserShort,
+    val createdAt: Double = 0.0
+) {
+    val presetValue: LiveCheerPreset get() = LiveCheerPreset.fromId(preset)
+}
+
+@Serializable
+data class SocialCheersPage(val cheers: List<SocialLiveCheer> = emptyList())
+
 // MARK: - Рейтинг недели
 
 /// Сводка недели: её присылает само приложение — в ней все тренировки,

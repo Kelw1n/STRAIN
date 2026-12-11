@@ -970,6 +970,21 @@ final class SocialService {
         let _: Empty? = try? await request("DELETE", "/me/live", requiresAuth: true)
     }
 
+    @discardableResult
+    func sendCheer(to username: String, preset: LiveCheerPreset) async -> Bool {
+        guard !Self.isPreviewBuild, token != nil else { return false }
+        let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
+        struct Body: Encodable { let preset: String }
+        struct Ack: Decodable { let id: String }
+        return (try? await request("POST", "/users/\(encoded)/cheer", json: Body(preset: preset.rawValue), requiresAuth: true) as Ack) != nil
+    }
+
+    func pollCheers() async -> [SocialLiveCheer] {
+        guard !Self.isPreviewBuild, token != nil else { return [] }
+        let page: SocialCheersPage? = try? await request("GET", "/me/cheers", requiresAuth: true)
+        return page?.cheers ?? []
+    }
+
     // MARK: Рейтинг недели
 
     func leaderboard() async throws -> [SocialLeaderboardEntry] {

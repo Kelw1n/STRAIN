@@ -247,6 +247,14 @@ CREATE TABLE IF NOT EXISTS user_backups (
 );
 ALTER TABLE user_backups ADD COLUMN IF NOT EXISTS revision TEXT NOT NULL
     DEFAULT md5(random()::text || clock_timestamp()::text);
+CREATE TABLE IF NOT EXISTS live_cheers (
+    id TEXT PRIMARY KEY,
+    sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    preset TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS live_cheers_recipient ON live_cheers (recipient, created_at ASC);
 `;
 
 const newId = () => crypto.randomBytes(12).toString('hex');
@@ -485,6 +493,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     const searchLimit = limiter(60, 60 * 1000);
     const actionLimit = limiter(300, 60 * 60 * 1000);
     const typingLimit = limiter(120, 60 * 1000);
+    const cheerLimit = limiter(60, 60 * 60 * 1000);
+    const cheerCooldown = limiter(1, 5 * 1000);
     const backupLimit = limiter(30, 60 * 60 * 1000);
 
     // Все маршруты раздела ждут готовую базу.
@@ -1671,7 +1681,56 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     router.delete('/me/live', wrap(async (req, res) => {
         const me = await requireViewer(req);
         await q('UPDATE users SET live = NULL, live_at = NULL WHERE id = $1', [me.id]);
+        await q('DELETE FROM live_cheers WHERE recipient = $1', [me.id]);
         res.json({ success: true });
+    }));
+
+    const CHEER_PRESETS = new Set(['fire', 'push', 'lightweight', 'beast']);
+
+    // Живое подбадривание другу, который прямо сейчас на тренировке.
+    router.post('/users/:username/cheer', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        cheerLimit(me.id);
+        const target = await userByName(req.params.username, SHORT);
+        if (target.id === me.id) throw new HttpError(400, 'Себя подбадривать не нужно');
+        if (!liveView(target)) throw new HttpError(400, 'Друг сейчас не на тренировке');
+        const raw = req.body && req.body.preset;
+        const preset = raw == null || raw === '' ? 'fire' : String(raw);
+        if (!CHEER_PRESETS.has(preset)) throw new HttpError(400, 'Неизвестная реакция');
+        cheerCooldown(`${me.id}:${target.id}`);
+        const id = newId();
+        const [row] = await q(
+            'INSERT INTO live_cheers (id, sender, recipient, preset) VALUES ($1, $2, $3, $4) RETURNING created_at',
+            [id, me.id, target.id, preset]
+        );
+        res.status(201).json({ id, preset, createdAt: new Date(row.created_at).getTime() });
+    }));
+
+    // Забрать и отметить прочитанными свежие подбадривания для моей тренировки.
+    router.get('/me/cheers', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        const rows = await q(
+            `WITH consumed AS (
+                 DELETE FROM live_cheers
+                 WHERE recipient = $1
+                 RETURNING id, sender, preset, created_at
+             )
+             SELECT c.id, c.preset, c.created_at, u.id AS user_id, u.username, u.avatar_id, u.stats
+             FROM consumed c
+             JOIN users u ON u.id = c.sender
+             WHERE c.created_at > now() - interval '2 minutes'
+             ORDER BY c.created_at ASC
+             LIMIT 20`,
+            [me.id]
+        );
+        res.json({
+            cheers: rows.map((row) => ({
+                id: row.id,
+                preset: row.preset,
+                sender: shortUser({ id: row.user_id, username: row.username, avatar_id: row.avatar_id, bio: '', stats: row.stats }),
+                createdAt: new Date(row.created_at).getTime()
+            }))
+        });
     }));
 
     // Кто из подписок тренируется прямо сейчас.

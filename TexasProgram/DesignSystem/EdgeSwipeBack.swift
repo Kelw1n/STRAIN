@@ -30,6 +30,24 @@ extension View {
             content(value).environment(\.isPushedScreen, false).edgeSwipeBack { item.wrappedValue = nil }
         }
     }
+
+    @ViewBuilder
+    func zoomSource<ID: Hashable>(_ id: ID, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) {
+            matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func zoomTransition<ID: Hashable>(sourceID: ID, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) {
+            navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            self
+        }
+    }
 }
 
 private struct EdgeSwipeBack: ViewModifier {

@@ -1,5 +1,10 @@
 package com.texasprogram.app.ui
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 
@@ -13,6 +18,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntOffset
@@ -62,13 +68,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -217,11 +226,69 @@ fun medalColors(level: Int): List<Color> = when (level) {
     else -> listOf(Theme.tone(0xFF383838), Theme.tone(0xFF242424))
 }
 
+private object MedalTiltSensor : SensorEventListener {
+    var tiltX by mutableFloatStateOf(0f)
+    var tiltY by mutableFloatStateOf(0f)
+    private var count = 0
+    private var manager: SensorManager? = null
+
+    fun acquire(context: Context) {
+        count += 1
+        if (count != 1) return
+        runCatching {
+            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val sensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            if (sm != null && sensor != null) {
+                sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+                manager = sm
+            }
+        }
+    }
+
+    fun release() {
+        count = (count - 1).coerceAtLeast(0)
+        if (count != 0) return
+        runCatching { manager?.unregisterListener(this) }
+        manager = null
+        tiltX = 0f
+        tiltY = 0f
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        val values = event.values
+        if (values.size < 2) return
+        tiltX = (-values[0] / 6f).coerceIn(-1f, 1f)
+        tiltY = ((values[1] - 5.5f) / 6f).coerceIn(-1f, 1f)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+}
+
 /// Шестиугольная медаль: цвет — уровень, значок — что за достижение.
 @Composable
 fun MedalView(kind: AchievementKind?, level: Int, size: Dp = 64.dp) {
     val colors = medalColors(level)
-    Box(Modifier.size(width = size, height = size * 0.9f), contentAlignment = Alignment.Center) {
+    if (level > 0) {
+        val context = LocalContext.current
+        DisposableEffect(context) {
+            MedalTiltSensor.acquire(context)
+            onDispose { MedalTiltSensor.release() }
+        }
+    }
+    val tx = if (level > 0) MedalTiltSensor.tiltX else 0f
+    val ty = if (level > 0) MedalTiltSensor.tiltY else 0f
+    Box(
+        Modifier
+            .size(width = size, height = size * 0.9f)
+            .graphicsLayer {
+                if (tx != 0f || ty != 0f) {
+                    rotationY = tx * 8f
+                    rotationX = -ty * 8f
+                    cameraDistance = 12f * density
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val w = this.size.width
             val h = this.size.height
@@ -235,6 +302,26 @@ fun MedalView(kind: AchievementKind?, level: Int, size: Dp = 64.dp) {
                 close()
             }
             drawPath(path, Brush.linearGradient(colors, Offset.Zero, Offset(w, h)))
+            if (level > 0 && (tx != 0f || ty != 0f)) {
+                val shiftX = tx * w * 0.45f
+                val shiftY = ty * h * 0.45f
+                clipPath(path) {
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.28f),
+                                Color(0xFF7BE8FF).copy(alpha = 0.22f),
+                                Color(0xFFFF9DE6).copy(alpha = 0.20f),
+                                Color.Transparent
+                            ),
+                            start = Offset(shiftX, shiftY),
+                            end = Offset(w + shiftX, h + shiftY)
+                        ),
+                        blendMode = BlendMode.Screen
+                    )
+                }
+            }
             drawPath(path, Theme.ink.copy(alpha = if (level > 0) 0.35f else 0.08f), style = Stroke(width = maxOf(1f, w * 0.03f)))
         }
         Icon(

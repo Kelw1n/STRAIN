@@ -745,6 +745,49 @@ struct SocialLiveFriend: Codable, Hashable, Identifiable, Sendable {
     var id: String { user.id }
 }
 
+/// Быстрые реакции поддержки другу во время живой тренировки.
+enum LiveCheerPreset: String, CaseIterable, Codable, Identifiable, Sendable {
+    case fire
+    case push
+    case lightweight
+    case beast
+
+    var id: String { rawValue }
+
+    var emoji: String {
+        switch self {
+        case .fire: "🔥"
+        case .push: "💪"
+        case .lightweight: "⚡️"
+        case .beast: "🦁"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .fire: "Огонь!"
+        case .push: "Жми до конца!"
+        case .lightweight: "Лёгкий вес!"
+        case .beast: "Машина!"
+        }
+    }
+}
+
+struct SocialLiveCheer: Codable, Hashable, Identifiable, Sendable {
+    let id: String
+    let preset: String
+    let sender: SocialUserShort
+    let createdAt: Double
+
+    var presetValue: LiveCheerPreset {
+        LiveCheerPreset(rawValue: preset) ?? .fire
+    }
+}
+
+struct SocialCheersPage: Codable, Sendable {
+    let cheers: [SocialLiveCheer]
+}
+
 /// Сводка недели для рейтинга: её присылает само приложение — в ней все
 /// тренировки, а не только выложенные в ленту.
 struct SocialWeekStats: Codable, Hashable, Sendable {

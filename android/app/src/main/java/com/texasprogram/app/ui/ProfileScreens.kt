@@ -80,9 +80,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -469,7 +471,8 @@ fun ProfileContent(
                             badgeSaveError = message
                         }
                     }
-                })
+                },
+                scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 0f })
         }
         if (badgeSaveError != null) item(key = "badgeSaveError") { Text(badgeSaveError!!, color = Theme.record, fontSize = 13.sp) }
         item(key = "stats") {
@@ -577,7 +580,8 @@ fun ProfileContent(
 
 @Composable
 private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: PaddingValues, onAvatar: () -> Unit, onLevel: () -> Unit,
-                          positions: Map<String, ShowcaseBadgePosition>, animateIdle: Boolean, onMove: ((String, ShowcaseBadgePosition) -> Unit)?) {
+                          positions: Map<String, ShowcaseBadgePosition>, animateIdle: Boolean, onMove: ((String, ShowcaseBadgePosition) -> Unit)?,
+                          scrollOffset: () -> Float = { 0f }) {
     val haptics = rememberHapticEngine()
     fun openAvatar() {
         if (user.avatar == null) return
@@ -589,7 +593,23 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             // Обложка — от края до края экрана, сквозь боковые отступы списка.
             Box(Modifier.bleed(16.dp).fillMaxWidth().height(contentPadding.calculateTopPadding() + 230.dp)) {
-                ProfileCover(user.cover, Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp), motionId = user.coverMotion, preset = user.coverPreset, blendsWithBackground = true)
+                Box(Modifier.fillMaxWidth().height(contentPadding.calculateTopPadding() + 170.dp).clipToBounds()) {
+                    ProfileCover(
+                        user.cover,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val dy = scrollOffset()
+                            if (dy > 0f) {
+                                translationY = (dy * 0.35f).coerceAtMost(size.height * 0.4f)
+                                val s = 1f + (dy / 1600f).coerceAtMost(0.08f)
+                                scaleX = s
+                                scaleY = s
+                            }
+                        },
+                        motionId = user.coverMotion,
+                        preset = user.coverPreset,
+                        blendsWithBackground = true
+                    )
+                }
                 ShowcaseAvatar(user.avatar, user.avatarMotion, user.username,
                     user.featuredBadges.mapNotNull { id -> user.achievements.firstOrNull { it.id == id } }, user.profileAccent,
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), positions = positions,

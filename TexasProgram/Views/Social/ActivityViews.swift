@@ -55,6 +55,7 @@ struct LiveFriendsStrip: View {
     let friends: [SocialLiveFriend]
     var onOpen: (String) -> Void
     @State private var expanded = false
+    @State private var cheeredUsernames: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -84,8 +85,7 @@ struct LiveFriendsStrip: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 10) {
                         ForEach(friends) { friend in
-                            Button { onOpen(friend.user.username) } label: { card(friend) }
-                                .buttonStyle(.pressable)
+                            card(friend)
                         }
                     }
                 }
@@ -97,41 +97,78 @@ struct LiveFriendsStrip: View {
 
     private func card(_ friend: SocialLiveFriend) -> some View {
         let live = friend.live
+        let cheered = cheeredUsernames.contains(friend.user.username)
         return VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 9) {
-                AvatarView(imageId: friend.user.avatar, username: friend.user.username, size: 34)
-                    .overlay(Circle().strokeBorder(Theme.success, lineWidth: 2).padding(-3))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("@\(friend.user.username)")
-                        .font(.system(size: 14, weight: .bold))
+            Button { onOpen(friend.user.username) } label: {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 9) {
+                        AvatarView(imageId: friend.user.avatar, username: friend.user.username, size: 34)
+                            .overlay(Circle().strokeBorder(Theme.success, lineWidth: 2).padding(-3))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("@\(friend.user.username)")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.ink)
+                                .lineLimit(1)
+                            // Минуты с начала тренировки тикают сами.
+                            TimelineView(.periodic(from: .now, by: 30)) { context in
+                                Text(SocialFormat.duration(Int(max(0, context.date.timeIntervalSince(live.startDate)))))
+                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(Theme.success)
+                            }
+                        }
+                    }
+                    Text(live.exercise.isEmpty ? live.title : live.exercise)
+                        .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
-                    // Минуты с начала тренировки тикают сами.
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        Text(SocialFormat.duration(Int(max(0, context.date.timeIntervalSince(live.startDate)))))
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Theme.success)
+                    if live.total > 0 {
+                        HStack(spacing: 8) {
+                            SetDots(done: live.done, total: live.total)
+                            Text("\(live.done)/\(live.total)")
+                                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                .foregroundStyle(Color.ink.opacity(0.6))
+                        }
+                    }
+                    if !live.title.isEmpty && !live.exercise.isEmpty {
+                        Text(live.title)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.ink.opacity(0.45))
+                            .lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            Text(live.exercise.isEmpty ? live.title : live.exercise)
-                .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
-                .foregroundStyle(.ink)
-                .lineLimit(1)
-            if live.total > 0 {
-                HStack(spacing: 8) {
-                    SetDots(done: live.done, total: live.total)
-                    Text("\(live.done)/\(live.total)")
-                        .font(.system(size: 12, weight: .bold).monospacedDigit())
-                        .foregroundStyle(Color.ink.opacity(0.6))
+            .buttonStyle(.pressable)
+
+            Menu {
+                ForEach(LiveCheerPreset.allCases) { preset in
+                    Button {
+                        Task {
+                            guard await SocialService.shared.sendCheer(to: friend.user.username, preset: preset) else { return }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            cheeredUsernames.insert(friend.user.username)
+                            try? await Task.sleep(for: .seconds(5))
+                            cheeredUsernames.remove(friend.user.username)
+                        }
+                    } label: {
+                        Text("\(preset.emoji) \(L(preset.title))")
+                    }
                 }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: cheered ? "checkmark.circle.fill" : "bolt.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(cheered ? L("Отправлено") : L("Подбодрить"))
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(cheered ? Theme.success : Theme.accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .background((cheered ? Theme.success : Theme.accent).opacity(0.14), in: Capsule())
             }
-            if !live.title.isEmpty && !live.exercise.isEmpty {
-                Text(live.title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.ink.opacity(0.45))
-                    .lineLimit(1)
-            }
+            .disabled(cheered)
         }
         .padding(12)
         .frame(width: 196, alignment: .leading)

@@ -17,7 +17,7 @@ const isoWeek = (date) => {
 
 test('лента, профили, подписки, фото и комментарии', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
     const social = createSocial({ databaseUrl: url });
-    await social.pool().query('DROP TABLE IF EXISTS user_backups, post_moderation_log, post_moderator_grants, ai_usage, profile_media, challenge_members, challenges, weekly_stats, messages, together, comments, likes, posts, images, voices, follows, users CASCADE');
+    await social.pool().query('DROP TABLE IF EXISTS live_cheers, user_backups, post_moderation_log, post_moderator_grants, ai_usage, profile_media, challenge_members, challenges, weekly_stats, messages, together, comments, likes, posts, images, voices, follows, users CASCADE');
     await social.init();
 
     const app = express();
@@ -856,6 +856,43 @@ test('лента, профили, подписки, фото и коммента
         });
         assert.equal(recovered.data.level, 8);
         assert.equal(recovered.data.xp, 2700);
+    });
+
+    await t.test('живое подбадривание во время тренировки', async () => {
+        // Пока друг не на тренировке — подбадривание отклоняется.
+        const offline = await call('POST', '/users/semobsessed/cheer', { token: me.token, body: { preset: 'fire' } });
+        assert.equal(offline.status, 400);
+
+        // Запускаем живой статус друга, проверяем /live, самоподбадривание и неизвестную реакцию.
+        assert.equal((await call('PUT', '/me/live', {
+            token: friend.token,
+            body: { title: 'Верх', exercise: 'Жим лёжа', done: 2, total: 4, setsDone: 6, setsTotal: 12 }
+        })).status, 200);
+        const selfCheer = await call('POST', '/users/semobsessed/cheer', { token: friend.token, body: { preset: 'fire' } });
+        assert.equal(selfCheer.status, 400);
+        const badPreset = await call('POST', '/users/semobsessed/cheer', { token: me.token, body: { preset: 'unknown' } });
+        assert.equal(badPreset.status, 400);
+
+        // Успешное подбадривание, антиспам-кулдаун 5с и однократное чтение получателем.
+        const sent = await call('POST', '/users/semobsessed/cheer', { token: me.token, body: { preset: 'beast' } });
+        assert.equal(sent.status, 201);
+        assert.equal(sent.data.preset, 'beast');
+        const cooldown = await call('POST', '/users/semobsessed/cheer', { token: me.token, body: { preset: 'push' } });
+        assert.equal(cooldown.status, 429);
+
+        const inbox = await call('GET', '/me/cheers', { token: friend.token });
+        assert.equal(inbox.status, 200);
+        assert.equal(inbox.data.cheers.length, 1);
+        assert.equal(inbox.data.cheers[0].preset, 'beast');
+        assert.equal(inbox.data.cheers[0].sender.username, 'tim');
+        const emptyInbox = await call('GET', '/me/cheers', { token: friend.token });
+        assert.equal(emptyInbox.data.cheers.length, 0);
+
+        // Завершение живой тренировки очищает неполученные подбадривания.
+        assert.equal((await call('POST', '/users/semobsessed/cheer', { token: outsider.token, body: { preset: 'lightweight' } })).status, 201);
+        assert.equal((await call('DELETE', '/me/live', { token: friend.token })).status, 200);
+        const afterFinish = await call('GET', '/me/cheers', { token: friend.token });
+        assert.equal(afterFinish.data.cheers.length, 0);
     });
 
     await t.test('удаление профиля', async () => {

@@ -31,8 +31,10 @@ struct WorkoutCompletionSummaryView: View {
     // Редактирование времени тренировки
     @State private var durationSeconds: Int = 0
     @State private var showingDurationPicker: Bool = false
-    /// Готовая картинка для сторис — открывает лист «Поделиться».
-    @State private var shareImage: ShareImage? = nil
+    /// Готовый PNG-файл для сторис или стикера — открывает лист «Поделиться».
+    @State private var shareItem: ShareItem? = nil
+    @State private var sharePreset: WorkoutSharePreset = .classic
+    @State private var copiedSticker = false
     @State private var pickerHours: Int = 1
     @State private var pickerMinutes: Int = 15
     @State private var isCompleting = false
@@ -113,8 +115,8 @@ struct WorkoutCompletionSummaryView: View {
             .edgeBackSheet(isPresented: $showingDurationPicker) {
                 durationPickerSheet
             }
-            .sheet(item: $shareImage) { item in
-                ShareSheet(items: [item.image])
+            .sheet(item: $shareItem) { item in
+                ShareSheet(url: item.url)
                     .presentationDetents([.medium, .large])
             }
             .onChange(of: selectedPhotoItems) { _, newItems in
@@ -672,46 +674,91 @@ struct WorkoutCompletionSummaryView: View {
 
     /// Превью карточки и кнопка. Своё фото из раздела выше становится фоном.
     private var shareSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(L("ПОДЕЛИТЬСЯ"))
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .padding(.leading, 4)
 
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(WorkoutSharePreset.allCases) { preset in
+                        let selected = sharePreset == preset
+                        Button {
+                            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                                sharePreset = preset
+                            }
+                        } label: {
+                            Text(L(preset.title))
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(selected ? Color.canvas : Color.ink.opacity(0.8))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(selected ? Color.ink : Color.tone(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                }
+            }
+
             HStack(alignment: .center, spacing: 16) {
-                WorkoutShareCard(summary: shareSummary, photo: selectedImages.first)
-                    .scaleEffect(0.3, anchor: .topLeading)
-                    .frame(width: WorkoutShareCard.size.width * 0.3, height: WorkoutShareCard.size.height * 0.3, alignment: .topLeading)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ink.opacity(0.12), lineWidth: 1))
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                ZStack {
+                    if sharePreset == .sticker {
+                        stickerCheckerboard
+                    }
+                    WorkoutShareCard(summary: shareSummary, photo: selectedImages.first, preset: sharePreset)
+                        .scaleEffect(0.3, anchor: .topLeading)
+                        .frame(width: WorkoutShareCard.size.width * 0.3, height: WorkoutShareCard.size.height * 0.3, alignment: .topLeading)
+                }
+                .frame(width: WorkoutShareCard.size.width * 0.3, height: WorkoutShareCard.size.height * 0.3)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.ink.opacity(0.12), lineWidth: 1))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(L("Карточка для сторис"))
+                    Text(L(sharePreset == .sticker ? "Прозрачный стикер" : "Карточка для сторис"))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
-                    Text(selectedImages.isEmpty
-                         ? L("Время, тоннаж, рекорды и упражнения. Добавь фото выше — оно станет фоном.")
-                         : L("Первое фото выше — фоном карточки."))
+                    Text(shareSubtitle)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        if let image = WorkoutShareCard.render(shareSummary, photo: selectedImages.first) {
-                            shareImage = ShareImage(image: image)
+                    HStack(spacing: 8) {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            if let url = WorkoutShareCard.renderPNGURL(shareSummary, photo: selectedImages.first, preset: sharePreset) {
+                                shareItem = ShareItem(url: url)
+                            }
+                        } label: {
+                            Label(L("Поделиться"), systemImage: "square.and.arrow.up")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(Theme.accent, in: Capsule())
                         }
-                    } label: {
-                        Label(L("Поделиться"), systemImage: "square.and.arrow.up")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .background(Theme.accent, in: Capsule())
+                        .buttonStyle(.pressable)
+
+                        Button {
+                            guard WorkoutShareCard.copyPNGToClipboard(shareSummary, photo: selectedImages.first, preset: sharePreset) else { return }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            copiedSticker = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(2.5))
+                                copiedSticker = false
+                            }
+                        } label: {
+                            Label(L(copiedSticker ? "Скопировано" : "PNG"), systemImage: copiedSticker ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(copiedSticker ? Theme.success : .ink)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(Color.tone(0.16), in: Capsule())
+                        }
+                        .buttonStyle(.pressable)
                     }
-                    .buttonStyle(.pressable)
                 }
                 Spacer(minLength: 0)
             }
@@ -723,6 +770,30 @@ struct WorkoutCompletionSummaryView: View {
                     .strokeBorder(Color.ink.opacity(0.08), lineWidth: 1)
             )
         }
+    }
+
+    private var shareSubtitle: String {
+        if sharePreset == .sticker {
+            return L("Прозрачный PNG-стикер — скопируй и вставь поверх своего фото в сторис.")
+        }
+        return selectedImages.isEmpty
+            ? L("Время, тоннаж, рекорды и упражнения. Добавь фото выше — оно станет фоном.")
+            : L("Первое фото выше — фоном карточки.")
+    }
+
+    private var stickerCheckerboard: some View {
+        Canvas { context, size in
+            let step: CGFloat = 9
+            let cols = Int(ceil(size.width / step))
+            let rows = Int(ceil(size.height / step))
+            for r in 0..<rows {
+                for c in 0..<cols {
+                    let color = ((r + c).isMultiple(of: 2)) ? Color.white.opacity(0.14) : Color.white.opacity(0.06)
+                    context.fill(Path(CGRect(x: CGFloat(c) * step, y: CGFloat(r) * step, width: step, height: step)), with: .color(color))
+                }
+            }
+        }
+        .background(Color.black)
     }
 
     // MARK: - Нижняя кнопка «ГОТОВО»

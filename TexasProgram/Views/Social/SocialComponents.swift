@@ -1,3 +1,4 @@
+import CoreMotion
 import ImageIO
 import Photos
 import SwiftUI
@@ -251,11 +252,52 @@ struct Hexagon: Shape {
     }
 }
 
+@MainActor
+@Observable
+private final class MedalMotionTracker {
+    static let shared = MedalMotionTracker()
+
+    var roll: Double = 0
+    var pitch: Double = 0
+
+    @ObservationIgnored private let manager = CMMotionManager()
+    @ObservationIgnored private var count = 0
+
+    func acquire() {
+        count += 1
+        guard count == 1, manager.isDeviceMotionAvailable else { return }
+        manager.deviceMotionUpdateInterval = 1.0 / 30.0
+        manager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let self, let attitude = motion?.attitude else { return }
+            let nextRoll = min(max(attitude.roll / 0.7, -1), 1)
+            let nextPitch = min(max((attitude.pitch - 0.65) / 0.7, -1), 1)
+            Task { @MainActor in
+                self.roll = nextRoll
+                self.pitch = nextPitch
+            }
+        }
+    }
+
+    func release() {
+        count = max(0, count - 1)
+        guard count == 0 else { return }
+        manager.stopDeviceMotionUpdates()
+        roll = 0
+        pitch = 0
+    }
+}
+
 /// Шестиугольная медаль: цвет — уровень, значок — что за достижение.
 struct MedalView: View {
     let kind: AchievementKind?
     let level: Int
     var size: CGFloat = 64
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var trackingMotion = false
+
+    private var tracker: MedalMotionTracker { MedalMotionTracker.shared }
+    private var holoActive: Bool { level > 0 && !reduceMotion }
 
     static func colors(for level: Int) -> [Color] {
         switch level {
@@ -269,9 +311,28 @@ struct MedalView: View {
     }
 
     var body: some View {
+        let roll = holoActive ? tracker.roll : 0
+        let pitch = holoActive ? tracker.pitch : 0
         ZStack {
             Hexagon()
                 .fill(LinearGradient(colors: Self.colors(for: level), startPoint: .topLeading, endPoint: .bottomTrailing))
+            if holoActive {
+                Hexagon()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                .clear,
+                                Color.white.opacity(0.32),
+                                Color(red: 0.48, green: 0.91, blue: 1.0).opacity(0.24),
+                                Color(red: 1.0, green: 0.62, blue: 0.90).opacity(0.22),
+                                .clear
+                            ],
+                            startPoint: UnitPoint(x: 0.1 + roll * 0.45, y: 0.05 + pitch * 0.45),
+                            endPoint: UnitPoint(x: 0.9 + roll * 0.45, y: 0.95 + pitch * 0.45)
+                        )
+                    )
+                    .blendMode(.screen)
+            }
             Hexagon()
                 .strokeBorderCompat(Color.ink.opacity(level > 0 ? 0.35 : 0.08), lineWidth: max(1, size * 0.03))
             Image(systemName: kind?.symbol ?? "questionmark")
@@ -280,7 +341,27 @@ struct MedalView: View {
                 .shadow(color: .black.opacity(level > 0 ? 0.35 : 0), radius: 2, y: 1)
         }
         .frame(width: size, height: size * 0.9)
+        .rotation3DEffect(.degrees(roll * 7), axis: (x: 0, y: 1, z: 0))
+        .rotation3DEffect(.degrees(-pitch * 7), axis: (x: 1, y: 0, z: 0))
+        .onAppear { syncMotion() }
+        .onChange(of: holoActive) { _, _ in syncMotion() }
+        .onDisappear {
+            if trackingMotion {
+                MedalMotionTracker.shared.release()
+                trackingMotion = false
+            }
+        }
         .accessibilityLabel(L("\(kind?.title ?? "Медаль"), уровень \(level)"))
+    }
+
+    private func syncMotion() {
+        if holoActive && !trackingMotion {
+            MedalMotionTracker.shared.acquire()
+            trackingMotion = true
+        } else if !holoActive && trackingMotion {
+            MedalMotionTracker.shared.release()
+            trackingMotion = false
+        }
     }
 }
 

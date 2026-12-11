@@ -9,6 +9,7 @@ struct WorkoutHubView: View {
 
     @AppStorage("workout_hub_cards_v2") private var storedCards = ""
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
+    @Namespace private var hubZoom
     @State private var path = NavigationPath()
     @State private var editing = false
     @State private var showingGoalSheet = false
@@ -72,6 +73,7 @@ struct WorkoutHubView: View {
                                 WorkoutStreakHeroCard(profile: profile)
                             }
                             .buttonStyle(PressableStyle(scale: 0.99))
+                            .zoomSource(WorkoutHubCard.streak, in: hubZoom)
                         }
                         let bentoCards = cards.filter { $0 != .todayPlan && $0 != .streak }
                         if !bentoCards.isEmpty {
@@ -87,6 +89,7 @@ struct WorkoutHubView: View {
                                         WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
                                     }
                                     .buttonStyle(PressableStyle(scale: 0.985))
+                                    .zoomSource(card, in: hubZoom)
                                 }
                             }
                         }
@@ -163,9 +166,11 @@ struct WorkoutHubView: View {
             .tint(.ink)
             .navigationScreen(isPresented: $showingGoalSheet) {
                 GoalSettingsSheet(profile: profile)
+                    .zoomTransition(sourceID: WorkoutHubCard.goal, in: hubZoom)
             }
             .sheet(isPresented: $showingStreak) {
                 StreakCalendarSheet(profile: profile)
+                    .zoomTransition(sourceID: WorkoutHubCard.streak, in: hubZoom)
             }
             .navigationScreen(isPresented: $showingToday, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
@@ -178,17 +183,20 @@ struct WorkoutHubView: View {
                 TemplatesView(profile: profile) { template in
                     WorkoutSessionManager.shared.startTemplate(template, profile: profile)
                 }
+                .zoomTransition(sourceID: WorkoutHubCard.templates, in: hubZoom)
             }
             .navigationScreen(isPresented: $showingCycleFinish) {
                 CycleFinishView(profile: profile)
             }
             .navigationScreen(isPresented: $showingLibrary) {
                 ExerciseLibraryView(profile: profile)
+                    .zoomTransition(sourceID: WorkoutHubCard.exercises, in: hubZoom)
             }
             .navigationScreen(isPresented: $showingProgramCatalog, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
             }) {
                 PlanView(profile: profile, onOpenBench: onOpenBench)
+                    .zoomTransition(sourceID: WorkoutHubCard.program, in: hubZoom)
             }
             .sheet(isPresented: $showingPlateCalculator) {
                 PlateCalculatorSheet(initialWeight: 60)

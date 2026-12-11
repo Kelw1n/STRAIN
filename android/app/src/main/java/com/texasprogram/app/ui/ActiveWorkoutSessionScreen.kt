@@ -98,6 +98,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -768,6 +769,13 @@ fun ActiveWorkoutSessionScreen(
 
         RecordBanner(
             record = WorkoutSessionManager.lastRecord,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topInset + 60.dp)
+        )
+
+        LiveCheerHost(
+            hasRecord = WorkoutSessionManager.lastRecord != null,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = topInset + 60.dp)
@@ -2165,6 +2173,84 @@ private fun RecordBanner(record: RecordNotice?, modifier: Modifier = Modifier) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveCheerHost(hasRecord: Boolean, modifier: Modifier = Modifier) {
+    val haptics = rememberHapticEngine()
+    val queue = remember { mutableStateListOf<com.texasprogram.app.model.SocialLiveCheer>() }
+    var current by remember { mutableStateOf<com.texasprogram.app.model.SocialLiveCheer?>(null) }
+    val token = com.texasprogram.app.service.SocialService.token
+
+    LaunchedEffect(token) {
+        if (token == null) return@LaunchedEffect
+        while (true) {
+            val incoming = com.texasprogram.app.service.SocialService.pollCheers()
+            if (incoming.isNotEmpty()) {
+                val known = (queue.map { it.id } + listOfNotNull(current?.id)).toSet()
+                incoming.filter { it.id !in known }.forEach { queue.add(it) }
+            }
+            delay(12_000)
+        }
+    }
+
+    LaunchedEffect(hasRecord, current, queue.size) {
+        if (!hasRecord && current == null && queue.isNotEmpty()) {
+            current = queue.removeAt(0)
+            haptics.light()
+        }
+    }
+
+    val shown = remember { arrayOfNulls<com.texasprogram.app.model.SocialLiveCheer>(1) }
+    if (current != null && !hasRecord) shown[0] = current
+
+    val active = current
+    if (active != null && !hasRecord) {
+        LaunchedEffect(active.id) {
+            delay(3200)
+            if (current?.id == active.id) current = null
+        }
+    }
+
+    AnimatedVisibility(
+        visible = active != null && !hasRecord,
+        enter = slideInVertically(Motion.sheet()) { -it } + fadeIn() + scaleIn(initialScale = 0.9f),
+        exit = slideOutVertically(Motion.sheet()) { -it } + fadeOut() + scaleOut(targetScale = 0.9f),
+        modifier = modifier
+    ) {
+        val cheer = shown[0] ?: return@AnimatedVisibility
+        val preset = cheer.presetValue
+        val shape = RoundedCornerShape(50)
+        Row(
+            Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .pressable { current = null }
+                .graphicsLayer {
+                    shadowElevation = 14.dp.toPx()
+                    this.shape = shape
+                    clip = true
+                    spotShadowColor = Theme.success
+                    ambientShadowColor = Theme.success
+                }
+                .background(Theme.tone(0xFF1F1F1F))
+                .border(1.dp, Theme.success.copy(alpha = 0.55f), shape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                Modifier.size(30.dp).background(Theme.success.copy(alpha = 0.2f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(preset.emoji, fontSize = 15.sp)
+            }
+            Column {
+                Text("@${cheer.sender.username}", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                Text(L(preset.title), color = Theme.ink.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

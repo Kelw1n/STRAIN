@@ -48,6 +48,8 @@ struct ActiveWorkoutSessionView: View {
     @State private var numberNavigation = WorkoutNumberNavigation()
     @State private var plateTarget: FocusedPlateTarget?
     @State private var collapsedExerciseIDs: Set<String> = []
+    @State private var cheerQueue: [SocialLiveCheer] = []
+    @State private var currentCheer: SocialLiveCheer?
 
     private var focusedField: FocusedWorkoutField? {
         guard let active = numberNavigation.active else { return nil }
@@ -125,7 +127,12 @@ struct ActiveWorkoutSessionView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
             }
-            .overlay(alignment: .top) { recordBanner }
+            .overlay(alignment: .top) {
+                ZStack(alignment: .top) {
+                    recordBanner
+                    cheerBanner
+                }
+            }
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: restTimer.isRunning && !editingNumbers)
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: sessionManager.showingZeroSetsAlert)
             .navigationBarTitleDisplayMode(.inline)
@@ -183,6 +190,23 @@ struct ActiveWorkoutSessionView: View {
                   field.keyboardType == .decimalPad || field.keyboardType == .numberPad else { return }
             DispatchQueue.main.async { [weak field] in
                 if field?.isFirstResponder == true { field?.selectAll(nil) }
+            }
+        }
+        .onChange(of: sessionManager.lastRecord == nil) { _, cleared in
+            if cleared { popNextCheer() }
+        }
+        .task(id: SocialService.shared.token != nil) {
+            guard SocialService.shared.token != nil else { return }
+            while !Task.isCancelled {
+                let incoming = await SocialService.shared.pollCheers()
+                if !incoming.isEmpty {
+                    let knownIDs = Set(cheerQueue.map(\.id) + (currentCheer.map { [$0.id] } ?? []))
+                    for cheer in incoming where !knownIDs.contains(cheer.id) {
+                        cheerQueue.append(cheer)
+                    }
+                    popNextCheer()
+                }
+                try? await Task.sleep(for: .seconds(12))
             }
         }
     }
@@ -441,6 +465,58 @@ struct ActiveWorkoutSessionView: View {
             }
             .onTapGesture {
                 withAnimation(Motion.sheet) { sessionManager.lastRecord = nil }
+            }
+        }
+    }
+
+    private func popNextCheer() {
+        guard currentCheer == nil, sessionManager.lastRecord == nil, !cheerQueue.isEmpty else { return }
+        let next = cheerQueue.removeFirst()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(Motion.maybe(Motion.sheet, reduce: reduceMotion)) {
+            currentCheer = next
+        }
+    }
+
+    @ViewBuilder
+    private var cheerBanner: some View {
+        if sessionManager.lastRecord == nil, let cheer = currentCheer {
+            let preset = cheer.presetValue
+            HStack(spacing: 10) {
+                Text(preset.emoji)
+                    .font(.system(size: 16))
+                    .frame(width: 30, height: 30)
+                    .background(Theme.success.opacity(0.2), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("@\(cheer.sender.username)")
+                        .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
+                    Text(L(preset.title))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.ink.opacity(0.7))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color.tone(0.12), in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.success.opacity(0.55), lineWidth: 1))
+            .shadow(color: Theme.success.opacity(0.3), radius: 14, y: 6)
+            .padding(.horizontal, 24)
+            .padding(.top, 4)
+            .id(cheer.id)
+            .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.9, anchor: .top)))
+            .task(id: cheer.id) {
+                try? await Task.sleep(for: .seconds(3.2))
+                withAnimation(Motion.maybe(Motion.sheet, reduce: reduceMotion)) {
+                    if currentCheer?.id == cheer.id { currentCheer = nil }
+                }
+                popNextCheer()
+            }
+            .onTapGesture {
+                withAnimation(Motion.maybe(Motion.sheet, reduce: reduceMotion)) { currentCheer = nil }
+                popNextCheer()
             }
         }
     }

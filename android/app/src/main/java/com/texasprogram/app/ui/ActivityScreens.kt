@@ -35,11 +35,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -69,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.LeaderboardMetric
+import com.texasprogram.app.model.LiveCheerPreset
 import com.texasprogram.app.model.SocialActivityItem
 import com.texasprogram.app.model.SocialFormat
 import com.texasprogram.app.model.SocialLeaderboardEntry
@@ -168,6 +173,10 @@ fun LiveFriendsStrip(friends: List<SocialLiveFriend>, onOpen: (String) -> Unit) 
 @Composable
 private fun LiveCard(friend: SocialLiveFriend, onClick: () -> Unit) {
     val live = friend.live
+    val scope = rememberCoroutineScope()
+    val haptics = rememberHapticEngine()
+    var menuOpen by remember { mutableStateOf(false) }
+    var cheered by remember { mutableStateOf(false) }
     // Минуты с начала тренировки тикают сами.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -179,45 +188,98 @@ private fun LiveCard(friend: SocialLiveFriend, onClick: () -> Unit) {
     Column(
         Modifier
             .width(196.dp)
-            .pressable(onClick = onClick)
             .clip(RoundedCornerShape(18.dp))
             .background(Theme.tone(0xFF161617))
             .border(1.dp, Theme.success.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).border(2.dp, Theme.success, CircleShape), contentAlignment = Alignment.Center) {
-                Avatar(friend.user.avatar, friend.user.username, 33.dp)
+        Column(
+            Modifier.fillMaxWidth().pressable(onClick = onClick),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).border(2.dp, Theme.success, CircleShape), contentAlignment = Alignment.Center) {
+                    Avatar(friend.user.avatar, friend.user.username, 33.dp)
+                }
+                Spacer(Modifier.width(9.dp))
+                Column {
+                    Text("@${friend.user.username}", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        SocialFormat.duration(((now - live.startedAt.toLong()) / 1000).toInt().coerceAtLeast(0)),
+                        color = Theme.success,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
-            Spacer(Modifier.width(9.dp))
-            Column {
-                Text("@${friend.user.username}", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                live.exercise.ifEmpty { live.title },
+                color = Theme.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (live.total > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SetDots(live.done, live.total)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${live.done}/${live.total}", color = Theme.ink.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (live.title.isNotEmpty() && live.exercise.isNotEmpty()) {
+                Text(live.title, color = Theme.ink.copy(alpha = 0.45f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
+        Box(Modifier.fillMaxWidth()) {
+            val tint = if (cheered) Theme.success else Theme.accent
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(tint.copy(alpha = 0.14f))
+                    .pressable { if (!cheered) menuOpen = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    if (cheered) Icons.Filled.CheckCircle else Icons.Filled.Bolt,
+                    null,
+                    tint = tint,
+                    modifier = Modifier.size(13.dp)
+                )
                 Text(
-                    SocialFormat.duration(((now - live.startedAt.toLong()) / 1000).toInt().coerceAtLeast(0)),
-                    color = Theme.success,
+                    if (cheered) L("Отправлено") else L("Подбодрить"),
+                    color = tint,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
             }
-        }
-        Text(
-            live.exercise.ifEmpty { live.title },
-            color = Theme.ink,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (live.total > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SetDots(live.done, live.total)
-                Spacer(Modifier.width(8.dp))
-                Text("${live.done}/${live.total}", color = Theme.ink.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = Theme.tone(0xFF1F1F22)
+            ) {
+                LiveCheerPreset.entries.forEach { preset ->
+                    DropdownMenuItem(
+                        text = { Text("${preset.emoji} ${L(preset.title)}", color = Theme.ink, fontSize = 14.sp) },
+                        onClick = {
+                            menuOpen = false
+                            scope.launch {
+                                if (SocialService.sendCheer(friend.user.username, preset)) {
+                                    haptics.light()
+                                    cheered = true
+                                    delay(5_000)
+                                    cheered = false
+                                }
+                            }
+                        }
+                    )
+                }
             }
-        }
-        if (live.title.isNotEmpty() && live.exercise.isNotEmpty()) {
-            Text(live.title, color = Theme.ink.copy(alpha = 0.45f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

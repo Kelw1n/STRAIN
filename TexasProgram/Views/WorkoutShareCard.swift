@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Что попадает на карточку тренировки. Собирается из активной тренировки
 /// до «Дальше»: после завершения сессия очищается.
@@ -46,6 +47,25 @@ struct WorkoutShareSummary {
     }
 }
 
+/// Стиль карточки или прозрачного стикера для сторис.
+enum WorkoutSharePreset: String, CaseIterable, Identifiable, Sendable {
+    case classic
+    case sticker
+    case minimal
+    case record
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: "Карточка"
+        case .sticker: "Стикер PNG"
+        case .minimal: "Минимал"
+        case .record: "Рекорды"
+        }
+    }
+}
+
 /// Карточка тренировки 9:16 для сторис. Рисуется в 360×640 pt и выгружается
 /// в 1080×1920 — ровно размер сторис, ничего не обрежется.
 struct WorkoutShareCard: View {
@@ -54,17 +74,48 @@ struct WorkoutShareCard: View {
 
     let summary: WorkoutShareSummary
     var photo: UIImage?
+    var preset: WorkoutSharePreset = .classic
+
+    private var isSticker: Bool { preset == .sticker }
+
+    private var displayedLines: [WorkoutShareSummary.Line] {
+        switch preset {
+        case .classic:
+            Array(summary.lines.prefix(Self.maxLines))
+        case .sticker:
+            Array(summary.lines.prefix(3))
+        case .minimal:
+            []
+        case .record:
+            let records = summary.lines.filter(\.isRecord)
+            return records.isEmpty ? Array(summary.lines.prefix(3)) : Array(records.prefix(Self.maxLines))
+        }
+    }
+
+    private var hiddenLinesCount: Int {
+        switch preset {
+        case .classic: max(0, summary.lines.count - Self.maxLines)
+        default: 0
+        }
+    }
 
     var body: some View {
         ZStack {
-            background
+            if !isSticker {
+                background
+            }
 
-            VStack(alignment: .leading, spacing: 16) {
-                header
+            VStack(alignment: .leading, spacing: isSticker ? 14 : 16) {
+                if !isSticker {
+                    header
+                }
                 Spacer(minLength: 0)
+                if isSticker {
+                    header
+                }
 
                 Text(summary.title.uppercased())
-                    .font(.system(size: 26, weight: .black, design: Theme.fontDesign))
+                    .font(.system(size: preset == .minimal ? 30 : 26, weight: .black, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
@@ -83,9 +134,15 @@ struct WorkoutShareCard: View {
                 }
 
                 stats
-                exerciseList
+                if !displayedLines.isEmpty {
+                    exerciseList
+                }
+                if isSticker {
+                    Spacer(minLength: 0)
+                }
             }
             .padding(26)
+            .shadow(color: isSticker ? .black.opacity(0.68) : .clear, radius: isSticker ? 8 : 0, y: isSticker ? 2 : 0)
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .clipped()
@@ -154,8 +211,14 @@ struct WorkoutShareCard: View {
             stat("\(summary.sets)", RuPlural.word(summary.sets, "подход", "подхода", "подходов"))
         }
         .padding(.vertical, 14)
-        .background(Color.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.ink.opacity(0.1), lineWidth: 1))
+        .background(
+            isSticker ? Color.black.opacity(0.45) : Color.ink.opacity(0.08),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.ink.opacity(isSticker ? 0.22 : 0.1), lineWidth: 1)
+        )
     }
 
     private func stat(_ value: String, _ title: String) -> some View {
@@ -175,7 +238,7 @@ struct WorkoutShareCard: View {
 
     private var exerciseList: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(summary.lines.prefix(Self.maxLines)) { line in
+            ForEach(displayedLines) { line in
                 HStack(spacing: 10) {
                     ExerciseThumb(name: line.name, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
@@ -199,9 +262,8 @@ struct WorkoutShareCard: View {
                         .foregroundStyle(.ink.opacity(0.9))
                 }
             }
-            if summary.lines.count > Self.maxLines {
-                let rest = summary.lines.count - Self.maxLines
-                Text(L("и ещё \(RuPlural.exercises(rest))"))
+            if hiddenLinesCount > 0 {
+                Text(L("и ещё \(RuPlural.exercises(hiddenLinesCount))"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.ink.opacity(0.5))
             }
@@ -210,13 +272,31 @@ struct WorkoutShareCard: View {
 
     // MARK: Картинка
 
-    /// 1080×1920 PNG во временной папке: так лист «Поделиться» предлагает
-    /// и сторис, и «Сохранить изображение».
+    /// 1080×1920 PNG: для стикера сохраняет прозрачный альфа-канал.
     @MainActor
-    static func render(_ summary: WorkoutShareSummary, photo: UIImage?) -> UIImage? {
-        let renderer = ImageRenderer(content: WorkoutShareCard(summary: summary, photo: photo))
+    static func render(_ summary: WorkoutShareSummary, photo: UIImage?, preset: WorkoutSharePreset = .classic) -> UIImage? {
+        let renderer = ImageRenderer(content: WorkoutShareCard(summary: summary, photo: photo, preset: preset))
         renderer.scale = 3
-        renderer.isOpaque = true
+        renderer.isOpaque = (preset != .sticker)
         return renderer.uiImage
+    }
+
+    /// Файл PNG во временной папке: через него лист «Поделиться» не сбрасывает альфа-канал в JPEG.
+    @MainActor
+    static func renderPNGURL(_ summary: WorkoutShareSummary, photo: UIImage?, preset: WorkoutSharePreset = .classic) -> URL? {
+        guard let image = render(summary, photo: photo, preset: preset),
+              let data = image.pngData() else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("strain-workout-\(preset.rawValue).png")
+        try? data.write(to: url, options: .atomic)
+        return url
+    }
+
+    @MainActor
+    static func copyPNGToClipboard(_ summary: WorkoutShareSummary, photo: UIImage?, preset: WorkoutSharePreset = .classic) -> Bool {
+        guard let image = render(summary, photo: photo, preset: preset),
+              let data = image.pngData() else { return false }
+        UIPasteboard.general.setData(data, forPasteboardType: UTType.png.identifier)
+        return true
     }
 }
