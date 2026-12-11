@@ -197,9 +197,8 @@ struct LevelCard: View {
         .buttonStyle(.pressable)
         .zoomSource("level", in: levelZoom, cornerRadius: 22)
         .accessibilityLabel(L("Уровень \(level.level), \(level.title). \(ProgressionText.toNext(level))"))
-        .navigationScreen(isPresented: $showing) {
+        .zoomScreen(isPresented: $showing, sourceID: "level", in: levelZoom) {
             LevelSheet(profile: profile)
-                .zoomTransition(sourceID: "level", in: levelZoom)
         }
     }
 }

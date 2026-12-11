@@ -50,6 +50,20 @@ extension View {
             self
         }
     }
+
+    func zoomScreen<ID: Hashable, Destination: View>(
+        isPresented: Binding<Bool>,
+        sourceID: ID,
+        in namespace: Namespace.ID,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Destination
+    ) -> some View {
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) {
+            content()
+                .environment(\.isPushedScreen, false)
+                .zoomTransition(sourceID: sourceID, in: namespace)
+        }
+    }
 }
 
 private struct EdgeSwipeBack: ViewModifier {

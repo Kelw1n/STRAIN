@@ -22,6 +22,7 @@ struct WorkoutHubView: View {
     @State private var showingPlateCalculator = false
     @State private var recoveryWorkout: ScheduledWorkout? = nil
     @State private var showingResumeConfirm = false
+    @State private var pendingBenchSession: Int? = nil
 
     private var layout: [WorkoutHubCard] {
         var seen: Set<WorkoutHubCard> = []
@@ -78,19 +79,23 @@ struct WorkoutHubView: View {
                         }
                         let bentoCards = cards.filter { $0 != .todayPlan && $0 != .streak }
                         if !bentoCards.isEmpty {
-                            LazyVGrid(
-                                columns: [
-                                    GridItem(.flexible(), spacing: 10),
-                                    GridItem(.flexible(), spacing: 10)
-                                ],
-                                spacing: 10
-                            ) {
-                                ForEach(bentoCards) { card in
-                                    Button { open(card) } label: {
-                                        WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
+                            let rowIndices = Array(stride(from: 0, to: bentoCards.count, by: 2))
+                            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                                ForEach(rowIndices, id: \.self) { start in
+                                    GridRow {
+                                        ForEach(0..<2, id: \.self) { offset in
+                                            if start + offset < bentoCards.count {
+                                                let card = bentoCards[start + offset]
+                                                Button { open(card) } label: {
+                                                    WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
+                                                }
+                                                .buttonStyle(PressableStyle(scale: 0.985))
+                                                .zoomSource(card, in: hubZoom)
+                                            } else {
+                                                Color.clear.frame(maxWidth: .infinity)
+                                            }
+                                        }
                                     }
-                                    .buttonStyle(PressableStyle(scale: 0.985))
-                                    .zoomSource(card, in: hubZoom)
                                 }
                             }
                         }
@@ -165,40 +170,59 @@ struct WorkoutHubView: View {
                 }
             }
             .tint(.ink)
-            .navigationScreen(isPresented: $showingGoalSheet) {
+            .zoomScreen(isPresented: $showingGoalSheet, sourceID: WorkoutHubCard.goal, in: hubZoom) {
                 GoalSettingsSheet(profile: profile)
-                    .zoomTransition(sourceID: WorkoutHubCard.goal, in: hubZoom)
             }
-            .sheet(isPresented: $showingStreak) {
+            .zoomScreen(isPresented: $showingStreak, sourceID: WorkoutHubCard.streak, in: hubZoom) {
                 StreakCalendarSheet(profile: profile)
-                    .zoomTransition(sourceID: WorkoutHubCard.streak, in: hubZoom)
             }
-            .navigationScreen(isPresented: $showingToday, onDismiss: {
+            .zoomScreen(isPresented: $showingToday, sourceID: WorkoutHubCard.todayPlan, in: hubZoom, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
+                if let session = pendingBenchSession {
+                    pendingBenchSession = nil
+                    onOpenBench?(session)
+                }
             }) {
-                TodayView(profile: profile, onSettings: {}, onOpenBench: onOpenBench, onStartWorkout: onStartWorkout)
-                    .zoomTransition(sourceID: WorkoutHubCard.todayPlan, in: hubZoom)
+                TodayView(
+                    profile: profile,
+                    onSettings: {},
+                    onOpenBench: onOpenBench != nil ? { session in
+                        pendingBenchSession = session
+                        showingToday = false
+                    } : nil,
+                    onStartWorkout: { workout in
+                        showingToday = false
+                        onStartWorkout(workout)
+                    }
+                )
             }
-            .navigationScreen(isPresented: $showingTemplates, onDismiss: {
+            .zoomScreen(isPresented: $showingTemplates, sourceID: WorkoutHubCard.templates, in: hubZoom, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
             }) {
                 TemplatesView(profile: profile) { template in
                     WorkoutSessionManager.shared.startTemplate(template, profile: profile)
                 }
-                .zoomTransition(sourceID: WorkoutHubCard.templates, in: hubZoom)
             }
             .navigationScreen(isPresented: $showingCycleFinish) {
                 CycleFinishView(profile: profile)
             }
-            .navigationScreen(isPresented: $showingLibrary) {
+            .zoomScreen(isPresented: $showingLibrary, sourceID: WorkoutHubCard.exercises, in: hubZoom) {
                 ExerciseLibraryView(profile: profile)
-                    .zoomTransition(sourceID: WorkoutHubCard.exercises, in: hubZoom)
             }
-            .navigationScreen(isPresented: $showingProgramCatalog, onDismiss: {
+            .zoomScreen(isPresented: $showingProgramCatalog, sourceID: WorkoutHubCard.program, in: hubZoom, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()
+                if let session = pendingBenchSession {
+                    pendingBenchSession = nil
+                    onOpenBench?(session)
+                }
             }) {
-                PlanView(profile: profile, onOpenBench: onOpenBench)
-                    .zoomTransition(sourceID: WorkoutHubCard.program, in: hubZoom)
+                PlanView(
+                    profile: profile,
+                    onOpenBench: onOpenBench != nil ? { session in
+                        pendingBenchSession = session
+                        showingProgramCatalog = false
+                    } : nil
+                )
             }
             .sheet(isPresented: $showingPlateCalculator) {
                 PlateCalculatorSheet(initialWeight: 60)

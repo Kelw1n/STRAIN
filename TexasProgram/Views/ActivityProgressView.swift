@@ -139,13 +139,11 @@ struct ActivityProgressView: View {
             .navigationScreen(item: $editingWorkoutDate) { workout in
                 WorkoutDateEditSheet(record: workout) { profile.correctWorkoutDate(workout, to: $0) }
             }
-            .navigationScreen(isPresented: $showingWeightSheet) {
+            .zoomScreen(isPresented: $showingWeightSheet, sourceID: "weight", in: progressZoom) {
                 BodyWeightScreen(profile: profile)
-                    .zoomTransition(sourceID: "weight", in: progressZoom)
             }
-            .navigationScreen(isPresented: $showingMuscleSheet) {
+            .zoomScreen(isPresented: $showingMuscleSheet, sourceID: "muscles", in: progressZoom) {
                 MuscleGroupsDetailSheet(profile: profile)
-                    .zoomTransition(sourceID: "muscles", in: progressZoom)
             }
             .confirmationDialog(
                 L("Возвращение к тренировкам"),

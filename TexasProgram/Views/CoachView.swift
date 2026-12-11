@@ -101,7 +101,7 @@ struct CoachEntryCard: View {
                 .zoomSource("coach", in: coachZoom, cornerRadius: 22)
             }
         }
-        .sheet(item: $opened, onDismiss: refreshReview) { launch in
+        .fullScreenCover(item: $opened, onDismiss: refreshReview) { launch in
             CoachView(profile: profile, startReview: launch.review)
                 .zoomTransition(sourceID: "coach", in: coachZoom)
         }

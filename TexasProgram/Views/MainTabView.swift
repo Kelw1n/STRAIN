@@ -386,6 +386,8 @@ struct MainTabView: View {
 // MARK: - Сегодня
 
 struct TodayView: View {
+    @Environment(\.isPushedScreen) private var isPushed
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(RestTimer.self) private var restTimer
     @Bindable var profile: ProgramProfile
@@ -432,6 +434,7 @@ struct TodayView: View {
                         if let onStartWorkout {
                             Button {
                                 UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                                if !isPushed { dismiss() }
                                 onStartWorkout(focus)
                             } label: {
                                 HStack(spacing: 8) {
@@ -481,6 +484,14 @@ struct TodayView: View {
             .scrollIndicators(.hidden)
             .screenBackground()
             .navigationTitle(L("Сегодня"))
+            .toolbar {
+                if !isPushed {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(L("Готово")) { dismiss() }
+                            .fontWeight(.bold)
+                    }
+                }
+            }
             .navigationScreen(isPresented: $showingCycleFinish) { CycleFinishView(profile: profile) }
             .edgeBackSheet(item: $customizing) { workout in
                 DayCustomizeView(profile: profile, week: workout.week, day: workout.day)
@@ -838,6 +849,8 @@ struct BenchTeaser: View {
 // MARK: - План
 
 struct PlanView: View {
+    @Environment(\.isPushedScreen) private var isPushed
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var profile: ProgramProfile
     var onOpenBench: ((Int) -> Void)?
@@ -920,6 +933,14 @@ struct PlanView: View {
             .scrollIndicators(.hidden)
             .screenBackground()
             .navigationTitle(L("План"))
+            .toolbar {
+                if !isPushed {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(L("Готово")) { dismiss() }
+                            .fontWeight(.bold)
+                    }
+                }
+            }
             .edgeBackSheet(isPresented: $switchingProgram) {
                 ProgramOnboardingView(
                     canCancel: true,

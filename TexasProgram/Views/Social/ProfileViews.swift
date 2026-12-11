@@ -499,13 +499,11 @@ struct ProfileContent<Action: View>: View {
                        positions: movedBadges ?? serverBadgePositions, onMove: user.isMe ? moveBadge : nil, onAvatarTap: openAvatar)
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
             .fullScreenCover(isPresented: $viewingMotion) { MotionAvatarViewer(poster: user.avatar, motion: user.avatarMotion, username: user.username) }
-            .navigationScreen(isPresented: $showingLevel) {
+            .zoomScreen(isPresented: $showingLevel, sourceID: "level", in: profileZoom) {
                 if localLevel != nil, let levelProfile {
                     LevelSheet(profile: levelProfile)
-                        .zoomTransition(sourceID: "level", in: profileZoom)
                 } else {
                     UserLevelSheet(user: user, myLevel: SocialService.shared.me?.level)
-                        .zoomTransition(sourceID: "level", in: profileZoom)
                 }
             }
     }
@@ -549,9 +547,8 @@ struct ProfileContent<Action: View>: View {
                 showingRecords = true
             }
             .zoomSource("records", in: profileZoom, cornerRadius: 20)
-            .navigationScreen(isPresented: $showingRecords) {
+            .zoomScreen(isPresented: $showingRecords, sourceID: "records", in: profileZoom) {
                 RecordsSheet(username: user.username, records: shown, bodyWeight: user.weightKg, profile: levelProfile)
-                    .zoomTransition(sourceID: "records", in: profileZoom)
             }
         }
     }

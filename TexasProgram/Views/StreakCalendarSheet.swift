@@ -4,6 +4,7 @@ import UIKit
 /// Календарь серии, как у REBRN: месяц со стрелками, серия в неделях,
 /// тренировки в ней и все дни месяца. Открывается по нажатию на «Серию активностей».
 struct StreakCalendarSheet: View {
+    @Environment(\.dismiss) private var dismiss
     @Bindable var profile: ProgramProfile
     @State private var month: Date = Date()
 
@@ -17,7 +18,8 @@ struct StreakCalendarSheet: View {
         let trainingWeekdays = Set(profile.weekdays)
         let isCurrentMonth = calendar.isDate(month, equalTo: today, toGranularity: .month)
 
-        ScrollView {
+        ScreenNavigationStack {
+            ScrollView {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
                 Text(Self.monthTitle(month, calendar: calendar))
@@ -95,16 +97,17 @@ struct StreakCalendarSheet: View {
         .padding(.top, 28)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(Color.canvas.ignoresSafeArea())
+            .navigationTitle(L("Серия активности"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L("Готово")) { dismiss() }
+                        .fontWeight(.bold)
+                }
+            }
         }
-        .background(Color.tone(0.07).ignoresSafeArea())
-        .navigationTitle(L("Серия активности"))
-        .navigationBarTitleDisplayMode(.inline)
-        .presentationDetents([.fraction(0.82), .large])
-        .presentationDragIndicator(.visible)
-        // The calendar already draws its background. A separate system material
-        // can stay in place while the calendar slides out horizontally.
-        .presentationBackground(.clear)
-        .presentationCornerRadius(32)
     }
 
     private func stat(_ title: String, _ value: String) -> some View {
