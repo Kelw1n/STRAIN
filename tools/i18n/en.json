@@ -2921,5 +2921,20 @@
   "Неделя разгрузки: снизь рабочий вес до {} кг.": "Deload week: reduce the working weight to {} kg.",
   "Неделя разгрузки: снизь рабочий вес до {}.": "Deload week: reduce the working weight to {}.",
   "Облачная копия изменилась на другом устройстве. Восстанови её или подтверди замену в настройках.": "The cloud backup has changed on another device. Restore it or confirm replacing it in Settings.",
-  "Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона.": "Automatic backups are paused: there is a different copy in the cloud. Restore it or confirm replacing it with data from this phone."
+  "Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона.": "Automatic backups are paused: there is a different copy in the cloud. Restore it or confirm replacing it with data from this phone.",
+  "Срок подписи": "Signing expiry",
+  "Пора продлить подпись": "Time to renew signing",
+  "Срок подписи истёк": "Signing has expired",
+  "Меньше минуты": "Less than a minute",
+  "Срок подписи недоступен": "Signing expiry unavailable",
+  "Подпись приложения": "App signing",
+  "Действует до": "Valid until",
+  "Как продлить подпись": "How to renew signing",
+  "Этот способ установки не передал дату окончания подписи. Проверь срок в своём установщике.": "This installation method did not provide a signing expiry date. Check it in your installer.",
+  "Срок взят из подписи этой установки. После переподписания он обновится при открытии STRAIN.": "The expiry comes from this installation’s signing profile. After re-signing, it updates when you open STRAIN.",
+  "1. Открой установщик, через который ставил STRAIN: например, SideStore, AltStore, Sideloadly или iloader.": "1. Open the installer you used for STRAIN, such as SideStore, AltStore, Sideloadly or iloader.",
+  "2. Продли подпись установленного STRAIN через этот установщик.": "2. Renew the signing of your installed STRAIN app using that installer.",
+  "3. Снова открой STRAIN — дата обновится автоматически.": "3. Open STRAIN again — the date updates automatically.",
+  "Проверка обновлений STRAIN ищет новые версии приложения. Для продления срока подписи нужен установщик.": "STRAIN’s update check finds new app versions. To renew signing, use your installer.",
+  "Дата показывает окончание профиля подписи. Apple может отозвать сертификат раньше этой даты.": "The date shows when the signing profile expires. Apple may revoke the certificate before that date."
 }
