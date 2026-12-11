@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -354,6 +355,8 @@ private fun WeightChart(
     val guideColor = Theme.textSecondary.copy(alpha = 0.55f)
     val minDay = series.first().epochDay
     val maxDay = series.last().epochDay
+    val currentScrubbed by rememberUpdatedState(scrubbedIndex)
+    val currentOnScrubChange by rememberUpdatedState(onScrubIndexChange)
 
     fun nearestIndex(touchX: Float, width: Float, pad: Float): Int? {
         if (series.isEmpty()) return null
@@ -376,20 +379,20 @@ private fun WeightChart(
             .pointerInput(series) {
                 detectTapGestures { offset ->
                     val next = nearestIndex(offset.x, size.width.toFloat(), 6.dp.toPx())
-                    onScrubIndexChange(if (next == scrubbedIndex) null else next)
+                    currentOnScrubChange(if (next == currentScrubbed) null else next)
                 }
             }
             .pointerInput(series) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        onScrubIndexChange(nearestIndex(offset.x, size.width.toFloat(), 6.dp.toPx()))
+                        currentOnScrubChange(nearestIndex(offset.x, size.width.toFloat(), 6.dp.toPx()))
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        onScrubIndexChange(nearestIndex(change.position.x, size.width.toFloat(), 6.dp.toPx()))
+                        currentOnScrubChange(nearestIndex(change.position.x, size.width.toFloat(), 6.dp.toPx()))
                     },
-                    onDragEnd = { onScrubIndexChange(null) },
-                    onDragCancel = { onScrubIndexChange(null) }
+                    onDragEnd = { currentOnScrubChange(null) },
+                    onDragCancel = { currentOnScrubChange(null) }
                 )
             }
     ) {

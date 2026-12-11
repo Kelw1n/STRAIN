@@ -260,6 +260,8 @@ struct AccessoryHint: Equatable, Sendable {
     let text: String
     /// Застой: три тренировки на одном весе без роста — предлагаем сбросить.
     var isDeload: Bool = false
+    /// Кнопка «Не сбрасывать» показывается только при застое, а не на плановой разгрузке.
+    var canDismissStall: Bool = false
 }
 
 struct WorkoutDayPlan: Identifiable, Equatable, Hashable, Codable, Sendable {
@@ -1602,7 +1604,8 @@ final class ProgramProfile {
                 weight: deload,
                 isStepUp: false,
                 text: "Три тренировки подряд на \(WeightFormat.kilogramsPrecise(working)) без роста. Сбрось до \(WeightFormat.kilogramsPrecise(deload)) и набери \(top) заново — так вес снова пойдёт вверх.",
-                isDeload: true
+                isDeload: true,
+                canDismissStall: true
             )
         }
 

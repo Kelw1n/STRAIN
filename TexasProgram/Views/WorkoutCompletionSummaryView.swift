@@ -5,6 +5,7 @@ import PhotosUI
 struct WorkoutCompletionSummaryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @Bindable var profile: ProgramProfile
     let workout: ScheduledWorkout
 
@@ -257,7 +258,7 @@ struct WorkoutCompletionSummaryView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(prSets.isEmpty ? Color.clear : Theme.accent.opacity(0.30), lineWidth: 1)

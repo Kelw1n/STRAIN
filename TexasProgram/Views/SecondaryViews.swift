@@ -701,7 +701,7 @@ struct SettingsView: View {
     private func restoreCloudBackup() {
         guard !cloudBusy else { return }
         guard let account = SocialService.shared.token else { return }
-        SocialService.shared.invalidateCloudBackupBase()
+        SocialService.shared.cancelAutoBackup()
         cloudBusy = true
         Task {
             defer { cloudBusy = false }
@@ -716,12 +716,16 @@ struct SettingsView: View {
                     backupMessage = "В облачной копии нет профилей"
                     return
                 }
+                let existingIDs = Set(profiles.map(\.profileID))
                 let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
+                let affectedIDs = existingIDs.union(archive.profiles.compactMap { UUID(uuidString: $0.id) })
+                for id in affectedIDs { WorkoutSessionManager.shared.forgetProfile(id) }
                 NutritionStore.shared.reload()
                 SocialService.shared.didRestoreCloudBackup(payload, account: account)
-                WorkoutSessionManager.shared.forgetProfile(profile.profileID)
-                ReminderScheduler.reschedule(for: profile)
-                WidgetBridge.publish(profile)
+                let freshProfiles = (try? modelContext.fetch(FetchDescriptor<ProgramProfile>())) ?? profiles
+                let targetProfile = UUID(uuidString: first.id).flatMap { id in freshProfiles.first { $0.profileID == id } } ?? profile
+                ReminderScheduler.reschedule(for: targetProfile)
+                WidgetBridge.publish(targetProfile)
                 backupMessage = "Из облака восстановлено профилей: \(count). Открыт «\(first.name)»."
                 if let id = UUID(uuidString: first.id), id != profile.profileID {
                     closeThen { activeProfileID = id.uuidString }
@@ -763,12 +767,16 @@ struct SettingsView: View {
                 backupMessage = "В файле нет профилей"
                 return
             }
+            let existingIDs = Set(profiles.map(\.profileID))
             let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
+            let affectedIDs = existingIDs.union(archive.profiles.compactMap { UUID(uuidString: $0.id) })
+            for id in affectedIDs { WorkoutSessionManager.shared.forgetProfile(id) }
             NutritionStore.shared.reload()
             SocialService.shared.adoptBackupToken(archive.socialToken)
-            WorkoutSessionManager.shared.forgetProfile(profile.profileID)
-            ReminderScheduler.reschedule(for: profile)
-            WidgetBridge.publish(profile)
+            let freshProfiles = (try? modelContext.fetch(FetchDescriptor<ProgramProfile>())) ?? profiles
+            let targetProfile = UUID(uuidString: first.id).flatMap { id in freshProfiles.first { $0.profileID == id } } ?? profile
+            ReminderScheduler.reschedule(for: targetProfile)
+            WidgetBridge.publish(targetProfile)
             // Сразу открываем восстановленный профиль: иначе после переустановки
             // на экране остаётся новый пустой, и кажется, что копия не применилась.
             backupMessage = "Восстановлено профилей: \(count). Открыт «\(first.name)»."

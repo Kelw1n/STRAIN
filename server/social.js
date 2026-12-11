@@ -1109,8 +1109,17 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     }));
 
     router.get('/voices/:id', wrap(async (req, res) => {
+        const me = await requireViewer(req);
         if (!/^[a-f0-9]{24}$/.test(req.params.id)) throw new HttpError(404, 'Нет такого голосового');
-        const rows = await q('SELECT mime, data FROM voices WHERE id = $1', [req.params.id]);
+        const rows = await q(
+            `SELECT v.mime, v.data FROM voices v
+             WHERE v.id = $1
+               AND (v.owner = $2 OR EXISTS (
+                   SELECT 1 FROM messages m
+                   WHERE m.voice = v.id AND (m.sender = $2 OR m.recipient = $2) AND m.deleted_at IS NULL
+               ))`,
+            [req.params.id, me.id]
+        );
         if (!rows[0]) throw new HttpError(404, 'Нет такого голосового');
         sendMedia(res, rows[0]);
     }));

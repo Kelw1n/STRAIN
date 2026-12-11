@@ -408,8 +408,16 @@ final class WorkoutSessionManager {
         forgetForTesting()
         showingSummary = false
         showingZeroSetsAlert = false
+        showingNoteSheet = false
         showingReplaceConfirm = false
+        customRestTargetExerciseIndex = nil
+        artTarget = nil
+        swapTarget = nil
+        lastRecord = nil
         pendingWorkout = nil
+        noteText = ""
+        swapUndo = ProgramProfile.SwapUndo()
+        templateRows = [:]
     }
 
     func minimize() {
@@ -491,8 +499,16 @@ final class WorkoutSessionManager {
         profileID = nil
         swapUndo = ProgramProfile.SwapUndo()
         swapTarget = nil
+        artTarget = nil
+        customRestTargetExerciseIndex = nil
         showingZeroSetsAlert = false
+        showingSummary = false
+        showingNoteSheet = false
+        showingReplaceConfirm = false
+        pendingWorkout = nil
         lastRecord = nil
+        noteText = ""
+        templateRows = [:]
         activeWorkout = nil
         isPresented = false
         exercises = []

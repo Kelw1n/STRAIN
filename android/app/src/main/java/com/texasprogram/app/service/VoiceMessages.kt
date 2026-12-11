@@ -320,6 +320,7 @@ object VoicePlayer {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
+            SocialService.token?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
         try {
             if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")

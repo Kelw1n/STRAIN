@@ -47,6 +47,7 @@ struct ActiveWorkoutSessionView: View {
     @State private var editingNumbers = false
     @State private var numberNavigation = WorkoutNumberNavigation()
     @State private var plateTarget: FocusedPlateTarget?
+    @State private var collapsedExerciseIDs: Set<String> = []
 
     private var focusedField: FocusedWorkoutField? {
         guard let active = numberNavigation.active else { return nil }
@@ -71,9 +72,11 @@ struct ActiveWorkoutSessionView: View {
     }
 
     private var numberFieldIDs: [String] {
-        sessionManager.exercises.flatMap { exercise in
-            exercise.sets.flatMap { ["\($0.id)-weight", "\($0.id)-reps"] }
-        }
+        sessionManager.exercises
+            .filter { !collapsedExerciseIDs.contains($0.id) }
+            .flatMap { exercise in
+                exercise.sets.flatMap { ["\($0.id)-weight", "\($0.id)-reps"] }
+            }
     }
 
     /// Своя тренировка вне программы — в неё можно добавлять упражнения по ходу.
@@ -236,7 +239,14 @@ struct ActiveWorkoutSessionView: View {
                     profile: profile,
                     compact: reorder.isActive,
                     lifted: dragged,
-                    reorder: reorder
+                    reorder: reorder,
+                    isCollapsed: Binding(
+                        get: { collapsedExerciseIDs.contains(exercise.id) },
+                        set: { collapsed in
+                            if collapsed { collapsedExerciseIDs.insert(exercise.id) }
+                            else { collapsedExerciseIDs.remove(exercise.id) }
+                        }
+                    )
                 )
                 .id(exercise.id)
                 .offset(y: reorder.offset(for: exercise.id, index: index))
@@ -651,6 +661,7 @@ private struct ExerciseSessionCard: View {
     let compact: Bool
     let lifted: Bool
     let reorder: ExerciseReorder
+    @Binding var isCollapsed: Bool
 
     @Environment(WorkoutNumberNavigation.self) private var numberNavigation
     @GestureState private var holding = false
@@ -664,7 +675,6 @@ private struct ExerciseSessionCard: View {
     @State private var warmUpSaveFailed = false
     @State private var justAdded: UUID?
     @State private var showsDeleteHint = false
-    @State private var autoCollapsed = false
     @State private var prFlash = false
     @AppStorage("hint.deleteSet") private var deleteHintsShown = 0
 
@@ -674,7 +684,7 @@ private struct ExerciseSessionCard: View {
     private var doneCount: Int { exercise.sets.filter(\.isDone).count }
     private var recordCount: Int { exercise.sets.filter { $0.isDone && $0.isRecord }.count }
     private var allSetsDone: Bool { !exercise.sets.isEmpty && doneCount == exercise.sets.count }
-    private var isDoneCollapsed: Bool { !compact && allSetsDone && autoCollapsed }
+    private var isDoneCollapsed: Bool { !compact && allSetsDone && isCollapsed }
     private var bestSetSummary: String {
         let done = exercise.sets.filter(\.isDone)
         let best = done.max { lhs, rhs in
@@ -772,7 +782,7 @@ private struct ExerciseSessionCard: View {
             }
         }
         .onAppear {
-            if allSetsDone { autoCollapsed = true }
+            if allSetsDone { isCollapsed = true }
         }
         .task(id: allSetsDone) {
             if allSetsDone {
@@ -783,9 +793,9 @@ private struct ExerciseSessionCard: View {
                    exercise.sets.contains(where: { $0.id == uuid }) {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
-                withAnimation(Motion.card) { autoCollapsed = true }
+                withAnimation(Motion.card) { isCollapsed = true }
             } else {
-                withAnimation(Motion.card) { autoCollapsed = false }
+                withAnimation(Motion.card) { isCollapsed = false }
             }
         }
         .onChange(of: recordCount) { oldCount, newCount in
@@ -832,7 +842,7 @@ private struct ExerciseSessionCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            withAnimation(Motion.card) { autoCollapsed = false }
+            withAnimation(Motion.card) { isCollapsed = false }
         }
         .reorderHold(fallback: reorderGesture) {
             if !reorder.isActive { reorder.begin(id: exercise.id, index: index) }
@@ -842,7 +852,7 @@ private struct ExerciseSessionCard: View {
             reorder.end()
         }
         .accessibilityAction(named: L("Развернуть")) {
-            withAnimation(Motion.card) { autoCollapsed = false }
+            withAnimation(Motion.card) { isCollapsed = false }
         }
         .accessibilityHint(L("Нажмите, чтобы развернуть упражнение, или удерживайте, чтобы переставить"))
     }
@@ -928,7 +938,7 @@ private struct ExerciseSessionCard: View {
                 HStack(spacing: 4) {
                     if allSetsDone {
                         Button {
-                            withAnimation(Motion.card) { autoCollapsed = true }
+                            withAnimation(Motion.card) { isCollapsed = true }
                         } label: {
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 13, weight: .bold))

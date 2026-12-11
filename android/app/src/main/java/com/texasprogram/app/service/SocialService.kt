@@ -593,6 +593,11 @@ object SocialService {
     var cloudBackupNeedsReview by mutableStateOf(false)
         private set
 
+    fun cancelAutoBackup() {
+        autoBackupJob?.cancel()
+        autoBackupJob = null
+    }
+
     fun invalidateCloudBackupBase() {
         cloudBackupGeneration++
         autoBackupJob?.cancel()
@@ -653,7 +658,7 @@ object SocialService {
     fun maybeAutoBackup(context: Context, profiles: List<ProgramProfile>, activeProfileId: String?) {
         if (!initialized) init(context)
         val account = token ?: return
-        if (!autoCloudBackupEnabled || profiles.isEmpty() || isPreviewBuild) return
+        if (!autoCloudBackupEnabled || cloudBackupNeedsReview || profiles.isEmpty() || isPreviewBuild) return
         if (profiles.none { it.setLog.isNotEmpty() || it.completionLog.isNotEmpty() }) return
         if (autoBackupJob?.isActive == true) return
         val nowMs = System.currentTimeMillis()

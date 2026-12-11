@@ -1058,7 +1058,7 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
                 TextButton(onClick = {
                     confirmRestore = false
                     val account = SocialService.token ?: return@TextButton
-                    SocialService.invalidateCloudBackupBase()
+                    SocialService.cancelAutoBackup()
                     busy = true
                     status = null
                     isError = false

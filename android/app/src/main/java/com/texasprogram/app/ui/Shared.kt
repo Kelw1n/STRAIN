@@ -219,12 +219,12 @@ fun ExerciseCard(
                 Spacer(Modifier.width(6.dp))
                 Text(hint.text, color = Theme.textSecondary, fontSize = 11.sp)
             }
-            if (hint.weight != null && (onSelectStep != null || (hint.isDeload && onKeepWeight != null))) {
+            if (hint.weight != null && (onSelectStep != null || (hint.canDismissStall && onKeepWeight != null))) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (step != null && onSelectStep != null) {
                         WeightStepChip(step, onSelectStep)
                     }
-                    if (hint.isDeload && onKeepWeight != null) {
+                    if (hint.canDismissStall && onKeepWeight != null) {
                         Text(
                             "Не сбрасывать",
                             color = Theme.textSecondary,

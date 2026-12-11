@@ -235,7 +235,11 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
         } else {
             guard let url = SocialService.shared.voiceURL(voice.id) else { return }
             do {
-                let (body, response) = try await URLSession.shared.data(from: url)
+                var request = URLRequest(url: url)
+                if let token = SocialService.shared.token {
+                    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                }
+                let (body, response) = try await URLSession.shared.data(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
                 guard generation == playbackGeneration, !Task.isCancelled else { return }
                 cache.totalCostLimit = 12 * 1024 * 1024

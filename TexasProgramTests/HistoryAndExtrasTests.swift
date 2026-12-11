@@ -193,6 +193,7 @@ final class HistoryAndExtrasTests: XCTestCase {
         let hint = try XCTUnwrap(profile.accessoryHint(for: exercise, week: week + 1, day: day))
         XCTAssertEqual(hint.weight, 40)
         XCTAssertTrue(hint.isDeload)
+        XCTAssertFalse(hint.canDismissStall)
         XCTAssertFalse(hint.isStepUp)
         XCTAssertEqual(profile.setLog, history)
         profile.recordSet(week: week + 1, day: day, exercise: exercise, index: 0, reps: top, weight: 40)

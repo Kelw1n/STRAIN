@@ -525,7 +525,20 @@ object WorkoutSessionManager {
         isPresented = false
         showingSummary = false
         showingZeroSetsAlert = false
+        showingNoteSheet = false
+        customRestTargetExerciseIndex = null
+        artTarget = null
+        swapTarget = null
         pendingWorkout = null
+        lastRecord = null
+        noteText = ""
+        publishToFeed = true
+        recipients = emptySet()
+        templateRows = emptyMap()
+        swapUndo = SwapUndo()
+        snapshotProgress = emptyMap()
+        snapshotLog = emptyMap()
+        startMillis = 0L
         this.profileId = null
         exercises.clear()
     }
@@ -594,12 +607,21 @@ object WorkoutSessionManager {
         isPresented = false
         showingZeroSetsAlert = false
         showingSummary = false
+        showingNoteSheet = false
+        customRestTargetExerciseIndex = null
+        artTarget = null
+        pendingWorkout = null
         lastRecord = null
+        noteText = ""
+        publishToFeed = true
+        recipients = emptySet()
+        templateRows = emptyMap()
         profileId = null
         snapshotProgress = emptyMap()
         snapshotLog = emptyMap()
         swapUndo = SwapUndo()
         swapTarget = null
+        startMillis = 0L
         exercises.clear()
     }
 

@@ -145,6 +145,7 @@ class WeightStepTest {
         val (profile, at) = stalled()
         val hint = profile.accessoryHint(at.exercise, at.week, at.day)!!
         assertTrue(hint.isDeload)
+        assertTrue(hint.canDismissStall)
         assertEquals(45.0, hint.weight!!, 0.001)
     }
 

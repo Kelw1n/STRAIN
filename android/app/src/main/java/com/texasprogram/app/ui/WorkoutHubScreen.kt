@@ -9,9 +9,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -311,7 +313,7 @@ fun WorkoutHubScreen(
             val bentoRows = layout.filter { it != WorkoutHubCard.TODAY_PLAN && it != WorkoutHubCard.STREAK }.chunked(2)
             items(bentoRows, key = { row -> row.joinToString("-") { it.key } }) { pair ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     pair.forEach { card ->
@@ -320,7 +322,7 @@ fun WorkoutHubScreen(
                             profile = profile,
                             today = today,
                             focusWeek = focus?.week,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                             onClick = { openCard(card) }
                         )
                     }

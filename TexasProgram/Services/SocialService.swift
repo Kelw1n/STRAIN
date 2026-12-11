@@ -591,6 +591,11 @@ final class SocialService {
         UserDefaults.standard.string(forKey: "social_cloud_backup_revision")
     }
 
+    func cancelAutoBackup() {
+        autoBackupTask?.cancel()
+        autoBackupTask = nil
+    }
+
     func invalidateCloudBackupBase() {
         cloudBackupGeneration += 1
         autoBackupTask?.cancel()
@@ -652,7 +657,7 @@ final class SocialService {
     }
 
     func maybeAutoBackup(profiles: [ProgramProfile], activeProfileID: UUID?) {
-        guard isSignedIn, !Self.isPreviewBuild, autoCloudBackupEnabled, autoBackupTask == nil, !profiles.isEmpty else { return }
+        guard isSignedIn, !Self.isPreviewBuild, autoCloudBackupEnabled, !cloudBackupNeedsReview, autoBackupTask == nil, !profiles.isEmpty else { return }
         guard profiles.contains(where: { !$0.setLog.isEmpty || !$0.completionLog.isEmpty }) else { return }
         let nowMs = Date().timeIntervalSince1970 * 1000
         guard nowMs - lastCloudBackupAt > 24 * 60 * 60 * 1000 else { return }

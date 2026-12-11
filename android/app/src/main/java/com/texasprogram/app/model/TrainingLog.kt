@@ -95,7 +95,9 @@ data class AccessoryHint(
     val isStepUp: Boolean,
     val text: String,
     /// Застой: три тренировки на одном весе без роста — предлагаем сбросить.
-    val isDeload: Boolean = false
+    val isDeload: Boolean = false,
+    /// Кнопка «Не сбрасывать» показывается только при застое, а не на плановой разгрузке.
+    val canDismissStall: Boolean = false
 ) {
     companion object {
         /// Шаг прибавки. Два блина по 1,25 — самая мелкая пара, которая есть

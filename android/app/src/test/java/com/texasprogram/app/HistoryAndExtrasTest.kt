@@ -33,6 +33,7 @@ class HistoryAndExtrasTest {
         val hint = requireNotNull(profile.accessoryHint(exercise, week + 1, day))
         assertEquals(40.0, hint.weight!!, 0.001)
         assertTrue(hint.isDeload)
+        assertFalse(hint.canDismissStall)
         assertFalse(hint.isStepUp)
         assertEquals(history, profile.setLog)
         profile = profile.recordSet(week + 1, day, exercise, 0, top, 40.0)

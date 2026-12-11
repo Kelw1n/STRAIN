@@ -1393,12 +1393,12 @@ struct ExerciseCard: View {
                     Spacer(minLength: 0)
                 }
 
-                if hint.weight != nil, (onSelectStep != nil || (hint.isDeload && onKeepWeight != nil)) {
+                if hint.weight != nil, (onSelectStep != nil || (hint.canDismissStall && onKeepWeight != nil)) {
                     HStack(spacing: 8) {
                         if let step, let onSelectStep {
                             WeightStepMenu(step: step, onSelect: onSelectStep)
                         }
-                        if hint.isDeload, let onKeepWeight {
+                        if hint.canDismissStall, let onKeepWeight {
                             Button(action: onKeepWeight) {
                                 Text(L("Не сбрасывать"))
                                     .font(.caption2.weight(.semibold))

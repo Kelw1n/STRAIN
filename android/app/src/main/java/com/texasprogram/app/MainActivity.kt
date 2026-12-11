@@ -244,29 +244,43 @@ class MainActivity : ComponentActivity() {
 /// Восстановление из файла копии. Общее для первого экрана и настроек:
 /// после переустановки копию можно поднять сразу, не создавая пустой профиль.
 @Composable
-private fun rememberBackupImport(store: AppStore, onResult: (String) -> Unit) =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+private fun rememberBackupImport(store: AppStore, onResult: (String) -> Unit): androidx.activity.result.ActivityResultLauncher<Array<String>> {
+    val scope = rememberCoroutineScope()
+    return rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val context = store.context
-        onResult(
-            try {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                val archive = BackupService.matchExistingProfiles(BackupService.parse(text.orEmpty()), store.profiles)
-                val restored = archive.profiles.map { BackupService.profile(it) }
+        scope.launch {
+            val result = try {
+                val existingSnapshot = store.profiles
+                val parsed = withContext(Dispatchers.IO) {
+                    val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    withContext(Dispatchers.Default) {
+                        val archive = BackupService.matchExistingProfiles(BackupService.parse(text.orEmpty()), existingSnapshot)
+                        archive to archive.profiles.map { BackupService.profile(it) }
+                    }
+                }
+                val (archive, restored) = parsed
                 if (restored.isEmpty()) {
                     "В файле нет профилей"
                 } else {
+                    (existingSnapshot.map { it.id } + restored.map { it.id }).distinct()
+                        .forEach(com.texasprogram.app.service.WorkoutSessionManager::forgetProfile)
                     store.restoreAll(restored)
-                    BackupService.restoreNutrition(archive, NutritionStore.directory(context))
+                    store.active?.let { ReminderScheduler.reschedule(context, it) }
+                    withContext(Dispatchers.IO) {
+                        BackupService.restoreNutrition(archive, NutritionStore.directory(context))
+                    }
                     NutritionStore.get(context).reload()
                     SocialService.adoptBackupToken(archive.socialToken)
                     "Восстановлено профилей: ${restored.size}. Открыт «${restored.first().name}»."
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 "Файл не читается как копия STRAIN"
             }
-        )
+            onResult(result)
+        }
     }
+}
 
 @Composable
 private fun AppRoot(store: AppStore, timer: RestTimer) {

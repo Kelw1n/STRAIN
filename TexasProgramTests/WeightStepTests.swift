@@ -141,6 +141,7 @@ final class WeightStepTests: XCTestCase {
         let (exercise, week, day) = try stall(profile)
         let hint = try XCTUnwrap(profile.accessoryHint(for: exercise, week: week, day: day))
         XCTAssertTrue(hint.isDeload)
+        XCTAssertTrue(hint.canDismissStall)
         XCTAssertEqual(hint.weight, 45)
     }
 

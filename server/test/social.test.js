@@ -308,14 +308,18 @@ test('лента, профили, подписки, фото и коммента
         const spoken = await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { voice: voice.id } });
         assert.equal(spoken.status, 201);
         assert.deepEqual(spoken.data.voice, { id: voice.id, durationMs: 4200, waveform: '0f3a' });
-        const back = await call('GET', `/voices/${voice.id}`);
+        assert.equal((await call('GET', `/voices/${voice.id}`)).status, 401, 'без авторизации голосовое недоступно');
+        const outsider = (await call('POST', '/register', { body: { username: 'eavesdropper' } })).data;
+        assert.equal((await call('GET', `/voices/${voice.id}`, { token: outsider.token })).status, 404, 'постороннему голосовое недоступно');
+        const back = await call('GET', `/voices/${voice.id}`, { token: friend.token });
+        assert.equal(back.status, 200);
         assert.equal(back.headers.get('content-type'), 'audio/mp4');
         assert.ok(Buffer.compare(back.data, sound) === 0, 'звук приходит как был');
         const answer = await call('POST', '/chats/tim/messages', { token: friend.token, body: { text: 'Услышал', replyTo: spoken.data.id } });
         assert.equal(answer.data.replyTo.voice, true, 'в цитате видно, что это голосовое');
         assert.equal((await call('GET', '/chats', { token: friend.token })).data.chats[0].last.text, 'Услышал');
         assert.equal((await call('DELETE', `/messages/${spoken.data.id}`, { token: me.token })).status, 200);
-        assert.equal((await call('GET', `/voices/${voice.id}`)).status, 404, 'с сообщением удаляется и звук');
+        assert.equal((await call('GET', `/voices/${voice.id}`, { token: me.token })).status, 404, 'с сообщением удаляется и звук');
         await call('DELETE', `/messages/${answer.data.id}`, { token: friend.token });
 
         assert.equal((await call('DELETE', `/messages/${thread.messages[0].id}`, { token: me.token })).status, 404, 'чужое не удалить');

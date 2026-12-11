@@ -896,7 +896,8 @@ data class ProgramProfile(
                 weight = deload,
                 isStepUp = false,
                 text = "Три тренировки подряд на ${formatWeight(working)} кг без роста. Сбрось до ${formatWeight(deload)} кг и набери $top заново — так вес снова пойдёт вверх.",
-                isDeload = true
+                isDeload = true,
+                canDismissStall = true
             )
         }
 
