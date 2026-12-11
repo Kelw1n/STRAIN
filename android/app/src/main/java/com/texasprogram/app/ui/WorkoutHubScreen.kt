@@ -58,8 +58,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -189,7 +191,8 @@ fun WorkoutHubScreen(
         if (now - lastSwapMs < 170L) return
         val center = fingerRoot - grabAnchor
         val target = slotBounds.entries.firstOrNull { (candidate, rect) ->
-            if (candidate == card) false
+            if (candidate == card || candidate !in layout) false
+            else if (!editing && candidate == WorkoutHubCard.TODAY_PLAN) false
             else if (editing) center.y in (rect.top + 14f)..(rect.bottom - 14f)
             else rect.deflate(10f).contains(center)
         }?.key ?: return
@@ -219,19 +222,23 @@ fun WorkoutHubScreen(
             .then(
                 if (allowLongPress) {
                     Modifier.pointerInput(card, editing) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { local ->
-                                val topLeft = slotBounds[card]?.topLeft ?: Offset.Zero
-                                startDrag(card, topLeft + local)
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                fingerRoot += dragAmount
-                                reorderIfNeeded(card)
-                            },
-                            onDragEnd = { draggingCard = null },
-                            onDragCancel = { draggingCard = null }
-                        )
+                        try {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { local ->
+                                    val topLeft = slotBounds[card]?.topLeft ?: Offset.Zero
+                                    startDrag(card, topLeft + local)
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    fingerRoot += dragAmount
+                                    reorderIfNeeded(card)
+                                },
+                                onDragEnd = { draggingCard = null },
+                                onDragCancel = { draggingCard = null }
+                            )
+                        } finally {
+                            if (draggingCard == card) draggingCard = null
+                        }
                     }
                 } else Modifier
             )
@@ -255,6 +262,12 @@ fun WorkoutHubScreen(
             )
     }
 
+    DisposableEffect(editing) {
+        onDispose {
+            draggingCard = null
+            slotBounds.clear()
+        }
+    }
     BackHandler(enabled = editing && LocalTabActive.current) {
         draggingCard = null
         editing = false
@@ -290,26 +303,32 @@ fun WorkoutHubScreen(
                         .clip(RoundedCornerShape(20.dp))
                         .background(Theme.tone(0xFF161616))
                 ) {
+                    var handleTopLeft by remember(card) { mutableStateOf(Offset.Zero) }
                     WorkoutWidgetControls(
                         card = card,
                         compact = compact,
                         onToggleSize = { toggleSize(card) },
                         onRemove = { saveCards(layout - card) },
-                        handleModifier = Modifier.pointerInput(card) {
-                            detectDragGestures(
-                                onDragStart = { local ->
-                                    val topLeft = slotBounds[card]?.topLeft ?: Offset.Zero
-                                    startDrag(card, topLeft + local)
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    fingerRoot += dragAmount
-                                    reorderIfNeeded(card)
-                                },
-                                onDragEnd = { draggingCard = null },
-                                onDragCancel = { draggingCard = null }
-                            )
-                        }
+                        handleModifier = Modifier
+                            .onGloballyPositioned { handleTopLeft = it.boundsInRoot().topLeft }
+                            .pointerInput(card) {
+                                try {
+                                    detectDragGestures(
+                                        onDragStart = { local ->
+                                            startDrag(card, handleTopLeft + local)
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            fingerRoot += dragAmount
+                                            reorderIfNeeded(card)
+                                        },
+                                        onDragEnd = { draggingCard = null },
+                                        onDragCancel = { draggingCard = null }
+                                    )
+                                } finally {
+                                    if (draggingCard == card) draggingCard = null
+                                }
+                            }
                     )
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Theme.hairline)
 
@@ -379,9 +398,7 @@ fun WorkoutHubScreen(
                     is HubBlock.Full -> {
                         when (block.card) {
                             WorkoutHubCard.TODAY_PLAN -> Box(
-                                Modifier
-                                    .animateItem()
-                                    .then(dragCardModifier(WorkoutHubCard.TODAY_PLAN, corner = 22f))
+                                Modifier.animateItem()
                             ) {
                                 when {
                                     profile.isPaused -> PausedWorkoutCard(
@@ -437,17 +454,19 @@ fun WorkoutHubScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             pair.forEach { card ->
-                                WorkoutHubBentoTile(
-                                    card = card,
-                                    profile = profile,
-                                    today = today,
-                                    focusWeek = focus?.week,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .then(dragCardModifier(card, corner = 20f)),
-                                    onClick = { if (draggingCard == null) openCard(card) }
-                                )
+                                key(card) {
+                                    WorkoutHubBentoTile(
+                                        card = card,
+                                        profile = profile,
+                                        today = today,
+                                        focusWeek = focus?.week,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .then(dragCardModifier(card, corner = 20f)),
+                                        onClick = { if (draggingCard == null) openCard(card) }
+                                    )
+                                }
                             }
                             if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
@@ -538,18 +557,19 @@ private sealed interface HubBlock {
     data class Full(val card: WorkoutHubCard) : HubBlock {
         override val id = "full-${card.key}"
     }
-    data class BentoRow(val cards: List<WorkoutHubCard>) : HubBlock {
-        override val id = "bento-${cards.joinToString("-") { it.key }}"
+    data class BentoRow(val index: Int, val cards: List<WorkoutHubCard>) : HubBlock {
+        override val id = "bento-$index"
     }
 }
 
 private fun hubBlocks(cards: List<WorkoutHubCard>): List<HubBlock> {
     val result = mutableListOf<HubBlock>()
     val pending = mutableListOf<WorkoutHubCard>()
+    var rowIndex = 0
     for (card in cards) {
         if (card == WorkoutHubCard.TODAY_PLAN || card == WorkoutHubCard.STREAK) {
             if (pending.isNotEmpty()) {
-                pending.chunked(2).forEach { result.add(HubBlock.BentoRow(it)) }
+                pending.chunked(2).forEach { result.add(HubBlock.BentoRow(rowIndex++, it)) }
                 pending.clear()
             }
             result.add(HubBlock.Full(card))
@@ -558,7 +578,7 @@ private fun hubBlocks(cards: List<WorkoutHubCard>): List<HubBlock> {
         }
     }
     if (pending.isNotEmpty()) {
-        pending.chunked(2).forEach { result.add(HubBlock.BentoRow(it)) }
+        pending.chunked(2).forEach { result.add(HubBlock.BentoRow(rowIndex++, it)) }
     }
     return result
 }

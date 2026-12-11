@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct WorkoutHubView: View {
     @Environment(\.colorScheme) private var scheme
@@ -24,19 +25,16 @@ struct WorkoutHubView: View {
     @State private var showingResumeConfirm = false
     @State private var pendingBenchSession: Int? = nil
     @State private var draggingCard: WorkoutHubCard? = nil
-    @State private var cardFrames: [WorkoutHubCard: CGRect] = [:]
-    @State private var fingerLocation: CGPoint = .zero
-    @State private var dragAnchorOffset: CGSize = .zero
     @State private var lastSwapAt: Date = .distantPast
 
     private enum HubBlock: Identifiable {
         case full(WorkoutHubCard)
-        case bento([WorkoutHubCard])
+        case bento(Int, [WorkoutHubCard])
 
         var id: String {
             switch self {
             case .full(let card): return "full-\(card.rawValue)"
-            case .bento(let items): return "bento-\(items.map(\.rawValue).joined(separator: "-"))"
+            case .bento(let index, _): return "bento-\(index)"
             }
         }
     }
@@ -44,10 +42,12 @@ struct WorkoutHubView: View {
     private func hubBlocks(from cards: [WorkoutHubCard]) -> [HubBlock] {
         var result: [HubBlock] = []
         var pendingBento: [WorkoutHubCard] = []
+        var bentoIndex = 0
         for card in cards {
             if card == .todayPlan || card == .streak {
                 if !pendingBento.isEmpty {
-                    result.append(.bento(pendingBento))
+                    result.append(.bento(bentoIndex, pendingBento))
+                    bentoIndex += 1
                     pendingBento = []
                 }
                 result.append(.full(card))
@@ -56,7 +56,7 @@ struct WorkoutHubView: View {
             }
         }
         if !pendingBento.isEmpty {
-            result.append(.bento(pendingBento))
+            result.append(.bento(bentoIndex, pendingBento))
         }
         return result
     }
@@ -89,16 +89,16 @@ struct WorkoutHubView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .coordinateSpace(name: "hubBoard")
-                .onPreferenceChange(HubCardFramesKey.self) { cardFrames = $0 }
                 .animation(Motion.maybe(Motion.reorder, reduce: reduceMotion), value: cards)
                 .tabScrollAnchor(.workout)
             }
-            .scrollDisabled(draggingCard != nil)
+            .onDrop(of: [.text], delegate: HubDropFallbackDelegate(dragging: $draggingCard))
             .scrollIndicators(.hidden)
             .onChange(of: editing) { _, _ in
                 draggingCard = nil
-                dragAnchorOffset = .zero
+            }
+            .onDisappear {
+                draggingCard = nil
             }
             .screenBackground()
             .accountNavigation(path: $path)
@@ -263,24 +263,29 @@ struct WorkoutHubView: View {
     @ViewBuilder
     private func editorList(cards: [WorkoutHubCard], schedule: WorkoutSchedule, compact: Set<String>) -> some View {
         ForEach(cards) { card in
-            hubDraggable(card: card, cards: cards, corner: 20, liftScale: 1.03, minDuration: 0.20) {
-                VStack(spacing: 0) {
-                    editorControls(card, cards: cards, compact: compact)
-                        .padding(.horizontal, 8)
-                    Divider().padding(.horizontal, 16)
-                    if card == .todayPlan {
-                        heroPlanCard(schedule: schedule)
-                            .allowsHitTesting(false)
-                    } else {
-                        WorkoutHubWidget(
-                            card: card, profile: profile, schedule: schedule,
-                            compact: compact.contains(card.rawValue),
-                            editing: editing
-                        )
-                    }
+            VStack(spacing: 0) {
+                editorControls(card, cards: cards, compact: compact)
+                    .padding(.horizontal, 8)
+                Divider().padding(.horizontal, 16)
+                if card == .todayPlan {
+                    heroPlanCard(schedule: schedule)
+                        .allowsHitTesting(false)
+                } else {
+                    WorkoutHubWidget(
+                        card: card, profile: profile, schedule: schedule,
+                        compact: compact.contains(card.rawValue),
+                        editing: editing
+                    )
                 }
-                .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
+            .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onDrag {
+                draggingCard = card
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                return NSItemProvider(object: card.rawValue as NSString)
+            }
+            .onDrop(of: [.text], delegate: HubCardDropDelegate(item: card, dragging: $draggingCard, move: moveCard))
         }
     }
 
@@ -290,99 +295,64 @@ struct WorkoutHubView: View {
         ForEach(blocks) { block in
             switch block {
             case .full(let card):
-                fullHubBlock(card: card, cards: cards, schedule: schedule)
-            case .bento(let bentoCards):
-                bentoGrid(bentoCards, allCards: cards, schedule: schedule)
+                fullHubBlock(card: card, schedule: schedule)
+            case .bento(_, let bentoCards):
+                bentoGrid(bentoCards, schedule: schedule)
             }
         }
     }
 
     @ViewBuilder
-    private func fullHubBlock(card: WorkoutHubCard, cards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
-        let corner: CGFloat = card == .todayPlan ? 22 : 20
-        hubDraggable(card: card, cards: cards, corner: corner, liftScale: 1.045, minDuration: 0.26) {
-            Group {
-                if card == .todayPlan {
-                    heroPlanCard(schedule: schedule)
-                } else {
-                    Button {
-                        guard draggingCard == nil else { return }
-                        open(card)
-                    } label: {
-                        WorkoutStreakHeroCard(profile: profile)
-                    }
-                    .buttonStyle(PressableStyle(scale: 0.99))
-                }
-            }
-            .zoomSource(card, in: hubZoom, cornerRadius: corner)
-        }
-    }
-
-    @ViewBuilder
-    private func bentoGrid(_ bentoCards: [WorkoutHubCard], allCards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
-        let rowIndices = Array(stride(from: 0, to: bentoCards.count, by: 2))
-        let gridHasDrag = bentoCards.contains { $0 == draggingCard }
-        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-            ForEach(rowIndices, id: \.self) { start in
-                let rowCards = (0..<2).compactMap { start + $0 < bentoCards.count ? bentoCards[start + $0] : nil }
-                let rowHasDrag = rowCards.contains { $0 == draggingCard }
-                GridRow {
-                    ForEach(0..<2, id: \.self) { offset in
-                        if start + offset < bentoCards.count {
-                            bentoTile(bentoCards[start + offset], allCards: allCards, schedule: schedule)
-                        } else {
-                            Color.clear.frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-                .zIndex(rowHasDrag ? 100 : 0)
-            }
-        }
-        .zIndex(gridHasDrag ? 100 : 0)
-    }
-
-    private func bentoTile(_ card: WorkoutHubCard, allCards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
-        hubDraggable(card: card, cards: allCards, corner: 20, liftScale: 1.045, minDuration: 0.26) {
+    private func fullHubBlock(card: WorkoutHubCard, schedule: WorkoutSchedule) -> some View {
+        if card == .todayPlan {
+            heroPlanCard(schedule: schedule)
+                .zoomSource(card, in: hubZoom, cornerRadius: 22)
+        } else {
             Button {
-                guard draggingCard == nil else { return }
+                draggingCard = nil
                 open(card)
             } label: {
-                WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
+                WorkoutStreakHeroCard(profile: profile)
             }
-            .buttonStyle(PressableStyle(scale: 0.985))
-            .zoomSource(card, in: hubZoom)
+            .buttonStyle(PressableStyle(scale: 0.99))
+            .zoomSource(card, in: hubZoom, cornerRadius: 20)
+            .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onDrag {
+                draggingCard = card
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                return NSItemProvider(object: card.rawValue as NSString)
+            }
+            .onDrop(of: [.text], delegate: HubCardDropDelegate(item: card, dragging: $draggingCard, move: moveCard))
         }
     }
 
-    private func hubDraggable<Content: View>(
-        card: WorkoutHubCard,
-        cards: [WorkoutHubCard],
-        corner: CGFloat,
-        liftScale: CGFloat,
-        minDuration: Double,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        let isDragging = draggingCard == card
-        return content()
-            .overlay(
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(Theme.accent.opacity(isDragging ? 0.7 : 0), lineWidth: 1.5)
-                    .allowsHitTesting(false)
-            )
-            .background(
-                GeometryReader { geo in
-                    Color.clear.preference(
-                        key: HubCardFramesKey.self,
-                        value: [card: geo.frame(in: .named("hubBoard"))]
-                    )
-                }
-            )
-            .scaleEffect(isDragging ? liftScale : (draggingCard != nil ? 0.97 : 1))
-            .opacity(isDragging || draggingCard == nil ? 1 : 0.88)
-            .shadow(color: isDragging ? .black.opacity(0.45) : .clear, radius: isDragging ? 18 : 0, y: isDragging ? 10 : 0)
-            .offset(dragOffset(for: card))
-            .zIndex(isDragging ? 100 : 0)
-            .simultaneousGesture(hubLongDragGesture(card: card, cards: cards, minDuration: minDuration))
+    private func bentoGrid(_ bentoCards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
+        LazyVGrid(
+            columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+            spacing: 10
+        ) {
+            ForEach(bentoCards) { card in
+                bentoTile(card, schedule: schedule)
+            }
+        }
+    }
+
+    private func bentoTile(_ card: WorkoutHubCard, schedule: WorkoutSchedule) -> some View {
+        Button {
+            draggingCard = nil
+            open(card)
+        } label: {
+            WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
+        }
+        .buttonStyle(PressableStyle(scale: 0.985))
+        .zoomSource(card, in: hubZoom)
+        .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onDrag {
+            draggingCard = card
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            return NSItemProvider(object: card.rawValue as NSString)
+        }
+        .onDrop(of: [.text], delegate: HubCardDropDelegate(item: card, dragging: $draggingCard, move: moveCard))
     }
 
     private func open(_ card: WorkoutHubCard) {
@@ -441,16 +411,8 @@ struct WorkoutHubView: View {
             Spacer(minLength: 0)
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.ink.opacity(draggingCard == card ? 0.9 : 0.45))
+                .foregroundStyle(Color.ink.opacity(0.45))
                 .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 3, coordinateSpace: .named("hubBoard"))
-                        .onChanged { value in
-                            handleDrag(card: card, location: value.location, startLocation: value.startLocation, cards: cards)
-                        }
-                        .onEnded { _ in endDrag() }
-                )
                 .accessibilityLabel(L("Перетащить"))
         }
         .font(.subheadline.weight(.semibold))
@@ -459,66 +421,10 @@ struct WorkoutHubView: View {
         .accessibilityLabel(L(card.title))
     }
 
-    private func dragOffset(for card: WorkoutHubCard) -> CGSize {
-        guard draggingCard == card, let frame = cardFrames[card] else { return .zero }
-        return CGSize(
-            width: editing ? 0 : (fingerLocation.x - dragAnchorOffset.width - frame.midX),
-            height: fingerLocation.y - dragAnchorOffset.height - frame.midY
-        )
-    }
-
-    private func hubLongDragGesture(card: WorkoutHubCard, cards: [WorkoutHubCard], minDuration: Double) -> some Gesture {
-        LongPressGesture(minimumDuration: minDuration)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("hubBoard")))
-            .onChanged { value in
-                switch value {
-                case .first:
-                    break
-                case .second(true, let drag):
-                    if let drag {
-                        handleDrag(card: card, location: drag.location, startLocation: drag.startLocation, cards: cards)
-                    } else {
-                        beginDrag(card: card, startPoint: nil)
-                    }
-                default:
-                    break
-                }
-            }
-            .onEnded { _ in
-                endDrag()
-            }
-    }
-
-    private func beginDrag(card: WorkoutHubCard, startPoint: CGPoint?) {
-        guard draggingCard != card else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        let frame = cardFrames[card] ?? .zero
-        let mid = CGPoint(x: frame.midX, y: frame.midY)
-        let anchor = startPoint.map { CGSize(width: $0.x - mid.x, height: $0.y - mid.y) } ?? .zero
-        withAnimation(Motion.maybe(.spring(response: 0.24, dampingFraction: 0.78), reduce: reduceMotion)) {
-            draggingCard = card
-            dragAnchorOffset = anchor
-            fingerLocation = startPoint ?? mid
-        }
-    }
-
-    private func handleDrag(card: WorkoutHubCard, location: CGPoint, startLocation: CGPoint, cards: [WorkoutHubCard]) {
-        if draggingCard != card {
-            beginDrag(card: card, startPoint: startLocation)
-        }
-        fingerLocation = location
-        guard Date().timeIntervalSince(lastSwapAt) >= 0.17 else { return }
-        let center = CGPoint(x: location.x - dragAnchorOffset.width, y: location.y - dragAnchorOffset.height)
-        guard let target = cardFrames.first(where: { candidate, rect in
-            guard candidate != card else { return false }
-            if editing {
-                return center.y >= rect.minY + 14 && center.y <= rect.maxY - 14
-            } else {
-                return rect.insetBy(dx: 8, dy: 8).contains(center)
-            }
-        })?.key else { return }
-
-        guard let from = cards.firstIndex(of: card),
+    private func moveCard(_ source: WorkoutHubCard, to target: WorkoutHubCard) {
+        guard source != target, Date().timeIntervalSince(lastSwapAt) >= 0.20 else { return }
+        let cards = layout
+        guard let from = cards.firstIndex(of: source),
               let to = cards.firstIndex(of: target),
               from != to
         else { return }
@@ -529,14 +435,6 @@ struct WorkoutHubView: View {
         next.insert(moved, at: to)
         withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) {
             storedCards = next.map(\.rawValue).joined(separator: ",")
-        }
-    }
-
-    private func endDrag() {
-        guard draggingCard != nil else { return }
-        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
-            draggingCard = nil
-            dragAnchorOffset = .zero
         }
     }
 
@@ -1104,6 +1002,7 @@ private struct WorkoutHubBentoTile: View {
             }
 
             tileGraphic
+                .frame(height: 48, alignment: .leading)
                 .padding(.top, 2)
 
             Spacer(minLength: 2)
@@ -1216,10 +1115,43 @@ private struct WorkoutHubBentoTile: View {
     }
 }
 
-private struct HubCardFramesKey: PreferenceKey {
-    static var defaultValue: [WorkoutHubCard: CGRect] = [:]
+private struct HubCardDropDelegate: DropDelegate {
+    let item: WorkoutHubCard
+    @Binding var dragging: WorkoutHubCard?
+    let move: (WorkoutHubCard, WorkoutHubCard) -> Void
 
-    static func reduce(value: inout [WorkoutHubCard: CGRect], nextValue: () -> [WorkoutHubCard: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    func validateDrop(info: DropInfo) -> Bool {
+        dragging != nil
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let source = dragging, source != item else { return }
+        move(source, item)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+}
+
+private struct HubDropFallbackDelegate: DropDelegate {
+    @Binding var dragging: WorkoutHubCard?
+
+    func validateDrop(info: DropInfo) -> Bool {
+        dragging != nil
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
     }
 }
