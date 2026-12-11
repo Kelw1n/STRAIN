@@ -2,10 +2,13 @@ package com.texasprogram.app.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +36,9 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MedicalServices
@@ -59,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,19 +71,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ExerciseLibrary
 import com.texasprogram.app.model.LoadPrescription
@@ -168,12 +179,93 @@ fun WorkoutHubScreen(
     val focus = schedule.focus
     val isRunning = WorkoutSessionManager.isRunning
     val listState = rememberLazyListState()
-    BackHandler(enabled = editing && LocalTabActive.current) { editing = false }
+    val slotBounds = remember { mutableStateMapOf<WorkoutHubCard, Rect>() }
+    var draggingCard by remember { mutableStateOf<WorkoutHubCard?>(null) }
+    var fingerRoot by remember { mutableStateOf(Offset.Zero) }
+    var grabAnchor by remember { mutableStateOf(Offset.Zero) }
+    var lastSwapMs by remember { mutableLongStateOf(0L) }
+
+    fun reorderIfNeeded(card: WorkoutHubCard) {
+        val now = System.currentTimeMillis()
+        if (now - lastSwapMs < 170L) return
+        val center = fingerRoot - grabAnchor
+        val target = slotBounds.entries.firstOrNull { (candidate, rect) ->
+            if (candidate == card) false
+            else if (editing) center.y in (rect.top + 14f)..(rect.bottom - 14f)
+            else rect.deflate(10f).contains(center)
+        }?.key ?: return
+        val from = layout.indexOf(card)
+        val to = layout.indexOf(target)
+        if (from >= 0 && to >= 0 && from != to) {
+            lastSwapMs = now
+            haptics.selection()
+            saveCards(layout.toMutableList().apply { add(to, removeAt(from)) })
+        }
+    }
+
+    fun startDrag(card: WorkoutHubCard, startRoot: Offset) {
+        val center = slotBounds[card]?.center ?: startRoot
+        draggingCard = card
+        fingerRoot = startRoot
+        grabAnchor = startRoot - center
+        haptics.medium()
+    }
+
+    fun dragCardModifier(card: WorkoutHubCard, corner: Float = 20f, allowLongPress: Boolean = true): Modifier {
+        val isDragging = draggingCard == card
+        val anyDragging = draggingCard != null
+        return Modifier
+            .zIndex(if (isDragging) 50f else 0f)
+            .onGloballyPositioned { slotBounds[card] = it.boundsInRoot() }
+            .then(
+                if (allowLongPress) {
+                    Modifier.pointerInput(card, editing) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { local ->
+                                val topLeft = slotBounds[card]?.topLeft ?: Offset.Zero
+                                startDrag(card, topLeft + local)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                fingerRoot += dragAmount
+                                reorderIfNeeded(card)
+                            },
+                            onDragEnd = { draggingCard = null },
+                            onDragCancel = { draggingCard = null }
+                        )
+                    }
+                } else Modifier
+            )
+            .graphicsLayer {
+                val slot = slotBounds[card]
+                if (isDragging && slot != null) {
+                    if (!editing) translationX = fingerRoot.x - grabAnchor.x - slot.center.x
+                    translationY = fingerRoot.y - grabAnchor.y - slot.center.y
+                    val s = if (editing) 1.03f else 1.045f
+                    scaleX = s
+                    scaleY = s
+                } else if (anyDragging) {
+                    scaleX = 0.97f
+                    scaleY = 0.97f
+                    alpha = 0.88f
+                }
+            }
+            .then(
+                if (isDragging) Modifier.border(1.5.dp, Theme.accent.copy(alpha = 0.7f), RoundedCornerShape(corner.dp))
+                else Modifier
+            )
+    }
+
+    BackHandler(enabled = editing && LocalTabActive.current) {
+        draggingCard = null
+        editing = false
+    }
     OnTabReselect(MainTabItem.WORKOUT) { listState.scrollToTop() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
+        userScrollEnabled = draggingCard == null,
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(if (editing) 12.dp else 10.dp)
     ) {
@@ -183,29 +275,41 @@ fun WorkoutHubScreen(
                 WorkoutLayoutToolbar(available, onAdd = { card ->
                     val index = layout.indexOf(WorkoutHubCard.TODAY_PLAN).coerceAtLeast(0)
                     saveCards(layout.toMutableList().apply { add(index, card) })
-                }, onDone = { editing = false })
+                }, onDone = {
+                    draggingCard = null
+                    editing = false
+                })
             }
             items(layout, key = { it.key }) { card ->
-                val index = layout.indexOf(card)
                 val compact = card.key in compactCards
+                val isDragging = draggingCard == card
                 Column(
-                    Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    Modifier
+                        .then(if (isDragging) Modifier else Modifier.animateItem())
+                        .fillMaxWidth()
+                        .then(dragCardModifier(card, corner = 20f))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(Theme.tone(0xFF161616))
                 ) {
                     WorkoutWidgetControls(
                         card = card,
                         compact = compact,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < layout.lastIndex,
                         onToggleSize = { toggleSize(card) },
                         onRemove = { saveCards(layout - card) },
-                        onMove = { direction ->
-                            val from = layout.indexOf(card)
-                            val to = from + direction
-                            if (from in layout.indices && to in layout.indices) {
-                                haptics.selection()
-                                saveCards(layout.toMutableList().apply { add(to, removeAt(from)) })
-                            }
+                        handleModifier = Modifier.pointerInput(card) {
+                            detectDragGestures(
+                                onDragStart = { local ->
+                                    val topLeft = slotBounds[card]?.topLeft ?: Offset.Zero
+                                    startDrag(card, topLeft + local)
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    fingerRoot += dragAmount
+                                    reorderIfNeeded(card)
+                                },
+                                onDragEnd = { draggingCard = null },
+                                onDragCancel = { draggingCard = null }
+                            )
                         }
                     )
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Theme.hairline)
@@ -270,63 +374,85 @@ fun WorkoutHubScreen(
                 }
             }
 
-            item(key = "hero-today") {
-                when {
-                    profile.isPaused -> PausedWorkoutCard(
-                        profile = profile,
-                        enabled = true,
-                        onResume = { showingResumeDialog = true }
-                    )
-                    focus != null -> TodaysWorkoutPreviewCard(
-                        profile = profile,
-                        workout = focus,
-                        subtitle = schedule.relativeTitle(focus),
-                        canStart = true,
-                        onStart = if (isRunning) null else {
-                            {
-                                haptics.light()
-                                onStartWorkout(focus)
+            val blocks = hubBlocks(layout)
+            items(blocks, key = { it.id }) { block ->
+                when (block) {
+                    is HubBlock.Full -> {
+                        when (block.card) {
+                            WorkoutHubCard.TODAY_PLAN -> Box(
+                                Modifier
+                                    .animateItem()
+                                    .then(dragCardModifier(WorkoutHubCard.TODAY_PLAN, corner = 22f))
+                            ) {
+                                when {
+                                    profile.isPaused -> PausedWorkoutCard(
+                                        profile = profile,
+                                        enabled = true,
+                                        onResume = { showingResumeDialog = true }
+                                    )
+                                    focus != null -> TodaysWorkoutPreviewCard(
+                                        profile = profile,
+                                        workout = focus,
+                                        subtitle = schedule.relativeTitle(focus),
+                                        canStart = true,
+                                        onStart = if (isRunning) null else {
+                                            {
+                                                haptics.light()
+                                                onStartWorkout(focus)
+                                            }
+                                        },
+                                        onRecovery = if (isRunning) null else {
+                                            {
+                                                haptics.light()
+                                                recoveryWorkout = focus
+                                            }
+                                        }
+                                    )
+                                    profile.isProgramFinished -> ProgramFinishedCard(profile) {
+                                        showingCycleFinish = true
+                                    }
+                                    else -> RestDayCard()
+                                }
                             }
-                        },
-                        onRecovery = if (isRunning) null else {
-                            {
-                                haptics.light()
-                                recoveryWorkout = focus
+                            WorkoutHubCard.STREAK -> Box(
+                                Modifier
+                                    .animateItem()
+                                    .then(dragCardModifier(WorkoutHubCard.STREAK, corner = 20f))
+                            ) {
+                                WorkoutStreakHeroCard(profile = profile, today = today) {
+                                    if (draggingCard == null) openCard(WorkoutHubCard.STREAK)
+                                }
                             }
+                            else -> Unit
                         }
-                    )
-                    profile.isProgramFinished -> ProgramFinishedCard(profile) {
-                        showingCycleFinish = true
                     }
-                    else -> RestDayCard()
-                }
-            }
-
-            if (WorkoutHubCard.STREAK in layout) {
-                item(key = "hero-streak") {
-                    WorkoutStreakHeroCard(profile = profile, today = today) {
-                        openCard(WorkoutHubCard.STREAK)
+                    is HubBlock.BentoRow -> {
+                        val pair = block.cards
+                        val rowDragging = pair.any { it == draggingCard }
+                        Row(
+                            modifier = Modifier
+                                .animateItem()
+                                .zIndex(if (rowDragging) 50f else 0f)
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { card ->
+                                WorkoutHubBentoTile(
+                                    card = card,
+                                    profile = profile,
+                                    today = today,
+                                    focusWeek = focus?.week,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .then(dragCardModifier(card, corner = 20f)),
+                                    onClick = { if (draggingCard == null) openCard(card) }
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
-                }
-            }
-
-            val bentoRows = layout.filter { it != WorkoutHubCard.TODAY_PLAN && it != WorkoutHubCard.STREAK }.chunked(2)
-            items(bentoRows, key = { row -> row.joinToString("-") { it.key } }) { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    pair.forEach { card ->
-                        WorkoutHubBentoTile(
-                            card = card,
-                            profile = profile,
-                            today = today,
-                            focusWeek = focus?.week,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            onClick = { openCard(card) }
-                        )
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -408,6 +534,36 @@ internal fun ResumePauseDialog(
     )
 }
 
+private sealed interface HubBlock {
+    val id: String
+    data class Full(val card: WorkoutHubCard) : HubBlock {
+        override val id = "full-${card.key}"
+    }
+    data class BentoRow(val cards: List<WorkoutHubCard>) : HubBlock {
+        override val id = "bento-${cards.joinToString("-") { it.key }}"
+    }
+}
+
+private fun hubBlocks(cards: List<WorkoutHubCard>): List<HubBlock> {
+    val result = mutableListOf<HubBlock>()
+    val pending = mutableListOf<WorkoutHubCard>()
+    for (card in cards) {
+        if (card == WorkoutHubCard.TODAY_PLAN || card == WorkoutHubCard.STREAK) {
+            if (pending.isNotEmpty()) {
+                pending.chunked(2).forEach { result.add(HubBlock.BentoRow(it)) }
+                pending.clear()
+            }
+            result.add(HubBlock.Full(card))
+        } else {
+            pending.add(card)
+        }
+    }
+    if (pending.isNotEmpty()) {
+        pending.chunked(2).forEach { result.add(HubBlock.BentoRow(it)) }
+    }
+    return result
+}
+
 private enum class WorkoutHubCard(val key: String, val title: String, val icon: ImageVector) {
     TODAY_PLAN("todayPlan", "План на сегодня", Icons.Filled.ViewAgenda),
     STREAK("streak", "Серия активностей", Icons.Filled.LocalFireDepartment),
@@ -421,11 +577,9 @@ private enum class WorkoutHubCard(val key: String, val title: String, val icon: 
 private fun WorkoutWidgetControls(
     card: WorkoutHubCard,
     compact: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
     onToggleSize: () -> Unit,
     onRemove: () -> Unit,
-    onMove: (Int) -> Unit
+    handleModifier: Modifier
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val title = L10n.tr(card.title)
@@ -441,11 +595,13 @@ private fun WorkoutWidgetControls(
             Text("План на сегодня", Modifier.padding(start = 10.dp), color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
-            Icon(Icons.Filled.KeyboardArrowUp, "$title, ${L10n.tr("Выше")}")
-        }
-        IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
-            Icon(Icons.Filled.KeyboardArrowDown, "$title, ${L10n.tr("Ниже")}")
+        Box(
+            handleModifier
+                .size(44.dp)
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.DragHandle, "$title, ${L10n.tr("Перетащить")}", tint = Theme.ink.copy(alpha = 0.5f))
         }
     }
 }
