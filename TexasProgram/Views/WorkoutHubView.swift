@@ -68,6 +68,7 @@ struct WorkoutHubView: View {
                         }
                     } else {
                         heroPlanCard(schedule: schedule)
+                            .zoomSource(WorkoutHubCard.todayPlan, in: hubZoom, cornerRadius: 22)
                         if cards.contains(.streak) {
                             Button { open(.streak) } label: {
                                 WorkoutStreakHeroCard(profile: profile)
@@ -176,6 +177,7 @@ struct WorkoutHubView: View {
                 WorkoutSessionManager.shared.representAfterSheet()
             }) {
                 TodayView(profile: profile, onSettings: {}, onOpenBench: onOpenBench, onStartWorkout: onStartWorkout)
+                    .zoomTransition(sourceID: WorkoutHubCard.todayPlan, in: hubZoom)
             }
             .navigationScreen(isPresented: $showingTemplates, onDismiss: {
                 WorkoutSessionManager.shared.representAfterSheet()

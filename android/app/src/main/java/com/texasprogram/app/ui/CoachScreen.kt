@@ -83,7 +83,7 @@ import kotlinx.coroutines.withContext
 /// Вход в тренера в «Прогрессе». В понедельник и вторник — ещё и разбор
 /// прошлой недели одной кнопкой.
 @Composable
-fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, modifier: Modifier = Modifier) {
+fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val context = LocalContext.current
     val haptics = rememberHapticEngine()
     var opened by remember { mutableStateOf<Boolean?>(null) }
@@ -95,39 +95,70 @@ fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, 
             Coach.needsReview(CoachHistory.read(CoachHistory.directory(context.filesDir), currentProfile.id), currentProfile)
         }
     }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Theme.surface)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    if (compact) {
         Row(
-            Modifier.fillMaxWidth().pressable {
-                haptics.light()
-                opened = false
-            },
+            modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(Theme.surface)
+                .pressable {
+                    haptics.light()
+                    opened = review
+                }
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(Modifier.size(46.dp).clip(CircleShape).background(Theme.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(22.dp))
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Theme.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(17.dp))
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("ИИ-тренер", color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("ИИ-тренер", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(
-                    "Спроси про застой, прогресс, восстановление и питание — он видит твои тренировки.",
-                    color = Theme.ink.copy(alpha = 0.5f),
-                    fontSize = 13.sp
+                    if (review) "Разбор недели" else "Совет и анализ",
+                    color = if (review) Theme.accent else Theme.ink.copy(alpha = 0.5f),
+                    fontSize = 11.sp,
+                    maxLines = 1
                 )
             }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
+            if (review) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(Theme.accent))
+            }
         }
-        if (review) {
-            NutritionButton("Разбор прошлой недели", icon = Icons.Filled.EventAvailable) {
-                haptics.medium()
-                opened = true
+    } else {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Theme.surface)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().pressable {
+                    haptics.light()
+                    opened = false
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(Modifier.size(46.dp).clip(CircleShape).background(Theme.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(22.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("ИИ-тренер", color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Спроси про застой, прогресс, восстановление и питание — он видит твои тренировки.",
+                        color = Theme.ink.copy(alpha = 0.5f),
+                        fontSize = 13.sp
+                    )
+                }
+                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
+            }
+            if (review) {
+                NutritionButton("Разбор прошлой недели", icon = Icons.Filled.EventAvailable) {
+                    haptics.medium()
+                    opened = true
+                }
             }
         }
     }

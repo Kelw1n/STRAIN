@@ -272,8 +272,9 @@ private final class MedalMotionTracker {
             let nextRoll = min(max(attitude.roll / 0.7, -1), 1)
             let nextPitch = min(max((attitude.pitch - 0.65) / 0.7, -1), 1)
             Task { @MainActor in
-                self.roll = nextRoll
-                self.pitch = nextPitch
+                // Плавный low-pass фильтр убирает дрожание руки, блик перетекает мягко.
+                self.roll += (nextRoll - self.roll) * 0.18
+                self.pitch += (nextPitch - self.pitch) * 0.18
             }
         }
     }
@@ -313,6 +314,7 @@ struct MedalView: View {
     var body: some View {
         let roll = holoActive ? tracker.roll : 0
         let pitch = holoActive ? tracker.pitch : 0
+        let boost = level >= 3 ? 1.35 : 1.0
         ZStack {
             Hexagon()
                 .fill(LinearGradient(colors: Self.colors(for: level), startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -322,9 +324,9 @@ struct MedalView: View {
                         LinearGradient(
                             colors: [
                                 .clear,
-                                Color.white.opacity(0.32),
-                                Color(red: 0.48, green: 0.91, blue: 1.0).opacity(0.24),
-                                Color(red: 1.0, green: 0.62, blue: 0.90).opacity(0.22),
+                                Color.white.opacity(0.32 * boost),
+                                Color(red: 0.48, green: 0.91, blue: 1.0).opacity(0.24 * boost),
+                                Color(red: 1.0, green: 0.62, blue: 0.90).opacity(0.22 * boost),
                                 .clear
                             ],
                             startPoint: UnitPoint(x: 0.1 + roll * 0.45, y: 0.05 + pitch * 0.45),
@@ -332,9 +334,24 @@ struct MedalView: View {
                         )
                     )
                     .blendMode(.screen)
+                // Направленный блик по металлической кромке со стороны наклона.
+                Hexagon()
+                    .strokeBorderCompat(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.75 * min(1.0, boost * 0.85)),
+                                Color.ink.opacity(0.18),
+                                Color.white.opacity(0.45)
+                            ],
+                            startPoint: UnitPoint(x: 0.5 - roll * 0.5, y: 0.5 - pitch * 0.5),
+                            endPoint: UnitPoint(x: 0.5 + roll * 0.5, y: 0.5 + pitch * 0.5)
+                        ),
+                        lineWidth: max(1, size * 0.035)
+                    )
+            } else {
+                Hexagon()
+                    .strokeBorderCompat(Color.ink.opacity(level > 0 ? 0.35 : 0.08), lineWidth: max(1, size * 0.03))
             }
-            Hexagon()
-                .strokeBorderCompat(Color.ink.opacity(level > 0 ? 0.35 : 0.08), lineWidth: max(1, size * 0.03))
             Image(systemName: kind?.symbol ?? "questionmark")
                 .font(.system(size: size * 0.38, weight: .bold))
                 .foregroundStyle(level > 0 ? Color.ink : Color.ink.opacity(0.3))

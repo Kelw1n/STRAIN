@@ -6,56 +6,104 @@ import UIKit
 /// Карточка в «Активности»: итоги этого и прошлого месяца, этого и прошлого года.
 struct TrainingRecapEntryCard: View {
     @Bindable var profile: ProgramProfile
+    var compact: Bool = false
+    @Namespace private var recapZoom
     @State private var opened: TrainingRecap?
 
     var body: some View {
         let periods = TrainingRecap.periods(profile.completionLog)
         if !periods.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Theme.accent)
-                    Text(L("ИТОГИ"))
-                        .font(.system(size: 12, weight: .bold))
-                        .tracking(1.2)
-                        .foregroundStyle(Color.ink.opacity(0.55))
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(Array(periods.enumerated()), id: \.element.id) { index, period in
+            Group {
+                if compact {
+                    Menu {
+                        ForEach(periods) { period in
                             Button {
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 opened = TrainingRecap.build(profile, period: period)
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(period.isYear ? L("Год") : L("Месяц"))
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(Color.ink.opacity(0.75))
-                                    Text(period.title)
-                                        .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
-                                        .foregroundStyle(.ink)
-                                        .lineLimit(1)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
-                                .frame(minWidth: 128, alignment: .leading)
-                                .background(
-                                    LinearGradient(colors: TrainingRecapView.palette(index), startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                )
+                                Text("\(period.isYear ? L("Год") : L("Месяц")): \(period.title)")
                             }
-                            .buttonStyle(.pressable)
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(
+                                    LinearGradient(colors: TrainingRecapView.palette(0), startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: Circle()
+                                )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L("Итоги"))
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(.ink)
+                                    .lineLimit(1)
+                                Text(periods[0].title)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(Color.ink.opacity(0.5))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Color.ink.opacity(0.35))
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+                        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .zoomSource(periods[0].id, in: recapZoom, cornerRadius: 18)
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                            Text(L("ИТОГИ"))
+                                .font(.system(size: 12, weight: .bold))
+                                .tracking(1.2)
+                                .foregroundStyle(Color.ink.opacity(0.55))
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(Array(periods.enumerated()), id: \.element.id) { index, period in
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                        opened = TrainingRecap.build(profile, period: period)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(period.isYear ? L("Год") : L("Месяц"))
+                                                .font(.system(size: 11, weight: .bold))
+                                                .foregroundStyle(Color.ink.opacity(0.75))
+                                            Text(period.title)
+                                                .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
+                                                .foregroundStyle(.ink)
+                                                .lineLimit(1)
+                                        }
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 12)
+                                        .frame(minWidth: 128, alignment: .leading)
+                                        .background(
+                                            LinearGradient(colors: TrainingRecapView.palette(index), startPoint: .topLeading, endPoint: .bottomTrailing),
+                                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        )
+                                    }
+                                    .buttonStyle(.pressable)
+                                    .zoomSource(period.id, in: recapZoom, cornerRadius: 18)
+                                }
+                            }
                         }
                     }
+                    .padding(16)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
             }
-            .padding(16)
-            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .fullScreenCover(item: $opened) { recap in
                 TrainingRecapView(recap: recap)
                     .edgeSwipeBack { opened = nil }
                     .preferredColorScheme(.dark)
+                    .zoomTransition(sourceID: recap.period.id, in: recapZoom)
             }
         }
     }

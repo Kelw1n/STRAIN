@@ -257,8 +257,10 @@ private object MedalTiltSensor : SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         val values = event.values
         if (values.size < 2) return
-        tiltX = (-values[0] / 6f).coerceIn(-1f, 1f)
-        tiltY = ((values[1] - 5.5f) / 6f).coerceIn(-1f, 1f)
+        val nextX = (-values[0] / 6f).coerceIn(-1f, 1f)
+        val nextY = ((values[1] - 5.5f) / 6f).coerceIn(-1f, 1f)
+        tiltX += (nextX - tiltX) * 0.2f
+        tiltY += (nextY - tiltY) * 0.2f
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -303,6 +305,7 @@ fun MedalView(kind: AchievementKind?, level: Int, size: Dp = 64.dp) {
             }
             drawPath(path, Brush.linearGradient(colors, Offset.Zero, Offset(w, h)))
             if (level > 0 && (tx != 0f || ty != 0f)) {
+                val boost = if (level >= 3) 1.35f else 1f
                 val shiftX = tx * w * 0.45f
                 val shiftY = ty * h * 0.45f
                 clipPath(path) {
@@ -310,9 +313,9 @@ fun MedalView(kind: AchievementKind?, level: Int, size: Dp = 64.dp) {
                         Brush.linearGradient(
                             listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.28f),
-                                Color(0xFF7BE8FF).copy(alpha = 0.22f),
-                                Color(0xFFFF9DE6).copy(alpha = 0.20f),
+                                Color.White.copy(alpha = (0.28f * boost).coerceAtMost(0.6f)),
+                                Color(0xFF7BE8FF).copy(alpha = (0.22f * boost).coerceAtMost(0.5f)),
+                                Color(0xFFFF9DE6).copy(alpha = (0.20f * boost).coerceAtMost(0.45f)),
                                 Color.Transparent
                             ),
                             start = Offset(shiftX, shiftY),
@@ -321,8 +324,22 @@ fun MedalView(kind: AchievementKind?, level: Int, size: Dp = 64.dp) {
                         blendMode = BlendMode.Screen
                     )
                 }
+                drawPath(
+                    path,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = (0.72f * minOf(1f, boost * 0.85f))),
+                            Theme.ink.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.45f)
+                        ),
+                        start = Offset((0.5f - tx * 0.5f) * w, (0.5f - ty * 0.5f) * h),
+                        end = Offset((0.5f + tx * 0.5f) * w, (0.5f + ty * 0.5f) * h)
+                    ),
+                    style = Stroke(width = maxOf(1f, w * 0.035f))
+                )
+            } else {
+                drawPath(path, Theme.ink.copy(alpha = if (level > 0) 0.35f else 0.08f), style = Stroke(width = maxOf(1f, w * 0.03f)))
             }
-            drawPath(path, Theme.ink.copy(alpha = if (level > 0) 0.35f else 0.08f), style = Stroke(width = maxOf(1f, w * 0.03f)))
         }
         Icon(
             kind?.icon ?: Icons.Filled.QuestionMark,

@@ -171,12 +171,13 @@ fun NutritionButton(
 @Composable
 fun KcalHeadline(kcal: Double, size: Int = 44) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
+        RollingText(
             NutritionFormat.kcal(kcal),
-            color = Theme.ink,
-            fontSize = size.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
+            TextStyle(
+                color = Theme.ink,
+                fontSize = size.sp,
+                fontWeight = FontWeight.ExtraBold
+            ),
             modifier = Modifier.alignByBaseline()
         )
         Text(

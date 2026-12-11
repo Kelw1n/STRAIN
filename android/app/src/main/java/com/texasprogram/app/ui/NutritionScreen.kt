@@ -666,13 +666,13 @@ private fun MacroTile(title: String, value: Double, goal: Double?, modifier: Mod
     ) {
         Text(title, color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         // Норма — строкой ниже: на узком экране рядом с числом она не влезала.
-        Text(
+        RollingText(
             NutritionFormat.grams(value) + if (goal == null) " г" else "",
-            color = Theme.ink,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            softWrap = false
+            TextStyle(
+                color = Theme.ink,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
         )
         if (goal != null) {
             Text("из ${NutritionFormat.grams(goal)} г", color = Theme.ink.copy(alpha = 0.4f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

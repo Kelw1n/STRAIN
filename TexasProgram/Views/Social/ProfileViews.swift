@@ -381,6 +381,7 @@ struct ProfileContent<Action: View>: View {
     var heatmap: SocialHeatmap? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var profileZoom
     @State private var tab = 0
     @State private var showingRecords = false
     @State private var viewingAvatar = false
@@ -430,9 +431,14 @@ struct ProfileContent<Action: View>: View {
                     let minY = geo.frame(in: .named("profileScroll")).minY
                     let stretch = !reduceMotion && minY > 0 ? minY : 0
                     let parallax = !reduceMotion && minY < 0 ? min(-minY * 0.35, 68) : 0
+                    let fadeOut = !reduceMotion && minY < 0 ? min(-minY / 280, 0.35) : 0
+                    let scrollScale = !reduceMotion && minY < 0 ? min(-minY / 1400, 0.05) : 0
                     ProfileCover(imageId: user.cover, motionId: user.coverMotion, preset: user.coverPreset, blendsWithBackground: true)
                         .frame(width: geo.size.width, height: 170 + stretch)
+                        .scaleEffect(1 + scrollScale)
                         .clipped()
+                        .blur(radius: stretch > 0 ? min(stretch / 38, 4) : 0)
+                        .opacity(1 - fadeOut)
                         .offset(y: minY > 0 ? -stretch : parallax)
                 }
                 .frame(height: 170)
@@ -456,6 +462,7 @@ struct ProfileContent<Action: View>: View {
                     LevelChip(level: level, large: true, opens: true)
                 }
                 .buttonStyle(.pressable)
+                .zoomSource("level", in: profileZoom, cornerRadius: 16)
                 .accessibilityHint(L("Открыть уровень"))
             }
             if user.challengeWins > 0 {
@@ -495,8 +502,10 @@ struct ProfileContent<Action: View>: View {
             .navigationScreen(isPresented: $showingLevel) {
                 if localLevel != nil, let levelProfile {
                     LevelSheet(profile: levelProfile)
+                        .zoomTransition(sourceID: "level", in: profileZoom)
                 } else {
                     UserLevelSheet(user: user, myLevel: SocialService.shared.me?.level)
+                        .zoomTransition(sourceID: "level", in: profileZoom)
                 }
             }
     }
@@ -539,8 +548,10 @@ struct ProfileContent<Action: View>: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 showingRecords = true
             }
+            .zoomSource("records", in: profileZoom, cornerRadius: 20)
             .navigationScreen(isPresented: $showingRecords) {
                 RecordsSheet(username: user.username, records: shown, bodyWeight: user.weightKg, profile: levelProfile)
+                    .zoomTransition(sourceID: "records", in: profileZoom)
             }
         }
     }

@@ -2,11 +2,24 @@ import SwiftUI
 import Charts
 
 struct ActivityProgressView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var profile: ProgramProfile
     let onStartWorkout: () -> Void
     /// Есть у программ с волной «Жим 14».
     var onOpenBench: (() -> Void)?
 
+    private enum ProgressSection: String, CaseIterable, Identifiable {
+        case overview = "Сводка"
+        case body = "Мышцы и вес"
+        case journal = "Журнал"
+
+        var id: String { rawValue }
+    }
+
+    @Namespace private var progressZoom
+    @State private var section: ProgressSection = .overview
+    @State private var chartRevealed = false
+    @State private var radarRevealed = false
     @State private var selectedPeriod = "3 месяца"
     @State private var showingWeightSheet = false
     @State private var showingMuscleSheet = false
@@ -27,44 +40,72 @@ struct ActivityProgressView: View {
                 VStack(spacing: 16) {
                     // Уровень и награда месяца
                     LevelCard(profile: profile)
-                    if !profile.undatedWorkouts.isEmpty {
-                        Button(L("Восстановить историю")) { restoringHistory = true }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    CoachEntryCard(profile: profile)
 
-                    // Итоги месяца и года историями
-                    TrainingRecapEntryCard(profile: profile)
-
-                    // Карточка 1: Время, объём и тренировки
-                    volumeAndWorkoutsCard
-
-                    // Сетка: Замеры и фото + Группы мышц
-                    HStack(spacing: 12) {
-                        bodyWeightSummaryCard
-                        muscleGroupsRadarCard
+                    HStack(spacing: 10) {
+                        CoachEntryCard(profile: profile, compact: true)
+                        TrainingRecapEntryCard(profile: profile, compact: true)
                     }
 
-                    // Подходы за неделю по группам мышц
-                    weeklyMuscleSetsCard
+                    Picker("", selection: $section.animation(Motion.maybe(Motion.snappy, reduce: reduceMotion))) {
+                        ForEach(ProgressSection.allCases) { item in
+                            Text(L(item.rawValue)).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
 
-                    // Карточка: Сила и Рекорды
-                    strengthRecordsCard
+                    switch section {
+                    case .overview:
+                        volumeAndWorkoutsCard
+                        strengthRecordsCard
 
-                    // История упражнений, заметки и «Жим 14»
-                    linksCard
+                    case .body:
+                        HStack(spacing: 12) {
+                            bodyWeightSummaryCard
+                            muscleGroupsRadarCard
+                        }
+                        weeklyMuscleSetsCard
 
-                    HistoryCard(
-                        records: profile.completionLog,
-                        freeTitles: Dictionary(profile.freeWorkouts.map { ($0.number, $0.title) }, uniquingKeysWith: { first, _ in first }),
-                        onEditDate: { editingWorkoutDate = $0 }
-                    )
+                    case .journal:
+                        if !profile.undatedWorkouts.isEmpty {
+                            Button(L("Восстановить историю")) { restoringHistory = true }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        linksCard
+                        HistoryCard(
+                            records: profile.completionLog,
+                            freeTitles: Dictionary(profile.freeWorkouts.map { ($0.number, $0.title) }, uniquingKeysWith: { first, _ in first }),
+                            onEditDate: { editingWorkoutDate = $0 }
+                        )
+                    }
 
                     Spacer(minLength: 90)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .tabScrollAnchor(.progress)
+            }
+            .onAppear {
+                if reduceMotion {
+                    chartRevealed = true
+                    radarRevealed = true
+                } else {
+                    withAnimation(Motion.card) { chartRevealed = true }
+                }
+            }
+            .onChange(of: selectedPeriod) { _, _ in
+                guard !reduceMotion else { return }
+                chartRevealed = false
+                withAnimation(Motion.card) { chartRevealed = true }
+            }
+            .onChange(of: section) { _, next in
+                guard !reduceMotion else { return }
+                if next == .overview {
+                    chartRevealed = false
+                    withAnimation(Motion.card) { chartRevealed = true }
+                } else if next == .body {
+                    radarRevealed = false
+                    withAnimation(Motion.card) { radarRevealed = true }
+                }
             }
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
@@ -100,9 +141,11 @@ struct ActivityProgressView: View {
             }
             .navigationScreen(isPresented: $showingWeightSheet) {
                 BodyWeightScreen(profile: profile)
+                    .zoomTransition(sourceID: "weight", in: progressZoom)
             }
             .navigationScreen(isPresented: $showingMuscleSheet) {
                 MuscleGroupsDetailSheet(profile: profile)
+                    .zoomTransition(sourceID: "muscles", in: progressZoom)
             }
             .confirmationDialog(
                 L("Возвращение к тренировкам"),
@@ -268,7 +311,7 @@ struct ActivityProgressView: View {
                     ForEach(Array(recent.enumerated()), id: \.offset) { idx, item in
                         BarMark(
                             x: .value("Тренировка", "\(idx)"),
-                            y: .value("Объём", item.1)
+                            y: .value("Объём", chartRevealed ? item.1 : 0)
                         )
                         .foregroundStyle(Theme.accentGradient)
                         .opacity(selectedVolumeBar == nil || selectedVolumeBar == "\(idx)" ? 1 : 0.35)
@@ -291,6 +334,7 @@ struct ActivityProgressView: View {
                     }
                 }
                 .padding(.vertical, 4)
+                .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: chartRevealed)
             } else {
                 // Пока объёма нет — пустые столбики: видно, где появится график.
                 HStack(alignment: .bottom, spacing: 8) {
@@ -303,28 +347,6 @@ struct ActivityProgressView: View {
                 }
                 .frame(height: 120)
                 .padding(.vertical, 6)
-            }
-
-            // Кнопка «НАЧАТЬ ТРЕНИРОВКУ» внутри карточки
-            if profile.schedule.focus != nil {
-                Button {
-                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                    if profile.isPaused {
-                        showingResumeConfirm = true
-                    } else {
-                        onStartWorkout()
-                    }
-                } label: {
-                    Text(L(profile.isPaused ? "ВЕРНУТЬСЯ И НАЧАТЬ" : "НАЧАТЬ ТРЕНИРОВКУ"))
-                        .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
-                        .tracking(1.0)
-                        .foregroundStyle(.canvas)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(Color.ink, in: Capsule())
-                }
-                .buttonStyle(.pressable)
-                .padding(.top, 4)
             }
         }
         .padding(18)
@@ -430,6 +452,7 @@ struct ActivityProgressView: View {
             .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.985))
+        .zoomSource("weight", in: progressZoom, cornerRadius: 20)
     }
 
     // MARK: - Карточка «Группы мышц» (Радарная диаграмма)
@@ -455,14 +478,15 @@ struct ActivityProgressView: View {
                     RadarWebShape(levels: 3, sides: MuscleCategory.allCases.count)
                         .stroke(Color.ink.opacity(0.12), lineWidth: 1)
 
-                    RadarDataShape(values: muscleData.radarValues)
+                    RadarDataShape(values: radarRevealed ? muscleData.radarValues : Array(repeating: 0, count: MuscleCategory.allCases.count))
                         .fill(Theme.accent.opacity(0.25))
 
-                    RadarDataShape(values: muscleData.radarValues)
+                    RadarDataShape(values: radarRevealed ? muscleData.radarValues : Array(repeating: 0, count: MuscleCategory.allCases.count))
                         .stroke(Theme.accent, lineWidth: 1.6)
                 }
                 .frame(height: 56)
                 .padding(.vertical, 4)
+                .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: radarRevealed)
 
                 Text(L("Баланс нагрузки"))
                     .font(.system(size: 11))
@@ -473,6 +497,7 @@ struct ActivityProgressView: View {
             .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.985))
+        .zoomSource("muscles", in: progressZoom, cornerRadius: 20)
     }
 
     // MARK: - Подходы за неделю по группам мышц

@@ -159,6 +159,7 @@ struct LevelChip: View {
 /// Уровень в «Активности»: звание, шкала до следующего и награда месяца.
 struct LevelCard: View {
     @Bindable var profile: ProgramProfile
+    @Namespace private var levelZoom
     @State private var showing = false
 
     var body: some View {
@@ -194,8 +195,12 @@ struct LevelCard: View {
             .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.pressable)
+        .zoomSource("level", in: levelZoom, cornerRadius: 22)
         .accessibilityLabel(L("Уровень \(level.level), \(level.title). \(ProgressionText.toNext(level))"))
-        .navigationScreen(isPresented: $showing) { LevelSheet(profile: profile) }
+        .navigationScreen(isPresented: $showing) {
+            LevelSheet(profile: profile)
+                .zoomTransition(sourceID: "level", in: levelZoom)
+        }
     }
 }
 

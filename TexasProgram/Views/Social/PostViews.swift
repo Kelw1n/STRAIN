@@ -380,7 +380,16 @@ struct PostMedia: View {
     let post: SocialPost
     var onTap: () -> Void = {}
 
+    private struct ViewingPhoto: Identifiable {
+        let index: Int
+        var id: Int { index }
+    }
+
+    @Namespace private var photoZoom
     @State private var page: Int? = 0
+    @State private var viewingPhoto: ViewingPhoto?
+    @State private var pinchScale: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var hasWorkout: Bool { !post.workout.exercises.isEmpty }
 
@@ -398,9 +407,15 @@ struct PostMedia: View {
                         Group {
                             if index < post.photos.count {
                                 RemoteImage(id: post.photos[index])
+                                    .scaleEffect(page == nil ? 1 : ((page ?? 0) == index ? pinchScale : 1))
                                     .containerRelativeFrame([.horizontal, .vertical])
                                     .clipped()
                                     .contentShape(Rectangle())
+                                    .zoomSource(index, in: photoZoom, cornerRadius: 22)
+                                    .onTapGesture {
+                                        viewingPhoto = ViewingPhoto(index: index)
+                                    }
+                                    .simultaneousGesture(inlinePinch)
                                     .saveSocialPhoto(post.photos[index])
                             } else {
                                 PostWorkoutSlide(workout: post.workout)
@@ -411,6 +426,8 @@ struct PostMedia: View {
                                     .background(Color.canvas)
                                     .containerRelativeFrame([.horizontal, .vertical])
                                     .clipped()
+                                    .contentShape(Rectangle())
+                                    .onTapGesture(perform: onTap)
                             }
                         }
                         .id(index)
@@ -419,10 +436,12 @@ struct PostMedia: View {
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
+            .scrollDisabled(pinchScale > 1.01)
             .scrollIndicators(.hidden)
             .scrollPosition(id: $page)
             .aspectRatio(4.0 / 5.0, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .zIndex(pinchScale > 1.01 ? 50 : 0)
             .overlay(alignment: .bottom) {
                 if count > 1 {
                     // Активная точка вытягивается в капсулу и с пружиной
@@ -440,9 +459,180 @@ struct PostMedia: View {
                     .allowsHitTesting(false)
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onTap)
+            .fullScreenCover(item: $viewingPhoto) { target in
+                PostPhotoViewer(photos: post.photos, initialIndex: target.index) {
+                    viewingPhoto = nil
+                }
+                .zoomTransition(sourceID: target.index, in: photoZoom)
+            }
         }
+    }
+
+    private var inlinePinch: some Gesture {
+        MagnifyGesture(minimumScaleDelta: 0.01)
+            .onChanged { value in
+                pinchScale = min(3.5, max(1, value.magnification))
+            }
+            .onEnded { _ in
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                    pinchScale = 1
+                }
+            }
+    }
+}
+
+/// Полноэкранный просмотр фото поста с зумом щипком, двойным тапом и свайпом закрытия.
+private struct PostPhotoViewer: View {
+    let photos: [String]
+    let initialIndex: Int
+    var onClose: () -> Void
+
+    @State private var index: Int
+    @State private var scale: CGFloat = 1
+    @State private var baseScale: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @State private var basePan: CGSize = .zero
+    @State private var pull: CGFloat = 0
+
+    init(photos: [String], initialIndex: Int, onClose: @escaping () -> Void) {
+        self.photos = photos
+        self.initialIndex = initialIndex
+        self.onClose = onClose
+        _index = State(initialValue: min(max(0, initialIndex), max(0, photos.count - 1)))
+    }
+
+    private var pullProgress: Double { min(1, Double(abs(pull)) / 280) }
+
+    var body: some View {
+        ZStack {
+            Color.black
+                .opacity(1 - pullProgress * 0.75)
+                .ignoresSafeArea()
+
+            TabView(selection: $index) {
+                ForEach(Array(photos.enumerated()), id: \.offset) { offset, imageId in
+                    GeometryReader { proxy in
+                        RemoteImage(id: imageId, maxPoints: max(proxy.size.width, proxy.size.height))
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .scaleEffect(offset == index ? scale * CGFloat(1 - pullProgress * 0.16) : 1)
+                            .offset(
+                                x: offset == index ? pan.width : 0,
+                                y: offset == index ? pan.height + pull : 0
+                            )
+                            .contentShape(Rectangle())
+                            .gesture(zoomPanOrDismissGesture(size: proxy.size))
+                            .simultaneousGesture(magnifyGesture(size: proxy.size))
+                            .onTapGesture(count: 2) { toggleDoubleTapZoom() }
+                            .saveSocialPhoto(imageId)
+                    }
+                    .tag(offset)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea()
+            .onChange(of: index) { _, _ in
+                scale = 1
+                baseScale = 1
+                pan = .zero
+                basePan = .zero
+                pull = 0
+            }
+        }
+        .overlay(alignment: .top) { header }
+        .alwaysDark()
+    }
+
+    private var header: some View {
+        HStack {
+            if photos.count > 1 {
+                Text("\(index + 1) / \(photos.count)")
+                    .font(.system(size: 14, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.white.opacity(0.14), in: Capsule())
+            }
+            Spacer()
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .chatGlass(Circle(), interactive: true)
+            }
+            .accessibilityLabel(L("Закрыть"))
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .opacity(1 - min(1.0, pullProgress * 3))
+    }
+
+    private func toggleDoubleTapZoom() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(Motion.card) {
+            scale = baseScale > 1.01 ? 1 : 2.5
+            baseScale = scale
+            pan = .zero
+            basePan = .zero
+            pull = 0
+        }
+    }
+
+    private func magnifyGesture(size: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                pull = 0
+                scale = min(4, max(1, baseScale * value.magnification))
+            }
+            .onEnded { _ in
+                baseScale = scale
+                withAnimation(Motion.snappy) {
+                    if scale <= 1.01 {
+                        scale = 1
+                        baseScale = 1
+                        pan = .zero
+                    } else {
+                        pan = clampedPan(pan, scale: scale, size: size)
+                    }
+                }
+                basePan = pan
+            }
+    }
+
+    private func zoomPanOrDismissGesture(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { value in
+                if baseScale > 1.01 {
+                    pan = clampedPan(
+                        CGSize(width: basePan.width + value.translation.width, height: basePan.height + value.translation.height),
+                        scale: scale, size: size
+                    )
+                } else if abs(value.translation.height) > abs(value.translation.width) {
+                    pull = value.translation.height
+                }
+            }
+            .onEnded { value in
+                if baseScale > 1.01 {
+                    basePan = pan
+                    return
+                }
+                let flung = abs(value.predictedEndTranslation.height) > 340
+                if abs(pull) > 120 || flung {
+                    onClose()
+                } else {
+                    withAnimation(Motion.snappy) { pull = 0 }
+                }
+            }
+    }
+
+    private func clampedPan(_ offset: CGSize, scale: CGFloat, size: CGSize) -> CGSize {
+        let maxX = max(0, size.width * (scale - 1) / 2)
+        let maxY = max(0, size.height * (scale - 1) / 2)
+        return CGSize(
+            width: min(maxX, max(-maxX, offset.width)),
+            height: min(maxY, max(-maxY, offset.height))
+        )
     }
 }
 

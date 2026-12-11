@@ -603,6 +603,7 @@ private fun ProfileHeader(user: SocialUser, level: Int?, contentPadding: Padding
                                 val s = 1f + (dy / 1600f).coerceAtMost(0.08f)
                                 scaleX = s
                                 scaleY = s
+                                alpha = (1f - dy / 420f).coerceIn(0.65f, 1f)
                             }
                         },
                         motionId = user.coverMotion,

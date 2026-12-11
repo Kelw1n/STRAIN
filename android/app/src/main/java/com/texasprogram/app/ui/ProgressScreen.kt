@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +49,19 @@ import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.CompletionRecord
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.TrainingProgramKind
+import com.texasprogram.app.model.TrainingRecap
 import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.service.L
 import com.texasprogram.app.service.MuscleGroupAnalytics
 import com.texasprogram.app.service.UpperLowerCalculator
 import com.texasprogram.app.service.WeeklyMuscleVolume
 import java.time.LocalDate
+
+private enum class ProgressTab(val title: String) {
+    OVERVIEW("Сводка"),
+    BODY("Мышцы и вес"),
+    JOURNAL("Журнал")
+}
 
 @Composable
 fun ProgressScreen(
@@ -87,6 +95,8 @@ fun ProgressScreen(
     }
     val listState = rememberLazyListState()
     OnTabReselect(MainTabItem.PROGRESS) { listState.scrollToTop() }
+    var activeTab by rememberSaveable { mutableStateOf(ProgressTab.OVERVIEW) }
+    val hasRecap = remember(profile.completionLog) { TrainingRecap.periods(profile.completionLog).isNotEmpty() }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -96,169 +106,210 @@ fun ProgressScreen(
     ) {
         item(key = "title") { ScreenTitle("Прогресс") { ProfileAvatarButton(profile, onOpenProfile) } }
         item(key = "level") { LevelCard(profile) }
-        if (undated.isNotEmpty()) {
-            item(key = "restore-workout-dates") {
-                NutritionButton("Восстановить историю", primary = false) { restoringHistory = true }
+        item(key = "quick-actions") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CoachEntryCard(profile, onUpdate, Modifier.weight(1f), compact = true)
+                if (hasRecap) {
+                    TrainingRecapEntryCard(profile, Modifier.weight(1f), compact = true)
+                }
             }
         }
-        item(key = "coach") { CoachEntryCard(profile, onUpdate) }
-
-        item(key = "hero") {
-            HighlightCard(Modifier.appearIn(0)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    RingProgress(ratio, Modifier.size(96.dp)) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${Math.round(ratio * 100)}", color = Theme.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Text("%", color = Theme.textSecondary, fontSize = 11.sp)
-                        }
-                    }
-                    Spacer(Modifier.width(20.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GradientText("ЦИКЛ", fontSize = 11.sp, weight = FontWeight.Bold, letterSpacing = 1.3f)
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("$done", color = Theme.textPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                            Text("из $total", color = Theme.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 7.dp))
-                        }
-                        Text("тренировочных дней отмечено", color = Theme.textSecondary, fontSize = 12.sp)
+        item(key = "tabs") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Theme.tone(0xFF1A1A1D))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ProgressTab.entries.forEach { tab ->
+                    val selected = activeTab == tab
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) Theme.ink else Color.Transparent)
+                            .pressable { activeTab = tab }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            tab.title,
+                            color = if (selected) Theme.canvas else Theme.ink.copy(alpha = 0.65f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
         }
 
-        // Итоги месяца и года историями.
-        item(key = "recap") {
-            TrainingRecapEntryCard(profile, Modifier.appearIn(1))
-        }
-
-        item(key = "streak") {
-            val streak = profile.weekStreak
-            StreakCard(streak.first, streak.second, Modifier.appearIn(1))
-        }
-
-        item(key = "chart") {
-            ProgressChartView(profile.completionLog, Modifier.appearIn(1))
-        }
-
-        item(key = "bodyweight") {
-            BodyWeightCard(profile, Modifier.appearIn(1), onOpen = onOpenBodyWeight)
-        }
-
-        item(key = "muscles") {
-            MuscleGroupsRadarCard(profile, Modifier.appearIn(1)) {
-                showMuscleDialog = true
-            }
-        }
-
-        item(key = "weekly-muscles") {
-            WeeklyMuscleSetsCard(profile, Modifier.appearIn(1))
-        }
-
-        item(key = "links") {
-            CardView(Modifier.appearIn(1), padding = 6.dp, spacing = 0.dp) {
-                // Пока история пустая, а отметки есть, зовём именно достроить её:
-                // иначе про такую возможность никто не узнает.
-                val pending = profile.backfillableWorkouts
-                LinkRow(
-                    title = "История упражнений",
-                    subtitle = if (pending > 0) "можно заполнить по отметкам"
-                    else countText(profile.loggedExerciseNames.size, "движение", "движения", "движений"),
-                    icon = Icons.Filled.ShowChart,
-                    onClick = onOpenHistory
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .height(1.dp)
-                        .background(Theme.hairline)
-                )
-                LinkRow(
-                    title = "Заметки",
-                    subtitle = countText(
-                        profile.workoutNotes.size,
-                        "запись", "записи", "записей"
-                    ),
-                    icon = Icons.Filled.Notes,
-                    onClick = onOpenNotes
-                )
-            }
-        }
-
-        item(key = "maxes") {
-            CardView(Modifier.appearIn(1)) {
-                Text("Текущие ${profile.maximumLabel}", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                PRRow("Приседания", profile.squat5RM)
-                PRRow("Жим лёжа", profile.bench5RM)
-                PRRow("Становая тяга", profile.deadlift5RM)
-            }
-        }
-
-        if (profile.programKind == TrainingProgramKind.UPPER_LOWER) {
-            item(key = "bench") {
-                val benchTotal = UpperLowerCalculator.benchSessionCount
-                val benchDone = profile.completedBenchCount
-                CardView(Modifier.appearIn(2)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.MonitorHeart, contentDescription = null, tint = Theme.record, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Волна «Жим 14»", color = Theme.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        GradientText("$benchDone/$benchTotal", fontSize = 17.sp, weight = FontWeight.Bold, gradient = Theme.recordGradient)
-                    }
-                    LineMeter(
-                        value = if (benchTotal > 0) benchDone.toFloat() / benchTotal else 0f,
-                        gradient = Theme.recordGradient
-                    )
-                    val next = profile.nextBenchSession
-                    Text(
-                        if (next != null) "Следующая жимовая тренировка — №$next" else "Волна пройдена. Пора тестировать новый 1ПМ.",
-                        color = if (next != null) Theme.textSecondary else Theme.success,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-
-        item(key = "history") {
-            HistoryCard(
-                profile.completionLog,
-                Modifier.appearIn(3),
-                freeTitles = remember(profile.freeWorkouts) { profile.freeWorkouts.associate { it.number to it.title } },
-                onEditDate = { editingWorkoutDate = it }
-            )
-        }
-
-        item(key = "weeks") {
-            CardView(Modifier.appearIn(3)) {
-                Text("Недели", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    plan.weeks.forEachIndexed { weekIndex, week ->
-                        val weekDone = week.days.count { profile.isCompleted(week.number, it.number) }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                "${week.number}",
-                                color = Theme.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.width(18.dp)
-                            )
-                            week.days.forEach { day ->
-                                HeatCell(
-                                    isDone = profile.isCompleted(week.number, day.number),
-                                    delayMs = weekIndex * 30,
-                                    modifier = Modifier.weight(1f)
-                                )
+        when (activeTab) {
+            ProgressTab.OVERVIEW -> {
+                item(key = "hero") {
+                    HighlightCard(Modifier.appearIn(0)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RingProgress(ratio, Modifier.size(96.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("${Math.round(ratio * 100)}", color = Theme.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                    Text("%", color = Theme.textSecondary, fontSize = 11.sp)
+                                }
                             }
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                "$weekDone/${week.days.size}",
-                                color = if (weekDone == week.days.size) Theme.success else Theme.textSecondary,
-                                fontSize = 11.sp
+                            Spacer(Modifier.width(20.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                GradientText("ЦИКЛ", fontSize = 11.sp, weight = FontWeight.Bold, letterSpacing = 1.3f)
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text("$done", color = Theme.textPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                                    Text("из $total", color = Theme.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 7.dp))
+                                }
+                                Text("тренировочных дней отмечено", color = Theme.textSecondary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                item(key = "chart") {
+                    ProgressChartView(profile.completionLog, Modifier.appearIn(1))
+                }
+
+                item(key = "maxes") {
+                    CardView(Modifier.appearIn(1)) {
+                        Text("Текущие ${profile.maximumLabel}", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        PRRow("Приседания", profile.squat5RM)
+                        PRRow("Жим лёжа", profile.bench5RM)
+                        PRRow("Становая тяга", profile.deadlift5RM)
+                    }
+                }
+
+                if (profile.programKind == TrainingProgramKind.UPPER_LOWER) {
+                    item(key = "bench") {
+                        val benchTotal = UpperLowerCalculator.benchSessionCount
+                        val benchDone = profile.completedBenchCount
+                        CardView(Modifier.appearIn(2)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.MonitorHeart, contentDescription = null, tint = Theme.record, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Волна «Жим 14»", color = Theme.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.weight(1f))
+                                GradientText("$benchDone/$benchTotal", fontSize = 17.sp, weight = FontWeight.Bold, gradient = Theme.recordGradient)
+                            }
+                            LineMeter(
+                                value = if (benchTotal > 0) benchDone.toFloat() / benchTotal else 0f,
+                                gradient = Theme.recordGradient
                             )
+                            val next = profile.nextBenchSession
+                            Text(
+                                if (next != null) "Следующая жимовая тренировка — №$next" else "Волна пройдена. Пора тестировать новый 1ПМ.",
+                                color = if (next != null) Theme.textSecondary else Theme.success,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            ProgressTab.BODY -> {
+                item(key = "bodyweight") {
+                    BodyWeightCard(profile, Modifier.appearIn(0), onOpen = onOpenBodyWeight)
+                }
+
+                item(key = "muscles") {
+                    MuscleGroupsRadarCard(profile, Modifier.appearIn(1)) {
+                        showMuscleDialog = true
+                    }
+                }
+
+                item(key = "weekly-muscles") {
+                    WeeklyMuscleSetsCard(profile, Modifier.appearIn(1))
+                }
+            }
+
+            ProgressTab.JOURNAL -> {
+                if (undated.isNotEmpty()) {
+                    item(key = "restore-workout-dates") {
+                        NutritionButton("Восстановить историю", primary = false) { restoringHistory = true }
+                    }
+                }
+
+                item(key = "links") {
+                    CardView(Modifier.appearIn(0), padding = 6.dp, spacing = 0.dp) {
+                        val pending = profile.backfillableWorkouts
+                        LinkRow(
+                            title = "История упражнений",
+                            subtitle = if (pending > 0) "можно заполнить по отметкам"
+                            else countText(profile.loggedExerciseNames.size, "движение", "движения", "движений"),
+                            icon = Icons.Filled.ShowChart,
+                            onClick = onOpenHistory
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .height(1.dp)
+                                .background(Theme.hairline)
+                        )
+                        LinkRow(
+                            title = "Заметки",
+                            subtitle = countText(
+                                profile.workoutNotes.size,
+                                "запись", "записи", "записей"
+                            ),
+                            icon = Icons.Filled.Notes,
+                            onClick = onOpenNotes
+                        )
+                    }
+                }
+
+                item(key = "streak") {
+                    val streak = profile.weekStreak
+                    StreakCard(streak.first, streak.second, Modifier.appearIn(1))
+                }
+
+                item(key = "history") {
+                    HistoryCard(
+                        profile.completionLog,
+                        Modifier.appearIn(2),
+                        freeTitles = remember(profile.freeWorkouts) { profile.freeWorkouts.associate { it.number to it.title } },
+                        onEditDate = { editingWorkoutDate = it }
+                    )
+                }
+
+                item(key = "weeks") {
+                    CardView(Modifier.appearIn(3)) {
+                        Text("Недели", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            plan.weeks.forEachIndexed { weekIndex, week ->
+                                val weekDone = week.days.count { profile.isCompleted(week.number, it.number) }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        "${week.number}",
+                                        color = Theme.textSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.width(18.dp)
+                                    )
+                                    week.days.forEach { day ->
+                                        HeatCell(
+                                            isDone = profile.isCompleted(week.number, day.number),
+                                            delayMs = weekIndex * 30,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "$weekDone/${week.days.size}",
+                                        color = if (weekDone == week.days.size) Theme.success else Theme.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }

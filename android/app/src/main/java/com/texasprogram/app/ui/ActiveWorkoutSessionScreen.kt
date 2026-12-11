@@ -114,11 +114,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -1625,14 +1630,24 @@ private fun SetRow(
 ) {
     val wave = remember(set.id) { Animatable(0f) }
     var showWave by remember(set.id) { mutableStateOf(false) }
+    val prBurst = remember(set.id) { Animatable(0f) }
+    var showPRBurst by remember(set.id) { mutableStateOf(false) }
     var wasDone by remember(set.id) { mutableStateOf(set.isDone) }
 
     LaunchedEffect(set.isDone) {
         if (!wasDone && set.isDone) {
+            if (set.isRecord) {
+                showPRBurst = true
+                prBurst.snapTo(0f)
+            }
             showWave = true
             wave.snapTo(0f)
             wave.animateTo(1f, tween(550))
             showWave = false
+            if (showPRBurst) {
+                prBurst.animateTo(1f, tween(450))
+                showPRBurst = false
+            }
         }
         wasDone = set.isDone
     }
@@ -1652,18 +1667,39 @@ private fun SetRow(
                 .clip(rowShape)
                 .background(if (set.isDone) Theme.success.copy(alpha = 0.06f) else Color.Transparent)
                 .drawBehind {
-                    if (!showWave) return@drawBehind
-                    val bandWidth = maxOf(80.dp.toPx(), size.width * 0.45f)
-                    val startX = -bandWidth + wave.value * (size.width + bandWidth * 2f)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, Theme.accent.copy(alpha = 0.28f), Color.Transparent),
-                            startX = startX,
-                            endX = startX + bandWidth
-                        ),
-                        topLeft = Offset(startX, 0f),
-                        size = Size(bandWidth, size.height)
-                    )
+                    if (showWave) {
+                        val bandWidth = maxOf(80.dp.toPx(), size.width * 0.45f)
+                        val startX = -bandWidth + wave.value * (size.width + bandWidth * 2f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Theme.accent.copy(alpha = 0.28f), Color.Transparent),
+                                startX = startX,
+                                endX = startX + bandWidth
+                            ),
+                            topLeft = Offset(startX, 0f),
+                            size = Size(bandWidth, size.height)
+                        )
+                    }
+                    if (showPRBurst) {
+                        val p = prBurst.value
+                        val radius = CornerRadius(14.dp.toPx())
+                        drawRoundRect(
+                            color = Theme.accent.copy(alpha = ((1f - p) * 0.9f).coerceIn(0f, 1f)),
+                            cornerRadius = radius,
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                        val cx = size.width - 24.dp.toPx()
+                        val cy = size.height / 2f
+                        val dist = 8.dp.toPx() + p * 26.dp.toPx()
+                        val sparkRadius = maxOf(1.5f, 3.5.dp.toPx() * (1f - p))
+                        for (i in 0 until 8) {
+                            val angle = i * (Math.PI / 4.0) + p * 0.35
+                            val px = cx + (cos(angle) * dist).toFloat()
+                            val py = cy + (sin(angle) * dist).toFloat()
+                            val color = if (i % 2 == 0) Theme.accent else Color(0xFFFFD159)
+                            drawCircle(color.copy(alpha = (1f - p).coerceIn(0f, 1f)), radius = sparkRadius, center = Offset(px, py))
+                        }
+                    }
                 }
                 .padding(vertical = 2.dp)
         ) {

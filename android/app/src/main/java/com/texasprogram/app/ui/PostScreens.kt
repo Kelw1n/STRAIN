@@ -15,11 +15,21 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.tween
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +44,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -66,6 +77,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,8 +92,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -782,6 +801,7 @@ private fun CommentRow(
 // MARK: - Фото и тренировка
 
 /// Карусель поста: сначала фото, последним слайдом — сама тренировка.
+/// Карусель фото → тренировка внутри поста с зумом щипком и открытием на весь экран.
 /// Без фото — только тренировка.
 @Composable
 fun PostMedia(post: SocialPost, modifier: Modifier = Modifier, onTap: () -> Unit = {}) {
@@ -792,16 +812,76 @@ fun PostMedia(post: SocialPost, modifier: Modifier = Modifier, onTap: () -> Unit
     }
     val count = post.photos.size + if (hasWorkout) 1 else 0
     val pager = androidx.compose.foundation.pager.rememberPagerState { count }
+    val scope = rememberCoroutineScope()
+    var pinchScale by remember { mutableFloatStateOf(1f) }
+    var pinchPan by remember { mutableStateOf(Offset.Zero) }
+    var viewerPage by remember { mutableStateOf<Int?>(null) }
+
     Box(
         modifier
             .fillMaxWidth()
             .aspectRatio(4f / 5f)
             .clip(RoundedCornerShape(22.dp))
+            .zIndex(if (pinchScale > 1.01f) 20f else 0f)
     ) {
-        androidx.compose.foundation.pager.HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pager,
+            userScrollEnabled = pinchScale <= 1.01f,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
             if (page < post.photos.size) {
-                SaveableSocialPhoto(post.photos[page], Modifier.fillMaxSize(), onTap) {
-                    RemoteImage(post.photos[page], Modifier.fillMaxSize())
+                SaveableSocialPhoto(post.photos[page], Modifier.fillMaxSize(), { viewerPage = page }) {
+                    RemoteImage(
+                        post.photos[page],
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(page) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    var pinching = false
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        if (event.changes.count { it.pressed } >= 2 || pinching) {
+                                            pinching = true
+                                            val zoom = event.calculateZoom()
+                                            val delta = event.calculatePan()
+                                            pinchScale = (pinchScale * zoom).coerceIn(1f, 3.5f)
+                                            if (pinchScale > 1.01f) {
+                                                val maxX = size.width * (pinchScale - 1f) / 2f
+                                                val maxY = size.height * (pinchScale - 1f) / 2f
+                                                pinchPan = Offset(
+                                                    (pinchPan.x + delta.x).coerceIn(-maxX, maxX),
+                                                    (pinchPan.y + delta.y).coerceIn(-maxY, maxY)
+                                                )
+                                            } else {
+                                                pinchPan = Offset.Zero
+                                            }
+                                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                    if (pinchScale != 1f || pinchPan != Offset.Zero) {
+                                        val fromScale = pinchScale
+                                        val fromPan = pinchPan
+                                        scope.launch {
+                                            animate(1f, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { v, _ ->
+                                                pinchScale = 1f + (fromScale - 1f) * v
+                                                pinchPan = fromPan * v
+                                            }
+                                            pinchScale = 1f
+                                            pinchPan = Offset.Zero
+                                        }
+                                    }
+                                }
+                            }
+                            .graphicsLayer {
+                                if (pager.currentPage == page && pinchScale > 1.001f) {
+                                    scaleX = pinchScale
+                                    scaleY = pinchScale
+                                    translationX = pinchPan.x
+                                    translationY = pinchPan.y
+                                }
+                            }
+                    )
                 }
             } else {
                 Box(Modifier.fillMaxSize().clickable(onClick = onTap).background(Theme.canvas).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 34.dp)) {
@@ -810,6 +890,189 @@ fun PostMedia(post: SocialPost, modifier: Modifier = Modifier, onTap: () -> Unit
             }
         }
         if (count > 1) PageDots(pager, count, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+    }
+
+    viewerPage?.let { initial ->
+        PostPhotoViewer(photos = post.photos, initialPage = initial, onClose = { viewerPage = null })
+    }
+}
+
+/// Полноэкранный просмотр фото поста с зумом щипком, двойным тапом и свайпом закрытия.
+@Composable
+private fun PostPhotoViewer(photos: List<String>, initialPage: Int, onClose: () -> Unit) {
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        val scope = rememberCoroutineScope()
+        val haptics = rememberHapticEngine()
+        val touchSlop = LocalViewConfiguration.current.touchSlop
+        val pager = androidx.compose.foundation.pager.rememberPagerState(
+            initialPage = initialPage.coerceIn(0, (photos.size - 1).coerceAtLeast(0))
+        ) { photos.size }
+        val appear = remember { Animatable(0f) }
+        var scale by remember { mutableFloatStateOf(1f) }
+        var pan by remember { mutableStateOf(Offset.Zero) }
+        var pull by remember { mutableStateOf(Offset.Zero) }
+        var closing by remember { mutableStateOf(false) }
+
+        fun close() {
+            if (closing) return
+            closing = true
+            scope.launch {
+                appear.animateTo(0f, tween(180, easing = FastOutLinearInEasing))
+                onClose()
+            }
+        }
+
+        LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) }
+        LaunchedEffect(pager.currentPage) {
+            scale = 1f
+            pan = Offset.Zero
+            pull = Offset.Zero
+        }
+
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val widthPx = constraints.maxWidth.toFloat()
+            val heightPx = constraints.maxHeight.toFloat()
+            val pullProgress = if (heightPx > 0f) (kotlin.math.abs(pull.y) / (heightPx * 0.4f)).coerceIn(0f, 1f) else 0f
+
+            fun clamp(offset: Offset, zoom: Float): Offset {
+                val maxX = (widthPx * (zoom - 1f) / 2f).coerceAtLeast(0f)
+                val maxY = (heightPx * (zoom - 1f) / 2f).coerceAtLeast(0f)
+                return Offset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(-maxY, maxY))
+            }
+
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) * (1f - pullProgress * 0.75f) }
+                    .background(Color.Black)
+            )
+
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pager,
+                userScrollEnabled = scale <= 1.01f,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                SaveableSocialPhoto(photos[page], Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(page) {
+                                detectTapGestures(onDoubleTap = {
+                                    if (closing) return@detectTapGestures
+                                    haptics.light()
+                                    val target = if (scale > 1.01f) 1f else 2.5f
+                                    val fromScale = scale
+                                    val fromPan = pan
+                                    pull = Offset.Zero
+                                    scope.launch {
+                                        animate(0f, 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ ->
+                                            scale = fromScale + (target - fromScale) * v
+                                            pan = fromPan * (1f - v)
+                                        }
+                                    }
+                                })
+                            }
+                            .pointerInput(page, widthPx, heightPx) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    var moved = 0f
+                                    var pinched = false
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        if (closing) break
+                                        val zoom = event.calculateZoom()
+                                        val delta = event.calculatePan()
+                                        val fingers = event.changes.count { it.pressed }
+                                        moved += delta.getDistance()
+                                        if (fingers > 1 || zoom != 1f) {
+                                            pinched = true
+                                            pull = Offset.Zero
+                                            scale = (scale * zoom).coerceIn(1f, 4f)
+                                            pan = clamp(pan + delta, scale)
+                                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                        } else if (moved > touchSlop) {
+                                            if (scale > 1.01f) {
+                                                pan = clamp(pan + delta, scale)
+                                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                            } else if (!pinched && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
+                                                pull += delta
+                                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                            }
+                                        }
+                                    } while (event.changes.any { it.pressed })
+
+                                    if (closing) return@awaitEachGesture
+                                    if (scale <= 1.01f) {
+                                        scale = 1f
+                                        pan = Offset.Zero
+                                    }
+                                    if (pull != Offset.Zero) {
+                                        if (kotlin.math.abs(pull.y) > 120.dp.toPx()) close()
+                                        else {
+                                            val from = pull
+                                            scope.launch {
+                                                animate(1f, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ ->
+                                                    pull = from * v
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            .graphicsLayer {
+                                if (pager.currentPage == page) {
+                                    val grow = 0.85f + 0.15f * appear.value
+                                    val z = grow * scale * (1f - pullProgress * 0.16f)
+                                    scaleX = z
+                                    scaleY = z
+                                    translationX = pan.x
+                                    translationY = pan.y + pull.y
+                                }
+                                alpha = appear.value.coerceIn(0f, 1f)
+                            }
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = SocialService.imageUrl(photos[page]),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) * (1f - (pullProgress * 3f).coerceAtMost(1f)) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (photos.size > 1) {
+                    Box(
+                        Modifier
+                            .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("${pager.currentPage + 1} / ${photos.size}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .pressable { close() }
+                        .chatGlass(CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
     }
 }
 

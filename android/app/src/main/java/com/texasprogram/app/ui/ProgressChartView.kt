@@ -1,5 +1,7 @@
 package com.texasprogram.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +37,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -90,6 +94,11 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
     val hairline = Theme.hairline
     val guideColor = Theme.textSecondary.copy(alpha = 0.55f)
     var scrubbedDay by remember(chartData) { mutableStateOf<Long?>(null) }
+    val reveal = remember(chartData) { Animatable(0f) }
+    LaunchedEffect(chartData) {
+        reveal.snapTo(0f)
+        reveal.animateTo(1f, tween(650))
+    }
 
     CardView(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -202,21 +211,23 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
                 )
             }
 
-            for ((_, color, points) in series) {
-                val path = Path()
-                points.forEachIndexed { index, (day, weight) ->
-                    val px = x(day)
-                    val py = y(weight)
-                    if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
-                }
-                drawPath(path, color, style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                points.forEach { (day, weight) ->
-                    val center = Offset(x(day), y(weight))
-                    if (day == scrubbedDay) {
-                        drawCircle(color.copy(alpha = 0.25f), radius = 14f, center = center)
-                        drawCircle(color, radius = 8f, center = center)
-                    } else {
-                        drawCircle(color, radius = 5f, center = center)
+            clipRect(right = size.width * reveal.value) {
+                for ((_, color, points) in series) {
+                    val path = Path()
+                    points.forEachIndexed { index, (day, weight) ->
+                        val px = x(day)
+                        val py = y(weight)
+                        if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    drawPath(path, color, style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    points.forEach { (day, weight) ->
+                        val center = Offset(x(day), y(weight))
+                        if (day == scrubbedDay) {
+                            drawCircle(color.copy(alpha = 0.25f), radius = 14f, center = center)
+                            drawCircle(color, radius = 8f, center = center)
+                        } else {
+                            drawCircle(color, radius = 5f, center = center)
+                        }
                     }
                 }
             }

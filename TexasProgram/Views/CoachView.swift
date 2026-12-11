@@ -7,6 +7,8 @@ import UIKit
 /// прошлой недели одной кнопкой.
 struct CoachEntryCard: View {
     @Bindable var profile: ProgramProfile
+    var compact: Bool = false
+    @Namespace private var coachZoom
     @State private var opened: CoachLaunch?
     @State private var review = false
 
@@ -16,52 +18,92 @@ struct CoachEntryCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                opened = CoachLaunch(review: false)
-            } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 46, height: 46)
-                        .background(Theme.accent.opacity(0.15), in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L("ИИ-тренер"))
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.ink)
-                        Text(L("Спроси про застой, прогресс, восстановление и питание — он видит твои тренировки."))
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.ink.opacity(0.5))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.ink.opacity(0.3))
-                }
-            }
-            .buttonStyle(.pressable)
-
-            if review {
+        Group {
+            if compact {
                 Button {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    opened = CoachLaunch(review: true)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    opened = CoachLaunch(review: review)
                 } label: {
-                    Label(L("Разбор прошлой недели"), systemImage: "calendar.badge.checkmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.canvas)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    HStack(spacing: 10) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 34, height: 34)
+                            .background(Theme.accent.opacity(0.15), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("ИИ-тренер"))
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.ink)
+                                .lineLimit(1)
+                            Text(L(review ? "Разбор недели" : "Совет и анализ"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(review ? Theme.accent : Color.ink.opacity(0.5))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        if review {
+                            Circle()
+                                .fill(Theme.accent)
+                                .frame(width: 7, height: 7)
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(.pressable)
+                .zoomSource("coach", in: coachZoom, cornerRadius: 18)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        opened = CoachLaunch(review: false)
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 46, height: 46)
+                                .background(Theme.accent.opacity(0.15), in: Circle())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(L("ИИ-тренер"))
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(.ink)
+                                Text(L("Спроси про застой, прогресс, восстановление и питание — он видит твои тренировки."))
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Color.ink.opacity(0.5))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Color.ink.opacity(0.3))
+                        }
+                    }
+                    .buttonStyle(.pressable)
+
+                    if review {
+                        Button {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            opened = CoachLaunch(review: true)
+                        } label: {
+                            Label(L("Разбор прошлой недели"), systemImage: "calendar.badge.checkmark")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.canvas)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                }
+                .padding(16)
+                .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .zoomSource("coach", in: coachZoom, cornerRadius: 22)
             }
         }
-        .padding(16)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .sheet(item: $opened, onDismiss: refreshReview) { launch in
             CoachView(profile: profile, startReview: launch.review)
+                .zoomTransition(sourceID: "coach", in: coachZoom)
         }
         .onAppear(perform: refreshReview)
     }

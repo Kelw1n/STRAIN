@@ -107,34 +107,82 @@ internal fun palette(index: Int) = RECAP_PALETTE[index % RECAP_PALETTE.size]
 
 /// Карточка в «Прогрессе»: итоги этого и прошлого месяца, этого и прошлого года.
 @Composable
-fun TrainingRecapEntryCard(profile: ProgramProfile, modifier: Modifier = Modifier) {
+fun TrainingRecapEntryCard(profile: ProgramProfile, modifier: Modifier = Modifier, compact: Boolean = false) {
     val haptics = rememberHapticEngine()
     val periods = remember(profile.completionLog) { TrainingRecap.periods(profile.completionLog) }
     var opened by remember { mutableStateOf<TrainingRecap?>(null) }
     if (periods.isEmpty()) return
-    CardView(modifier, spacing = 12.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("ИТОГИ", color = Theme.Dark.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            periods.forEachIndexed { index, period ->
-                val (from, to) = palette(index)
-                Column(
-                    Modifier
-                        .widthIn(min = 128.dp)
-                        .pressable {
+    if (compact) {
+        var menuOpen by remember { mutableStateOf(false) }
+        val (from, to) = palette(0)
+        Box(modifier) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Theme.surface)
+                    .pressable {
+                        haptics.medium()
+                        if (periods.size == 1) opened = TrainingRecap.build(profile, periods[0])
+                        else menuOpen = true
+                    }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(from, to))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Итоги", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(periods[0].title, color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            androidx.compose.material3.DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = Theme.tone(0xFF1F1F22)
+            ) {
+                periods.forEach { period ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("${if (period.isYear) "Год" else "Месяц"}: ${period.title}", color = Theme.ink) },
+                        onClick = {
+                            menuOpen = false
                             haptics.medium()
                             opened = TrainingRecap.build(profile, period)
                         }
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Brush.linearGradient(listOf(from, to)))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(if (period.isYear) "Год" else "Месяц", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(period.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    )
+                }
+            }
+        }
+    } else {
+        CardView(modifier, spacing = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("ИТОГИ", color = Theme.Dark.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                periods.forEachIndexed { index, period ->
+                    val (from, to) = palette(index)
+                    Column(
+                        Modifier
+                            .widthIn(min = 128.dp)
+                            .pressable {
+                                haptics.medium()
+                                opened = TrainingRecap.build(profile, period)
+                            }
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.linearGradient(listOf(from, to)))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(if (period.isYear) "Год" else "Месяц", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(period.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    }
                 }
             }
         }

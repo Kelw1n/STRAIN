@@ -32,9 +32,11 @@ extension View {
     }
 
     @ViewBuilder
-    func zoomSource<ID: Hashable>(_ id: ID, in namespace: Namespace.ID) -> some View {
+    func zoomSource<ID: Hashable>(_ id: ID, in namespace: Namespace.ID, cornerRadius: CGFloat = 20) -> some View {
         if #available(iOS 18.0, *) {
-            matchedTransitionSource(id: id, in: namespace)
+            matchedTransitionSource(id: id, in: namespace) { source in
+                source.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            }
         } else {
             self
         }

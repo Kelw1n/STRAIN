@@ -507,9 +507,12 @@ struct NutritionView: View {
                         Text(leftLine(target))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(eaten.kcal > target.kcal ? Theme.warning : Color.ink.opacity(0.45))
+                            .contentTransition(.numericText())
+                            .animation(Motion.snappy, value: eaten.kcal)
                     }
                 }
             }
+            .animation(Motion.snappy, value: eaten.kcal)
             if let target, target.kcal > 0 {
                 LineMeter(value: eaten.kcal / target.kcal)
             }
@@ -540,6 +543,8 @@ struct NutritionView: View {
                 .foregroundStyle(.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+                .animation(Motion.snappy, value: value)
             if let goal {
                 Text(L("из \(NutritionFormat.grams(goal)) г"))
                     .font(.system(size: 11, weight: .semibold))
@@ -567,6 +572,8 @@ struct NutritionView: View {
                     Text(WeightFormat.kilogramsPrecise(dayWeight.weight))
                         .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(Theme.success)
+                        .contentTransition(.numericText())
+                        .animation(Motion.snappy, value: dayWeight.weight)
                 }
             }
             HStack(spacing: 10) {

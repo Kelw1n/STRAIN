@@ -1270,6 +1270,8 @@ private struct SetRowView: View {
     @State private var armed = false
     @State private var waveOffset: CGFloat = -1
     @State private var showWave = false
+    @State private var prBurst: CGFloat = 0
+    @State private var showPRBurst = false
 
     private var threshold: CGFloat { max(90, rowWidth * 0.38) }
 
@@ -1289,6 +1291,28 @@ private struct SetRowView: View {
                     )
                     .frame(width: max(80, rowWidth * 0.45))
                     .offset(x: waveOffset * rowWidth)
+                    .allowsHitTesting(false)
+                }
+                if showPRBurst {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Theme.accent.opacity((1 - prBurst) * 0.9), lineWidth: 1.5)
+                        Canvas { context, size in
+                            let center = CGPoint(x: size.width - 24, y: size.height / 2)
+                            let radius = 8 + prBurst * 26
+                            let dotSize = max(1.5, 4.5 * (1 - prBurst))
+                            for i in 0..<8 {
+                                let angle = Double(i) * .pi / 4.0 + Double(prBurst) * 0.35
+                                let point = CGPoint(
+                                    x: center.x + CGFloat(cos(angle)) * radius,
+                                    y: center.y + CGFloat(sin(angle)) * radius
+                                )
+                                let rect = CGRect(x: point.x - dotSize / 2, y: point.y - dotSize / 2, width: dotSize, height: dotSize)
+                                let color: Color = i.isMultiple(of: 2) ? Theme.accent : Color(red: 1.0, green: 0.82, blue: 0.35)
+                                context.fill(Path(ellipseIn: rect), with: .color(color.opacity(1 - prBurst)))
+                            }
+                        }
+                    }
                     .allowsHitTesting(false)
                 }
             }
@@ -1312,9 +1336,15 @@ private struct SetRowView: View {
                 waveOffset = -1
                 showWave = true
                 withAnimation(.easeOut(duration: 0.55)) { waveOffset = 1.2 }
+                if set.isRecord {
+                    prBurst = 0
+                    showPRBurst = true
+                    withAnimation(.easeOut(duration: 0.7)) { prBurst = 1 }
+                }
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(580))
+                    try? await Task.sleep(for: .milliseconds(720))
                     showWave = false
+                    showPRBurst = false
                 }
             }
             .accessibilityAction(named: "Удалить подход") {
