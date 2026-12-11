@@ -81,11 +81,11 @@ struct WorkoutShareCard: View {
     private var displayedLines: [WorkoutShareSummary.Line] {
         switch preset {
         case .classic:
-            Array(summary.lines.prefix(Self.maxLines))
+            return Array(summary.lines.prefix(Self.maxLines))
         case .sticker:
-            Array(summary.lines.prefix(3))
+            return Array(summary.lines.prefix(3))
         case .minimal:
-            []
+            return []
         case .record:
             let records = summary.lines.filter(\.isRecord)
             return records.isEmpty ? Array(summary.lines.prefix(3)) : Array(records.prefix(Self.maxLines))

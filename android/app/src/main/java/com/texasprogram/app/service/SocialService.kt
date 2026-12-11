@@ -36,7 +36,10 @@ import com.texasprogram.app.model.SocialComment
 import com.texasprogram.app.model.SocialFeedPage
 import com.texasprogram.app.model.SocialFormat
 import com.texasprogram.app.model.SocialLeaderboardEntry
+import com.texasprogram.app.model.LiveCheerPreset
+import com.texasprogram.app.model.SocialCheersPage
 import com.texasprogram.app.model.SocialLive
+import com.texasprogram.app.model.SocialLiveCheer
 import com.texasprogram.app.model.SocialLiveFriend
 import com.texasprogram.app.model.SocialMessage
 import com.texasprogram.app.model.SocialPost
