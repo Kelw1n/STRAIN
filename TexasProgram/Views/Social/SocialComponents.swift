@@ -384,8 +384,8 @@ struct MedalView: View {
 
 private extension Shape {
     /// `strokeBorder` есть только у `InsettableShape` — для шестиугольника просто обводим внутрь.
-    func strokeBorderCompat(_ color: Color, lineWidth: CGFloat) -> some View {
-        stroke(color, lineWidth: lineWidth).padding(lineWidth / 2)
+    func strokeBorderCompat<S: ShapeStyle>(_ content: S, lineWidth: CGFloat) -> some View {
+        stroke(content, lineWidth: lineWidth).padding(lineWidth / 2)
     }
 }
 
