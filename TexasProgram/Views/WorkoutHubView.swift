@@ -80,137 +80,9 @@ struct WorkoutHubView: View {
             ScrollView {
                 VStack(spacing: 11) {
                     if editing {
-                        ForEach(cards) { card in
-                            let isDragging = draggingCard == card
-                            VStack(spacing: 0) {
-                                editorControls(card, cards: cards, compact: compact)
-                                    .padding(.horizontal, 8)
-                                Divider().padding(.horizontal, 16)
-                                if card == .todayPlan {
-                                    heroPlanCard(schedule: schedule)
-                                        .allowsHitTesting(false)
-                                } else {
-                                    WorkoutHubWidget(
-                                        card: card, profile: profile, schedule: schedule,
-                                        compact: compact.contains(card.rawValue),
-                                        editing: editing
-                                    )
-                                }
-                            }
-                            .background(
-                                Theme.surface(scheme),
-                                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .strokeBorder(Theme.accent.opacity(isDragging ? 0.7 : 0), lineWidth: 1.5)
-                            )
-                            .background(
-                                GeometryReader { geo in
-                                    Color.clear.preference(
-                                        key: HubCardFramesKey.self,
-                                        value: [card: geo.frame(in: .named("hubBoard"))]
-                                    )
-                                }
-                            )
-                            .scaleEffect(isDragging ? 1.03 : (draggingCard != nil ? 0.97 : 1))
-                            .opacity(isDragging || draggingCard == nil ? 1 : 0.88)
-                            .shadow(color: isDragging ? .black.opacity(0.45) : .clear, radius: isDragging ? 18 : 0, y: isDragging ? 10 : 0)
-                            .offset(dragOffset(for: card))
-                            .zIndex(isDragging ? 100 : 0)
-                            .simultaneousGesture(hubLongDragGesture(card: card, cards: cards, minDuration: 0.20))
-                        }
+                        editorList(cards: cards, schedule: schedule, compact: compact)
                     } else {
-                        let blocks = hubBlocks(from: cards)
-                        ForEach(blocks) { block in
-                            switch block {
-                            case .full(let card):
-                                let isDragging = draggingCard == card
-                                let corner: CGFloat = card == .todayPlan ? 22 : 20
-                                Group {
-                                    if card == .todayPlan {
-                                        heroPlanCard(schedule: schedule)
-                                    } else {
-                                        Button {
-                                            guard draggingCard == nil else { return }
-                                            open(card)
-                                        } label: {
-                                            WorkoutStreakHeroCard(profile: profile)
-                                        }
-                                        .buttonStyle(PressableStyle(scale: 0.99))
-                                    }
-                                }
-                                .zoomSource(card, in: hubZoom, cornerRadius: corner)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                                        .strokeBorder(Theme.accent.opacity(isDragging ? 0.7 : 0), lineWidth: 1.5)
-                                        .allowsHitTesting(false)
-                                )
-                                .background(
-                                    GeometryReader { geo in
-                                        Color.clear.preference(
-                                            key: HubCardFramesKey.self,
-                                            value: [card: geo.frame(in: .named("hubBoard"))]
-                                        )
-                                    }
-                                )
-                                .scaleEffect(isDragging ? 1.045 : (draggingCard != nil ? 0.97 : 1))
-                                .opacity(isDragging || draggingCard == nil ? 1 : 0.88)
-                                .shadow(color: isDragging ? .black.opacity(0.45) : .clear, radius: isDragging ? 18 : 0, y: isDragging ? 10 : 0)
-                                .offset(dragOffset(for: card))
-                                .zIndex(isDragging ? 100 : 0)
-                                .simultaneousGesture(hubLongDragGesture(card: card, cards: cards, minDuration: 0.26))
-
-                            case .bento(let bentoCards):
-                                let rowIndices = Array(stride(from: 0, to: bentoCards.count, by: 2))
-                                let gridHasDrag = bentoCards.contains { $0 == draggingCard }
-                                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                                    ForEach(rowIndices, id: \.self) { start in
-                                        let rowCards = (0..<2).compactMap { start + $0 < bentoCards.count ? bentoCards[start + $0] : nil }
-                                        let rowHasDrag = rowCards.contains { $0 == draggingCard }
-                                        GridRow {
-                                            ForEach(0..<2, id: \.self) { offset in
-                                                if start + offset < bentoCards.count {
-                                                    let card = bentoCards[start + offset]
-                                                    let isDragging = draggingCard == card
-                                                    Button {
-                                                        guard draggingCard == nil else { return }
-                                                        open(card)
-                                                    } label: {
-                                                        WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
-                                                    }
-                                                    .buttonStyle(PressableStyle(scale: 0.985))
-                                                    .zoomSource(card, in: hubZoom)
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                                            .strokeBorder(Theme.accent.opacity(isDragging ? 0.7 : 0), lineWidth: 1.5)
-                                                            .allowsHitTesting(false)
-                                                    )
-                                                    .background(
-                                                        GeometryReader { geo in
-                                                            Color.clear.preference(
-                                                                key: HubCardFramesKey.self,
-                                                                value: [card: geo.frame(in: .named("hubBoard"))]
-                                                            )
-                                                        }
-                                                    )
-                                                    .scaleEffect(isDragging ? 1.045 : (draggingCard != nil ? 0.97 : 1))
-                                                    .opacity(isDragging || draggingCard == nil ? 1 : 0.88)
-                                                    .shadow(color: isDragging ? .black.opacity(0.45) : .clear, radius: isDragging ? 18 : 0, y: isDragging ? 10 : 0)
-                                                    .offset(dragOffset(for: card))
-                                                    .zIndex(isDragging ? 100 : 0)
-                                                    .simultaneousGesture(hubLongDragGesture(card: card, cards: cards, minDuration: 0.26))
-                                                } else {
-                                                    Color.clear.frame(maxWidth: .infinity)
-                                                }
-                                            }
-                                        }
-                                        .zIndex(rowHasDrag ? 100 : 0)
-                                    }
-                                }
-                                .zIndex(gridHasDrag ? 100 : 0)
-                            }
-                        }
+                        hubContentList(cards: cards, schedule: schedule)
                     }
 
                     Spacer(minLength: 120)
@@ -386,6 +258,131 @@ struct WorkoutHubView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func editorList(cards: [WorkoutHubCard], schedule: WorkoutSchedule, compact: Set<String>) -> some View {
+        ForEach(cards) { card in
+            hubDraggable(card: card, cards: cards, corner: 20, liftScale: 1.03, minDuration: 0.20) {
+                VStack(spacing: 0) {
+                    editorControls(card, cards: cards, compact: compact)
+                        .padding(.horizontal, 8)
+                    Divider().padding(.horizontal, 16)
+                    if card == .todayPlan {
+                        heroPlanCard(schedule: schedule)
+                            .allowsHitTesting(false)
+                    } else {
+                        WorkoutHubWidget(
+                            card: card, profile: profile, schedule: schedule,
+                            compact: compact.contains(card.rawValue),
+                            editing: editing
+                        )
+                    }
+                }
+                .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hubContentList(cards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
+        let blocks = hubBlocks(from: cards)
+        ForEach(blocks) { block in
+            switch block {
+            case .full(let card):
+                fullHubBlock(card: card, cards: cards, schedule: schedule)
+            case .bento(let bentoCards):
+                bentoGrid(bentoCards, allCards: cards, schedule: schedule)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fullHubBlock(card: WorkoutHubCard, cards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
+        let corner: CGFloat = card == .todayPlan ? 22 : 20
+        hubDraggable(card: card, cards: cards, corner: corner, liftScale: 1.045, minDuration: 0.26) {
+            Group {
+                if card == .todayPlan {
+                    heroPlanCard(schedule: schedule)
+                } else {
+                    Button {
+                        guard draggingCard == nil else { return }
+                        open(card)
+                    } label: {
+                        WorkoutStreakHeroCard(profile: profile)
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.99))
+                }
+            }
+            .zoomSource(card, in: hubZoom, cornerRadius: corner)
+        }
+    }
+
+    @ViewBuilder
+    private func bentoGrid(_ bentoCards: [WorkoutHubCard], allCards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
+        let rowIndices = Array(stride(from: 0, to: bentoCards.count, by: 2))
+        let gridHasDrag = bentoCards.contains { $0 == draggingCard }
+        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+            ForEach(rowIndices, id: \.self) { start in
+                let rowCards = (0..<2).compactMap { start + $0 < bentoCards.count ? bentoCards[start + $0] : nil }
+                let rowHasDrag = rowCards.contains { $0 == draggingCard }
+                GridRow {
+                    ForEach(0..<2, id: \.self) { offset in
+                        if start + offset < bentoCards.count {
+                            bentoTile(bentoCards[start + offset], allCards: allCards, schedule: schedule)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .zIndex(rowHasDrag ? 100 : 0)
+            }
+        }
+        .zIndex(gridHasDrag ? 100 : 0)
+    }
+
+    private func bentoTile(_ card: WorkoutHubCard, allCards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
+        hubDraggable(card: card, cards: allCards, corner: 20, liftScale: 1.045, minDuration: 0.26) {
+            Button {
+                guard draggingCard == nil else { return }
+                open(card)
+            } label: {
+                WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
+            }
+            .buttonStyle(PressableStyle(scale: 0.985))
+            .zoomSource(card, in: hubZoom)
+        }
+    }
+
+    private func hubDraggable<Content: View>(
+        card: WorkoutHubCard,
+        cards: [WorkoutHubCard],
+        corner: CGFloat,
+        liftScale: CGFloat,
+        minDuration: Double,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isDragging = draggingCard == card
+        return content()
+            .overlay(
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(Theme.accent.opacity(isDragging ? 0.7 : 0), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            )
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: HubCardFramesKey.self,
+                        value: [card: geo.frame(in: .named("hubBoard"))]
+                    )
+                }
+            )
+            .scaleEffect(isDragging ? liftScale : (draggingCard != nil ? 0.97 : 1))
+            .opacity(isDragging || draggingCard == nil ? 1 : 0.88)
+            .shadow(color: isDragging ? .black.opacity(0.45) : .clear, radius: isDragging ? 18 : 0, y: isDragging ? 10 : 0)
+            .offset(dragOffset(for: card))
+            .zIndex(isDragging ? 100 : 0)
+            .simultaneousGesture(hubLongDragGesture(card: card, cards: cards, minDuration: minDuration))
     }
 
     private func open(_ card: WorkoutHubCard) {
