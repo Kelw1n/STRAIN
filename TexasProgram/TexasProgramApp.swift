@@ -64,6 +64,7 @@ struct TexasProgramApp: App {
             switch phase {
             case .active:
                 restTimer.refresh()
+                AppSigningStatus.shared.refresh()
                 SocialService.shared.flushOutbox()
                 Task {
                     await SocialService.shared.refreshUnread()

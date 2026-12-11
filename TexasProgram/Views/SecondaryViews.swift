@@ -532,6 +532,8 @@ struct SettingsView: View {
                     Text(L("Приложение"))
                 }
 
+                AppSigningSection()
+
                 Section {
                     Picker(L("Тема"), selection: $appearance) {
                         ForEach(AppAppearance.allCases) { option in
