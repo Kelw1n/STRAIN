@@ -537,7 +537,7 @@ class SnapshotTest {
         paparazzi.snapshot("25-nutrition-entry") {
             Screen {
                 CompositionLocalProvider(LocalNutritionSheetInline provides true) {
-                    FoodEntrySheet(original = null, day = today, recent = food.take(3), onSave = {}, onDismiss = {})
+                    FoodEntrySheet(original = null, day = today, recent = food.take(3), onSave = { true }, onDismiss = {})
                 }
             }
         }
