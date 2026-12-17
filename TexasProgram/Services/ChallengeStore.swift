@@ -27,6 +27,14 @@ final class ChallengeStore {
         loaded = true
     }
 
+    func reset() {
+        challenges = []
+        loaded = false
+        error = nil
+        profile = nil
+        SocialService.shared.challengeInvites = 0
+    }
+
     func refresh() async {
         if preview { return }
         guard SocialService.shared.isSignedIn else {

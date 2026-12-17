@@ -60,6 +60,32 @@ class ChallengeTest {
     }
 
     @Test
+    fun strengthNormalizesCustomExerciseNames() {
+        val customLog = listOf(
+            CompletionRecord("1-1", day(10, 5).toEpochDay(), 1, 1),
+            CompletionRecord("2-1", day(10, 12).toEpochDay(), 2, 1)
+        )
+        val customSets = mapOf(
+            "1-1|custom-bench|0" to SetEntry(5, 80.0),
+            "2-1|  Жим ЛЁЖА |0" to SetEntry(3, 85.0)
+        )
+        val names = mapOf("custom-bench" to "жим лежа")
+        val scored = ChallengeScoring.result(
+            kind = ChallengeKind.STRENGTH,
+            log = customLog,
+            sets = customSets,
+            tonnage = { 0.0 },
+            bodyWeight = 80.0,
+            weeklyGoal = 3,
+            startDay = day(10, 12),
+            weeks = 1,
+            today = day(10, 20),
+            names = names
+        )
+        assertEquals(ChallengeScoring.Result(0.2, "+0,2 кг · 0,2% веса"), scored)
+    }
+
+    @Test
     fun placeExperience() {
         assertEquals(300, ChallengeScoring.xp(1, 2, 5.0))
         assertEquals(200, ChallengeScoring.xp(2, 3, 5.0))

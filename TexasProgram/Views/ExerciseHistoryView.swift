@@ -21,10 +21,10 @@ private struct ExerciseHistoryContent: View {
     let points: [ExerciseHistoryPoint]
     @State private var selectedPosition: Int?
 
-    private func scrubbedPoint(acrossCycles: Bool) -> (position: Int, point: ExerciseHistoryPoint)? {
+    private var scrubbedPoint: (position: Int, point: ExerciseHistoryPoint)? {
         guard let selectedPosition, !points.isEmpty else { return nil }
         let items = points.enumerated().map { idx, point in
-            (position: acrossCycles ? idx + 1 : point.week, point: point)
+            (position: idx + 1, point: point)
         }
         return items.min(by: { abs($0.position - selectedPosition) < abs($1.position - selectedPosition) })
     }
@@ -106,7 +106,7 @@ private struct ExerciseHistoryContent: View {
     /// План линией, факт точками: видно и то, что назначено, и то, что вышло.
     private var chart: some View {
         let acrossCycles = points.contains { $0.archiveKey != nil }
-        let picked = scrubbedPoint(acrossCycles: acrossCycles)
+        let picked = scrubbedPoint
         return CardView {
             if let picked {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -125,11 +125,11 @@ private struct ExerciseHistoryContent: View {
                     Spacer()
                 }
             } else {
-                Text(L(acrossCycles ? "Вес по тренировкам" : "Вес по неделям")).font(.title3.weight(.bold))
+                Text(L("Вес по тренировкам")).font(.title3.weight(.bold))
             }
             Chart {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
-                    let position = acrossCycles ? index + 1 : point.week
+                    let position = index + 1
                     if let planned = point.planned {
                         LineMark(
                             x: .value("Тренировка", position),
@@ -189,16 +189,11 @@ private struct ExerciseHistoryContent: View {
                 }
             }
             .chartXAxis {
-                if acrossCycles {
-                    AxisMarks(values: .automatic(desiredCount: min(points.count, 8))) { value in
-                        AxisValueLabel {
-                            if let session = value.as(Int.self) { Text("\(session)").font(.caption2) }
-                        }
-                    }
-                } else {
-                    AxisMarks(values: Array(Set(points.map(\.week))).sorted()) { value in
-                        AxisValueLabel {
-                            if let week = value.as(Int.self) { Text("\(week)").font(.caption2) }
+                AxisMarks(values: .automatic(desiredCount: min(points.count, 8))) { value in
+                    AxisValueLabel {
+                        if let session = value.as(Int.self), points.indices.contains(session - 1) {
+                            let label = acrossCycles ? "\(session)" : "\(points[session - 1].week)"
+                            Text(label).font(.caption2)
                         }
                     }
                 }
@@ -257,6 +252,7 @@ struct ExerciseHistoryList: View {
 
     var body: some View {
         let names = profile.loggedExerciseNames
+        let subtitles = Dictionary(uniqueKeysWithValues: names.map { ($0, subtitle(for: $0)) })
         let pending = profile.backfillableWorkouts
         ScrollView {
             LazyVStack(spacing: 12) {
@@ -286,7 +282,7 @@ struct ExerciseHistoryList: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(name).font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
-                                    Text(subtitle(for: name)).font(.caption).foregroundStyle(.secondary)
+                                    Text(subtitles[name] ?? "нет записей").font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.right")

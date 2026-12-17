@@ -573,4 +573,44 @@ final class SessionAndCalendarTests: XCTestCase {
         XCTAssertEqual(rows.first?[3], first)
         XCTAssertEqual(rows.joined().filter { calendar.isDate($0, equalTo: date, toGranularity: .month) }.count, 31)
     }
+
+    func testConfirmReplacePreservesTemplateRows() throws {
+        let profile = texas()
+        let manager = WorkoutSessionManager.shared
+        let first = try XCTUnwrap(profile.schedule.allPending.first)
+        manager.requestStart(workout: first, profile: profile)
+
+        let template = WorkoutTemplate(
+            name: "Свой шаблон",
+            exercises: [
+                TemplateExercise(name: "Приседания", restSeconds: 180, sets: [TemplateSet(weight: 112.5, reps: 6)])
+            ]
+        )
+        manager.startTemplate(template, profile: profile)
+        XCTAssertTrue(manager.showingReplaceConfirm)
+
+        manager.confirmReplace(profile: profile)
+        defer { manager.discardWorkout(profile: profile) }
+        XCTAssertEqual(manager.exercises.count, 1)
+        let row = try XCTUnwrap(manager.exercises.first)
+        XCTAssertEqual(row.restSeconds, 180)
+        XCTAssertEqual(row.sets.first?.weight, 112.5)
+        XCTAssertEqual(row.sets.first?.reps, 6)
+    }
+
+    @MainActor
+    func testDiscardWorkoutRestoresPlanEdits() throws {
+        let profile = texas()
+        let manager = WorkoutSessionManager.shared
+        let workout = try XCTUnwrap(profile.schedule.allPending.first { profile.exercises(for: $0).count >= 2 })
+        let originalEdits = profile.planEdits
+
+        manager.startWorkout(workout: workout, profile: profile)
+        let pair = Set(manager.exercises.prefix(2).map(\.id))
+        manager.joinSuperset(pair, profile: profile)
+        XCTAssertNotEqual(profile.planEdits, originalEdits)
+
+        manager.discardWorkout(profile: profile)
+        XCTAssertEqual(profile.planEdits, originalEdits)
+    }
 }

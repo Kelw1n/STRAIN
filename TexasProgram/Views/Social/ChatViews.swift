@@ -190,6 +190,7 @@ struct ChatView: View {
     @State private var micDrag: CGFloat = 0
     @State private var hint: String?
     @State private var followingLatest = true
+    @State private var chromeToken = UUID()
 
     private var social: SocialService { .shared }
     private static let cancelDistance: CGFloat = 110
@@ -350,7 +351,7 @@ struct ChatView: View {
         .cameraSheet(isPresented: $showingCamera) { attachment = $0.downscaled() }
         .fullScreenCover(item: $viewing) { item in
             ImageViewer(id: item.id) { viewing = nil }
-                .edgeSwipeBack { viewing = nil }
+                .edgeSwipeBack(allowsCenter: false) { viewing = nil }
                 .preferredColorScheme(.dark)
         }
         .edgeBackSheet(item: $forwarding) { message in
@@ -372,19 +373,19 @@ struct ChatView: View {
             Button(L("Отмена"), role: .cancel) {}
         }
         .onAppear {
-            AppChrome.shared.hidesTabBar = true
+            AppChrome.shared.setTabBarHidden(true, token: chromeToken)
             // Дошли до минуты — голосовое уходит само.
             recorder.onLimit = { finishRecording() }
             // Ушло из очереди — пузырь с часиками становится обычным на том же месте.
-            social.onMessageSent(in: username) { clientId, sent in confirm(clientId: clientId, with: sent) }
+            social.onMessageSent(in: username, token: chromeToken) { clientId, sent in confirm(clientId: clientId, with: sent) }
             // Доиграло голосовое — следующее включается само.
-            VoicePlayer.shared.onFinish = { id in playNext(after: id) }
+            VoicePlayer.shared.setOnFinish(token: chromeToken) { id in playNext(after: id) }
             restorePending()
         }
         .onDisappear {
-            AppChrome.shared.hidesTabBar = false
-            social.onMessageSent(in: username, nil)
-            VoicePlayer.shared.onFinish = nil
+            AppChrome.shared.setTabBarHidden(false, token: chromeToken)
+            social.onMessageSent(in: username, token: chromeToken, nil)
+            VoicePlayer.shared.setOnFinish(token: chromeToken, nil)
             recorder.cancel()
             recorder.onLimit = nil
             VoicePlayer.shared.stop()
@@ -1255,7 +1256,7 @@ struct MessageBubble: View {
                 // Длинная цитата не раздувает пузырь — обрезается.
                 Text(quote.preview)
                     .font(.system(size: 13))
-                    .foregroundStyle(Color.ink.opacity(0.75))
+                    .foregroundStyle(message.fromMe ? Color.white.opacity(0.85) : Color.ink.opacity(0.75))
                     .lineLimit(1)
                     .frame(maxWidth: 190, alignment: .leading)
             }
@@ -1387,13 +1388,6 @@ private struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
             let velocity = pan.velocity(in: pan.view)
             return velocity.x < 0 && abs(velocity.x) > abs(velocity.y) * 1.2
         }
-
-        func gestureRecognizer(
-            _ gestureRecognizer: UIGestureRecognizer,
-            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-        ) -> Bool {
-            true
-        }
     }
 }
 
@@ -1468,7 +1462,7 @@ struct VoiceMessageContent: View {
                     HStack(spacing: 6) {
                         Text(SocialVoice.format(timeShown(playing: playing)))
                             .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(Color.ink.opacity(0.7))
+                            .foregroundStyle(fromMe ? Color.white.opacity(0.85) : Color.ink.opacity(0.7))
                         if !heard && !isLocal {
                             Circle()
                                 .fill(fromMe ? Color.white : Theme.accent)
@@ -1558,7 +1552,7 @@ struct VoiceRecordingStrip: View {
             Text(SocialVoice.format(recorder.elapsed))
                 .font(.system(size: 16, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.ink)
-            VoiceWaveform(levels: recorder.recentLevels, progress: 1, fromMe: true)
+            VoiceWaveform(levels: recorder.recentLevels, progress: 1, fromMe: false)
                 .frame(height: 22)
                 .frame(maxWidth: 90)
                 .animation(.linear(duration: 0.05), value: recorder.recentLevels)

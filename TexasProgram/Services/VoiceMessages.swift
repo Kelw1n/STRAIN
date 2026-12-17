@@ -28,9 +28,13 @@ final class VoiceRecorder {
     var onLimit: (() -> Void)?
 
     private var recorder: AVAudioRecorder?
-    private var timer: Timer?
+    @ObservationIgnored nonisolated(unsafe) private var timer: Timer?
     private var levels: [Double] = []
     private let url = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
+
+    deinit {
+        timer?.invalidate()
+    }
 
     enum Permission { case granted, undetermined, denied }
 
@@ -52,7 +56,17 @@ final class VoiceRecorder {
         VoicePlayer.shared.stop()
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            let options: AVAudioSession.CategoryOptions
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                options = [.defaultToSpeaker, .allowBluetoothHFP]
+            } else {
+                options = [.defaultToSpeaker, .allowBluetooth]
+            }
+            #else
+            options = [.defaultToSpeaker, .allowBluetooth]
+            #endif
+            try session.setCategory(.playAndRecord, mode: .default, options: options)
             try session.setActive(true)
             let settings: [String: Any] = [
                 AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
@@ -157,6 +171,17 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
 
     /// Голосовое доиграло до конца — переписка включает следующее.
     @ObservationIgnored var onFinish: ((String) -> Void)?
+    @ObservationIgnored private var onFinishToken: UUID?
+
+    func setOnFinish(token: UUID, _ handler: ((String) -> Void)?) {
+        if let handler {
+            onFinishToken = token
+            onFinish = handler
+        } else if onFinishToken == token {
+            onFinishToken = nil
+            onFinish = nil
+        }
+    }
 
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private let cache = NSCache<NSString, NSData>()
@@ -216,6 +241,7 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
     }
 
     func stop() {
+        let hadActiveSession = player != nil
         playbackGeneration += 1
         loadTask?.cancel()
         loadTask = nil
@@ -223,7 +249,9 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
         player?.stop()
         player = nil
         playingId = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if hadActiveSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private func start(_ voice: SocialVoice, from fraction: Double, generation: Int) async {

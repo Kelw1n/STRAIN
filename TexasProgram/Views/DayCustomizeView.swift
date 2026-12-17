@@ -552,7 +552,7 @@ private struct ExerciseFormView: View {
                         Spacer()
                         Text(L("Сохранить изменения"))
                             .font(.body.weight(.bold))
-                            .foregroundStyle(.ink)
+                            .foregroundStyle(.white)
                         Spacer()
                     }
                     .padding(.vertical, 4)

@@ -13,21 +13,23 @@ extension View {
 
     func edgeBackSheet<Content: View>(
         isPresented: Binding<Bool>,
+        allowsCenter: Bool = true,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         sheet(isPresented: isPresented, onDismiss: onDismiss) {
-            content().environment(\.isPushedScreen, false).edgeSwipeBack { isPresented.wrappedValue = false }
+            content().environment(\.isPushedScreen, false).edgeSwipeBack(allowsCenter: allowsCenter) { isPresented.wrappedValue = false }
         }
     }
 
     func edgeBackSheet<Item: Identifiable, Content: View>(
         item: Binding<Item?>,
+        allowsCenter: Bool = true,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
         sheet(item: item, onDismiss: onDismiss) { value in
-            content(value).environment(\.isPushedScreen, false).edgeSwipeBack { item.wrappedValue = nil }
+            content(value).environment(\.isPushedScreen, false).edgeSwipeBack(allowsCenter: allowsCenter) { item.wrappedValue = nil }
         }
     }
 

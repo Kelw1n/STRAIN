@@ -24,6 +24,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalViewConfiguration
+import kotlin.math.abs
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
@@ -512,12 +515,16 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             }
     }
 
+    var wasTyping by remember { mutableStateOf(false) }
     LaunchedEffect(messages.lastOrNull()?.key, messages.size, older, otherTyping) {
         val last = messages.lastOrNull() ?: return@LaunchedEffect
         val initial = previousLastKey == null
-        val ownMessage = last.key != previousLastKey && last.fromMe && messages.any { it.key == previousLastKey }
+        val lastChanged = last.key != previousLastKey
+        val typingAppeared = otherTyping && !wasTyping
+        val ownMessage = lastChanged && last.fromMe && messages.any { it.key == previousLastKey }
         previousLastKey = last.key
-        if (!followingLatest && !ownMessage && !initial) return@LaunchedEffect
+        wasTyping = otherTyping
+        if (!initial && !ownMessage && !(followingLatest && (lastChanged || typingAppeared))) return@LaunchedEffect
         val count = (if (older != null) 1 else 0) + messages.size + (if (otherTyping) 1 else 0)
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == count }
         if (initial) listState.scrollToItem(count - 1) else listState.animateScrollToItem(count - 1)
@@ -1214,6 +1221,7 @@ internal fun MessageBubble(
     val hasImage = message.image != null
     /// Сдвиг при свайпе влево — «ответить», как в Telegram.
     val swipe = remember { Animatable(0f) }
+    val touchSlop = LocalViewConfiguration.current.touchSlop
     val replyDistance = with(density) { 64.dp.toPx() }
     val pulled = (-swipe.value / replyDistance).coerceIn(0f, 1f)
     // Пока голосовое играет, палец по волне перематывает, а не отвечает.
@@ -1224,24 +1232,57 @@ internal fun MessageBubble(
             Column(
                 Modifier
                     .offset { IntOffset(swipe.value.roundToInt(), 0) }
-                    .draggable(
-                        orientation = Orientation.Horizontal,
-                        enabled = !message.isLocal && !voicePlaying,
-                        state = rememberDraggableState { delta ->
-                            // Дальше порога — с сопротивлением.
-                            val next = (swipe.value + delta * if (swipe.value < -replyDistance) 0.25f else 1f).coerceIn(-replyDistance * 1.5f, 0f)
-                            scope.launch { swipe.snapTo(next) }
-                            val reached = next <= -replyDistance
-                            if (reached != armed) {
-                                armed = reached
-                                if (reached) haptics.medium()
+                    .then(
+                        if (!message.isLocal && !voicePlaying) {
+                            Modifier.pointerInput(message.key, replyDistance, touchSlop) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    var currentOffset = swipe.value
+                                    var totalX = 0f
+                                    var totalY = 0f
+                                    var locked = currentOffset < 0f
+                                    var aborted = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        if (change.isConsumed) {
+                                            aborted = true
+                                            break
+                                        }
+                                        val delta = change.position - change.previousPosition
+                                        if (!locked) {
+                                            totalX += delta.x
+                                            totalY += delta.y
+                                            if (abs(totalX) > touchSlop || abs(totalY) > touchSlop) {
+                                                if (totalX < 0f && abs(totalX) > abs(totalY) * 1.2f) {
+                                                    locked = true
+                                                } else {
+                                                    break
+                                                }
+                                            }
+                                        }
+                                        if (locked) {
+                                            change.consume()
+                                            val resistance = if (currentOffset < -replyDistance) 0.25f else 1f
+                                            currentOffset = (currentOffset + delta.x * resistance).coerceIn(-replyDistance * 1.5f, 0f)
+                                            val target = currentOffset
+                                            scope.launch { swipe.snapTo(target) }
+                                            val reached = currentOffset <= -replyDistance
+                                            if (reached != armed) {
+                                                armed = reached
+                                                if (reached) haptics.medium()
+                                            }
+                                        }
+                                    }
+                                    if (!aborted && armed) onReply()
+                                    armed = false
+                                    if (currentOffset != 0f || swipe.value != 0f) {
+                                        scope.launch { swipe.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 700f)) }
+                                    }
+                                }
                             }
-                        },
-                        onDragStopped = {
-                            if (armed) onReply()
-                            armed = false
-                            swipe.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 700f))
-                        }
+                        } else Modifier
                     ),
                 horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(4.dp)

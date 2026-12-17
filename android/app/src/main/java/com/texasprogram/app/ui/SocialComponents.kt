@@ -78,6 +78,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlin.math.abs
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -235,8 +239,9 @@ private object MedalTiltSensor : SensorEventListener {
     fun acquire(context: Context) {
         count += 1
         if (count != 1) return
+        val appContext = context.applicationContext
         runCatching {
-            val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val sm = appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
             val sensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY)
             if (sm != null && sensor != null) {
                 sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
@@ -257,10 +262,14 @@ private object MedalTiltSensor : SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         val values = event.values
         if (values.size < 2) return
-        val nextX = (-values[0] / 6f).coerceIn(-1f, 1f)
-        val nextY = ((values[1] - 5.5f) / 6f).coerceIn(-1f, 1f)
-        tiltX += (nextX - tiltX) * 0.2f
-        tiltY += (nextY - tiltY) * 0.2f
+        val rawX = (-values[0] / 6f).coerceIn(-1f, 1f)
+        val rawY = ((values[1] - 5.5f) / 6f).coerceIn(-1f, 1f)
+        val nextX = tiltX + (rawX - tiltX) * 0.2f
+        val nextY = tiltY + (rawY - tiltY) * 0.2f
+        if (abs(nextX - tiltX) > 0.004f || abs(nextY - tiltY) > 0.004f) {
+            tiltX = nextX
+            tiltY = nextY
+        }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -270,19 +279,33 @@ private object MedalTiltSensor : SensorEventListener {
 @Composable
 fun MedalView(kind: AchievementKind?, level: Int, size: Dp = 64.dp) {
     val colors = medalColors(level)
-    if (level > 0) {
-        val context = LocalContext.current
-        DisposableEffect(context) {
-            MedalTiltSensor.acquire(context)
+    val tabActive = LocalTabActive.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (level > 0 && tabActive && resumed) {
+        val appContext = LocalContext.current.applicationContext
+        DisposableEffect(appContext) {
+            MedalTiltSensor.acquire(appContext)
             onDispose { MedalTiltSensor.release() }
         }
     }
-    val tx = if (level > 0) MedalTiltSensor.tiltX else 0f
-    val ty = if (level > 0) MedalTiltSensor.tiltY else 0f
+    val tiltEnabled = level > 0 && tabActive && resumed
     Box(
         Modifier
             .size(width = size, height = size * 0.9f)
             .graphicsLayer {
+                if (!tiltEnabled) return@graphicsLayer
+                val tx = MedalTiltSensor.tiltX
+                val ty = MedalTiltSensor.tiltY
                 if (tx != 0f || ty != 0f) {
                     rotationY = tx * 8f
                     rotationX = -ty * 8f
@@ -292,6 +315,8 @@ fun MedalView(kind: AchievementKind?, level: Int, size: Dp = 64.dp) {
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            val tx = if (tiltEnabled) MedalTiltSensor.tiltX else 0f
+            val ty = if (tiltEnabled) MedalTiltSensor.tiltY else 0f
             val w = this.size.width
             val h = this.size.height
             val path = Path().apply {

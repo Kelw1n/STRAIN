@@ -100,7 +100,8 @@ fun CopyProgramButton(
     navigator: SocialNavigator,
     workout: Pair<String, SocialWorkout>? = null,
     /// Дни программы автора подгружаются при нажатии, если их не передали.
-    loadsAuthorProgram: Boolean = false
+    loadsAuthorProgram: Boolean = false,
+    onOpen: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     var loadedDays by remember(author) { mutableStateOf<List<SocialProgramDay>?>(null) }
@@ -111,6 +112,7 @@ fun CopyProgramButton(
 
     fun open(program: CustomProgram) {
         choosing = false
+        onOpen?.invoke()
         navigator.push(SocialRoute.CopyProgram(program, author))
     }
 

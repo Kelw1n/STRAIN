@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -333,6 +334,7 @@ private fun AppRoot(store: AppStore, timer: RestTimer) {
 private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTimer, onAddProfile: () -> Unit) {
     var tab by remember(profile.id) { mutableStateOf(MainTabItem.WORKOUT) }
     var benchFocus by remember { mutableStateOf<Int?>(null) }
+    var showBenchWave by remember { mutableStateOf(false) }
     var showPlan by remember { mutableStateOf(false) }
     var dayDetail by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var customizing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -353,6 +355,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     val openBench: ((Int) -> Unit)? = if (isUpperLower) {
         { session ->
             benchFocus = session
+            showBenchWave = true
             dayDetail = null
         }
     } else null
@@ -471,7 +474,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     }
 
     val covered = WorkoutSessionManager.isPresented || showPlan || dayDetail != null || customizing != null ||
-        benchFocus != null || showHistoryList || historyFor != null || showNotes || showBodyWeight ||
+        showBenchWave || showHistoryList || historyFor != null || showNotes || showBodyWeight ||
         showToday || showProfile || showSettings || showGuide
     var backAnimation by remember { mutableIntStateOf(0) }
     var horizontalBack by remember { mutableStateOf(false) }
@@ -499,7 +502,10 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                 WorkoutSessionManager.showingZeroSetsAlert -> WorkoutSessionManager.showingZeroSetsAlert = false
                 else -> WorkoutSessionManager.minimize()
             }
-            benchFocus != null -> benchFocus = null
+            showBenchWave -> {
+                showBenchWave = false
+                benchFocus = null
+            }
             customizing != null -> customizing = null
             dayDetail != null -> dayDetail = null
             showPlan -> showPlan = false
@@ -572,7 +578,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
             com.texasprogram.app.ui.AppUpdateBanner()
         }
 
-        Column(Modifier.align(Alignment.BottomCenter)) {
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {
             // Панель скрывается в переписке, чтобы освободить место для ввода.
             val chrome = !SocialService.hidesTabBar
             AnimatedVisibility(
@@ -863,15 +869,15 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
 
         // Модальный экран жимовой волны
         AnimatedContent(
-            targetState = benchFocus,
+            targetState = showBenchWave,
             transitionSpec = { Motion.modalEnter() togetherWith backExit(Motion.modalExit()) },
             label = "benchFocus"
-        ) { session ->
-            if (session != null) {
+        ) { visible ->
+            if (visible) {
                 Box(Modifier.fillMaxSize().background(Theme.base)) {
                     BenchWaveScreen(
                         profile = profile,
-                        focused = session,
+                        focused = benchFocus,
                         onFocusHandled = { benchFocus = null },
                         onToggleBench = { index ->
                             store.updateActive { it.toggleBenchCompleted(index) }
@@ -881,7 +887,10 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                         },
                         contentPadding = screenPadding(bottomExtra = 32.dp)
                     )
-                    CloseButton(Modifier.align(Alignment.TopEnd)) { benchFocus = null }
+                    CloseButton(Modifier.align(Alignment.TopEnd)) {
+                        showBenchWave = false
+                        benchFocus = null
+                    }
                 }
             }
         }

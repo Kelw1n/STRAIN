@@ -101,9 +101,9 @@ struct TrainingRecapEntryCard: View {
             }
             .fullScreenCover(item: $opened) { recap in
                 TrainingRecapView(recap: recap)
-                    .edgeSwipeBack { opened = nil }
+                    .edgeSwipeBack(allowsCenter: false) { opened = nil }
                     .preferredColorScheme(.dark)
-                    .zoomTransition(sourceID: recap.period.id, in: recapZoom)
+                    .zoomTransition(sourceID: compact ? periods[0].id : recap.period.id, in: recapZoom)
             }
         }
     }
@@ -221,7 +221,7 @@ struct TrainingRecapView: View {
 
             VStack(spacing: 12) {
                 // Каждый кадр перерисовываются только полоски.
-                TimelineView(.animation(paused: slide == .summary)) { context in
+                TimelineView(.animation(paused: slide == .summary || pressing || shareImage != nil)) { context in
                     HStack(spacing: 4) {
                         ForEach(slides.indices, id: \.self) { index in
                             GeometryReader { proxy in

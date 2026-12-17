@@ -290,12 +290,23 @@ private struct TemplateNumberField: View {
             .background(Color.tone(focused ? 0.17 : 0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(focused ? 1 : 0), lineWidth: 1.5))
             .onAppear { text = format(value) }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { text = format(value) }
+            }
             .onChange(of: value) { _, newValue in
-                if parse(text) != newValue { text = format(newValue) }
+                if !focused, parse(text) != newValue { text = format(newValue) }
             }
             .onChange(of: text) { _, newText in
-                let parsed = parse(newText)
-                if parsed != value { value = parsed }
+                let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    if value != 0 { value = 0 }
+                    return
+                }
+                if let parsed = WeightFormat.input(trimmed, maximum: decimal ? 1000 : 999) {
+                    if parsed != value { value = parsed }
+                } else {
+                    text = format(value)
+                }
             }
     }
 

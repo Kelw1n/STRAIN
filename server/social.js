@@ -859,8 +859,31 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     }));
 
     // Удаление профиля целиком: посты, фото, лайки и комментарии уходят каскадом.
+    // Пересланные другим людям медиа не удаляем, пока живы их переписки.
     router.delete('/me', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        await q(
+            `UPDATE images i SET owner = m.sender
+             FROM (
+                 SELECT DISTINCT ON (image) image, sender
+                 FROM messages
+                 WHERE image IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
+                 ORDER BY image, created_at ASC
+             ) m
+             WHERE i.id = m.image AND i.owner = $1`,
+            [me.id]
+        );
+        await q(
+            `UPDATE voices v SET owner = m.sender
+             FROM (
+                 SELECT DISTINCT ON (voice) voice, sender
+                 FROM messages
+                 WHERE voice IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
+                 ORDER BY voice, created_at ASC
+             ) m
+             WHERE v.id = m.voice AND v.owner = $1`,
+            [me.id]
+        );
         await q('DELETE FROM users WHERE id = $1', [me.id]);
         res.json({ success: true });
     }));
@@ -1494,7 +1517,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
              ORDER BY ${order} LIMIT $3`,
             params
         );
-        if (!before && !olderCursor) {
+        const responseTime = Date.now();
+        const moreChanges = pagedChanges && rows.length > limit;
+        if (moreChanges) rows.pop();
+        if (!before && !olderCursor && !moreChanges) {
             await q(
                 `UPDATE messages SET read_at = now(), updated_at = now()
                  WHERE sender = $1 AND recipient = $2 AND read_at IS NULL AND deleted_at IS NULL
@@ -1502,9 +1528,6 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
                 [other.id, me.id, dbNowMs]
             );
         }
-        const responseTime = Date.now();
-        const moreChanges = pagedChanges && rows.length > limit;
-        if (moreChanges) rows.pop();
         const last = rows[rows.length - 1];
         const messages = rows.map((row) => messageView(row, me));
         const typedAt = typing.get(`${other.id}:${me.id}`) || 0;
@@ -1693,7 +1716,18 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         cheerLimit(me.id);
         const target = await userByName(req.params.username, SHORT);
         if (target.id === me.id) throw new HttpError(400, 'Себя подбадривать не нужно');
-        if (!liveView(target)) throw new HttpError(400, 'Друг сейчас не на тренировке');
+        let canCheer = Boolean(liveView(target));
+        if (!canCheer && freshLive(target)) {
+            const [activeTogether] = await q(
+                `SELECT 1 FROM together
+                 WHERE status = 'accepted' AND responded_at > $3
+                   AND ((inviter = $1 AND invitee = $2) OR (inviter = $2 AND invitee = $1))
+                 LIMIT 1`,
+                [me.id, target.id, new Date(Date.now() - TOGETHER_TTL_MS)]
+            );
+            canCheer = Boolean(activeTogether);
+        }
+        if (!canCheer) throw new HttpError(400, 'Друг сейчас не на тренировке');
         const raw = req.body && req.body.preset;
         const preset = raw == null || raw === '' ? 'fire' : String(raw);
         if (!CHEER_PRESETS.has(preset)) throw new HttpError(400, 'Неизвестная реакция');

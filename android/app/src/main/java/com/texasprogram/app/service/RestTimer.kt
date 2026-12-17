@@ -157,6 +157,8 @@ class RestTimer private constructor(context: Context) {
         completedSets = 0
         totalSets = 0
         lastBeepSecond = -1L
+        runCatching { toneGenerator?.release() }
+        toneGenerator = null
         cancelAlarm()
         persist()
         cancelLive()
@@ -354,7 +356,7 @@ class RestTimer private constructor(context: Context) {
     /// Поэтому сначала спрашиваем систему, а если нельзя — ставим неточный.
     private fun scheduleAlarm() {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        val trigger = SystemClock.elapsedRealtime() + (endsAtMillis - System.currentTimeMillis())
+        val trigger = SystemClock.elapsedRealtime() + maxOf(0L, endsAtMillis - System.currentTimeMillis()) + 1200L
         val intent = alarmIntent()
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
         try {
@@ -395,6 +397,7 @@ class RestActionReceiver : BroadcastReceiver() {
 class RestFinishedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val timer = RestTimer.get(context)
+        if (!timer.isRunning || System.currentTimeMillis() + 1500 < timer.endsAtMillis) return
         runCatching { timer.finishedInBackground() }
         val sound = timer.soundEnabled
         val manager = context.getSystemService(NotificationManager::class.java) ?: return

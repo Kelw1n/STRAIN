@@ -980,7 +980,7 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
                     val raw = withContext(Dispatchers.Default) {
                         val dir = NutritionStore.directory(context)
                         BackupService.export(profiles, socialToken = null, activeProfileId = activeProfileId) { id ->
-                            NutritionStore.read(dir, id)
+                            NutritionStore.readDiary(dir, id)
                         }
                     }
                     val remote = SocialService.fetchCloudBackupMeta()

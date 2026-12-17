@@ -10,6 +10,7 @@ final class PersonalRecordsTests: XCTestCase {
         XCTAssertEqual(PersonalRecords.estimate(weight: 60, reps: 20), 84, "дальше 12 повторов не растёт")
         XCTAssertEqual(PersonalRecords.lift(for: "Приседания"), .squat)
         XCTAssertEqual(PersonalRecords.lift(for: "Жим лёжа"), .bench)
+        XCTAssertEqual(PersonalRecords.lift(for: "Bench Press"), .bench)
         XCTAssertEqual(PersonalRecords.lift(for: "Становая тяга"), .deadlift)
         XCTAssertNil(PersonalRecords.lift(for: "Фронтальные приседания"))
         XCTAssertNil(PersonalRecords.lift(for: "Жим стоя"))

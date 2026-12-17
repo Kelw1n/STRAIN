@@ -481,9 +481,22 @@ internal fun NewChallengeSheet(onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        val me = SocialService.me
-        if (me != null) runCatching { SocialService.following(me.username) }.onSuccess { friends.addAll(it) }
-        loading = false
+        try {
+            if (SocialService.me == null && SocialService.isSignedIn) SocialService.refreshMe()
+            val me = SocialService.me
+            if (me != null) {
+                friends.clear()
+                friends.addAll(SocialService.following(me.username))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: SocialException) {
+            error = e.message
+        } catch (_: Exception) {
+            error = "Не удалось загрузить список друзей"
+        } finally {
+            loading = false
+        }
     }
 
     NutritionSheet(

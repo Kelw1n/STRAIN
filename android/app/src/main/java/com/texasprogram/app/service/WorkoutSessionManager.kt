@@ -311,7 +311,9 @@ object WorkoutSessionManager {
     fun confirmReplace(profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
         val next = pendingWorkout ?: return
         pendingWorkout = null
+        val pendingTemplateRows = templateRows
         val restored = discardWorkout(profile, onUpdateProfile)
+        templateRows = pendingTemplateRows
         startWorkout(next, restored)
     }
 

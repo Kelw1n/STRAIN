@@ -522,4 +522,30 @@ class WorkoutSessionTest {
         assertEquals(date.withDayOfMonth(1), rows[0][3])
         assertEquals(31, rows.flatten().count { it.month == date.month })
     }
+
+    @Test
+    fun confirmReplacePreservesTemplateRows() {
+        val current = start()
+        val template = WorkoutTemplate(
+            name = "Свой шаблон",
+            exercises = listOf(
+                com.texasprogram.app.model.TemplateExercise(
+                    name = "Приседания",
+                    sets = listOf(com.texasprogram.app.model.TemplateSet(weight = 112.5, reps = 6)),
+                    restSeconds = 180
+                )
+            )
+        )
+        manager.startTemplate(template, profile, update)
+        assertNotNull(manager.pendingWorkout)
+        assertEquals(current.id, manager.activeWorkout?.id)
+
+        manager.confirmReplace(profile, update)
+        assertNull(manager.pendingWorkout)
+        assertEquals(1, manager.exercises.size)
+        val ex = manager.exercises.first()
+        assertEquals(180, ex.restSeconds)
+        assertEquals(112.5, ex.sets.first().weight, 0.0)
+        assertEquals(6, ex.sets.first().reps)
+    }
 }

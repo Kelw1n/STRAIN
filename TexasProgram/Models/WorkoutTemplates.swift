@@ -393,11 +393,23 @@ extension ProgramProfile {
         completionLog.removeAll { $0.key == key }
         guard done else { return }
         freeWorkouts[index].date = now
+        let workoutTitle = freeWorkouts[index].title
         completionLog.append(CompletionRecord(
             key: key, date: now, week: Self.freeWeek, day: number,
             squat: nil, bench: nil, deadlift: nil,
             durationSeconds: durationSeconds, effort: effort
         ))
+        let dur = max(60, Double(durationSeconds ?? 3600))
+        let end = now.addingTimeInterval(dur)
+        let totalTonnage = tonnage(forDayKey: key)
+        Task {
+            await HealthKitService.shared.saveWorkout(
+                startDate: now,
+                endDate: end,
+                title: workoutTitle,
+                totalTonnageKg: totalTonnage
+            )
+        }
     }
 
     /// Замена упражнения в свободной тренировке — прямо в её дне, без правок программы.

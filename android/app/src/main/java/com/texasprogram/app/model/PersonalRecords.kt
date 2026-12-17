@@ -41,7 +41,10 @@ object PersonalRecords {
     fun lift(name: String): Lift? = when (ExerciseArt.key(name)) {
         "squat" -> Lift.SQUAT
         "deadlift" -> Lift.DEADLIFT
-        "bench" -> if ("леж" in ProgramProfile.weightStepKey(name)) Lift.BENCH else null
+        "bench" -> {
+            val key = ProgramProfile.weightStepKey(name)
+            if ("леж" in key || "bench" in key) Lift.BENCH else null
+        }
         else -> null
     }
 

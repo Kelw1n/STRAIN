@@ -333,7 +333,7 @@ final class RestTimer {
         let content = UNMutableNotificationContent()
         content.title = L(exerciseName.map { "Отдых закончен: \($0)" } ?? "Отдых закончен")
         content.body = L(setDetails.map { "Пора к следующему подходу. Прошлый: \($0)." } ?? "Пора к следующему подходу.")
-        content.sound = .default
+        content.sound = isSoundEnabled ? .default : nil
 
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in

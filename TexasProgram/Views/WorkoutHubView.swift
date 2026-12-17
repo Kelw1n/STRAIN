@@ -89,7 +89,6 @@ struct WorkoutHubView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .animation(Motion.maybe(Motion.reorder, reduce: reduceMotion), value: cards)
                 .tabScrollAnchor(.workout)
             }
             .onDrop(of: [.text], delegate: HubDropFallbackDelegate(dragging: $draggingCard))
@@ -327,12 +326,19 @@ struct WorkoutHubView: View {
     }
 
     private func bentoGrid(_ bentoCards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
-        LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
-            spacing: 10
-        ) {
-            ForEach(bentoCards) { card in
-                bentoTile(card, schedule: schedule)
+        let rows = stride(from: 0, to: bentoCards.count, by: 2).map { index in
+            Array(bentoCards[index..<min(index + 2, bentoCards.count)])
+        }
+        return Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    bentoTile(row[0], schedule: schedule)
+                    if row.count > 1 {
+                        bentoTile(row[1], schedule: schedule)
+                    } else {
+                        Color.clear.gridCellUnsizedAxes([.vertical])
+                    }
+                }
             }
         }
     }

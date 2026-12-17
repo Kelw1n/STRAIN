@@ -16,29 +16,48 @@ private struct ConversationScrollMetricsKey: PreferenceKey {
 
 extension View {
     /// Bounds of the content, measured in its conversation's visible scroll area.
+    @ViewBuilder
     func conversationContentBounds(in space: String) -> some View {
-        background {
-            GeometryReader { geometry in
-                Color.clear.preference(key: ConversationScrollMetricsKey.self, value: ConversationScrollMetrics(
-                    bottom: geometry.frame(in: .named(space)).maxY
-                ))
+        if #available(iOS 18.0, *) {
+            self
+        } else {
+            background {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: ConversationScrollMetricsKey.self, value: ConversationScrollMetrics(
+                        bottom: geometry.frame(in: .named(space)).maxY
+                    ))
+                }
             }
         }
     }
 
     /// Track proximity without storing a changing scroll offset in the screen state.
+    @ViewBuilder
     func conversationScrollPosition(_ followingLatest: Binding<Bool>, in space: String) -> some View {
-        coordinateSpace(name: space)
-            .background {
-                GeometryReader { geometry in
-                    Color.clear.preference(key: ConversationScrollMetricsKey.self, value: ConversationScrollMetrics(viewport: geometry.size.height))
+        if #available(iOS 18.0, *) {
+            onScrollGeometryChange(for: Bool.self) { geo in
+                geo.visibleRect.maxY >= geo.contentSize.height - 100
+            } action: { _, next in
+                if followingLatest.wrappedValue != next {
+                    followingLatest.wrappedValue = next
                 }
             }
-            .onPreferenceChange(ConversationScrollMetricsKey.self) { metrics in
-                if let bottom = metrics.bottom, let height = metrics.viewport {
-                    followingLatest.wrappedValue = bottom <= height + 100
+        } else {
+            coordinateSpace(name: space)
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: ConversationScrollMetricsKey.self, value: ConversationScrollMetrics(viewport: geometry.size.height))
+                    }
                 }
-            }
+                .onPreferenceChange(ConversationScrollMetricsKey.self) { metrics in
+                    if let bottom = metrics.bottom, let height = metrics.viewport {
+                        let next = bottom <= height + 100
+                        if followingLatest.wrappedValue != next {
+                            followingLatest.wrappedValue = next
+                        }
+                    }
+                }
+        }
     }
 }
 

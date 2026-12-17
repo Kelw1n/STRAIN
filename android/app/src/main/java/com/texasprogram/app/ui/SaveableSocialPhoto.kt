@@ -35,6 +35,7 @@ internal fun SaveableSocialPhoto(
     imageId: String?,
     modifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
+    onDoubleTap: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val url = SocialService.imageUrl(imageId)
@@ -85,7 +86,8 @@ internal fun SaveableSocialPhoto(
             indication = null,
             onLongClickLabel = L("Сохранить фото"),
             onLongClick = { menu = true },
-            onClick = { onTap?.invoke() ?: run { menu = true } }
+            onDoubleClick = onDoubleTap,
+            onClick = { if (onTap != null) onTap() else if (onDoubleTap == null) menu = true }
         )
     ) {
         content()

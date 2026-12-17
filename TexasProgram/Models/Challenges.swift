@@ -177,6 +177,7 @@ enum ChallengeScoring {
             tonnage: { profile.tonnage(forDayKey: $0) },
             bodyWeight: profile.latestBodyWeight,
             weeklyGoal: Progression.weeklyGoal(for: profile),
+            names: PersonalRecords.names(for: profile),
             start: challenge.start,
             weeks: challenge.weeks,
             now: now,
@@ -192,6 +193,7 @@ enum ChallengeScoring {
         tonnage: (String) -> Double,
         bodyWeight: Double?,
         weeklyGoal: Int,
+        names: [String: String] = [:],
         start: Date,
         weeks: Int,
         now: Date = Date(),
@@ -236,7 +238,8 @@ enum ChallengeScoring {
             for (key, entry) in sets where entry.reps > 0 && entry.reps <= 12 && entry.weight > 0 {
                 let parts = key.split(separator: "|", omittingEmptySubsequences: false)
                 guard parts.count >= 3, let day = days[String(parts[0])], day < length else { continue }
-                let exercise = String(parts[1])
+                let rawID = String(parts[1])
+                let exercise = ProgramProfile.weightStepKey(names[rawID] ?? rawID)
                 let max1 = entry.reps == 1 ? entry.weight : entry.weight * (1 + Double(entry.reps) / 30)
                 if day < 0 { before[exercise] = max(before[exercise] ?? 0, max1) }
                 else { during[exercise] = max(during[exercise] ?? 0, max1) }

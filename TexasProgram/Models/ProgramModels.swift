@@ -2037,12 +2037,15 @@ final class ProgramProfile {
             recordCompletion(week: week, day: day, now: date, durationSeconds: durationSeconds, effort: effort, wave: wave)
             let dur = max(60, Double(durationSeconds ?? 3600))
             let workoutTitle = "\(name) · Неделя \(week), день \(day)"
-            let start = date.addingTimeInterval(-dur)
+            let start = trainingDate ?? date.addingTimeInterval(-dur)
+            let end = trainingDate != nil ? start.addingTimeInterval(dur) : date
+            let totalTonnage = tonnage(forDayKey: dayKey(week: week, day: day))
             Task {
                 await HealthKitService.shared.saveWorkout(
                     startDate: start,
-                    endDate: date,
-                    title: workoutTitle
+                    endDate: end,
+                    title: workoutTitle,
+                    totalTonnageKg: totalTonnage
                 )
             }
         } else {
