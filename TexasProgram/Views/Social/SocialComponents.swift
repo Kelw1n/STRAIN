@@ -153,22 +153,52 @@ struct RemoteImage: View {
     @State private var shimmer = false
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     private var url: URL? { SocialService.shared.imageURL(id) }
     private var maxPixel: Int { Int(min(maxPoints * displayScale, 1600)) }
+    private var displayedImage: UIImage? {
+        image ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) }
+    }
+    private var shimmerActive: Bool {
+        !reduceMotion && scenePhase == .active && displayedImage == nil && !failed && url != nil && showsPlaceholder
+    }
 
     var body: some View {
         ZStack {
-            if let image = image ?? url.flatMap({ ImagePipeline.shared.cached($0, maxPixel: maxPixel) }) {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-                    .transition(.opacity)
+            if let resolved = displayedImage {
+                Group {
+                    if contentMode == .fill {
+                        Color.clear
+                            .overlay {
+                                Image(uiImage: resolved)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            }
+                            .clipped()
+                    } else {
+                        Image(uiImage: resolved)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    }
+                }
+                .transition(.opacity)
             } else if showsPlaceholder {
                 placeholder(icon: (url == nil || failed) ? "photo" : nil)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: image != nil)
+        .animation(.easeOut(duration: 0.18), value: displayedImage != nil)
+        .task(id: shimmerActive) {
+            var reset = Transaction()
+            reset.disablesAnimations = true
+            withTransaction(reset) { shimmer = false }
+            guard shimmerActive else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
+                shimmer = true
+            }
+        }
         .task(id: id) {
             failed = false
             guard let url else { image = nil; return }
@@ -198,12 +228,6 @@ struct RemoteImage: View {
                     endPoint: shimmer ? .bottomTrailing : .topTrailing
                 )
                 .opacity(shimmer ? 0.9 : 0.35)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
-                        shimmer = true
-                    }
-                }
             }
         }
     }
@@ -273,8 +297,10 @@ private final class MedalMotionTracker {
             let nextPitch = min(max((attitude.pitch - 0.65) / 0.7, -1), 1)
             Task { @MainActor in
                 // Плавный low-pass фильтр убирает дрожание руки, блик перетекает мягко.
-                self.roll += (nextRoll - self.roll) * 0.18
-                self.pitch += (nextPitch - self.pitch) * 0.18
+                let filteredRoll = self.roll + (nextRoll - self.roll) * 0.18
+                let filteredPitch = self.pitch + (nextPitch - self.pitch) * 0.18
+                if abs(filteredRoll - self.roll) > 0.003 { self.roll = filteredRoll }
+                if abs(filteredPitch - self.pitch) > 0.003 { self.pitch = filteredPitch }
             }
         }
     }
@@ -295,10 +321,11 @@ struct MedalView: View {
     var size: CGFloat = 64
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var trackingMotion = false
 
     private var tracker: MedalMotionTracker { MedalMotionTracker.shared }
-    private var holoActive: Bool { level > 0 && !reduceMotion }
+    private var holoActive: Bool { level > 0 && !reduceMotion && scenePhase == .active }
 
     static func colors(for level: Int) -> [Color] {
         switch level {

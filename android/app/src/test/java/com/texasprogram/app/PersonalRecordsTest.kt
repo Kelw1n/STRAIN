@@ -21,6 +21,7 @@ class PersonalRecordsTest {
         assertEquals("дальше 12 повторов не растёт", 84.0, PersonalRecords.estimate(60.0, 20), 0.0)
         assertEquals(PersonalRecords.Lift.SQUAT, PersonalRecords.lift("Приседания"))
         assertEquals(PersonalRecords.Lift.BENCH, PersonalRecords.lift("Жим лёжа"))
+        assertEquals(PersonalRecords.Lift.BENCH, PersonalRecords.lift("Bench Press"))
         assertEquals(PersonalRecords.Lift.DEADLIFT, PersonalRecords.lift("Становая тяга"))
         assertNull(PersonalRecords.lift("Фронтальные приседания"))
         assertNull(PersonalRecords.lift("Жим стоя"))

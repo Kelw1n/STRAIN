@@ -67,7 +67,7 @@ struct FeedView: View {
                                 }
                             }
                         }
-                        .accountNavigation(path: pathBinding)
+                        .accountNavigation(path: pathBinding, handlesFeedRoutes: true)
                         .navigationBarTitleDisplayMode(.inline)
                         .navigationDestination(for: FeedRoute.self) { route in
                             route.destination(path: pathBinding) { id, value in replace(id, with: value) }

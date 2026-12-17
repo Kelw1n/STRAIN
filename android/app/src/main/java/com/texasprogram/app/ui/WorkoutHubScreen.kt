@@ -62,10 +62,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -180,28 +181,34 @@ fun WorkoutHubScreen(
     val focus = schedule.focus
     val isRunning = WorkoutSessionManager.isRunning
     val listState = rememberLazyListState()
-    val slotBounds = remember { mutableStateMapOf<WorkoutHubCard, Rect>() }
+    val slotBounds = remember { HashMap<WorkoutHubCard, Rect>() }
+    val listOrigin = remember { object { var value = Offset.Zero } }
+    val currentLayout by rememberUpdatedState(layout)
+    val currentEditing by rememberUpdatedState(editing)
     var draggingCard by remember { mutableStateOf<WorkoutHubCard?>(null) }
     var fingerRoot by remember { mutableStateOf(Offset.Zero) }
     var grabAnchor by remember { mutableStateOf(Offset.Zero) }
     var lastSwapMs by remember { mutableLongStateOf(0L) }
+    var dragLayoutVersion by remember { mutableIntStateOf(0) }
 
     fun reorderIfNeeded(card: WorkoutHubCard) {
         val now = System.currentTimeMillis()
         if (now - lastSwapMs < 170L) return
         val center = fingerRoot - grabAnchor
+        val activeLayout = currentLayout
+        val isEdit = currentEditing
         val target = slotBounds.entries.firstOrNull { (candidate, rect) ->
-            if (candidate == card || candidate !in layout) false
-            else if (!editing && candidate == WorkoutHubCard.TODAY_PLAN) false
-            else if (editing) center.y in (rect.top + 14f)..(rect.bottom - 14f)
+            if (candidate == card || candidate !in activeLayout) false
+            else if (!isEdit && candidate == WorkoutHubCard.TODAY_PLAN) false
+            else if (isEdit) center.y in (rect.top + 14f)..(rect.bottom - 14f)
             else rect.deflate(10f).contains(center)
         }?.key ?: return
-        val from = layout.indexOf(card)
-        val to = layout.indexOf(target)
+        val from = activeLayout.indexOf(card)
+        val to = activeLayout.indexOf(target)
         if (from >= 0 && to >= 0 && from != to) {
             lastSwapMs = now
             haptics.selection()
-            saveCards(layout.toMutableList().apply { add(to, removeAt(from)) })
+            saveCards(activeLayout.toMutableList().apply { add(to, removeAt(from)) })
         }
     }
 
@@ -213,41 +220,25 @@ fun WorkoutHubScreen(
         haptics.medium()
     }
 
-    fun dragCardModifier(card: WorkoutHubCard, corner: Float = 20f, allowLongPress: Boolean = true): Modifier {
+    fun dragCardModifier(card: WorkoutHubCard, corner: Float = 20f): Modifier {
         val isDragging = draggingCard == card
         val anyDragging = draggingCard != null
         return Modifier
             .zIndex(if (isDragging) 50f else 0f)
-            .onGloballyPositioned { slotBounds[card] = it.boundsInRoot() }
-            .then(
-                if (allowLongPress) {
-                    Modifier.pointerInput(card, editing) {
-                        try {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { local ->
-                                    val topLeft = slotBounds[card]?.topLeft ?: Offset.Zero
-                                    startDrag(card, topLeft + local)
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    fingerRoot += dragAmount
-                                    reorderIfNeeded(card)
-                                },
-                                onDragEnd = { draggingCard = null },
-                                onDragCancel = { draggingCard = null }
-                            )
-                        } finally {
-                            if (draggingCard == card) draggingCard = null
-                        }
-                    }
-                } else Modifier
-            )
+            .onGloballyPositioned {
+                slotBounds[card] = it.boundsInRoot()
+                if (draggingCard == card) dragLayoutVersion++
+            }
             .graphicsLayer {
-                val slot = slotBounds[card]
-                if (isDragging && slot != null) {
-                    if (!editing) translationX = fingerRoot.x - grabAnchor.x - slot.center.x
-                    translationY = fingerRoot.y - grabAnchor.y - slot.center.y
-                    val s = if (editing) 1.03f else 1.045f
+                if (isDragging) {
+                    @Suppress("UNUSED_VARIABLE")
+                    val sync = dragLayoutVersion
+                    val slot = slotBounds[card]
+                    if (slot != null) {
+                        if (!currentEditing) translationX = fingerRoot.x - grabAnchor.x - slot.center.x
+                        translationY = fingerRoot.y - grabAnchor.y - slot.center.y
+                    }
+                    val s = if (currentEditing) 1.03f else 1.045f
                     scaleX = s
                     scaleY = s
                 } else if (anyDragging) {
@@ -275,7 +266,45 @@ fun WorkoutHubScreen(
     OnTabReselect(MainTabItem.WORKOUT) { listState.scrollToTop() }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { listOrigin.value = it.boundsInRoot().topLeft }
+            .pointerInput(Unit) {
+                var activeCard: WorkoutHubCard? = null
+                try {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { local ->
+                            if (draggingCard != null) return@detectDragGesturesAfterLongPress
+                            val rootStart = listOrigin.value + local
+                            val activeLayout = currentLayout
+                            val isEdit = currentEditing
+                            val hit = slotBounds.entries.firstOrNull { (card, rect) ->
+                                card in activeLayout &&
+                                    (isEdit || card != WorkoutHubCard.TODAY_PLAN) &&
+                                    rect.contains(rootStart)
+                            }?.key ?: return@detectDragGesturesAfterLongPress
+                            activeCard = hit
+                            startDrag(hit, rootStart)
+                        },
+                        onDrag = { change, dragAmount ->
+                            val card = activeCard ?: return@detectDragGesturesAfterLongPress
+                            change.consume()
+                            fingerRoot += dragAmount
+                            reorderIfNeeded(card)
+                        },
+                        onDragEnd = {
+                            activeCard = null
+                            draggingCard = null
+                        },
+                        onDragCancel = {
+                            activeCard = null
+                            draggingCard = null
+                        }
+                    )
+                } finally {
+                    if (activeCard != null && draggingCard == activeCard) draggingCard = null
+                }
+            },
         state = listState,
         userScrollEnabled = draggingCard == null,
         contentPadding = contentPadding,
@@ -303,19 +332,19 @@ fun WorkoutHubScreen(
                         .clip(RoundedCornerShape(20.dp))
                         .background(Theme.tone(0xFF161616))
                 ) {
-                    var handleTopLeft by remember(card) { mutableStateOf(Offset.Zero) }
+                    val handleTopLeft = remember(card) { object { var value = Offset.Zero } }
                     WorkoutWidgetControls(
                         card = card,
                         compact = compact,
                         onToggleSize = { toggleSize(card) },
                         onRemove = { saveCards(layout - card) },
                         handleModifier = Modifier
-                            .onGloballyPositioned { handleTopLeft = it.boundsInRoot().topLeft }
+                            .onGloballyPositioned { handleTopLeft.value = it.boundsInRoot().topLeft }
                             .pointerInput(card) {
                                 try {
                                     detectDragGestures(
                                         onDragStart = { local ->
-                                            startDrag(card, handleTopLeft + local)
+                                            startDrag(card, handleTopLeft.value + local)
                                         },
                                         onDrag = { change, dragAmount ->
                                             change.consume()

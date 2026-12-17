@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -201,6 +202,11 @@ internal fun LiquidGlassTabBar(
             if (touching[0]) return@LaunchedEffect
             if (lensX.value.isNaN()) lensX.snapTo(center(selectedIndex))
             else lensX.animateTo(center(selectedIndex), settleSpring)
+        }
+        LaunchedEffect(backdrop) {
+            if (backdrop == null) return@LaunchedEffect
+            snapshotFlow { lift.value > 0.001f || touching[0] }
+                .collect { backdrop.active = it }
         }
 
         // Подложка панели. Тень отдельным слоем: модификатор тени обрезает
@@ -417,11 +423,16 @@ private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 internal class TabBackdrop(val layer: GraphicsLayer) {
     var origin by mutableStateOf(Offset.Zero)
         private set
+    var active by mutableStateOf(false)
 
     fun source(): Modifier = Modifier.onGloballyPositioned { origin = it.positionInRoot() }
         .drawWithContent {
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
+            if (!active) {
+                this@drawWithContent.drawContent()
+            } else {
+                layer.record { this@drawWithContent.drawContent() }
+                drawLayer(layer)
+            }
         }
 }
 

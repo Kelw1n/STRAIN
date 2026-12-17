@@ -181,12 +181,17 @@ struct MainTabView: View {
         return false
     }
 
+    @ViewBuilder
     private var workoutAccessories: some View {
-        VStack(spacing: 12) {
-            if restTimer.isRunning && !AppChrome.shared.hidesTabBar { RebrnRestTimerCard() }
-            if showsMinimizedWorkout && !usesSystemWorkoutAccessory { MinimizedWorkoutBar(profile: profile) }
+        let showsRest = restTimer.isRunning && !AppChrome.shared.hidesTabBar
+        let showsMini = showsMinimizedWorkout && !usesSystemWorkoutAccessory
+        if showsRest || showsMini {
+            VStack(spacing: 12) {
+                if showsRest { RebrnRestTimerCard() }
+                if showsMini { MinimizedWorkoutBar(profile: profile) }
+            }
+            .padding(.bottom, showsRest ? 12 : 0)
         }
-        .padding(.bottom, restTimer.isRunning && !AppChrome.shared.hidesTabBar ? 12 : 0)
     }
 
     private func nativeAccountContext(for tab: MainTabItem) -> AccountNavigationContext {
@@ -277,21 +282,23 @@ struct MainTabView: View {
                 AppUpdateBanner()
             }
             .padding(.top, 4)
+            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: SocialService.shared.together.incoming.first?.id)
+            .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: AppUpdater.shared.available?.versionCode)
+            .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: AppUpdater.shared.whatsNew.count)
         }
-        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: SocialService.shared.together.incoming.first?.id)
-        .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: AppUpdater.shared.available?.versionCode)
-        .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: AppUpdater.shared.whatsNew.count)
         .task { await AppUpdater.shared.check() }
         // Опыт за тренировку и новый уровень — когда экран тренировки уже закрылся.
         .overlay {
-            if let gain = ProgressionEvents.shared.pending, !sessionManager.isPresented {
-                LevelUpOverlay(gain: gain) {
-                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { ProgressionEvents.shared.pending = nil }
+            Group {
+                if let gain = ProgressionEvents.shared.pending, !sessionManager.isPresented {
+                    LevelUpOverlay(gain: gain) {
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { ProgressionEvents.shared.pending = nil }
+                    }
+                    .transition(.opacity)
                 }
-                .transition(.opacity)
             }
+            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: ProgressionEvents.shared.pending)
         }
-        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: ProgressionEvents.shared.pending)
         .confirmationDialog(
             sessionManager.replaceTitle,
             isPresented: $sessionManager.showingReplaceConfirm,
@@ -1623,6 +1630,7 @@ enum AccountRoute: Hashable { case profile, settings }
 private struct AccountNavigation: ViewModifier {
     @Environment(\.accountNavigation) private var account
     @Binding var path: NavigationPath
+    var handlesFeedRoutes: Bool = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -1644,7 +1652,12 @@ private struct AccountNavigation: ViewModifier {
                 .navigationDestination(for: AccountRoute.self) { route in
                     switch route {
                     case .profile:
-                        ProfileTabView(profile: account.profile, onSettings: { path.append(AccountRoute.settings) }, navigationPath: $path)
+                        ProfileTabView(
+                            profile: account.profile,
+                            onSettings: { path.append(AccountRoute.settings) },
+                            navigationPath: $path,
+                            registerFeedDestination: !handlesFeedRoutes
+                        )
                     case .settings:
                         account.settings().environment(\.isPushedScreen, true)
                     }
@@ -1657,8 +1670,8 @@ private struct AccountNavigation: ViewModifier {
 }
 
 extension View {
-    func accountNavigation(path: Binding<NavigationPath>) -> some View {
-        modifier(AccountNavigation(path: path))
+    func accountNavigation(path: Binding<NavigationPath>, handlesFeedRoutes: Bool = false) -> some View {
+        modifier(AccountNavigation(path: path, handlesFeedRoutes: handlesFeedRoutes))
     }
 }
 

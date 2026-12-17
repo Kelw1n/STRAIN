@@ -56,6 +56,31 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(result(.workouts, start: date(10, 26, hour: 0), weeks: 1).score, 1)
     }
 
+    func testStrengthNormalizesCustomExerciseNames() {
+        let customLog = [
+            CompletionRecord(key: "1-1", date: date(10, 5), week: 1, day: 1),
+            CompletionRecord(key: "2-1", date: date(10, 12), week: 2, day: 1)
+        ]
+        let customSets: [String: SetEntry] = [
+            "1-1|custom-bench|0": SetEntry(reps: 5, weight: 80),
+            "2-1|  Жим   ЛЁЖА |0": SetEntry(reps: 3, weight: 85)
+        ]
+        let scored = ChallengeScoring.result(
+            kind: .strength,
+            log: customLog,
+            sets: customSets,
+            tonnage: { _ in 0 },
+            bodyWeight: 80,
+            weeklyGoal: 3,
+            names: ["custom-bench": "жим лежа"],
+            start: date(10, 12, hour: 0),
+            weeks: 1,
+            now: date(10, 20, hour: 12),
+            calendar: calendar
+        )
+        XCTAssertEqual(scored, .init(score: 0.2, detail: "+0,2 кг · 0,2% веса"))
+    }
+
     func testPlaceExperience() {
         XCTAssertEqual(ChallengeScoring.xp(place: 1, participants: 2, score: 5), 300)
         XCTAssertEqual(ChallengeScoring.xp(place: 2, participants: 3, score: 5), 200)

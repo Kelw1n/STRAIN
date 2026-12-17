@@ -10,6 +10,7 @@ struct ProfileTabView: View {
     var onSettings: () -> Void
 
     var navigationPath: Binding<NavigationPath>? = nil
+    var registerFeedDestination: Bool = true
     @State private var localPath = NavigationPath()
 
     private var pathBinding: Binding<NavigationPath> { navigationPath ?? $localPath }
@@ -49,6 +50,7 @@ struct ProfileTabView: View {
                             programs: stats.programs,
                             posts: posts,
                             loadingPosts: loadingPosts,
+                            nextCursor: next,
                             postsError: postsError,
                             path: pathBinding,
                             primaryAction: {
@@ -71,7 +73,6 @@ struct ProfileTabView: View {
                             heatmap: stats.heatmap
                         )
                     }
-                    .coordinateSpace(name: "profileScroll")
                     .refreshable {
                         await social.refreshMe()
                         social.scheduleSync(from: profile)
@@ -114,9 +115,9 @@ struct ProfileTabView: View {
             }
             .navigationTitle(L("Профиль"))
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: FeedRoute.self) { route in
-                route.destination(path: pathBinding) { id, value in replace(id, value) }
-            }
+            .modifier(OptionalFeedDestination(enabled: registerFeedDestination, path: pathBinding) { id, value in
+                replace(id, value)
+            })
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
                 case .achievements:
@@ -267,6 +268,7 @@ struct UserProfileView: View {
                     programs: user.programs,
                     posts: posts,
                     loadingPosts: loading,
+                    nextCursor: next,
                     postsError: nil,
                     path: $path,
                     primaryAction: {
@@ -303,7 +305,6 @@ struct UserProfileView: View {
                 ProgressView().tint(.ink).padding(40)
             }
         }
-        .coordinateSpace(name: "profileScroll")
         .refreshable { await reload() }
         .background(Color.canvas.ignoresSafeArea())
         .navigationTitle("@\(username)")
@@ -364,6 +365,7 @@ struct ProfileContent<Action: View>: View {
     let programs: [SocialProgramDay]
     let posts: [SocialPost]
     let loadingPosts: Bool
+    var nextCursor: String? = nil
     let postsError: String?
     @Binding var path: NavigationPath
     @ViewBuilder var primaryAction: () -> Action
@@ -389,35 +391,39 @@ struct ProfileContent<Action: View>: View {
     @State private var movedBadges: [String: ShowcaseBadgePosition]?
     @State private var badgeSaveError: String?
     @State private var showingLevel = false
+    @State private var lastAttemptedCursor: String?
 
     var body: some View {
-        VStack(spacing: 18) {
-            header
-            if let badgeSaveError { Text(badgeSaveError).font(.footnote).foregroundStyle(Theme.warning) }
-            HStack {
-                SocialStat(value: "\(user.workouts)", title: "Опубликовано")
-                Button { path.append(FeedRoute.followers(user.username)) } label: {
-                    SocialStat(value: "\(user.followers)", title: "Подписчики")
+        let today = Calendar.current.startOfDay(for: Date())
+        LazyVStack(spacing: 0) {
+            VStack(spacing: 18) {
+                header
+                if let badgeSaveError { Text(badgeSaveError).font(.footnote).foregroundStyle(Theme.warning) }
+                HStack {
+                    SocialStat(value: "\(user.workouts)", title: "Опубликовано")
+                    Button { path.append(FeedRoute.followers(user.username)) } label: {
+                        SocialStat(value: "\(user.followers)", title: "Подписчики")
+                    }
+                    .buttonStyle(.pressable)
+                    Button { path.append(FeedRoute.following(user.username)) } label: {
+                        SocialStat(value: "\(user.following)", title: "Подписки")
+                    }
+                    .buttonStyle(.pressable)
                 }
-                .buttonStyle(.pressable)
-                Button { path.append(FeedRoute.following(user.username)) } label: {
-                    SocialStat(value: "\(user.following)", title: "Подписки")
+                primaryAction()
+                if let shown = heatmap ?? user.heatmap {
+                    ProfileHeatmapCard(levels: TrainingHeatmap.levels(shown, today: today), today: today,
+                                       profile: user.isMe ? levelProfile : nil)
                 }
-                .buttonStyle(.pressable)
+                achievementsCard
+                recordsCard
+                Picker("", selection: $tab) {
+                    Text(L("Тренировки")).tag(0)
+                    Text(L("Программы")).tag(1)
+                }
+                .pickerStyle(.segmented)
             }
-            primaryAction()
-            if let shown = heatmap ?? user.heatmap {
-                let today = Date()
-                ProfileHeatmapCard(levels: TrainingHeatmap.levels(shown, today: today), today: today,
-                                   profile: user.isMe ? levelProfile : nil)
-            }
-            achievementsCard
-            recordsCard
-            Picker("", selection: $tab) {
-                Text(L("Тренировки")).tag(0)
-                Text(L("Программы")).tag(1)
-            }
-            .pickerStyle(.segmented)
+            .padding(.bottom, 18)
             if tab == 0 { postsList } else { programsList }
             Spacer(minLength: 110)
         }
@@ -425,26 +431,26 @@ struct ProfileContent<Action: View>: View {
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
+        let reduce = reduceMotion
+        return VStack(spacing: 10) {
             ZStack(alignment: .bottom) {
-                GeometryReader { geo in
-                    let minY = geo.frame(in: .named("profileScroll")).minY
-                    let stretch = !reduceMotion && minY > 0 ? minY : 0
-                    let parallax = !reduceMotion && minY < 0 ? min(-minY * 0.35, 68) : 0
-                    let fadeOut = !reduceMotion && minY < 0 ? min(-minY / 280, 0.35) : 0
-                    let scrollScale = !reduceMotion && minY < 0 ? min(-minY / 1400, 0.05) : 0
-                    ProfileCover(imageId: user.cover, motionId: user.coverMotion, preset: user.coverPreset, blendsWithBackground: true)
-                        .frame(width: geo.size.width, height: 170 + stretch)
-                        .scaleEffect(1 + scrollScale)
-                        .clipped()
-                        .blur(radius: stretch > 0 ? min(stretch / 38, 4) : 0)
-                        .opacity(1 - fadeOut)
-                        .offset(y: minY > 0 ? -stretch : parallax)
-                }
-                .frame(height: 170)
-                .frame(maxWidth: .infinity)
-                .allowsHitTesting(false)
-                .padding(.horizontal, -16)
+                ProfileCover(imageId: user.cover, motionId: user.coverMotion, preset: user.coverPreset, blendsWithBackground: true)
+                    .visualEffect { content, proxy in
+                        let minY = proxy.frame(in: .scrollView(axis: .vertical)).minY
+                        let scrollUp = !reduce && minY < 0 ? -minY : 0
+                        let scale = scrollUp > 0 ? 1 + min(scrollUp / 1400, 0.05) : 1
+                        let offsetY = scrollUp > 0 ? min(scrollUp * 0.28, 48) : 0
+                        let opacity = scrollUp > 0 ? max(0.68, 1 - scrollUp / 280) : 1
+                        return content
+                            .scaleEffect(scale)
+                            .offset(y: offsetY)
+                            .opacity(opacity)
+                    }
+                    .frame(height: 170)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    .allowsHitTesting(false)
+                    .padding(.horizontal, -16)
                 avatar
                     .offset(y: 58)
             }
@@ -607,8 +613,8 @@ struct ProfileContent<Action: View>: View {
                 .multilineTextAlignment(.center)
                 .padding(.vertical, 20)
         }
-        LazyVStack(spacing: 0) {
-            ForEach(posts) { post in
+        ForEach(posts) { post in
+            VStack(spacing: 0) {
                 PostCardView(
                     post: post,
                     onOpen: { path.append(FeedRoute.post(post)) },
@@ -617,8 +623,19 @@ struct ProfileContent<Action: View>: View {
                     showsWorkout: true
                 )
                 Divider().overlay(Color.ink.opacity(0.07))
-                    .onAppear { if post.id == posts.last?.id { onLoadMore() } }
             }
+        }
+        if let nextCursor {
+            Color.clear
+                .frame(height: 1)
+                .task(id: nextCursor) {
+                    guard !loadingPosts, lastAttemptedCursor != nextCursor else { return }
+                    lastAttemptedCursor = nextCursor
+                    onLoadMore()
+                }
+                .onDisappear {
+                    lastAttemptedCursor = nil
+                }
         }
         if loadingPosts && posts.isEmpty {
             ProgressView().tint(.ink).padding(20)
@@ -1384,18 +1401,19 @@ struct LevelTrack: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let safeLevels = max(levels, 1)
             let width = proxy.size.width
-            let step = width / CGFloat(levels)
+            let step = width / CGFloat(safeLevels)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.ink.opacity(0.1)).frame(height: 4)
                 Capsule()
                     .fill(Theme.accent)
-                    .frame(width: max(0, step * (CGFloat(reached) + (reached < levels ? CGFloat(fraction) : 0))), height: 4)
-                ForEach(1...levels, id: \.self) { index in
+                    .frame(width: max(0, step * (CGFloat(reached) + (reached < safeLevels ? CGFloat(fraction) : 0))), height: 4)
+                ForEach(1...safeLevels, id: \.self) { index in
                     Circle()
                         .fill(index <= reached ? Theme.accent : Color.tone(0.25))
                         .frame(width: index == reached ? 12 : 8, height: index == reached ? 12 : 8)
-                        .position(x: step * CGFloat(index) - (index == levels ? 6 : 0), y: 6)
+                        .position(x: step * CGFloat(index) - (index == safeLevels ? 6 : 0), y: 6)
                 }
             }
         }
@@ -1487,5 +1505,22 @@ struct ProgramDayView: View {
         .background(Color.canvas.ignoresSafeArea())
         .navigationTitle(day.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct OptionalFeedDestination: ViewModifier {
+    let enabled: Bool
+    @Binding var path: NavigationPath
+    let onPostChange: (String, SocialPost?) -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.navigationDestination(for: FeedRoute.self) { route in
+                route.destination(path: $path, onPostChange: onPostChange)
+            }
+        } else {
+            content
+        }
     }
 }

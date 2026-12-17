@@ -111,7 +111,7 @@ struct SocialHubView: View {
                     .frame(width: 210)
                 }
             }
-            .accountNavigation(path: $path)
+            .accountNavigation(path: $path, handlesFeedRoutes: true)
             .navigationDestination(for: FeedRoute.self) { route in
                 route.destination(path: $path) { id, value in
                     postUpdate = SocialPostUpdate(id: id, post: value)

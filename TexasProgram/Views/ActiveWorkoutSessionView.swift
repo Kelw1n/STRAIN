@@ -138,7 +138,7 @@ struct ActiveWorkoutSessionView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
             .onPreferenceChange(WorkoutNumberFocusKey.self) { editingNumbers = $0 }
-            .edgeBackSheet(isPresented: $sessionManager.showingSummary) {
+            .edgeBackSheet(isPresented: $sessionManager.showingSummary, allowsCenter: false) {
                 WorkoutCompletionSummaryView(profile: profile, workout: workout)
             }
             .edgeBackSheet(isPresented: $sessionManager.showingNoteSheet) {
@@ -312,7 +312,7 @@ struct ActiveWorkoutSessionView: View {
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.ink)
+                        .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(Color.ink.opacity(0.12), in: Circle())
                 }
@@ -340,7 +340,7 @@ struct ActiveWorkoutSessionView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.ink)
+                        .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(Color.ink.opacity(0.12), in: Circle())
                 }
@@ -371,7 +371,7 @@ struct ActiveWorkoutSessionView: View {
                         adjustFocusedWeight(target, delta: -step)
                     }
                     .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(.ink)
+                    .foregroundStyle(.white)
 
                     Button("+\(WeightFormat.plain(step))") {
                         adjustFocusedWeight(target, delta: step)
@@ -396,7 +396,7 @@ struct ActiveWorkoutSessionView: View {
                         adjustFocusedReps(target, delta: -1)
                     }
                     .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(.ink)
+                    .foregroundStyle(.white)
 
                     Button("+1") {
                         adjustFocusedReps(target, delta: 1)
@@ -437,7 +437,7 @@ struct ActiveWorkoutSessionView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(L("Новый рекорд"))
                         .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
-                        .foregroundStyle(.ink)
+                        .foregroundStyle(.white)
                     let details = record.reps > 0
                         ? "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight)) × \(record.reps)"
                         : "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight))"
@@ -459,6 +459,7 @@ struct ActiveWorkoutSessionView: View {
             .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.9, anchor: .top)))
             .task(id: record.id) {
                 try? await Task.sleep(for: .seconds(2.6))
+                guard !Task.isCancelled else { return }
                 withAnimation(Motion.sheet) {
                     if sessionManager.lastRecord?.id == record.id { sessionManager.lastRecord = nil }
                 }
@@ -490,7 +491,7 @@ struct ActiveWorkoutSessionView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("@\(cheer.sender.username)")
                         .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
-                        .foregroundStyle(.ink)
+                        .foregroundStyle(.white)
                     Text(L(preset.title))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.ink.opacity(0.7))
@@ -509,6 +510,7 @@ struct ActiveWorkoutSessionView: View {
             .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.9, anchor: .top)))
             .task(id: cheer.id) {
                 try? await Task.sleep(for: .seconds(3.2))
+                guard !Task.isCancelled else { return }
                 withAnimation(Motion.maybe(Motion.sheet, reduce: reduceMotion)) {
                     if currentCheer?.id == cheer.id { currentCheer = nil }
                 }
@@ -540,7 +542,7 @@ struct ActiveWorkoutSessionView: View {
 
                 Text(sessionManager.totalCompletedSets == 0 ? L("Ни одного подхода не отмечено") : L("Отменить тренировку?"))
                     .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.ink)
+                    .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
 
                 Text(L("Тренировка удалится вместе с введёнными значениями и счётчиком времени."))
@@ -586,7 +588,7 @@ struct ActiveWorkoutSessionView: View {
                     .padding(12)
                     .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .scrollContentBackground(.hidden)
-                    .foregroundStyle(.ink)
+                    .foregroundStyle(.white)
 
                 Spacer()
             }
@@ -948,7 +950,7 @@ private struct ExerciseSessionCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise.prescription.name)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.ink)
+                        .foregroundStyle(.white)
                         .lineLimit(compact ? 1 : 2)
                         .minimumScaleFactor(0.85)
                     if exercise.prescription.supersetID != nil && !compact {
@@ -1272,6 +1274,7 @@ private struct SetRowView: View {
     @State private var showWave = false
     @State private var prBurst: CGFloat = 0
     @State private var showPRBurst = false
+    @State private var burstTask: Task<Void, Never>?
 
     private var threshold: CGFloat { max(90, rowWidth * 0.38) }
 
@@ -1294,26 +1297,8 @@ private struct SetRowView: View {
                     .allowsHitTesting(false)
                 }
                 if showPRBurst {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Theme.accent.opacity((1 - prBurst) * 0.9), lineWidth: 1.5)
-                        Canvas { context, size in
-                            let center = CGPoint(x: size.width - 24, y: size.height / 2)
-                            let radius = 8 + prBurst * 26
-                            let dotSize = max(1.5, 4.5 * (1 - prBurst))
-                            for i in 0..<8 {
-                                let angle = Double(i) * .pi / 4.0 + Double(prBurst) * 0.35
-                                let point = CGPoint(
-                                    x: center.x + CGFloat(cos(angle)) * radius,
-                                    y: center.y + CGFloat(sin(angle)) * radius
-                                )
-                                let rect = CGRect(x: point.x - dotSize / 2, y: point.y - dotSize / 2, width: dotSize, height: dotSize)
-                                let color: Color = i.isMultiple(of: 2) ? Theme.accent : Color(red: 1.0, green: 0.82, blue: 0.35)
-                                context.fill(Path(ellipseIn: rect), with: .color(color.opacity(1 - prBurst)))
-                            }
-                        }
-                    }
-                    .allowsHitTesting(false)
+                    PRBurstView(progress: prBurst)
+                        .allowsHitTesting(false)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1341,11 +1326,17 @@ private struct SetRowView: View {
                     showPRBurst = true
                     withAnimation(.easeOut(duration: 0.7)) { prBurst = 1 }
                 }
-                Task { @MainActor in
+                burstTask?.cancel()
+                burstTask = Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(720))
+                    guard !Task.isCancelled else { return }
                     showWave = false
                     showPRBurst = false
                 }
+            }
+            .onDisappear {
+                burstTask?.cancel()
+                burstTask = nil
             }
             .accessibilityAction(named: "Удалить подход") {
                 if canDelete { delete() }
@@ -1428,7 +1419,7 @@ private struct SetRowView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(.ink)
+            .foregroundStyle(.white)
             .scaleEffect(armed ? 1.1 : 0.9)
             .opacity(labelOpacity)
             .padding(.trailing, 16)
@@ -1523,7 +1514,7 @@ private struct SetRowView: View {
                     if set.isRecord {
                         Image(systemName: "trophy.fill")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.ink)
+                            .foregroundStyle(.white)
                             .padding(3)
                             .background(Color.canvas, in: Circle())
                             .offset(x: 5, y: -5)
@@ -1568,7 +1559,7 @@ private struct SetRowView: View {
                     .opacity(set.isDone ? 1 : 0)
                 Image(systemName: "checkmark")
                     .font(.system(size: 14, weight: .heavy))
-                    .foregroundStyle(.ink)
+                    .foregroundStyle(.white)
                     .scaleEffect(set.isDone ? 1 : 0.4)
                     .opacity(set.isDone ? 1 : 0)
             }
@@ -1630,7 +1621,7 @@ struct MinimizedWorkoutBar: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(workout.weekdayName.localizedCapitalized + " · " + workout.day.title)
                             .font(.system(size: 13, weight: .semibold, design: Theme.fontDesign))
-                            .foregroundStyle(.ink)
+                            .foregroundStyle(.white)
                             .lineLimit(2)
 
                         Text(L("\(sessionManager.totalCompletedSets) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))
@@ -1946,6 +1937,37 @@ private struct HoldToDragGesture: UIGestureRecognizerRepresentable {
 }
 
 /// Собираем фокус полей в шапке экрана, не добавляя панель поверх клавиатуры.
+private struct PRBurstView: View, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Theme.accent.opacity((1 - progress) * 0.9), lineWidth: 1.5)
+            Canvas { context, size in
+                let center = CGPoint(x: size.width - 24, y: size.height / 2)
+                let radius = 8 + progress * 26
+                let dotSize = max(1.5, 4.5 * (1 - progress))
+                for i in 0..<8 {
+                    let angle = Double(i) * .pi / 4.0 + Double(progress) * 0.35
+                    let point = CGPoint(
+                        x: center.x + CGFloat(cos(angle)) * radius,
+                        y: center.y + CGFloat(sin(angle)) * radius
+                    )
+                    let rect = CGRect(x: point.x - dotSize / 2, y: point.y - dotSize / 2, width: dotSize, height: dotSize)
+                    let color: Color = i.isMultiple(of: 2) ? Theme.accent : Color(red: 1.0, green: 0.82, blue: 0.35)
+                    context.fill(Path(ellipseIn: rect), with: .color(color.opacity(1 - progress)))
+                }
+            }
+        }
+    }
+}
+
 private struct WorkoutNumberFocusKey: PreferenceKey {
     static var defaultValue: Bool { false }
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }

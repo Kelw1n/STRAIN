@@ -36,7 +36,7 @@ struct CommunityView: View {
             } else {
                 NavigationStack(path: pathBinding) {
                     communityScroll
-                        .accountNavigation(path: pathBinding)
+                        .accountNavigation(path: pathBinding, handlesFeedRoutes: true)
                         .navigationTitle(L("Друзья"))
                         .navigationBarTitleDisplayMode(.large)
                         .navigationDestination(for: FeedRoute.self) { route in

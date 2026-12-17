@@ -141,7 +141,8 @@ object ChallengeScoring {
             weeklyGoal = Progression.weeklyGoal(profile),
             startDay = challenge.startDay(),
             weeks = challenge.weeks,
-            today = today
+            today = today,
+            names = PersonalRecords.names(profile)
         )
     }
 
@@ -155,7 +156,8 @@ object ChallengeScoring {
         weeklyGoal: Int,
         startDay: LocalDate,
         weeks: Int,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        names: Map<String, String> = emptyMap()
     ): Result {
         val length = max(1, weeks) * 7
         val start = startDay.toEpochDay()
@@ -199,7 +201,8 @@ object ChallengeScoring {
                     if (parts.size < 3) continue
                     val day = days[parts[0]] ?: continue
                     if (day >= length) continue
-                    val exercise = parts[1]
+                    val rawId = parts[1]
+                    val exercise = ProgramProfile.weightStepKey(names[rawId] ?: rawId)
                     val max1 = if (entry.reps == 1) entry.weight else entry.weight * (1 + entry.reps.toDouble() / 30)
                     val target = if (day < 0) before else during
                     target[exercise] = max(target[exercise] ?: 0.0, max1)

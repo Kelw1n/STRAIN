@@ -126,9 +126,10 @@ private suspend fun cameraProvider(context: Context): ProcessCameraProvider =
     suspendCancellableCoroutine { continuation ->
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
+            if (!continuation.isActive) return@addListener
             runCatching { future.get() }
-                .onSuccess { continuation.resume(it) }
-                .onFailure { continuation.resumeWithException(it) }
+                .onSuccess { if (continuation.isActive) continuation.resume(it) }
+                .onFailure { if (continuation.isActive) continuation.resumeWithException(it) }
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -262,26 +263,28 @@ private fun CameraCaptureDialog(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit) {
             AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 
             // Щипок — зум, касание — фокус, двойное касание — другая камера.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, _, zoom, _ ->
-                            val active = camera ?: return@detectTransformGestures
-                            val state = active.cameraInfo.zoomState.value ?: return@detectTransformGestures
-                            active.cameraControl.setZoomRatio((state.zoomRatio * zoom).coerceIn(state.minZoomRatio, state.maxZoomRatio))
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onDoubleTap = { switchCamera() },
-                            onTap = { offset ->
-                                val point = previewView.meteringPointFactory.createPoint(offset.x, offset.y)
-                                runCatching { camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build()) }
+            if (shot == null) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, _, zoom, _ ->
+                                val active = camera ?: return@detectTransformGestures
+                                val state = active.cameraInfo.zoomState.value ?: return@detectTransformGestures
+                                active.cameraControl.setZoomRatio((state.zoomRatio * zoom).coerceIn(state.minZoomRatio, state.maxZoomRatio))
                             }
-                        )
-                    }
-            )
+                        }
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onDoubleTap = { switchCamera() },
+                                onTap = { offset ->
+                                    val point = previewView.meteringPointFactory.createPoint(offset.x, offset.y)
+                                    runCatching { camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build()) }
+                                }
+                            )
+                        }
+                )
+            }
 
             shot?.let { file ->
                 AsyncImage(

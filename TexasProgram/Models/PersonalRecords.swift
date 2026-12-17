@@ -60,7 +60,9 @@ enum PersonalRecords {
         switch ExerciseArt.key(for: name) {
         case "squat": return .squat
         case "deadlift": return .deadlift
-        case "bench": return ProgramProfile.weightStepKey(name).contains("леж") ? .bench : nil
+        case "bench":
+            let key = ProgramProfile.weightStepKey(name)
+            return (key.contains("леж") || key.contains("bench")) ? .bench : nil
         default: return nil
         }
     }

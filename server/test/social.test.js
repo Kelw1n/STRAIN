@@ -895,6 +895,49 @@ test('лента, профили, подписки, фото и коммента
         assert.equal(afterFinish.data.cheers.length, 0);
     });
 
+    await t.test('подбадривание напарника со скрытым статусом, отложенное прочтение и пересланные медиа при DELETE /me', async () => {
+        // 1. Подбадривание в совместной тренировке с partnerOnly: true.
+        const invite = (await call('POST', '/users/semobsessed/together', { token: me.token })).data;
+        assert.equal((await call('POST', `/together/${invite.id}/accept`, { token: friend.token })).status, 200);
+        assert.equal((await call('PUT', '/me/live', {
+            token: me.token,
+            body: { title: 'Низ', exercise: 'Присед', done: 1, total: 3, partnerOnly: true }
+        })).status, 200);
+        assert.equal((await call('POST', '/users/tim/cheer', { token: outsider.token, body: { preset: 'fire' } })).status, 400);
+        assert.equal((await call('POST', '/users/tim/cheer', { token: friend.token, body: { preset: 'beast' } })).status, 201);
+        assert.equal((await call('DELETE', '/me/live', { token: me.token })).status, 200);
+        assert.equal((await call('POST', `/together/${invite.id}/leave`, { token: friend.token })).status, 200);
+
+        // 2. Неполная страница изменений (moreChanges) не отмечает непрочитанные сообщения прочитанными раньше времени.
+        const extra = (await call('POST', '/register', { body: { username: 'forwardauthor' } })).data;
+        await call('POST', '/chats/tim/messages', { token: extra.token, body: { text: 'Первое непрочитанное' } });
+        await new Promise((r) => setTimeout(r, 15));
+        await call('POST', '/chats/tim/messages', { token: extra.token, body: { text: 'Второе непрочитанное' } });
+        const page1 = await call('GET', '/chats/forwardauthor/messages?since=1&changes=1&limit=1', { token: me.token });
+        assert.equal(page1.status, 200);
+        assert.ok(page1.data.changeCursor);
+        const beforeFinish = await social.pool().query(
+            'SELECT count(*)::int FROM messages WHERE sender = $1 AND recipient = $2 AND read_at IS NOT NULL',
+            [extra.user.id, me.user.id]
+        );
+        assert.equal(beforeFinish.rows[0].count, 0);
+        const page2 = await call('GET', `/chats/forwardauthor/messages?since=1&changes=1&limit=1&changeCursor=${encodeURIComponent(page1.data.changeCursor)}`, { token: me.token });
+        assert.equal(page2.status, 200);
+        assert.equal(page2.data.changeCursor, null);
+        const afterFinish = await social.pool().query(
+            'SELECT count(*)::int FROM messages WHERE sender = $1 AND recipient = $2 AND read_at IS NOT NULL',
+            [extra.user.id, me.user.id]
+        );
+        assert.equal(afterFinish.rows[0].count, 2);
+
+        // 3. Пересланное фото остаётся доступным другим пользователям после DELETE /me исходного автора.
+        const imgId = (await call('POST', '/images', { token: extra.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
+        const sentImg = (await call('POST', '/chats/tim/messages', { token: extra.token, body: { image: imgId } })).data;
+        assert.equal((await call('POST', '/chats/kelw1n/messages', { token: me.token, body: { forward: sentImg.id } })).status, 201);
+        assert.equal((await call('DELETE', '/me', { token: extra.token })).status, 200);
+        assert.equal((await call('GET', `/images/${imgId}`)).status, 200);
+    });
+
     await t.test('удаление профиля', async () => {
         assert.equal((await call('DELETE', '/me', { token: friend.token })).status, 200);
         assert.equal((await call('GET', '/users/semobsessed')).status, 404);

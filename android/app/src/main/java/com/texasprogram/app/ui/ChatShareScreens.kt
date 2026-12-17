@@ -368,7 +368,7 @@ fun ChatWorkoutSheet(workout: SocialChatWorkout, author: String?, navigator: Soc
             }
             if (author != null && workout.workout.exercises.isNotEmpty()) {
                 item {
-                    CopyProgramButton(days = emptyList(), author = author, navigator = navigator, workout = workout.title to workout.workout)
+                    CopyProgramButton(days = emptyList(), author = author, navigator = navigator, workout = workout.title to workout.workout, onOpen = onDismiss)
                 }
             }
             item { SectionCaption(workout.workout.program?.let { "ТРЕНИРОВКА · ${it.uppercase()}" } ?: "ТРЕНИРОВКА") }

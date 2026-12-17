@@ -19,6 +19,7 @@ struct AvatarViewer: View {
     /// Смахивание без приближения: фото едет за пальцем, фон гаснет.
     @State private var pull: CGSize = .zero
     @State private var closing = false
+    @State private var isMagnifying = false
 
     static let maxScale: CGFloat = 4
     static let doubleTapScale: CGFloat = 2.5
@@ -51,7 +52,7 @@ struct AvatarViewer: View {
         }
         .ignoresSafeArea()
         .overlay(alignment: .top) { header }
-        .edgeSwipeBack(allowsCenter: scale <= 1.01, onClose)
+        .edgeSwipeBack(allowsCenter: false, onClose)
         .onAppear {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { appeared = true }
         }
@@ -98,8 +99,8 @@ struct AvatarViewer: View {
     private func drag(side: CGFloat, height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { value in
-                guard !closing else { return }
-                if baseScale > 1.01 {
+                guard !closing, !isMagnifying else { return }
+                if max(scale, baseScale) > 1.01 {
                     pan = clamped(CGSize(width: basePan.width + value.translation.width,
                                          height: basePan.height + value.translation.height),
                                   scale: scale, side: side, height: height)
@@ -109,8 +110,12 @@ struct AvatarViewer: View {
             }
             .onEnded { value in
                 guard !closing else { return }
-                if baseScale > 1.01 {
+                if max(scale, baseScale) > 1.01 {
                     basePan = pan
+                    return
+                }
+                guard !isMagnifying else {
+                    withAnimation(Motion.snappy) { pull = .zero }
                     return
                 }
                 let flung = abs(value.predictedEndTranslation.height) > 360
@@ -126,11 +131,13 @@ struct AvatarViewer: View {
         MagnifyGesture()
             .onChanged { value in
                 guard !closing else { return }
+                isMagnifying = true
                 pull = .zero
                 scale = min(Self.maxScale, max(1, baseScale * value.magnification))
             }
             .onEnded { _ in
                 guard !closing else { return }
+                isMagnifying = false
                 baseScale = scale
                 withAnimation(Motion.snappy) {
                     if scale <= 1.01 {

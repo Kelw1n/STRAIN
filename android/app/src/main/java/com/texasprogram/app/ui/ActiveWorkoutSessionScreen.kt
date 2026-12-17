@@ -130,6 +130,8 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalViewConfiguration
+import kotlin.math.abs
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1915,7 +1917,9 @@ private fun SwipeToDelete(
     val haptics = rememberHapticEngine()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val touchSlop = LocalViewConfiguration.current.touchSlop
     val offset = remember { Animatable(0f) }
+    var animJob by remember { mutableStateOf<Job?>(null) }
     var width by remember { mutableIntStateOf(0) }
     var armed by remember { mutableStateOf(false) }
     val currentOnDelete by rememberUpdatedState(onDelete)
@@ -1962,35 +1966,62 @@ private fun SwipeToDelete(
             Modifier
                 .graphicsLayer { translationX = offset.value }
                 .then(
-                    if (enabled) Modifier.pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (armed) {
-                                    scope.launch {
-                                        offset.animateTo(-width.toFloat(), tween(170))
-                                        currentOnDelete()
-                                        // Удалённая строка уйдёт вместе с этой корутиной; если
-                                        // подход почему-то остался — вернём строку на место.
-                                        delay(400)
-                                        armed = false
-                                        offset.animateTo(0f, Motion.bouncy())
-                                    }
-                                } else {
-                                    scope.launch { offset.animateTo(0f, Motion.bouncy()) }
+                    if (enabled) Modifier.pointerInput(touchSlop) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            animJob?.cancel()
+                            var currentOffset = offset.value
+                            var totalX = 0f
+                            var totalY = 0f
+                            var locked = currentOffset < 0f
+                            var aborted = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                if (change.isConsumed) {
+                                    aborted = true
+                                    break
                                 }
-                            },
-                            onDragCancel = {
-                                armed = false
-                                scope.launch { offset.animateTo(0f, Motion.bouncy()) }
+                                val delta = change.position - change.previousPosition
+                                if (!locked) {
+                                    totalX += delta.x
+                                    totalY += delta.y
+                                    if (abs(totalX) > touchSlop || abs(totalY) > touchSlop) {
+                                        if (totalX < 0f && abs(totalX) > abs(totalY) * 1.2f) {
+                                            locked = true
+                                        } else {
+                                            break
+                                        }
+                                    }
+                                }
+                                if (locked) {
+                                    change.consume()
+                                    val next = (currentOffset + delta.x).coerceIn(-width.toFloat(), 0f)
+                                    currentOffset = next
+                                    scope.launch { offset.snapTo(next) }
+                                    val nowArmed = -next > maxOf(width * 0.38f, minThreshold)
+                                    if (nowArmed != armed) {
+                                        armed = nowArmed
+                                        if (nowArmed) haptics.medium() else haptics.light()
+                                    }
+                                }
                             }
-                        ) { change, dragAmount ->
-                            val next = (offset.value + dragAmount).coerceIn(-width.toFloat(), 0f)
-                            change.consume()
-                            scope.launch { offset.snapTo(next) }
-                            val nowArmed = -next > maxOf(width * 0.38f, minThreshold)
-                            if (nowArmed != armed) {
-                                armed = nowArmed
-                                if (nowArmed) haptics.medium() else haptics.light()
+                            if (!aborted && armed) {
+                                animJob = scope.launch {
+                                    offset.animateTo(-width.toFloat(), tween(170))
+                                    currentOnDelete()
+                                    // Удалённая строка уйдёт вместе с этой корутиной; если
+                                    // подход почему-то остался — вернём строку на место.
+                                    delay(400)
+                                    armed = false
+                                    offset.animateTo(0f, Motion.bouncy())
+                                }
+                            } else {
+                                armed = false
+                                if (currentOffset != 0f || offset.value != 0f) {
+                                    animJob = scope.launch { offset.animateTo(0f, Motion.bouncy()) }
+                                }
                             }
                         }
                     } else Modifier
@@ -2374,12 +2405,16 @@ private fun SlideToConfirm(title: String, onConfirmed: () -> Unit) {
                 .size(54.dp)
                 .background(red, CircleShape)
                 .pointerInput(maxDrag) {
+                    var currentDrag = 0f
                     detectHorizontalDragGestures(
+                        onDragStart = { currentDrag = drag.value },
                         onHorizontalDrag = { change, amount ->
                             if (confirmed) return@detectHorizontalDragGestures
                             change.consume()
-                            scope.launch { drag.snapTo((drag.value + amount).coerceIn(0f, maxDrag)) }
-                            if (drag.value + amount >= maxDrag * 0.95f) {
+                            currentDrag = (currentDrag + amount).coerceIn(0f, maxDrag)
+                            val target = currentDrag
+                            scope.launch { drag.snapTo(target) }
+                            if (currentDrag >= maxDrag * 0.95f) {
                                 confirmed = true
                                 onConfirmed()
                             }

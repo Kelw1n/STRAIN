@@ -56,6 +56,8 @@ private struct SavedSession: Codable {
     var snapshot: ProgramProfile.DaySnapshot?
     /// Замены упражнений в этой тренировке. Необязательное: в сохранённых раньше его нет.
     var swapUndo: ProgramProfile.SwapUndo?
+    /// Правки плана до начала тренировки (суперсеты/сплиты): отмена откатывает их целиком.
+    var startPlanEdits: [PlanEdit]? = nil
 }
 
 // MARK: - Менеджер активной тренировки
@@ -117,6 +119,7 @@ final class WorkoutSessionManager {
     @ObservationIgnored private var saveScheduled = false
     /// Правки дня, которые сделали замены: отмена тренировки их откатывает.
     @ObservationIgnored private var swapUndo = ProgramProfile.SwapUndo()
+    @ObservationIgnored private var startPlanEdits: [PlanEdit]? = nil
     /// Подходы шаблона, по которому сейчас начинается тренировка: вес, повторы и отдых.
     @ObservationIgnored private var templateRows: [String: TemplateExercise] = [:]
 
@@ -251,8 +254,10 @@ final class WorkoutSessionManager {
 
     func confirmReplace(profile: ProgramProfile) {
         guard let next = pendingWorkout else { return }
+        let savedTemplateRows = templateRows
         pendingWorkout = nil
         discardWorkout(profile: profile)
+        templateRows = savedTemplateRows
         startWorkout(workout: next, profile: profile)
     }
 
@@ -286,6 +291,7 @@ final class WorkoutSessionManager {
         profileID = profile.profileID
         startDate = now
         startSnapshot = profile.snapshotDay(week: workout.week, day: workout.day.number)
+        startPlanEdits = profile.planEdits
         noteText = profile.note(week: workout.week, day: workout.day.number)
         showingZeroSetsAlert = false
         showingSummary = false
@@ -394,6 +400,11 @@ final class WorkoutSessionManager {
             rest: old.restSeconds
         )
         exercises[exIdx].prescription.supersetID = old.prescription.supersetID
+        if let groupID = old.prescription.supersetID {
+            for i in profile.planEdits.indices where profile.planEdits[i].id == groupID {
+                profile.planEdits[i].order = profile.planEdits[i].order?.map { $0 == old.prescription.id ? presc.id : $0 }
+            }
+        }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         save()
     }
@@ -477,8 +488,12 @@ final class WorkoutSessionManager {
 
     func discardWorkout(profile: ProgramProfile) {
         guard let workout = activeWorkout else { return }
-        // Замены упражнений — тоже назад: тренировки не было.
-        profile.undoSwaps(swapUndo)
+        // Замены, суперсеты и разделения упражнений — тоже назад: тренировки не было.
+        if let startPlanEdits {
+            profile.planEdits = startPlanEdits
+        } else {
+            profile.undoSwaps(swapUndo)
+        }
         if let snapshot = startSnapshot {
             profile.restoreDay(snapshot, week: workout.week, day: workout.day.number)
         }
@@ -496,6 +511,7 @@ final class WorkoutSessionManager {
         if restTimer?.isRunning == true { restTimer?.stop() }
         if let profileID { clearSaved(for: profileID) }
         startSnapshot = nil
+        startPlanEdits = nil
         profileID = nil
         swapUndo = ProgramProfile.SwapUndo()
         swapTarget = nil
@@ -858,7 +874,8 @@ final class WorkoutSessionManager {
             exercises: exercises,
             noteText: noteText,
             snapshot: startSnapshot,
-            swapUndo: swapUndo
+            swapUndo: swapUndo,
+            startPlanEdits: startPlanEdits
         )
         guard let data = try? JSONEncoder().encode(session) else { return false }
         let url = Self.saveURL(for: profileID)
@@ -895,6 +912,7 @@ final class WorkoutSessionManager {
     /// Для тестов: забыть тренировку в памяти, не трогая файл, — как после выгрузки.
     func forgetForTesting() {
         startSnapshot = nil
+        startPlanEdits = nil
         profileID = nil
         activeWorkout = nil
         isPresented = false
@@ -926,6 +944,7 @@ final class WorkoutSessionManager {
         startDate = session.startDate
         exercises = session.exercises
         startSnapshot = session.snapshot
+        startPlanEdits = session.startPlanEdits
         swapUndo = session.swapUndo ?? ProgramProfile.SwapUndo()
         noteText = session.noteText
         isPresented = false

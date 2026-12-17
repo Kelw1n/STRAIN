@@ -20,6 +20,7 @@ struct FoodPhotoSheet: View {
     @State private var note = ""
     @State private var showingKey = false
     @State private var activeTask: Task<Void, Never>?
+    @State private var requestID = UUID()
 
     private var total: Nutrients { items.reduce(.zero) { $0 + $1.nutrients } }
 
@@ -194,6 +195,8 @@ struct FoodPhotoSheet: View {
 
     @MainActor
     private func recognize() async {
+        let id = UUID()
+        requestID = id
         guard let key = GeminiKeychain.load() else {
             needsKey = true
             failure = FoodRecognizer.Failure.noKey.errorDescription
@@ -202,16 +205,21 @@ struct FoodPhotoSheet: View {
         needsKey = false
         failure = nil
         working = true
-        defer { working = false }
+        defer { if requestID == id { working = false } }
         do {
-            apply(try await FoodRecognizer.recognize(image, key: key))
+            let meal = try await FoodRecognizer.recognize(image, key: key)
+            guard requestID == id, !Task.isCancelled else { return }
+            apply(meal)
         } catch {
+            guard requestID == id, !isCancellation(error) else { return }
             show(error)
         }
     }
 
     @MainActor
     private func correct() async {
+        let id = UUID()
+        requestID = id
         guard let key = GeminiKeychain.load() else {
             needsKey = true
             failure = FoodRecognizer.Failure.noKey.errorDescription
@@ -221,13 +229,20 @@ struct FoodPhotoSheet: View {
         let text = note
         failure = nil
         working = true
-        defer { working = false }
+        defer { if requestID == id { working = false } }
         do {
-            apply(try await FoodRecognizer.correct(current, note: text, key: key))
+            let meal = try await FoodRecognizer.correct(current, note: text, key: key)
+            guard requestID == id, !Task.isCancelled else { return }
+            apply(meal)
             if note == text { note = "" }
         } catch {
+            guard requestID == id, !isCancellation(error) else { return }
             show(error)
         }
+    }
+
+    private func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     private func apply(_ meal: RecognizedMeal) {

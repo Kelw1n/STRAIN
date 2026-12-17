@@ -14,6 +14,7 @@ import com.texasprogram.app.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /// Периодические фоновые уведомления о новых сообщениях и приглашениях в STRAIN
@@ -74,7 +75,9 @@ object SocialNotifier {
 
     suspend fun checkAndNotify(context: Context, background: Boolean) {
         val app = context.applicationContext
-        SocialService.init(app)
+        val hasToken = !app.getSharedPreferences("social", Context.MODE_PRIVATE).getString("token", null).isNullOrEmpty()
+        if (!hasToken) return
+        withContext(Dispatchers.Main) { SocialService.init(app) }
         if (!isEnabled(app) || !SocialService.isSignedIn) return
         val badges = runCatching { SocialService.fetchBadges(background = background) }.getOrNull() ?: return
 

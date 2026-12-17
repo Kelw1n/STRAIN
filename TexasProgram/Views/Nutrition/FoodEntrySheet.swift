@@ -150,7 +150,8 @@ struct FoodEntrySheet: View {
     private func use(_ entry: FoodEntry) {
         name = entry.name
         grams = entry.grams ?? 0
-        kcal = entry.nutrients.kcal
+        let estimated = Nutrients.kcal(protein: entry.nutrients.protein, fat: entry.nutrients.fat, carbs: entry.nutrients.carbs)
+        kcal = abs(entry.nutrients.kcal - estimated) > 15 ? entry.nutrients.kcal : 0
         protein = entry.nutrients.protein
         fat = entry.nutrients.fat
         carbs = entry.nutrients.carbs

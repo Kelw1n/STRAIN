@@ -69,6 +69,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -120,6 +121,7 @@ import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.service.RuPlural
 import com.texasprogram.app.service.SocialException
 import com.texasprogram.app.service.SocialService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // MARK: - Вкладка «Профиль»
@@ -167,8 +169,9 @@ fun ProfileTabScreen(
             postsError = null
         } catch (e: SocialException) {
             postsError = e.message
+        } finally {
+            loadingPosts = false
         }
-        loadingPosts = false
     }
     LaunchedEffect(SocialService.isSignedIn) {
         if (SocialService.isSignedIn && SocialService.me == null) SocialService.refreshMe()
@@ -204,13 +207,18 @@ fun ProfileTabScreen(
                         if (cursor != null && !loadingPosts) {
                             loadingPosts = true
                             scope.launch {
-                                runCatching { SocialService.posts(me.username, cursor) }.onSuccess { page ->
+                                try {
+                                    val page = SocialService.posts(me.username, cursor)
                                     // Повтор поста дал бы два одинаковых ключа — LazyColumn падает.
                                     val known = posts.map { it.id }.toSet()
                                     posts.addAll(page.posts.filter { it.id !in known })
                                     next = page.olderCursor
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                } finally {
+                                    loadingPosts = false
                                 }
-                                loadingPosts = false
                             }
                         }
                     },
@@ -334,12 +342,17 @@ fun UserProfileScreen(username: String, navigator: SocialNavigator, contentPaddi
                     if (cursor != null && !loading) {
                         loading = true
                         scope.launch {
-                            runCatching { SocialService.posts(username, cursor) }.onSuccess { page ->
+                            try {
+                                val page = SocialService.posts(username, cursor)
                                 val known = posts.map { it.id }.toSet()
                                 posts.addAll(page.posts.filter { it.id !in known })
                                 next = page.olderCursor
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            } finally {
+                                loading = false
                             }
-                            loading = false
                         }
                     }
                 },
@@ -447,6 +460,25 @@ fun ProfileContent(
     val localLevel = progressionProfile?.let {
         remember(it.completionLog, it.setLog, it.programKind, it.challengeAwards) { Progression.level(it).level }
     }
+    var lastAttemptedCursor by remember(user.id, posts.firstOrNull()?.id) { mutableStateOf<String?>(null) }
+    val nearEnd by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(tab, nearEnd, nextCursor, loadingPosts, posts.size) {
+        if (!nearEnd) {
+            lastAttemptedCursor = null
+            return@LaunchedEffect
+        }
+        val cursor = nextCursor
+        if (tab == 0 && cursor != null && !loadingPosts && cursor != lastAttemptedCursor) {
+            lastAttemptedCursor = cursor
+            onLoadMore()
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
@@ -472,7 +504,7 @@ fun ProfileContent(
                         }
                     }
                 },
-                scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 0f })
+                scrollOffset = { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f })
         }
         if (badgeSaveError != null) item(key = "badgeSaveError") { Text(badgeSaveError!!, color = Theme.record, fontSize = 13.sp) }
         item(key = "stats") {
@@ -521,9 +553,6 @@ fun ProfileContent(
                         showsWorkout = true
                     )
                     HorizontalDivider(color = Theme.ink.copy(alpha = 0.07f))
-                }
-                if (post.id == posts.lastOrNull()?.id && !loadingPosts && nextCursor != null) {
-                    LaunchedEffect(posts.lastOrNull()?.id, nextCursor) { onLoadMore() }
                 }
             }
             if (loadingPosts && posts.isEmpty()) {
@@ -1335,13 +1364,14 @@ private fun AchievementRow(item: AchievementProgress) {
 @Composable
 private fun LevelTrack(levels: Int, reached: Int, fraction: Float) {
     val accent = Theme.accent
+    val safeLevels = levels.coerceAtLeast(1)
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(12.dp)) {
-        val step = size.width / levels
+        val step = size.width / safeLevels
         val y = size.height / 2
         drawLine(Theme.ink.copy(alpha = 0.1f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        val filled = step * (reached + if (reached < levels) fraction else 0f)
+        val filled = step * (reached + if (reached < safeLevels) fraction else 0f)
         if (filled > 0) drawLine(accent, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(filled, y), strokeWidth = 4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        for (index in 1..levels) {
+        for (index in 1..safeLevels) {
             val radius = if (index == reached) 6.dp.toPx() else 4.dp.toPx()
             val x = (step * index).coerceAtMost(size.width - radius)
             drawCircle(if (index <= reached) accent else Theme.tone(0xFF404040), radius, androidx.compose.ui.geometry.Offset(x, y))

@@ -356,6 +356,9 @@ object SocialService {
             lastLive = null
             typingSentAt.clear()
             chatOffline = false
+            cancelledPreparingMessages.clear()
+            discardedWhileSending.clear()
+            discardedDrafts.clear()
             pendingMessages.forEach { ChatOutboxStore.remove(it.clientId) }
             pendingMessages = emptyList()
             pendingFailures = emptyMap()
@@ -676,7 +679,7 @@ object SocialService {
                         profiles = profiles,
                         socialToken = null,
                         activeProfileId = activeProfileId,
-                        nutrition = { id -> NutritionStore.read(dir, id) }
+                        nutrition = { id -> NutritionStore.readDiary(dir, id) }
                     )
                 }
                 if (token != account) return@launch
@@ -754,6 +757,7 @@ object SocialService {
     private var flushRequested = false
     /// Удалённые из очереди, пока уже летели на сервер: дошедшее удаляем и там.
     private val discardedWhileSending = mutableSetOf<String>()
+    private val cancelledPreparingMessages = mutableSetOf<String>()
     private var sendingClientId: String? = null
 
     fun onMessageSent(username: String, handler: ((String, SocialMessage) -> Unit)?) {
@@ -773,16 +777,17 @@ object SocialService {
     /// Фото с телефона сжимается в фоне, потом сообщение встаёт в очередь.
     fun queue(context: Context, item: ChatPending, photo: Uri) {
         val accountToken = token ?: return
+        cancelledPreparingMessages.remove(item.clientId)
         scope.launch {
             val data = withContext(Dispatchers.IO) { jpeg(context, photo, maxSide = 1600) }
-            if (token != accountToken) return@launch
+            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) return@launch
             if (data == null) {
                 pendingMessages = pendingMessages + item
                 pendingFailures = pendingFailures + (item.clientId to "Не удалось открыть фото")
                 return@launch
             }
             withContext(Dispatchers.IO) { runCatching { ChatOutboxStore.save(item, data, null) } }
-            if (token != accountToken) {
+            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
                 withContext(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
                 return@launch
             }
@@ -804,6 +809,7 @@ object SocialService {
 
     fun discardPending(clientId: String) {
         if (sendingClientId == clientId) discardedWhileSending.add(clientId)
+        if (pendingMessages.none { it.clientId == clientId }) cancelledPreparingMessages.add(clientId)
         ChatOutboxStore.remove(clientId)
         pendingMessages = pendingMessages.filter { it.clientId != clientId }
         pendingFailures = pendingFailures - clientId
@@ -1162,7 +1168,11 @@ object SocialService {
         }
     }
 
+    private val discardedDrafts = mutableSetOf<String>()
+    private var flushingDraftId: String? = null
+
     fun discard(draft: SocialPostDraft) {
+        if (flushingDraftId == draft.clientId) discardedDrafts.add(draft.clientId)
         OutboxStore.remove(draft.clientId)
         reloadPostQueue()
     }
@@ -1218,6 +1228,8 @@ object SocialService {
             try {
                 for (pending in batch) {
                     if (postQueueOwner != owner) break
+                    if (pending.clientId in discardedDrafts || outbox.none { it.clientId == pending.clientId }) continue
+                    flushingDraftId = pending.clientId
                     var draft = pending
                     if (draft.uploadedPhotos.size != draft.photoCount) {
                         draft = draft.copy(uploadedPhotos = List(draft.photoCount) { null })
@@ -1228,18 +1240,18 @@ object SocialService {
                             withContext(Dispatchers.IO) { OutboxStore.update(draft) }
                         }
                         for (index in 0 until draft.photoCount) {
-                            if (postQueueOwner != owner) break
+                            if (postQueueOwner != owner || draft.clientId in discardedDrafts) break
                             if (draft.uploadedPhotos.getOrNull(index) != null) continue
                             val data = withContext(Dispatchers.IO) { OutboxStore.photo(draft.clientId, index) }
                                 ?: throw SocialException("Фото публикации потерялось")
-                            if (postQueueOwner != owner) break
+                            if (postQueueOwner != owner || draft.clientId in discardedDrafts) break
                             val id = decode<ImageResponse>(call("POST", "/images", bytes = data,
                                 contentType = "image/jpeg", requiresAuth = true, useToken = accountToken)).id
-                            if (postQueueOwner != owner) break
+                            if (postQueueOwner != owner || draft.clientId in discardedDrafts) break
                             draft = draft.copy(uploadedPhotos = draft.uploadedPhotos.toMutableList().also { it[index] = id })
                             withContext(Dispatchers.IO) { OutboxStore.update(draft) }
                         }
-                        if (postQueueOwner != owner) break
+                        if (postQueueOwner != owner || discardedDrafts.remove(draft.clientId)) continue
                         val body = PostBody(
                             clientId = draft.clientId,
                             title = draft.title,
@@ -1252,18 +1264,25 @@ object SocialService {
                             workout = draft.workout,
                             together = draft.together
                         )
-                        call("POST", "/posts", body = json.encodeToString(body), requiresAuth = true, useToken = accountToken)
+                        val created = decode<SocialPost>(call("POST", "/posts", body = json.encodeToString(body), requiresAuth = true, useToken = accountToken))
+                        if (discardedDrafts.remove(draft.clientId)) {
+                            runCatching { call("DELETE", "/posts/${created.id}", requiresAuth = true, useToken = accountToken) }
+                            continue
+                        }
                         withContext(Dispatchers.IO) { OutboxStore.remove(draft.clientId) }
                         reloadPostQueue()
                         feedVersion++
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        discardedDrafts.remove(draft.clientId)
                         // Любая ошибка — пост остаётся в очереди. Раньше всё, кроме
                         // ошибки сервера, роняло приложение.
                         if (postQueueOwner == owner) outboxError = (e as? SocialException)?.message ?: "Не удалось отправить тренировку"
                         stopped = true
                         break
+                    } finally {
+                        flushingDraftId = null
                     }
                 }
                 refreshMe()

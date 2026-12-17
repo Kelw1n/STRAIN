@@ -607,8 +607,15 @@ struct NewChallengeSheet: View {
 
     private func loadFriends() async {
         defer { loading = false }
+        if SocialService.shared.me == nil {
+            await SocialService.shared.refreshMe()
+        }
         guard let me = SocialService.shared.me else { return }
-        friends = (try? await SocialService.shared.following(of: me.username)) ?? []
+        do {
+            friends = try await SocialService.shared.following(of: me.username)
+        } catch {
+            self.error = error.socialMessage
+        }
     }
 
     private func start() async {

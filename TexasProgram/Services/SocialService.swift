@@ -328,6 +328,7 @@ final class SocialService {
             lastCloudBackupAt = 0
             invalidateCloudBackupBase()
             SocialNotifier.shared.resetCounts()
+            ChallengeStore.shared.reset()
         }
         token = value
         SocialKeychain.save(value)
@@ -744,15 +745,19 @@ final class SocialService {
     // MARK: Очередь сообщений
 
     /// Открытые переписки: ушедшее сообщение сразу встаёт на место своего пузыря.
-    @ObservationIgnored private var sentHandlers: [String: (String, SocialMessage) -> Void] = [:]
+    @ObservationIgnored private var sentHandlers: [String: (token: UUID, handler: (String, SocialMessage) -> Void)] = [:]
     @ObservationIgnored private var flushingMessages = false
     @ObservationIgnored private var flushRequested = false
     /// Удалённые из очереди, пока уже летели на сервер: дошедшее удаляем и там.
     @ObservationIgnored private var discardedWhileSending: Set<String> = []
     @ObservationIgnored private var sendingClientId: String?
 
-    func onMessageSent(in username: String, _ handler: ((String, SocialMessage) -> Void)?) {
-        sentHandlers[username] = handler
+    func onMessageSent(in username: String, token: UUID, _ handler: ((String, SocialMessage) -> Void)?) {
+        if let handler {
+            sentHandlers[username] = (token, handler)
+        } else if sentHandlers[username]?.token == token {
+            sentHandlers[username] = nil
+        }
     }
 
     func pending(for username: String) -> [ChatPending] {
@@ -809,7 +814,7 @@ final class SocialService {
                     }
                     ChatOutboxStore.remove(item.clientId)
                     pendingMessages.removeAll { $0.clientId == item.clientId }
-                    sentHandlers[item.username]?(item.clientId, sent)
+                    sentHandlers[item.username]?.handler(item.clientId, sent)
                 } catch let error as SocialError where error.isRetryable {
                     guard token == accountToken else { continue }
                     chatOffline = true
@@ -1218,10 +1223,14 @@ final class SocialService {
                         workout: draft.workout,
                         together: draft.together
                     )
-                    let _: SocialPost = try await request("POST", "/posts", json: body, requiresAuth: true, token: token)
+                    let sent: SocialPost = try await request("POST", "/posts", json: body, requiresAuth: true, token: token)
                     SocialOutboxStore.remove(draft.clientId)
                     reloadPostQueue()
-                    feedVersion += 1
+                    if discardedDrafts.remove(draft.clientId) != nil {
+                        try? await deletePost(sent.id)
+                    } else {
+                        feedVersion += 1
+                    }
                 } catch {
                     if discardedDrafts.remove(draft.clientId) != nil {
                         SocialOutboxStore.remove(draft.clientId)

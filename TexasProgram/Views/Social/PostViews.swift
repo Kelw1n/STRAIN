@@ -493,6 +493,7 @@ private struct PostPhotoViewer: View {
     @State private var pan: CGSize = .zero
     @State private var basePan: CGSize = .zero
     @State private var pull: CGFloat = 0
+    @State private var isMagnifying = false
 
     init(photos: [String], initialIndex: Int, onClose: @escaping () -> Void) {
         self.photos = photos
@@ -512,8 +513,7 @@ private struct PostPhotoViewer: View {
             TabView(selection: $index) {
                 ForEach(Array(photos.enumerated()), id: \.offset) { offset, imageId in
                     GeometryReader { proxy in
-                        RemoteImage(id: imageId, maxPoints: max(proxy.size.width, proxy.size.height))
-                            .aspectRatio(contentMode: .fit)
+                        RemoteImage(id: imageId, contentMode: .fit, maxPoints: max(proxy.size.width, proxy.size.height))
                             .frame(width: proxy.size.width, height: proxy.size.height)
                             .scaleEffect(offset == index ? scale * CGFloat(1 - pullProgress * 0.16) : 1)
                             .offset(
@@ -521,7 +521,8 @@ private struct PostPhotoViewer: View {
                                 y: offset == index ? pan.height + pull : 0
                             )
                             .contentShape(Rectangle())
-                            .gesture(zoomPanOrDismissGesture(size: proxy.size))
+                            .gesture(zoomPanGesture(size: proxy.size), including: max(scale, baseScale) > 1.01 ? .all : .subviews)
+                            .simultaneousGesture(dismissPullGesture(), including: max(scale, baseScale) <= 1.01 ? .all : .subviews)
                             .simultaneousGesture(magnifyGesture(size: proxy.size))
                             .onTapGesture(count: 2) { toggleDoubleTapZoom() }
                             .saveSocialPhoto(imageId)
@@ -582,10 +583,12 @@ private struct PostPhotoViewer: View {
     private func magnifyGesture(size: CGSize) -> some Gesture {
         MagnifyGesture()
             .onChanged { value in
+                isMagnifying = true
                 pull = 0
                 scale = min(4, max(1, baseScale * value.magnification))
             }
             .onEnded { _ in
+                isMagnifying = false
                 baseScale = scale
                 withAnimation(Motion.snappy) {
                     if scale <= 1.01 {
@@ -600,21 +603,32 @@ private struct PostPhotoViewer: View {
             }
     }
 
-    private func zoomPanOrDismissGesture(size: CGSize) -> some Gesture {
+    private func zoomPanGesture(size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
-                if baseScale > 1.01 {
-                    pan = clampedPan(
-                        CGSize(width: basePan.width + value.translation.width, height: basePan.height + value.translation.height),
-                        scale: scale, size: size
-                    )
-                } else if abs(value.translation.height) > abs(value.translation.width) {
+                guard !isMagnifying, max(scale, baseScale) > 1.01 else { return }
+                pan = clampedPan(
+                    CGSize(width: basePan.width + value.translation.width, height: basePan.height + value.translation.height),
+                    scale: scale, size: size
+                )
+            }
+            .onEnded { _ in
+                guard max(scale, baseScale) > 1.01 else { return }
+                basePan = pan
+            }
+    }
+
+    private func dismissPullGesture() -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard !isMagnifying, max(scale, baseScale) <= 1.01 else { return }
+                if abs(value.translation.height) > abs(value.translation.width) * 1.2 {
                     pull = value.translation.height
                 }
             }
             .onEnded { value in
-                if baseScale > 1.01 {
-                    basePan = pan
+                guard !isMagnifying, max(scale, baseScale) <= 1.01 else {
+                    if pull != 0 { withAnimation(Motion.snappy) { pull = 0 } }
                     return
                 }
                 let flung = abs(value.predictedEndTranslation.height) > 340

@@ -815,6 +815,7 @@ fun PostMedia(post: SocialPost, modifier: Modifier = Modifier, onTap: () -> Unit
     val scope = rememberCoroutineScope()
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var pinchPan by remember { mutableStateOf(Offset.Zero) }
+    var pinchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var viewerPage by remember { mutableStateOf<Int?>(null) }
 
     Box(
@@ -838,6 +839,7 @@ fun PostMedia(post: SocialPost, modifier: Modifier = Modifier, onTap: () -> Unit
                             .pointerInput(page) {
                                 awaitEachGesture {
                                     awaitFirstDown(requireUnconsumed = false)
+                                    pinchJob?.cancel()
                                     var pinching = false
                                     do {
                                         val event = awaitPointerEvent()
@@ -862,7 +864,7 @@ fun PostMedia(post: SocialPost, modifier: Modifier = Modifier, onTap: () -> Unit
                                     if (pinchScale != 1f || pinchPan != Offset.Zero) {
                                         val fromScale = pinchScale
                                         val fromPan = pinchPan
-                                        scope.launch {
+                                        pinchJob = scope.launch {
                                             animate(1f, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { v, _ ->
                                                 pinchScale = 1f + (fromScale - 1f) * v
                                                 pinchPan = fromPan * v
@@ -915,10 +917,12 @@ private fun PostPhotoViewer(photos: List<String>, initialPage: Int, onClose: () 
         var pan by remember { mutableStateOf(Offset.Zero) }
         var pull by remember { mutableStateOf(Offset.Zero) }
         var closing by remember { mutableStateOf(false) }
+        var animJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
         fun close() {
             if (closing) return
             closing = true
+            animJob?.cancel()
             scope.launch {
                 appear.animateTo(0f, tween(180, easing = FastOutLinearInEasing))
                 onClose()
@@ -927,6 +931,7 @@ private fun PostPhotoViewer(photos: List<String>, initialPage: Int, onClose: () 
 
         LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) }
         LaunchedEffect(pager.currentPage) {
+            animJob?.cancel()
             scale = 1f
             pan = Offset.Zero
             pull = Offset.Zero
@@ -955,51 +960,63 @@ private fun PostPhotoViewer(photos: List<String>, initialPage: Int, onClose: () 
                 userScrollEnabled = scale <= 1.01f,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
-                SaveableSocialPhoto(photos[page], Modifier.fillMaxSize()) {
+                SaveableSocialPhoto(
+                    photos[page],
+                    Modifier.fillMaxSize(),
+                    onTap = {},
+                    onDoubleTap = {
+                        if (closing) return@SaveableSocialPhoto
+                        haptics.light()
+                        val target = if (scale > 1.01f) 1f else 2.5f
+                        val fromScale = scale
+                        val fromPan = pan
+                        pull = Offset.Zero
+                        animJob?.cancel()
+                        animJob = scope.launch {
+                            animate(0f, 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ ->
+                                scale = fromScale + (target - fromScale) * v
+                                pan = fromPan * (1f - v)
+                            }
+                        }
+                    }
+                ) {
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .pointerInput(page) {
-                                detectTapGestures(onDoubleTap = {
-                                    if (closing) return@detectTapGestures
-                                    haptics.light()
-                                    val target = if (scale > 1.01f) 1f else 2.5f
-                                    val fromScale = scale
-                                    val fromPan = pan
-                                    pull = Offset.Zero
-                                    scope.launch {
-                                        animate(0f, 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ ->
-                                            scale = fromScale + (target - fromScale) * v
-                                            pan = fromPan * (1f - v)
-                                        }
-                                    }
-                                })
-                            }
                             .pointerInput(page, widthPx, heightPx) {
                                 awaitEachGesture {
                                     awaitFirstDown(requireUnconsumed = false)
-                                    var moved = 0f
+                                    animJob?.cancel()
+                                    var totalPan = Offset.Zero
                                     var pinched = false
+                                    // 0 = undecided, 1 = vertical dismiss, -1 = horizontal pager
+                                    var lockAxis = 0
                                     do {
                                         val event = awaitPointerEvent()
                                         if (closing) break
                                         val zoom = event.calculateZoom()
                                         val delta = event.calculatePan()
                                         val fingers = event.changes.count { it.pressed }
-                                        moved += delta.getDistance()
+                                        totalPan += delta
                                         if (fingers > 1 || zoom != 1f) {
                                             pinched = true
+                                            lockAxis = 0
                                             pull = Offset.Zero
                                             scale = (scale * zoom).coerceIn(1f, 4f)
                                             pan = clamp(pan + delta, scale)
                                             event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                        } else if (moved > touchSlop) {
+                                        } else if (totalPan.getDistance() > touchSlop) {
                                             if (scale > 1.01f) {
                                                 pan = clamp(pan + delta, scale)
                                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                            } else if (!pinched && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
-                                                pull += delta
-                                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                            } else if (!pinched) {
+                                                if (lockAxis == 0) {
+                                                    lockAxis = if (kotlin.math.abs(totalPan.y) > kotlin.math.abs(totalPan.x)) 1 else -1
+                                                }
+                                                if (lockAxis == 1) {
+                                                    pull += delta
+                                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                                }
                                             }
                                         }
                                     } while (event.changes.any { it.pressed })
@@ -1013,7 +1030,7 @@ private fun PostPhotoViewer(photos: List<String>, initialPage: Int, onClose: () 
                                         if (kotlin.math.abs(pull.y) > 120.dp.toPx()) close()
                                         else {
                                             val from = pull
-                                            scope.launch {
+                                            animJob = scope.launch {
                                                 animate(1f, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ ->
                                                     pull = from * v
                                                 }
