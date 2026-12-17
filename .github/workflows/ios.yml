@@ -29,6 +29,8 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Select Xcode
         shell: bash
         run: |
@@ -96,6 +98,8 @@ jobs:
             fi
           done
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Select Xcode
         # Самый свежий Xcode 26: только с его SDK на iOS 26 включается настоящее
         # жидкое стекло. Если его на раннере нет — последний Xcode 16.
@@ -117,12 +121,14 @@ jobs:
             xcodebuild -downloadComponent MetalToolchain
           fi
           xcrun metal --version
-      # Номер сборки растёт с каждым запуском — по нему приложение видит, что
-      # вышла новая версия. Тысяча сверху, как у Android.
+      # Единый номер сборки на обеих платформах по числу коммитов в ветке:
+      # 20 сверху сохраняет рост выше прошлых сборок iOS и Android.
       - name: Version
         run: |
-          echo "STRAIN_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-          echo "STRAIN_VERSION_NAME=3.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          COMMITS="$(git rev-list --count HEAD)"
+          PATCH="$((20 + COMMITS))"
+          echo "STRAIN_VERSION_CODE=$((1000 + PATCH))" >> "$GITHUB_ENV"
+          echo "STRAIN_VERSION_NAME=3.1.$PATCH" >> "$GITHUB_ENV"
       - name: Build unsigned app
         run: |
           set -euo pipefail
@@ -174,7 +180,14 @@ jobs:
         run: |
           set -euo pipefail
           cp TexasProgram-unsigned.ipa STRAIN.ipa
-          NOTES="${NOTES_INPUT:-$(git log -1 --format=%s)}"
+          if [ -n "${NOTES_INPUT:-}" ]; then
+            NOTES="$NOTES_INPUT"
+          elif [ -f .github/release-notes.md ]; then
+            NOTES="$(grep -E '^[[:space:]]*[-*•][[:space:]]+' .github/release-notes.md | sed -E 's/^[[:space:]]*[-*•][[:space:]]+//; s/\*\*//g' || true)"
+          fi
+          if [ -z "${NOTES:-}" ]; then
+            NOTES="$(git log -1 --format=%s)"
+          fi
           curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/ios-latest/version.json" -o previous.json || echo '{}' > previous.json
           jq empty previous.json 2>/dev/null || echo '{}' > previous.json
           jq \

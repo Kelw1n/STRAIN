@@ -548,4 +548,29 @@ class WorkoutSessionTest {
         assertEquals(112.5, ex.sets.first().weight, 0.0)
         assertEquals(6, ex.sets.first().reps)
     }
+
+    @Test
+    fun staleDetectionAndSuggestedDurationSurviveProcessDeath() {
+        val w = workout()
+        val now = System.currentTimeMillis()
+        val start = now - 3L * 60 * 60 * 1000L
+        manager.startWorkout(w, profile, now = start)
+        assertFalse(manager.isStale(now))
+
+        manager.toggleSetDone(0, 0, profile, null, update)
+        val activity = start + 40L * 60 * 1000L
+        manager.recordActivity(activity)
+        manager.writeNow()
+
+        val beforeTwoHours = activity + WorkoutSessionManager.STALE_THRESHOLD_MS - 1L
+        val atTwoHours = activity + WorkoutSessionManager.STALE_THRESHOLD_MS
+        assertFalse(manager.isStale(beforeTwoHours))
+        assertTrue(manager.isStale(atTwoHours))
+        assertEquals(40 * 60 + WorkoutSessionManager.STALE_TAIL_SECONDS, manager.suggestedDurationSeconds(atTwoHours))
+
+        manager.forgetForTesting()
+        manager.restoreIfNeeded(profile, now = atTwoHours)
+        assertTrue(manager.isStale(atTwoHours))
+        assertEquals(40 * 60 + WorkoutSessionManager.STALE_TAIL_SECONDS, manager.suggestedDurationSeconds(atTwoHours))
+    }
 }

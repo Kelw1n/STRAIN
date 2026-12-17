@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
         com.texasprogram.app.model.ExerciseLibrary.load(this)
         requestHighestRefreshRate()
         WorkoutSessionManager.attach(filesDir, RestTimer.get(applicationContext))
+        WorkoutSessionManager.attachContext(applicationContext)
         SocialService.init(applicationContext)
         handleDeepLink(intent)
         setContent {

@@ -143,7 +143,7 @@ struct WorkoutCompletionSummaryView: View {
         }
         .onAppear {
             workoutTitle = L(workout.fullTitle)
-            durationSeconds = max(sessionManager.elapsedSeconds, 60)
+            durationSeconds = sessionManager.suggestedDurationSeconds()
             pickerHours = durationSeconds / 3600
             pickerMinutes = (durationSeconds % 3600) / 60
             if reduceMotion {
@@ -232,6 +232,12 @@ struct WorkoutCompletionSummaryView: View {
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel(L("Изменить время тренировки"))
+            }
+
+            if sessionManager.isStale() {
+                Label(L("Время посчитано по последнему подходу"), systemImage: "clock.arrow.circlepath")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.ink.opacity(0.6))
             }
 
             if let delta, abs(delta) >= 5 {

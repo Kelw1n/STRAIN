@@ -50,6 +50,61 @@ final class CoachTests: XCTestCase {
         XCTAssertTrue(text.contains("Вес тела не записан"))
     }
 
+    func testContextIncludesPauseDeloadSkipsUpcomingAndNotes() throws {
+        let profile = profile()
+        profile.startPause(reason: .vacation)
+        profile.toggleDeloadWeek(true)
+        let pending = try XCTUnwrap(profile.schedule.allPending.dropFirst().first)
+        profile.markSkipped(week: pending.week, day: pending.day.number, holdsProgression: false, reason: .illness)
+        profile.setExerciseNote("Локти ближе к корпусу", for: "Приседания")
+        profile.workoutNotes[profile.dayKey(week: 1, day: 1)] = "Самочувствие бодрое"
+
+        let text = Coach.context(for: profile, nutrition: nil)
+        XCTAssertTrue(text.contains("Статус: тренировочная пауза (отпуск / поездка)."))
+        XCTAssertTrue(text.contains("Разгрузочная неделя активна"))
+        XCTAssertTrue(text.contains("Ближайшая тренировка:"))
+        XCTAssertTrue(text.contains("Пропуски за 6 недель:"))
+        XCTAssertTrue(text.contains("болезнь / травма"))
+        XCTAssertTrue(text.contains("Заметки к упражнениям: приседания: Локти ближе к корпусу"))
+        XCTAssertTrue(text.contains("[заметка: Самочувствие бодрое]"))
+    }
+
+    func testNewActionsParseResolveAndApply() throws {
+        let reply = Coach.parse("""
+        {
+          "reply": "План на неделю готов.",
+          "actions": [
+            {"type": "deload_week"},
+            {"type": "swap_exercise", "exercise": "Приседания", "to": "Фронтальные приседания", "scope": "rest"},
+            {"type": "create_template", "title": "Лёгкий верх", "exercises": [{"name": "Жим гантелей лёжа", "sets": 3, "reps": "10", "weight": "24,5"}]}
+          ]
+        }
+        """)
+        XCTAssertEqual(reply.actions.count, 3)
+        XCTAssertEqual(reply.actions[2].exercises?.first?.weight, 24.5)
+
+        let profile = profile()
+        let deload = reply.actions[0]
+        XCTAssertNotNil(Coach.resolve(deload, profile: profile))
+        Coach.apply(deload, to: profile)
+        XCTAssertTrue(profile.isDeloadActive)
+        XCTAssertNil(Coach.resolve(deload, profile: profile))
+
+        let focus = try XCTUnwrap(profile.schedule.focus)
+        let firstEx = try XCTUnwrap(profile.exercises(for: focus).first)
+        let swap = CoachAction(type: "swap_exercise", exercise: firstEx.name, to: "Фронтальные приседания", scope: "rest")
+        let resolvedSwap = try XCTUnwrap(Coach.resolve(swap, profile: profile))
+        XCTAssertTrue(resolvedSwap.detail.contains("Только на ближайшую тренировку"), "базовое движение меняется только на сегодня")
+        Coach.apply(swap, to: profile)
+        XCTAssertTrue(profile.exercises(for: focus).contains { $0.name == "Фронтальные приседания" })
+
+        let create = reply.actions[2]
+        XCTAssertNotNil(Coach.resolve(create, profile: profile))
+        Coach.apply(create, to: profile)
+        XCTAssertTrue(profile.workoutTemplates.contains { $0.name == "Лёгкий верх" && $0.exercises.first?.sets.first?.weight == 24.5 })
+        XCTAssertNil(Coach.resolve(create, profile: profile), "повторный шаблон с тем же именем не предлагается")
+    }
+
     func testWeeklyReviewOnMondayOnce() {
         let calendar = WeeklyStatsBuilder.calendar
         let monday = calendar.date(from: DateComponents(year: 2026, month: 10, day: 26, hour: 10))!

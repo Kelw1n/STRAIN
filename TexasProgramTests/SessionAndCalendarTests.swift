@@ -613,4 +613,32 @@ final class SessionAndCalendarTests: XCTestCase {
         manager.discardWorkout(profile: profile)
         XCTAssertEqual(profile.planEdits, originalEdits)
     }
+
+    func testStaleDetectionAndSuggestedDurationSurviveRelaunch() throws {
+        let profile = texas()
+        let workout = try XCTUnwrap(profile.schedule.focus)
+        let manager = WorkoutSessionManager.shared
+        let timer = RestTimer()
+        defer { timer.stop() }
+
+        let start = Date().addingTimeInterval(-3 * 3600)
+        manager.startWorkout(workout: workout, profile: profile)
+        manager.startDate = start
+        XCTAssertFalse(manager.isStale(at: start.addingTimeInterval(3 * 3600)))
+
+        manager.toggleSetDone(exIdx: 0, sIdx: 0, profile: profile, restTimer: timer)
+        let activity = start.addingTimeInterval(40 * 60)
+        manager.recordActivity(at: activity)
+        manager.writeNow()
+
+        XCTAssertFalse(manager.isStale(at: activity.addingTimeInterval(TimeInterval(WorkoutSessionManager.staleThresholdSeconds - 1))))
+        let afterTwoHours = activity.addingTimeInterval(TimeInterval(WorkoutSessionManager.staleThresholdSeconds))
+        XCTAssertTrue(manager.isStale(at: afterTwoHours))
+        XCTAssertEqual(manager.suggestedDurationSeconds(at: afterTwoHours), 40 * 60 + WorkoutSessionManager.staleTailSeconds)
+
+        manager.forgetForTesting()
+        manager.restoreIfNeeded(for: profile)
+        XCTAssertTrue(manager.isStale(at: afterTwoHours))
+        XCTAssertEqual(manager.suggestedDurationSeconds(at: afterTwoHours), 40 * 60 + WorkoutSessionManager.staleTailSeconds)
+    }
 }

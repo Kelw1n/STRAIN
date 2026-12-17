@@ -111,6 +111,11 @@
         <receiver
             android:name=".service.SocialPollReceiver"
             android:exported="false" />
+
+        <!-- Тихое напоминание, если тренировку забыли завершить после последнего подхода. -->
+        <receiver
+            android:name=".service.ForgottenWorkoutReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

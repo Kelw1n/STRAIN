@@ -251,6 +251,7 @@ fun CoachSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, star
         val next = Coach.apply(message.actions[index], current)
         current = next
         onUpdate(next)
+        com.texasprogram.app.service.SocialService.scheduleSync(next)
         haptics.success()
         messages[position] = message.copy(applied = message.applied + index)
         save()

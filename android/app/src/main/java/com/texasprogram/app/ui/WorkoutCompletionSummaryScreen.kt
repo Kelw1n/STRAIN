@@ -114,7 +114,7 @@ fun WorkoutCompletionSummaryScreen(
         saver = listSaver<SnapshotStateList<Uri>, Uri>(save = { it.toList() }, restore = { it.toMutableStateList() })
     ) { mutableStateListOf() }
 
-    var durationSeconds by remember { mutableIntStateOf(maxOf(WorkoutSessionManager.elapsedSeconds, 60)) }
+    var durationSeconds by remember { mutableIntStateOf(WorkoutSessionManager.suggestedDurationSeconds()) }
     var showingDurationPicker by remember { mutableStateOf(false) }
     var expandedPanel by remember { mutableStateOf<SummaryPanel?>(null) }
 
@@ -877,6 +877,15 @@ private fun SummaryHeroSection(
                 modifier = Modifier.weight(1f),
                 editable = true,
                 onClick = onEditDuration
+            )
+        }
+
+        if (WorkoutSessionManager.isStale()) {
+            Text(
+                L("Время посчитано по последнему подходу"),
+                color = Theme.ink.copy(alpha = 0.6f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
 

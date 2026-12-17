@@ -32,7 +32,13 @@ final class AppUpdater {
         /// Строки описания — каждая пунктом списка, без своих маркеров.
         var points: [String] {
             notes.split(whereSeparator: \.isNewline)
-                .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "•-*—")).trimmingCharacters(in: .whitespaces) }
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.hasPrefix("#") }
+                .map {
+                    $0.trimmingCharacters(in: CharacterSet(charactersIn: "•-*—"))
+                        .trimmingCharacters(in: .whitespaces)
+                        .replacingOccurrences(of: "**", with: "")
+                }
                 .filter { !$0.isEmpty }
         }
 

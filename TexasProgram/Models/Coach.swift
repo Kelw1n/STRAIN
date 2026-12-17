@@ -8,12 +8,24 @@ import Foundation
 // только у проверенных действий — сброс максимума при застое и шаг прибавки.
 // Переписка хранится только на телефоне.
 
+/// Упражнение из шаблона, который предлагает создать тренер.
+struct CoachTemplateItem: Codable, Hashable, Sendable {
+    var name: String
+    var sets: Int = 3
+    var reps: Int = 10
+    var weight: Double? = nil
+}
+
 /// Действие, которое предложил тренер. Применяется только по нажатию.
 struct CoachAction: Codable, Hashable, Sendable {
     var type: String
     var lift: String?
     var exercise: String?
     var step: Double?
+    var to: String? = nil
+    var scope: String? = nil
+    var title: String? = nil
+    var exercises: [CoachTemplateItem]? = nil
 }
 
 struct CoachMessage: Codable, Hashable, Identifiable, Sendable {
@@ -78,11 +90,14 @@ enum Coach {
 
     static let system = """
     Ты — тренер по силовым тренировкам в приложении STRAIN. Отвечай по-русски, коротко и по делу: 2–6 предложений или короткий список. \
-    Опирайся на данные человека ниже: программу, максимумы, подходы за последние недели, тяжесть, застои, вес тела и питание. \
+    Опирайся на данные человека ниже: программу, максимумы, подходы за последние недели, тяжесть, застои, паузу, разгрузку, пропуски, заметки, вес тела и питание. \
     Не выдумывай цифры, которых нет в данных; если данных мало — скажи, что записывать. \
     Ты не меняешь программу сам. Если уместно, предложи действия только из этого списка: \
     stall_reset — сбросить максимум движения на 10% при застое (поле lift: squat, bench или deadlift); \
-    weight_step — поменять шаг прибавки упражнения (поле exercise — точное название из данных, поле step — одно из 1, 1.25, 2.5, 5, 10). \
+    weight_step — поменять шаг прибавки упражнения (поле exercise — точное название из данных, поле step — одно из 1, 1.25, 2.5, 5, 10); \
+    deload_week — включить разгрузочную неделю (−20% рабочих весов) на текущей неделе при переутомлении, плохом восстановлении или после болезни/паузы (без доп. полей); \
+    swap_exercise — заменить упражнение в ближайшей тренировке (поля: exercise — точное название заменяемого упражнения из ближайшей тренировки, to — новое упражнение, scope — "today" только на ближайшую тренировку или "rest" до конца цикла); \
+    create_template — сохранить готовый шаблон своей тренировки в профиль, если пользователь просит составить тренировку/шаблон (поля: title — название шаблона, exercises — список из 2–10 объектов {"name": "...", "sets": 3, "reps": 10, "weight": 0}). \
     Не предлагай действие, если для него нет причины в данных. Не советуй лекарства и не ставь диагнозы; при боли советуй врача. \
     Ответ — строго JSON без пояснений вокруг: {"reply": "текст ответа", "actions": [{"type": "stall_reset", "lift": "bench"}]}. \
     Если действий нет, actions — пустой список.
@@ -97,6 +112,15 @@ enum Coach {
         lines.append("Сегодня: \(RuDate.shortDayMonth(now, calendar: calendar)) \(calendar.component(.year, from: now)), \(weekday).")
         let weeks = profile.workoutPlan.weeks.count
         lines.append("Программа: \(profile.programKind.rawValue), неделя \(profile.currentWeek) из \(weeks), \(profile.trainingDayCount) тренировки в неделю, цикл \(profile.cycleNumber).")
+        if profile.isPaused {
+            let reason = profile.pauseReason.map { " (\($0.title.lowercased()))" } ?? ""
+            lines.append("Статус: тренировочная пауза\(reason).")
+        }
+        if profile.isDeloadActive {
+            lines.append("Разгрузочная неделя активна (неделя \(profile.currentWeek), −20% рабочих весов).")
+        } else if let dw = profile.deloadWeek {
+            lines.append("Разгрузка назначена на неделю \(dw).")
+        }
         if let maxes = maxesLine(profile) { lines.append(maxes) }
         var steps = "Шаг прибавки по умолчанию: \(WeightFormat.kilogramsPrecise(profile.defaultWeightStep))"
         if !profile.weightSteps.isEmpty {
@@ -109,6 +133,33 @@ enum Coach {
         let stalled = profile.stalledLifts
         if !stalled.isEmpty {
             lines.append("Застой по оценкам тяжёлых дней: " + stalled.map(\.rawValue).joined(separator: ", ") + ".")
+        }
+        let schedule = WorkoutScheduler.build(profile: profile, plan: profile.workoutPlan, now: now, calendar: calendar)
+        if let focus = schedule.focus {
+            let upcoming = profile.exercises(for: focus).map { "\($0.name) \($0.sets)×\($0.reps)" }
+            if !upcoming.isEmpty {
+                lines.append("Ближайшая тренировка: неделя \(focus.week), день \(focus.day.number) (\(focus.day.title)) — " + upcoming.joined(separator: ", ") + ".")
+            }
+        }
+        if let since = calendar.date(byAdding: .day, value: -42, to: calendar.startOfDay(for: now)) {
+            let skips = profile.activeSkips
+                .filter { $0.date >= since }
+                .sorted { $0.date > $1.date }
+                .prefix(10)
+            if !skips.isEmpty {
+                lines.append("Пропуски за 6 недель: " + skips.map { skip in
+                    let reason = skip.reason.map { ", \($0.title.lowercased())" } ?? ""
+                    return "\(RuDate.shortDayMonth(skip.date, calendar: calendar)) (нед. \(skip.week), д. \(skip.day)\(reason))"
+                }.joined(separator: "; ") + ".")
+            }
+        }
+        let exNotes = (profile.exerciseNotes ?? [:]).compactMap { key, value -> (String, String)? in
+            let cleaned = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\n", with: " ")
+            return cleaned.isEmpty ? nil : (key, String(cleaned.prefix(120)))
+        }.sorted { $0.0 < $1.0 }.prefix(15)
+        if !exNotes.isEmpty {
+            lines.append("Заметки к упражнениям: " + exNotes.map { "\($0.0): \($0.1)" }.joined(separator: "; ") + ".")
         }
         let weights = profile.bodyWeightSeries.suffix(6).reversed()
         if !weights.isEmpty {
@@ -177,6 +228,12 @@ enum Coach {
                 "\(name) " + sets.sorted { $0.0 < $1.0 }.map { "\(WeightFormat.short($0.1.weight))×\($0.1.reps)" }.joined(separator: ", ")
             }
             line += exercises.isEmpty ? ": подходы не записаны" : ": " + exercises.joined(separator: "; ")
+            if let note = profile.workoutNotes[record.key]?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\n", with: " "),
+               !note.isEmpty {
+                line += " [заметка: \(String(note.prefix(120)))]"
+            }
             return line
         }
     }
@@ -243,9 +300,60 @@ enum Coach {
                 title: "Шаг прибавки: \(WeightFormat.kilogramsPrecise(step))",
                 detail: "\(name): сейчас \(WeightFormat.kilogramsPrecise(profile.weightStep(for: name)))"
             )
+        case "deload_week":
+            guard !profile.isPeaking, !profile.isDeloadActive, !profile.workoutPlan.weeks.isEmpty else { return nil }
+            return Resolved(
+                title: "Включить разгрузочную неделю",
+                detail: "Неделя \(profile.currentWeek): рабочие веса снизятся на 20%"
+            )
+        case "swap_exercise":
+            guard let focus = profile.schedule.focus, focus.week != ProgramProfile.freeWeek,
+                  let old = scheduledExercise(action.exercise, in: focus, profile: profile),
+                  let rawTo = action.to?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawTo.isEmpty, rawTo.count <= 80,
+                  ProgramProfile.weightStepKey(rawTo) != ProgramProfile.weightStepKey(old.name)
+            else { return nil }
+            let scope: SwapScope = profile.isProgramLift(old)
+                ? .today
+                : (action.scope?.lowercased() == "rest" ? .rest : .today)
+            let detail = scope == .rest
+                ? "Неделя \(focus.week), день \(focus.day.number) и до конца программы"
+                : "Только на ближайшую тренировку (неделя \(focus.week), день \(focus.day.number))"
+            return Resolved(title: "Заменить «\(old.name)» → «\(rawTo)»", detail: detail)
+        case "create_template":
+            guard let title = action.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !title.isEmpty, title.count <= 60,
+                  !profile.workoutTemplates.contains(where: { $0.name.caseInsensitiveCompare(title) == .orderedSame })
+            else { return nil }
+            let items = sanitizedTemplateItems(action.exercises)
+            guard !items.isEmpty else { return nil }
+            return Resolved(
+                title: "Сохранить шаблон «\(title)»",
+                detail: "\(items.count) упр. в «Мои шаблоны»"
+            )
         default:
             return nil
         }
+    }
+
+    private static func scheduledExercise(_ raw: String?, in focus: ScheduledWorkout, profile: ProgramProfile) -> ExercisePrescription? {
+        guard let raw else { return nil }
+        let key = ProgramProfile.weightStepKey(raw)
+        return profile.exercises(for: focus).first { ProgramProfile.weightStepKey($0.name) == key }
+    }
+
+    private static func sanitizedTemplateItems(_ raw: [CoachTemplateItem]?) -> [CoachTemplateItem] {
+        guard let raw else { return [] }
+        return Array(raw.compactMap { item -> CoachTemplateItem? in
+            let cleaned = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else { return nil }
+            return CoachTemplateItem(
+                name: String(cleaned.prefix(80)),
+                sets: min(Swift.max(item.sets, 1), 10),
+                reps: min(Swift.max(item.reps, 1), 100),
+                weight: item.weight.map { min(Swift.max($0, 0), 1000) }
+            )
+        }.prefix(12))
     }
 
     static func apply(_ action: CoachAction, to profile: ProgramProfile) {
@@ -268,6 +376,30 @@ enum Coach {
         case "weight_step":
             guard let name = exercise(action.exercise, in: profile), let step = action.step else { return }
             profile.setWeightStep(step, for: name)
+        case "deload_week":
+            profile.toggleDeloadWeek(true)
+        case "swap_exercise":
+            guard let focus = profile.schedule.focus, focus.week != ProgramProfile.freeWeek,
+                  let old = scheduledExercise(action.exercise, in: focus, profile: profile),
+                  let to = action.to?.trimmingCharacters(in: .whitespacesAndNewlines), !to.isEmpty else { return }
+            let scope: SwapScope = profile.isProgramLift(old)
+                ? .today
+                : (action.scope?.lowercased() == "rest" ? .rest : .today)
+            var undo = ProgramProfile.SwapUndo()
+            _ = profile.swapExercise(old, to: String(to.prefix(80)), week: focus.week, day: focus.day.number, scope: scope, undo: &undo)
+        case "create_template":
+            guard let title = action.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return }
+            let items = sanitizedTemplateItems(action.exercises)
+            guard !items.isEmpty else { return }
+            let rest = min(Swift.max(profile.defaultRestSeconds, 30), 600)
+            let templateExercises = items.map { item in
+                TemplateExercise(
+                    name: item.name,
+                    restSeconds: rest,
+                    sets: Array(repeating: TemplateSet(weight: item.weight ?? 0, reps: item.reps), count: item.sets)
+                )
+            }
+            profile.workoutTemplates.append(WorkoutTemplate(name: title, exercises: templateExercises))
         default:
             break
         }
@@ -292,7 +424,36 @@ enum Coach {
             let actions = (object["actions"] as? [[String: Any]] ?? []).prefix(3).compactMap { item -> CoachAction? in
                 guard let type = item["type"] as? String else { return nil }
                 let step = (item["step"] as? Double) ?? (item["step"] as? String).flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) }
-                return CoachAction(type: type, lift: item["lift"] as? String, exercise: item["exercise"] as? String, step: step)
+                let exercises = (item["exercises"] as? [[String: Any]])?.prefix(12).compactMap { rawEx -> CoachTemplateItem? in
+                    guard let name = (rawEx["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+                    let sets = (rawEx["sets"] as? Int)
+                        ?? (rawEx["sets"] as? Double).map { Int($0) }
+                        ?? (rawEx["sets"] as? String).flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                        ?? 3
+                    let reps = (rawEx["reps"] as? Int)
+                        ?? (rawEx["reps"] as? Double).map { Int($0) }
+                        ?? (rawEx["reps"] as? String).flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                        ?? 10
+                    let weight = (rawEx["weight"] as? Double)
+                        ?? (rawEx["weight"] as? Int).map { Double($0) }
+                        ?? (rawEx["weight"] as? String).flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) }
+                    return CoachTemplateItem(
+                        name: String(name.prefix(80)),
+                        sets: min(Swift.max(sets, 1), 10),
+                        reps: min(Swift.max(reps, 1), 100),
+                        weight: weight.map { min(Swift.max($0, 0), 1000) }
+                    )
+                }
+                return CoachAction(
+                    type: type,
+                    lift: item["lift"] as? String,
+                    exercise: item["exercise"] as? String,
+                    step: step,
+                    to: item["to"] as? String,
+                    scope: item["scope"] as? String,
+                    title: item["title"] as? String,
+                    exercises: exercises
+                )
             }
             if !text.isEmpty { return Reply(text: text, actions: Array(actions)) }
         }

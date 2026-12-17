@@ -331,6 +331,7 @@ struct CoachView: View {
         guard let position = messages.firstIndex(where: { $0.id == message.id }),
               message.actions.indices.contains(index), !message.applied.contains(index) else { return }
         Coach.apply(message.actions[index], to: profile)
+        SocialService.shared.scheduleSync(from: profile)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         withAnimation(Motion.snappy) { messages[position].applied.append(index) }
         CoachHistory.write(messages, for: profile.profileID)

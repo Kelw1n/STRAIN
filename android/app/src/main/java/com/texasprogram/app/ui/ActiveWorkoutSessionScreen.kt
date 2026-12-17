@@ -675,6 +675,56 @@ fun ActiveWorkoutSessionScreen(
             // чтобы не сбивать перетаскивание упражнений.
             PartnerStrip(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
+            if (WorkoutSessionManager.isStale()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Theme.ink.copy(alpha = 0.06f))
+                        .border(1.dp, Theme.ink.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.History,
+                        contentDescription = null,
+                        tint = Theme.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        L("Прошло больше 2 часов с последнего подхода"),
+                        color = Theme.ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Theme.accent)
+                            .clickable {
+                                haptics.medium()
+                                focusManager.clearFocus()
+                                if (WorkoutSessionManager.totalCompletedSets == 0) {
+                                    WorkoutSessionManager.showingZeroSetsAlert = true
+                                } else {
+                                    WorkoutSessionManager.showingSummary = true
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            L("Завершить"),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 userScrollEnabled = !compact,
