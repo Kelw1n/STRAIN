@@ -56,7 +56,7 @@ final class CoachTests: XCTestCase {
         profile.toggleDeloadWeek(true)
         let pending = try XCTUnwrap(profile.schedule.allPending.dropFirst().first)
         profile.markSkipped(week: pending.week, day: pending.day.number, holdsProgression: false, reason: .illness)
-        profile.setExerciseNote("Локти ближе к корпусу", forExerciseNamed: "Приседания")
+        profile.setExerciseNote("Локти ближе к корпусу", for: "Приседания")
         profile.workoutNotes[profile.dayKey(week: 1, day: 1)] = "Самочувствие бодрое"
 
         let text = Coach.context(for: profile, nutrition: nil)
@@ -65,7 +65,7 @@ final class CoachTests: XCTestCase {
         XCTAssertTrue(text.contains("Ближайшая тренировка:"))
         XCTAssertTrue(text.contains("Пропуски за 6 недель:"))
         XCTAssertTrue(text.contains("болезнь / травма"))
-        XCTAssertTrue(text.contains("Заметки к упражнениям: Приседания: Локти ближе к корпусу"))
+        XCTAssertTrue(text.contains("Заметки к упражнениям: приседания: Локти ближе к корпусу"))
         XCTAssertTrue(text.contains("[заметка: Самочувствие бодрое]"))
     }
 

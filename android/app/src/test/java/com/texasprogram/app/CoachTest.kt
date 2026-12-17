@@ -83,7 +83,7 @@ class CoachTest {
         profile = profile.withDeloadWeek(profile.currentWeek)
         val pending = profile.schedule().allPending.drop(1).first()
         profile = profile.markSkipped(pending.week, pending.day.number, holdsProgression = false, reason = com.texasprogram.app.model.SkipReason.ILLNESS)
-        profile = profile.setExerciseNote("Приседания", "Локти ближе к корпусу")
+        profile = profile.withExerciseNote("Приседания", "Локти ближе к корпусу")
         profile = profile.copy(workoutNotes = profile.workoutNotes + (profile.dayKey(1, 1) to "Самочувствие бодрое"))
 
         val text = Coach.context(profile, null)
@@ -92,7 +92,7 @@ class CoachTest {
         assertTrue(text, text.contains("Ближайшая тренировка:"))
         assertTrue(text, text.contains("Пропуски за 6 недель:"))
         assertTrue(text, text.contains("болезнь / травма"))
-        assertTrue(text, text.contains("Заметки к упражнениям: Приседания: Локти ближе к корпусу"))
+        assertTrue(text, text.contains("Заметки к упражнениям: приседания: Локти ближе к корпусу"))
         assertTrue(text, text.contains("[заметка: Самочувствие бодрое]"))
     }
 
