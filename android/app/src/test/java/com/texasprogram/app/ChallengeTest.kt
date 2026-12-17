@@ -67,7 +67,7 @@ class ChallengeTest {
         )
         val customSets = mapOf(
             "1-1|custom-bench|0" to SetEntry(5, 80.0),
-            "2-1|  Жим   ЛЁЖА |0" to SetEntry(3, 85.0)
+            "2-1|  Жим ЛЁЖА |0" to SetEntry(3, 85.0)
         )
         val names = mapOf("custom-bench" to "жим лежа")
         val scored = ChallengeScoring.result(

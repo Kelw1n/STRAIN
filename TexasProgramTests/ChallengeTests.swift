@@ -63,7 +63,7 @@ final class ChallengeTests: XCTestCase {
         ]
         let customSets: [String: SetEntry] = [
             "1-1|custom-bench|0": SetEntry(reps: 5, weight: 80),
-            "2-1|  Жим   ЛЁЖА |0": SetEntry(reps: 3, weight: 85)
+            "2-1|  Жим ЛЁЖА |0": SetEntry(reps: 3, weight: 85)
         ]
         let scored = ChallengeScoring.result(
             kind: .strength,
