@@ -83,8 +83,10 @@ final class ChallengeStore {
             SocialService.shared.challengeInvites = 0
             return
         }
+        let account = SocialService.shared.accountGeneration
         await refresh()
-        guard !SocialService.isPreviewBuild else { return }
+        guard !SocialService.isPreviewBuild, !Task.isCancelled, self.profile === profile,
+              !profile.isDeleted, account == SocialService.shared.accountGeneration, error == nil else { return }
         let nowMs = now.timeIntervalSince1970 * 1000
         let updates: [ChallengeScoreUpdate] = challenges.compactMap { challenge in
             guard challenge.myStatus == "joined", nowMs >= challenge.startsAt,
@@ -96,6 +98,8 @@ final class ChallengeStore {
         if !updates.isEmpty, (try? await SocialService.shared.postChallengeScores(updates)) != nil {
             await refresh()
         }
+        guard !Task.isCancelled, self.profile === profile,
+              account == SocialService.shared.accountGeneration, error == nil else { return }
         award(profile, now: now)
     }
 

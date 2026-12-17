@@ -430,7 +430,7 @@ private fun PostActions(
                 if (!SocialService.isSignedIn || busy) return@pressable
                 haptics.light()
                 // Сразу показываем лайк, не дожидаясь сервера; ошибка вернёт как было.
-                val optimistic = post.copy(liked = !post.liked, likes = post.likes + if (post.liked) -1 else 1)
+                val optimistic = post.copy(liked = !post.liked, likes = maxOf(0, post.likes + if (post.liked) -1 else 1))
                 if (optimistic.liked) {
                     scope.launch {
                         heart.snapTo(0.9f)
@@ -544,6 +544,7 @@ fun PostDetailScreen(
 
     fun update(value: SocialPost) {
         post = value
+        SocialService.updateCachedPost(value.id, value)
         onChange(value)
     }
 
@@ -558,6 +559,7 @@ fun PostDetailScreen(
             comments.clear()
             comments.addAll(loaded.filterNot { it.id in removed || it.replyTo?.let { parent -> parent in removed } == true } + added)
             SocialService.commentCache[initial.id] = comments.toList()
+            if (loaded.size < 500 && post.comments != comments.size) update(post.copy(comments = comments.size))
             error = null
         } catch (e: SocialException) {
             error = e.message
@@ -596,7 +598,7 @@ fun PostDetailScreen(
                         composerError = null
                         commentFocus.requestFocus()
                     }
-                }, onChange = ::update)
+                }, onChange = { update(post.copy(liked = it.liked, likes = it.likes)) })
             }
             // Чужую тренировку можно взять себе: её саму или программу автора.
             if (me?.id != post.author.id && post.workout.exercises.isNotEmpty()) {
@@ -640,6 +642,7 @@ fun PostDetailScreen(
                                 // С корнем ветки на сервере уходят и ответы на него.
                                 removedCommentIDs.add(comment.id)
                                 removedCommentIDs.addAll(comments.filter { it.id == comment.id || it.replyTo == comment.id }.map { it.id })
+                                if (replyingTo?.id in removedCommentIDs) replyingTo = null
                                 val removed = comments.count { it.id == comment.id || it.replyTo == comment.id }
                                 comments.removeAll { it.id == comment.id || it.replyTo == comment.id }
                                 SocialService.commentCache[initial.id] = comments.toList()
@@ -672,10 +675,11 @@ fun PostDetailScreen(
                         scope.launch {
                             try {
                                 val comment = SocialService.addComment(post.id, submitted.trim(), replyID)
+                                if (comment.id in removedCommentIDs || comment.replyTo in removedCommentIDs) return@launch
                                 val existing = comments.indexOfFirst { it.id == comment.id }
                                 if (existing >= 0) comments[existing] = comment else comments.add(comment)
                                 SocialService.commentCache[initial.id] = comments.toList()
-                                update(post.copy(comments = post.comments + 1))
+                                if (existing < 0) update(post.copy(comments = post.comments + 1))
                                 if (draft == submitted && replyingTo?.id == replyID) {
                                     draft = ""
                                     replyingTo = null

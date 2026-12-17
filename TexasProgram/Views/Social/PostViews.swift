@@ -354,7 +354,7 @@ struct PostActions: View {
         // Сразу показываем лайк, не дожидаясь сервера; ошибка вернёт как было.
         var optimistic = post
         optimistic.liked.toggle()
-        optimistic.likes += optimistic.liked ? 1 : -1
+        optimistic.likes = max(0, optimistic.likes + (optimistic.liked ? 1 : -1))
         let original = post
         withAnimation(Motion.snappy) { onChange(optimistic) }
         busy = true
@@ -795,7 +795,7 @@ struct PostDetailView: View {
                     PostStatsRow(post: post)
                     // Тренировка — последним слайдом, как в REBRN; все подходы — по нажатию.
                     PostMedia(post: post, onTap: { showingSets = true })
-                    PostActions(post: post, onComments: { compose(replyTo: nil) }, onChange: update)
+                    PostActions(post: post, onComments: { compose(replyTo: nil) }, onChange: updateLikes)
 
                     // Чужую тренировку можно взять себе: её саму или программу автора.
                     if social.me?.id != post.author.id && !post.workout.exercises.isEmpty {
@@ -864,8 +864,16 @@ struct PostDetailView: View {
         }
     }
 
+    private func updateLikes(_ value: SocialPost) {
+        var current = post
+        current.likes = value.likes
+        current.liked = value.liked
+        update(current)
+    }
+
     private func update(_ value: SocialPost) {
         post = value
+        social.updateCachedPost(value.id, with: value)
         onChange(value)
     }
 
@@ -1036,6 +1044,11 @@ struct PostDetailView: View {
             let loadedIDs = Set(loaded.map(\.id))
             let added = comments.filter { !initialIDs.contains($0.id) && !loadedIDs.contains($0.id) }
             comments = loaded.filter { !removed.contains($0.id) && !removed.contains($0.replyTo ?? "") } + added
+            if loaded.count < 500, post.comments != comments.count {
+                var current = post
+                current.comments = comments.count
+                update(current)
+            }
             error = nil
         } catch {
             self.error = error.socialMessage
@@ -1053,6 +1066,9 @@ struct PostDetailView: View {
             defer { sending = false }
             do {
                 let comment = try await social.addComment(post.id, text: text, replyTo: replyID)
+                guard !removedCommentIDs.contains(comment.id),
+                      !removedCommentIDs.contains(comment.replyTo ?? "") else { return }
+                let alreadyLoaded = comments.contains { $0.id == comment.id }
                 withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
                     if let index = comments.firstIndex(where: { $0.id == comment.id }) { comments[index] = comment }
                     else { comments.append(comment) }
@@ -1064,7 +1080,7 @@ struct PostDetailView: View {
                 }
                 postedCommentID = comment.id
                 var updated = post
-                updated.comments += 1
+                if !alreadyLoaded { updated.comments += 1 }
                 update(updated)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 composerError = nil
@@ -1081,6 +1097,7 @@ struct PostDetailView: View {
                 // С корнем ветки на сервере уходят и ответы на него.
                 let deletedIDs = Set(comments.filter { $0.id == comment.id || $0.replyTo == comment.id }.map(\.id)).union([comment.id])
                 removedCommentIDs.formUnion(deletedIDs)
+                if let target = replyingTo, deletedIDs.contains(target.id) { replyingTo = nil }
                 let removed = comments.filter { deletedIDs.contains($0.id) }.count
                 withAnimation(Motion.snappy) { comments.removeAll { $0.id == comment.id || $0.replyTo == comment.id } }
                 var updated = post

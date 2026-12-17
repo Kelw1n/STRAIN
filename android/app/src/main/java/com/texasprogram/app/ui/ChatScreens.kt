@@ -379,6 +379,14 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
     fun applyChanges(incoming: List<SocialMessage>) {
         deletedMessageIDs.addAll(incoming.filter { it.deleted }.map { it.id })
+        for (message in incoming) {
+            if (!message.isLocal && message.clientId != null) localImages.remove(message.key)
+            if (message.id == replyingTo?.id) replyingTo = message.takeUnless { it.deleted }
+            if (message.deleted && editing?.id == message.id) {
+                editing = null
+                draft = ""
+            }
+        }
         val updated = SocialMessage.merged(messages, incoming).filterNot { it.id in deletedMessageIDs }
         if (updated == messages.toList()) return
         messages.clear()
@@ -388,6 +396,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// Очередь отправила сообщение: та же строка, только часики сменились
     /// галочкой. Пузырь не пересоздаётся — ничего не мигает и не прыгает.
     fun confirm(clientId: String, sent: SocialMessage) {
+        localImages.remove("local-$clientId")
         if (sent.deleted) deletedMessageIDs.add(sent.id)
         val updated = SocialMessage.merged(messages.filter { it.id != "local-$clientId" }, listOf(sent.copy(rowKey = "local-$clientId")))
             .filterNot { it.id in deletedMessageIDs }
@@ -427,16 +436,19 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
 
     DisposableEffect(username) {
         // Ушло из очереди — пузырь с часиками становится обычным на том же месте.
-        SocialService.onMessageSent(username) { clientId, sent -> confirm(clientId, sent) }
+        val unregister = SocialService.onMessageSent(username) { clientId, sent -> confirm(clientId, sent) }
         // Доиграло голосовое — следующее включается само.
-        VoicePlayer.onFinish = { id -> playNext(id) }
+        val onFinish: (String) -> Unit = { id -> playNext(id) }
+        VoicePlayer.onFinish = onFinish
         restorePending()
         onDispose {
-            SocialService.onMessageSent(username, null)
-            VoicePlayer.onFinish = null
+            unregister()
+            if (VoicePlayer.onFinish === onFinish) {
+                VoicePlayer.onFinish = null
+                VoicePlayer.stop()
+            }
             recorder.cancel()
             recorder.onLimit = null
-            VoicePlayer.stop()
         }
     }
 
@@ -468,7 +480,8 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
 
     LaunchedEffect(username) {
         loadLatest()
-        SocialService.refreshUnread()
+        if (serverTime != null) SocialService.refreshUnread()
+        var needsUnreadRefresh = false
         while (true) {
             delay(3_000)
             // Связь вернулась — то, что ждало в очереди, уходит.
@@ -476,27 +489,30 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             val since = serverTime
             if (since == null) {
                 loadLatest()
+                if (serverTime != null) SocialService.refreshUnread()
                 continue
             }
             // Всё, что поменялось с прошлого раза: новые сообщения, реакции, прочтение, правки, удаление.
             var cursor: String? = null
-            var incoming = false
             do {
                 val page = try {
                     SocialService.messages(username, since = since, changeCursor = cursor)
                 } catch (_: SocialException) {
+                    otherTyping = false
                     break
                 }
                 val known = messages.map { it.id }.toSet()
-                incoming = incoming || page.messages.any { !it.fromMe && !it.deleted && it.id !in known }
+                needsUnreadRefresh = needsUnreadRefresh || page.messages.any { !it.fromMe && !it.deleted && it.id !in known }
                 applyChanges(page.messages)
                 cursor = page.changeCursor
                 if (cursor == null) {
                     absorb(page)
-                    if (error != null && SocialService.chatOffline.not()) error = null
+                    if (needsUnreadRefresh) {
+                        SocialService.refreshUnread()
+                        needsUnreadRefresh = false
+                    }
                 }
             } while (cursor != null)
-            if (incoming) SocialService.refreshUnread()
         }
     }
 
@@ -513,6 +529,13 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 if (last != null) followingLatest = last.index >= layout.totalItemsCount - 1 &&
                     last.offset + last.size <= layout.viewportEndOffset + with(density) { 100.dp.roundToPx() }
             }
+    }
+
+    LaunchedEffect(error) {
+        if (error != null && serverTime != null) {
+            delay(6_000)
+            error = null
+        }
     }
 
     var wasTyping by remember { mutableStateOf(false) }
@@ -611,7 +634,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 if (current >= 0 && messages[current].text == text && messages[current].updatedAt == optimistic.updatedAt) {
                     messages[current] = messages[current].copy(text = original.text, edited = original.edited)
                 }
-                if (draft.isEmpty() && editing == null && replyingTo == null && attachment == null) {
+                if (current >= 0 && draft.isEmpty() && editing == null && replyingTo == null && attachment == null) {
                     editing = original
                     draft = text
                 }
@@ -692,8 +715,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         scope.launch {
             try {
                 SocialService.deleteMessage(message.id)
-                deletedMessageIDs.add(message.id)
-                messages.removeAll { it.id == message.id }
+                applyChanges(listOf(message.copy(deleted = true)))
             } catch (e: SocialException) {
                 error = e.message
             }
@@ -769,6 +791,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                                         val page = SocialService.messages(username, before = cursor)
                                         older = page.nextCursor ?: page.next?.toString()
                                         applyChanges(page.messages)
+                                        error = null
                                     } catch (e: SocialException) {
                                         error = e.message
                                     } finally {

@@ -77,7 +77,8 @@ final class SocialService {
     static let isPreviewBuild = Bundle.main.object(forInfoDictionaryKey: "STRAINPreview") as? Bool == true
 
     private(set) var token: String?
-    @ObservationIgnored private var accountGeneration = 0
+    private(set) var accountGeneration = 0
+    private(set) var connectionVersion = 0
     private(set) var me: SocialUser?
     /// Посты в очереди на отправку — их видно в ленте до того, как они уйдут.
     private(set) var outbox: [SocialPostDraft] = []
@@ -149,7 +150,10 @@ final class SocialService {
         pendingMessages = ChatOutboxStore.loadAll()
         pathMonitor.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
-            Task { @MainActor in self?.flushOutbox() }
+            Task { @MainActor in
+                self?.flushOutbox()
+                self?.connectionVersion += 1
+            }
         }
         pathMonitor.start(queue: DispatchQueue(label: "strain.social.network"))
     }
@@ -294,7 +298,6 @@ final class SocialService {
         liveFriends = []
         together = SocialTogetherState()
         lastLive = nil
-        feedVersion += 1
     }
 
     func deleteAccount() async throws {
@@ -321,6 +324,8 @@ final class SocialService {
             together = SocialTogetherState()
             lastLive = nil
             typingSentAt = [:]
+            sentHandlers.removeAll()
+            discardedWhileSending.removeAll()
             chatOffline = false
             for item in pendingMessages { ChatOutboxStore.remove(item.clientId) }
             pendingMessages = []
@@ -437,8 +442,19 @@ final class SocialService {
             let fingerprint = data.base64EncodedString()
             let serverBehind = self.me.map { (patch.stats?.xp ?? 0) > ($0.xp ?? 0) } ?? false
             guard serverBehind || fingerprint != UserDefaults.standard.string(forKey: "social_sync_fingerprint") else { return }
-            if (try? await self.update(patch, for: account)) != nil, self.token == account, !Task.isCancelled {
-                UserDefaults.standard.set(fingerprint, forKey: "social_sync_fingerprint")
+            // При отмене запроса сервер уже мог принять изменения.
+            UserDefaults.standard.removeObject(forKey: "social_sync_fingerprint")
+            for attempt in 0...1 {
+                guard !Task.isCancelled, self.token == account, !profile.isDeleted,
+                      !attached || profile.modelContext != nil else { return }
+                do {
+                    try await self.update(patch, for: account)
+                    guard self.token == account, !Task.isCancelled else { return }
+                    UserDefaults.standard.set(fingerprint, forKey: "social_sync_fingerprint")
+                    return
+                } catch let failure as SocialError where failure.isRetryable && attempt == 0 {
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                } catch { return }
             }
         }
     }
@@ -471,6 +487,8 @@ final class SocialService {
 
     func setFollowing(_ username: String, _ follow: Bool) async throws -> SocialUser {
         let user: SocialUser = try await request(follow ? "POST" : "DELETE", "/users/\(username)/follow", requiresAuth: true)
+        feedCache[.following] = nil
+        feedVersion += 1
         await refreshMe()
         return user
     }
@@ -499,11 +517,24 @@ final class SocialService {
     }
 
     func setLiked(_ postId: String, _ liked: Bool) async throws -> SocialPost {
-        try await request(liked ? "POST" : "DELETE", "/posts/\(postId)/like", requiresAuth: true)
+        let post: SocialPost = try await request(liked ? "POST" : "DELETE", "/posts/\(postId)/like", requiresAuth: true)
+        updateCachedPost(postId, with: post)
+        return post
+    }
+
+    // Один пост может быть одновременно в общей ленте и в подписках.
+    func updateCachedPost(_ id: String, with value: SocialPost?) {
+        for scope in FeedScope.allCases {
+            guard let page = feedCache[scope], let index = page.posts.firstIndex(where: { $0.id == id }) else { continue }
+            var posts = page.posts
+            if let value { posts[index] = value } else { posts.remove(at: index) }
+            feedCache[scope] = SocialFeedPage(posts: posts, next: page.next, nextCursor: page.nextCursor)
+        }
     }
 
     func deletePost(_ postId: String) async throws {
         let _: Empty = try await request("DELETE", "/posts/\(postId)", requiresAuth: true)
+        updateCachedPost(postId, with: nil)
         feedVersion += 1
         await refreshMe()
     }
@@ -716,7 +747,18 @@ final class SocialService {
             query.append(URLQueryItem(name: "changes", value: "1"))
         }
         if let changeCursor { query.append(URLQueryItem(name: "changeCursor", value: changeCursor)) }
-        return try await request("GET", "/chats/\(username)/messages", query: query, requiresAuth: true)
+        let page: SocialChatPage = try await request("GET", "/chats/\(username)/messages", query: query, requiresAuth: true)
+        // Ответ POST мог потеряться. Копия с сервера тоже подтверждает доставку.
+        if !pendingMessages.isEmpty {
+            let ids = Set(page.messages.filter(\.fromMe).compactMap(\.clientId))
+            for item in pending(for: username) where ids.contains(item.clientId) {
+                ChatOutboxStore.remove(item.clientId)
+                pendingFailures[item.clientId] = nil
+                pendingMessages.removeAll { $0.clientId == item.clientId }
+                chatOffline = false
+            }
+        }
+        return page
     }
 
     private struct MessageBody: Encodable {
@@ -816,7 +858,10 @@ final class SocialService {
                     pendingMessages.removeAll { $0.clientId == item.clientId }
                     sentHandlers[item.username]?.handler(item.clientId, sent)
                 } catch let error as SocialError where error.isRetryable {
-                    guard token == accountToken else { continue }
+                    guard token == accountToken, pendingMessages.contains(where: { $0.clientId == item.clientId }) else {
+                        discardedWhileSending.remove(item.clientId)
+                        continue
+                    }
                     chatOffline = true
                     stalled = true
                     break delivery
@@ -824,7 +869,8 @@ final class SocialService {
                     stalled = true
                     break delivery
                 } catch {
-                    if discardedWhileSending.remove(item.clientId) == nil, token == accountToken {
+                    if discardedWhileSending.remove(item.clientId) == nil, token == accountToken,
+                       pendingMessages.contains(where: { $0.clientId == item.clientId }) {
                         pendingFailures[item.clientId] = error.socialMessage ?? "Не отправлено"
                     }
                 }
@@ -850,13 +896,13 @@ final class SocialService {
         guard shouldSend() else { return nil }
         var item = pending
         if item.hasPhotoFile && item.uploadedImage == nil {
-            guard let data = ChatOutboxStore.photo(item.clientId) else { throw SocialError(message: "Фото потерялось — отправь его заново") }
+            guard let data = ChatOutboxStore.photo(item.clientId) else { throw SocialError(message: "Фото потерялось — отправь его заново", status: 400) }
             item.uploadedImage = try await uploadImage(data)
             guard shouldSend() else { return nil }
             savePending(item)
         }
         if item.hasVoiceFile, item.uploadedVoice == nil, let voice = item.voice {
-            guard let data = ChatOutboxStore.voice(item.clientId) else { throw SocialError(message: "Запись потерялась — запиши заново") }
+            guard let data = ChatOutboxStore.voice(item.clientId) else { throw SocialError(message: "Запись потерялась — запиши заново", status: 400) }
             item.uploadedVoice = try await uploadVoice(data, durationMs: voice.durationMs, waveform: voice.waveform).id
             guard shouldSend() else { return nil }
             savePending(item)
@@ -1135,6 +1181,7 @@ final class SocialService {
         if sendingDraftId == draft.clientId { discardedDrafts.insert(draft.clientId) }
         SocialOutboxStore.remove(draft.clientId)
         reloadPostQueue()
+        if outbox.isEmpty { outboxError = nil }
     }
 
     private var postQueueOwner: String? {
@@ -1179,7 +1226,7 @@ final class SocialService {
             var stopped = false
             for var draft in batch {
                 guard postQueueOwner == owner else { break }
-                guard !discardedDrafts.contains(draft.clientId) else {
+                guard !discardedDrafts.contains(draft.clientId), outbox.contains(where: { $0.clientId == draft.clientId }) else {
                     discardedDrafts.remove(draft.clientId)
                     continue
                 }
@@ -1197,7 +1244,7 @@ final class SocialService {
                     for index in 0..<draft.photoCount where draft.uploadedPhotos[index] == nil {
                         guard postQueueOwner == owner, !discardedDrafts.contains(draft.clientId) else { break }
                         guard let data = SocialOutboxStore.photo(draft.clientId, index) else {
-                            throw SocialError(message: "Фото публикации потерялось")
+                            throw SocialError(message: "Фото публикации потерялось", status: 400)
                         }
                         let image: ImageResponse = try await request("POST", "/images", data: data,
                             contentType: "image/jpeg", requiresAuth: true, token: token)
@@ -1238,6 +1285,8 @@ final class SocialService {
                         continue
                     }
                     if postQueueOwner == owner { outboxError = error.socialMessage }
+                    // Непригодное вложение или отклонённый пост не блокирует остальные.
+                    if let failure = error as? SocialError, !failure.isRetryable, failure.status != 401 { continue }
                     stopped = true
                     break
                 }

@@ -10,6 +10,8 @@ import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.Progression
 import com.texasprogram.app.model.SocialChallenge
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -85,6 +87,8 @@ object ChallengeStore {
     /// Награды дописываются к свежему профилю, а не к этому снимку: пока шёл
     /// запрос, в профиле могли отметить подход.
     fun clear() {
+        profile = null
+        save = null
         challenges = emptyList()
         loaded = false
         error = null
@@ -98,8 +102,10 @@ object ChallengeStore {
             clear()
             return@withLock
         }
+        val account = SocialService.accountVersion
         refresh()
-        if (SocialService.isPreviewBuild) return@withLock
+        currentCoroutineContext().ensureActive()
+        if (SocialService.isPreviewBuild || account != SocialService.accountVersion || error != null) return@withLock
         val now = System.currentTimeMillis()
         val updates = challenges.mapNotNull { challenge ->
             if (challenge.myStatus != "joined" || now < challenge.startsAt || now >= challenge.endsAt + ChallengeScoring.GRACE_MS) return@mapNotNull null
@@ -109,7 +115,8 @@ object ChallengeStore {
             ChallengeScoreUpdate(challenge.id, result.score, result.detail)
         }
         if (updates.isNotEmpty() && runCatching { SocialService.postChallengeScores(updates) }.isSuccess) refresh()
-        award(profile, now, onAwards)
+        currentCoroutineContext().ensureActive()
+        if (account == SocialService.accountVersion && error == null) award(profile, now, onAwards)
     }
 
     /// Опыт за место — один раз за челлендж, когда места уже окончательные.

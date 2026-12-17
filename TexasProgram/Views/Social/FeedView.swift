@@ -16,6 +16,8 @@ struct FeedView: View {
     @State private var revision = UUID()
     @State private var loading = false
     @State private var loadingMore = false
+    @State private var moreError: String?
+    @State private var changedWhileLoading: [String: SocialPost?] = [:]
     @State private var error: String?
     @State private var localPath = NavigationPath()
     @State private var confirmDiscard = false
@@ -147,8 +149,12 @@ struct FeedView: View {
                         Divider().overlay(Color.ink.opacity(0.07))
                     }
                     if !loading, let next {
-                        Color.clear.frame(height: 1)
-                            .task(id: next) { await loadMore() }
+                        if let moreError {
+                            SocialErrorCard(message: moreError) { Task { await loadMore() } }
+                        } else {
+                            Color.clear.frame(height: 1)
+                                .task(id: next) { await loadMore() }
+                        }
                     }
                     if loadingMore || (loading && posts.isEmpty) {
                         ProgressView().tint(.ink).frame(maxWidth: .infinity).padding(24)
@@ -332,6 +338,7 @@ struct FeedView: View {
         revision = UUID()
         loading = false
         loadingMore = false
+        moreError = nil
         error = nil
         scope = value
         posts = social.feedCache[value]?.posts ?? []
@@ -343,6 +350,8 @@ struct FeedView: View {
     }
 
     private func replace(_ id: String, with value: SocialPost?) {
+        social.updateCachedPost(id, with: value)
+        if loading { changedWhileLoading.updateValue(value, forKey: id) }
         guard let index = posts.firstIndex(where: { $0.id == id }) else { return }
         if let value { posts[index] = value } else { _ = withAnimation(Motion.snappy) { posts.remove(at: index) } }
         cache()
@@ -355,6 +364,8 @@ struct FeedView: View {
         let request = UUID()
         revision = request
         loadingMore = false
+        changedWhileLoading.removeAll()
+        moreError = nil
         if posts.isEmpty, let cached = social.feedCache[scope] {
             posts = cached.posts
             next = cached.olderCursor
@@ -370,7 +381,11 @@ struct FeedView: View {
             let page = try await social.feed(requestScope)
             guard revision == request, !Task.isCancelled else { return }
             next = page.olderCursor
-            posts = page.posts
+            // Лайк, комментарий или удаление могли прийти после начала обновления.
+            posts = page.posts.compactMap { post in
+                if let change = changedWhileLoading[post.id] { return change }
+                return post
+            }
             error = nil
             cache()
         } catch {
@@ -384,12 +399,16 @@ struct FeedView: View {
         let requestScope = scope
         loadingMore = true
         defer { if revision == request { loadingMore = false } }
-        if let page = try? await social.feed(requestScope, before: next),
-           revision == request, !Task.isCancelled {
-            let known = Set(posts.map(\.id))
-            self.next = page.olderCursor
-            posts.append(contentsOf: page.posts.filter { !known.contains($0.id) })
+        moreError = nil
+        do {
+            let page = try await social.feed(requestScope, before: next)
+            guard revision == request, !Task.isCancelled else { return }
+            var known = Set(posts.map(\.id))
+            self.next = page.olderCursor == next ? nil : page.olderCursor
+            posts.append(contentsOf: page.posts.filter { known.insert($0.id).inserted })
             cache()
+        } catch {
+            if revision == request, !Task.isCancelled { moreError = error.socialMessage }
         }
     }
 }

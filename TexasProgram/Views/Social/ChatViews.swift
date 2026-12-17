@@ -176,6 +176,7 @@ struct ChatView: View {
     @State private var highlighted: String?
     /// С этого времени сервера спрашиваем изменения.
     @State private var serverTime: Double?
+    @State private var needsUnreadRefresh = false
     @State private var deletedMessageIDs: Set<String> = []
     @State private var reactingMessageIDs: Set<String> = []
     @State private var otherTyping = false
@@ -224,8 +225,9 @@ struct ChatView: View {
                     }
                     // Ключ строки, а не id: своё сообщение после ответа сервера
                     // остаётся той же строкой и не пересоздаётся.
-                    ForEach(Array(messages.enumerated()), id: \.element.key) { index, message in
-                        if index == 0 || !Calendar.current.isDate(messages[index - 1].date, inSameDayAs: message.date) {
+                    let snapshot = messages
+                    ForEach(Array(snapshot.enumerated()), id: \.element.key) { index, message in
+                        if index == 0 || !Calendar.current.isDate(snapshot[index - 1].date, inSameDayAs: message.date) {
                             Text(dayTitle(message.date))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(Color.ink.opacity(0.4))
@@ -391,8 +393,8 @@ struct ChatView: View {
             VoicePlayer.shared.stop()
         }
         .task {
-            await loadLatest()
-            await social.refreshUnread()
+            // При возврате загружаем все изменения, сохраняя курсор ранней истории.
+            await loadChanges()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard !Task.isCancelled else { return }
@@ -742,6 +744,13 @@ struct ChatView: View {
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
     private func apply(_ incoming: [SocialMessage], animated: Bool = true) {
         deletedMessageIDs.formUnion(incoming.filter(\.deleted).map(\.id))
+        for message in incoming {
+            if !message.isLocal, message.clientId != nil, localImages[message.key] != nil {
+                localImages[message.key] = nil
+            }
+            if message.id == replyingTo?.id { replyingTo = message.deleted ? nil : message }
+            if message.deleted, message.id == editing?.id { cancelEditing() }
+        }
         let updated = SocialMessage.merged(messages, with: incoming).filter { !deletedMessageIDs.contains($0.id) }
         guard updated != messages else { return }
         if animated {
@@ -756,6 +765,7 @@ struct ChatView: View {
     /// Очередь отправила сообщение: та же строка, только часики сменились
     /// галочкой. Без анимации — пузырь не пересоздаётся и переписка не дёргается.
     private func confirm(clientId: String, with sent: SocialMessage) {
+        localImages["local-" + clientId] = nil
         if sent.deleted { deletedMessageIDs.insert(sent.id) }
         var confirmed = sent
         confirmed.rowKey = "local-" + clientId
@@ -806,14 +816,17 @@ struct ChatView: View {
     private func loadChanges() async {
         guard let since = serverTime else {
             await loadLatest()
+            if serverTime != nil { await social.refreshUnread() }
             return
         }
         var cursor: String?
-        var hadIncoming = false
         repeat {
-            guard let page = try? await social.messages(with: username, since: since, changeCursor: cursor) else { return }
+            guard let page = try? await social.messages(with: username, since: since, changeCursor: cursor) else {
+                if !Task.isCancelled { otherTyping = false }
+                return
+            }
             let known = Set(messages.map(\.id))
-            hadIncoming = hadIncoming || page.messages.contains { !$0.fromMe && !$0.deleted && !known.contains($0.id) }
+            needsUnreadRefresh = needsUnreadRefresh || page.messages.contains { !$0.fromMe && !$0.deleted && !known.contains($0.id) }
             apply(page.messages)
             cursor = page.changeCursor
             if cursor == nil {
@@ -821,16 +834,23 @@ struct ChatView: View {
                 if error == SocialError.offline.message { error = nil }
             }
         } while cursor != nil
-        if hadIncoming { await social.refreshUnread() }
+        if needsUnreadRefresh {
+            needsUnreadRefresh = false
+            await social.refreshUnread()
+        }
     }
 
     private func loadOlder() async {
         guard let older, !loadingOlder else { return }
         loadingOlder = true
         defer { loadingOlder = false }
-        if let page = try? await social.messages(with: username, before: older) {
+        do {
+            let page = try await social.messages(with: username, before: older)
             self.older = page.olderCursor
             apply(page.messages, animated: false)
+            error = nil
+        } catch {
+            if let message = error.socialMessage { self.error = message }
         }
     }
 
@@ -886,6 +906,11 @@ struct ChatView: View {
         let text = trimmedDraft
         let photo = attachment
         guard !text.isEmpty || photo != nil else { return }
+        let jpeg = photo.flatMap { SocialService.jpeg($0, maxSide: 1600) }
+        guard photo == nil || jpeg != nil else {
+            error = "Не удалось открыть фото"
+            return
+        }
         let item = ChatPending(
             username: username,
             text: text,
@@ -902,7 +927,7 @@ struct ChatView: View {
             replyingTo = nil
             messages.append(local)
         }
-        social.queue(item, photo: photo.flatMap { SocialService.jpeg($0, maxSide: 1600) })
+        social.queue(item, photo: jpeg)
         error = nil
     }
 
@@ -953,7 +978,7 @@ struct ChatView: View {
                     messages[current].text = original.text
                     messages[current].edited = original.edited
                 }
-                if draft.isEmpty && editing == nil && replyingTo == nil && attachment == nil {
+                if !deletedMessageIDs.contains(original.id), draft.isEmpty && editing == nil && replyingTo == nil && attachment == nil {
                     editing = original
                     draft = text
                     typing = true
@@ -994,9 +1019,10 @@ struct ChatView: View {
         Task {
             do {
                 try await social.deleteMessage(message.id)
-                deletedMessageIDs.insert(message.id)
+                var removed = message
+                removed.deleted = true
+                apply([removed])
                 UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
-                withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages.removeAll { $0.id == message.id } }
             } catch {
                 self.error = error.socialMessage
             }

@@ -433,7 +433,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     LaunchedEffect(Unit) {
         snapshotFlow { WorkoutSessionManager.liveStatus }.collect { SocialService.reportLive(it) }
     }
-    LaunchedEffect(profile, SocialService.token) {
+    LaunchedEffect(profile, SocialService.token, SocialService.connectionVersion) {
         SocialService.scheduleSync(profile)
     }
     // Счёт в челленджах — после каждой тренировки и при запуске; опыт за места
@@ -551,11 +551,13 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                     onUpdate = { updated -> store.update(updated.id) { updated } },
                     onOpenProfile = { showProfile = true }
                 )
-                MainTabItem.COMMUNITY -> SocialHubScreen(
-                    profile = profile,
-                    contentPadding = contentPadding,
-                    onOpenProfile = { showProfile = true }
-                )
+                MainTabItem.COMMUNITY -> key(SocialService.accountVersion) {
+                    SocialHubScreen(
+                        profile = profile,
+                        contentPadding = contentPadding,
+                        onOpenProfile = { showProfile = true }
+                    )
+                }
             }
         }
 

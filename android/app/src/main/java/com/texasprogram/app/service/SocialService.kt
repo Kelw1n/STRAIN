@@ -119,6 +119,10 @@ object SocialService {
     var token by mutableStateOf<String?>(null)
         private set
     @Volatile private var accountGeneration = 0L
+    var connectionVersion by mutableIntStateOf(0)
+        private set
+    var accountVersion by mutableIntStateOf(0)
+        private set
     var me by mutableStateOf<SocialUser?>(null)
         private set
     /// Посты в очереди на отправку — их видно в ленте до того, как они уйдут.
@@ -193,7 +197,10 @@ object SocialService {
                 appContext.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
                     object : ConnectivityManager.NetworkCallback() {
                         override fun onAvailable(network: Network) {
-                            scope.launch { flushOutbox() }
+                            scope.launch {
+                                flushOutbox()
+                                connectionVersion++
+                            }
                         }
                     }
                 )
@@ -344,6 +351,8 @@ object SocialService {
     private fun storeToken(value: String?) {
         if (token != value) {
             accountGeneration++
+            accountVersion++
+            sentHandlers.clear()
             syncJob?.cancel()
             liveJob?.cancel()
             autoBackupJob?.cancel()
@@ -465,8 +474,20 @@ object SocialService {
             val fingerprint = patch.toJson()
             val serverBehind = me?.let { (patch.stats?.xp ?: 0) > (it.xp ?: 0) } ?: false
             if (token != account || (!serverBehind && fingerprint == prefs().getString("sync_fingerprint", null))) return@launch
-            runCatching { update(patch) }.onSuccess {
-                if (token == account) prefs().edit().putString("sync_fingerprint", fingerprint).apply()
+            // При отмене запроса сервер уже мог принять изменения.
+            prefs().edit().remove("sync_fingerprint").apply()
+            for (attempt in 0..1) {
+                if (token != account) return@launch
+                try {
+                    update(patch)
+                    if (token == account) prefs().edit().putString("sync_fingerprint", fingerprint).apply()
+                    return@launch
+                } catch (e: SocialException) {
+                    if (!e.isRetryable || attempt != 0) return@launch
+                    delay(10_000)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) { return@launch }
             }
         }
     }
@@ -487,6 +508,9 @@ object SocialService {
 
     suspend fun setFollowing(username: String, follow: Boolean): SocialUser {
         val user = decode<SocialUser>(call(if (follow) "POST" else "DELETE", "/users/${q(username)}/follow", requiresAuth = true))
+        feedCache.remove(FeedScope.FOLLOWING)
+        userCache.remove(username)
+        feedVersion++
         refreshMe()
         return user
     }
@@ -508,10 +532,26 @@ object SocialService {
     suspend fun post(id: String): SocialPost = decode(call("GET", "/posts/$id"))
 
     suspend fun setLiked(postId: String, liked: Boolean): SocialPost =
-        decode(call(if (liked) "POST" else "DELETE", "/posts/$postId/like", requiresAuth = true))
+        decode<SocialPost>(call(if (liked) "POST" else "DELETE", "/posts/$postId/like", requiresAuth = true))
+            .also { updateCachedPost(postId, it) }
+
+    fun updateCachedPost(id: String, value: SocialPost?) {
+        fun updated(page: SocialFeedPage): SocialFeedPage {
+            if (page.posts.none { it.id == id }) return page
+            return page.copy(posts = page.posts.mapNotNull { if (it.id == id) value else it })
+        }
+        feedCache.entries.forEach { it.setValue(updated(it.value)) }
+        userCache.entries.forEach { entry ->
+            val (user, page) = entry.value
+            val next = updated(page)
+            if (next !== page) entry.setValue(user to next)
+        }
+        if (value == null) commentCache.remove(id)
+    }
 
     suspend fun deletePost(postId: String) {
         call("DELETE", "/posts/$postId", requiresAuth = true)
+        updateCachedPost(postId, null)
         feedVersion++
         refreshMe()
     }
@@ -734,7 +774,18 @@ object SocialService {
             changeCursor?.let { "changeCursor=${q(it)}" }
         )
         val tail = if (query.isEmpty()) "" else "?" + query.joinToString("&")
-        return decode(call("GET", "/chats/${q(username)}/messages$tail", requiresAuth = true))
+        val page = decode<SocialChatPage>(call("GET", "/chats/${q(username)}/messages$tail", requiresAuth = true))
+        // Сервер мог сохранить сообщение до обрыва связи с отправителем.
+        if (pendingMessages.isNotEmpty()) {
+            val ids = page.messages.filter { it.fromMe }.mapNotNull { it.clientId }.toSet()
+            for (item in pending(username).filter { it.clientId in ids }) {
+                pendingMessages = pendingMessages.filterNot { it.clientId == item.clientId }
+                pendingFailures = pendingFailures - item.clientId
+                chatOffline = false
+                scope.launch(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
+            }
+        }
+        return page
     }
 
     /// Новый текст своего сообщения или подписи к фото.
@@ -760,8 +811,9 @@ object SocialService {
     private val cancelledPreparingMessages = mutableSetOf<String>()
     private var sendingClientId: String? = null
 
-    fun onMessageSent(username: String, handler: ((String, SocialMessage) -> Unit)?) {
-        if (handler == null) sentHandlers.remove(username) else sentHandlers[username] = handler
+    fun onMessageSent(username: String, handler: (String, SocialMessage) -> Unit): () -> Unit {
+        sentHandlers[username] = handler
+        return { if (sentHandlers[username] === handler) sentHandlers.remove(username) }
     }
 
     fun pending(username: String): List<ChatPending> = pendingMessages.filter { it.username == username }
@@ -846,13 +898,16 @@ object SocialService {
                             runCatching { deleteMessage(sent.id) }
                             continue
                         }
-                        withContext(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
                         pendingMessages = pendingMessages.filter { it.clientId != item.clientId }
+                        scope.launch(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
                         sentHandlers[item.username]?.invoke(item.clientId, sent)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: SocialException) {
-                        if (token != accountToken) continue
+                        if (token != accountToken || pendingMessages.none { it.clientId == item.clientId }) {
+                            discardedWhileSending.remove(item.clientId)
+                            continue
+                        }
                         if (e.isRetryable) {
                             chatOffline = true
                             stalled = true
@@ -862,7 +917,8 @@ object SocialService {
                             pendingFailures = pendingFailures + (item.clientId to (e.message ?: "Не отправлено"))
                         }
                     } catch (e: Exception) {
-                        if (!discardedWhileSending.remove(item.clientId) && token == accountToken) {
+                        if (!discardedWhileSending.remove(item.clientId) && token == accountToken &&
+                            pendingMessages.any { it.clientId == item.clientId }) {
                             pendingFailures = pendingFailures + (item.clientId to "Не отправлено")
                         }
                     } finally {
@@ -1175,6 +1231,7 @@ object SocialService {
         if (flushingDraftId == draft.clientId) discardedDrafts.add(draft.clientId)
         OutboxStore.remove(draft.clientId)
         reloadPostQueue()
+        if (outbox.isEmpty()) outboxError = null
     }
 
     private val postQueueOwner: String?
@@ -1243,7 +1300,7 @@ object SocialService {
                             if (postQueueOwner != owner || draft.clientId in discardedDrafts) break
                             if (draft.uploadedPhotos.getOrNull(index) != null) continue
                             val data = withContext(Dispatchers.IO) { OutboxStore.photo(draft.clientId, index) }
-                                ?: throw SocialException("Фото публикации потерялось")
+                                ?: throw SocialException("Фото публикации потерялось", 400)
                             if (postQueueOwner != owner || draft.clientId in discardedDrafts) break
                             val id = decode<ImageResponse>(call("POST", "/images", bytes = data,
                                 contentType = "image/jpeg", requiresAuth = true, useToken = accountToken)).id
@@ -1275,10 +1332,11 @@ object SocialService {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        discardedDrafts.remove(draft.clientId)
+                        if (discardedDrafts.remove(draft.clientId)) continue
                         // Любая ошибка — пост остаётся в очереди. Раньше всё, кроме
                         // ошибки сервера, роняло приложение.
                         if (postQueueOwner == owner) outboxError = (e as? SocialException)?.message ?: "Не удалось отправить тренировку"
+                        if (e is SocialException && !e.isRetryable && e.status != 401) continue
                         stopped = true
                         break
                     } finally {

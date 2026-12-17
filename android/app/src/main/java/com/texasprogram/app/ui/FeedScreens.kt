@@ -90,7 +90,9 @@ fun SocialRouteScreen(
         is SocialRoute.Followers -> PeopleListScreen("Подписчики", contentPadding, navigator) { SocialService.followers(route.username) }
         is SocialRoute.Following -> PeopleListScreen("Подписки", contentPadding, navigator) { SocialService.following(route.username) }
         is SocialRoute.Program -> ProgramDayScreen(route.day, contentPadding, navigator, route.all, route.author)
-        is SocialRoute.Chat -> ChatScreen(route.username, contentPadding, navigator)
+        is SocialRoute.Chat -> androidx.compose.runtime.key(route.username, SocialService.accountVersion) {
+            ChatScreen(route.username, contentPadding, navigator)
+        }
         SocialRoute.Activity -> ActivityScreen(contentPadding, navigator)
         is SocialRoute.PostId -> PostLoaderScreen(route.id, contentPadding, navigator)
         is SocialRoute.CopyProgram -> CopyProgramScreen(route.program, route.author, contentPadding, navigator)
@@ -255,6 +257,9 @@ fun FeedScreen(
     var revision by remember { mutableStateOf(0L) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
+    var moreError by remember { mutableStateOf<String?>(null) }
+    var moreRetry by remember { mutableIntStateOf(0) }
+    val changedWhileLoading = remember { mutableMapOf<String, SocialPost?>() }
     var error by remember { mutableStateOf<String?>(null) }
     var scopeMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -266,6 +271,8 @@ fun FeedScreen(
     }
 
     fun replace(id: String, value: SocialPost?) {
+        SocialService.updateCachedPost(id, value)
+        if (loading) changedWhileLoading[id] = value
         val index = posts.indexOfFirst { it.id == id }
         if (index < 0) return
         if (value != null) posts[index] = value else posts.removeAt(index)
@@ -277,6 +284,7 @@ fun FeedScreen(
         revision++
         loading = false
         loadingMore = false
+        moreError = null
         error = null
         feedScope = value
         val cached = SocialService.feedCache[value]
@@ -294,6 +302,8 @@ fun FeedScreen(
         val requestScope = feedScope
         val request = ++revision
         loadingMore = false
+        moreError = null
+        changedWhileLoading.clear()
         // Прошлая версия ленты — сразу, свежая придёт следом без пустого экрана.
         val cached = SocialService.feedCache[requestScope]
         if (cached != null && posts.isEmpty()) {
@@ -306,7 +316,7 @@ fun FeedScreen(
             val page = SocialService.feed(requestScope)
             if (request != revision) return
             posts.clear()
-            posts.addAll(page.posts)
+            posts.addAll(page.posts.mapNotNull { if (it.id in changedWhileLoading) changedWhileLoading[it.id] else it })
             next = page.olderCursor
             error = null
             cache()
@@ -332,7 +342,10 @@ fun FeedScreen(
         }
     }
 
+    var appliedPostTick by remember { mutableIntStateOf(postUpdateTick) }
     LaunchedEffect(postUpdateTick) {
+        if (postUpdateTick == appliedPostTick) return@LaunchedEffect
+        appliedPostTick = postUpdateTick
         val update = postUpdate ?: return@LaunchedEffect
         replace(update.first, update.second)
     }
@@ -377,21 +390,22 @@ fun FeedScreen(
             last >= listState.layoutInfo.totalItemsCount - 3
         }
     }
-    LaunchedEffect(feedScope, revision, nearEnd, next, loading) {
+    LaunchedEffect(feedScope, revision, nearEnd, next, loading, moreRetry) {
         val cursor = next
-        if (nearEnd && cursor != null && !loadingMore && !loading) {
+        if (nearEnd && cursor != null && !loadingMore && !loading && moreError == null) {
             val request = revision
             val requestScope = feedScope
             loadingMore = true
+            moreError = null
             try {
                 val page = SocialService.feed(requestScope, cursor)
                 if (request != revision) return@LaunchedEffect
-                val known = posts.map { it.id }.toSet()
-                posts.addAll(page.posts.filter { it.id !in known })
-                next = page.olderCursor
+                val known = posts.map { it.id }.toMutableSet()
+                posts.addAll(page.posts.filter { known.add(it.id) })
+                next = page.olderCursor?.takeUnless { it == cursor }
                 cache()
-            } catch (_: SocialException) {
-                // Оставляем курсор, чтобы повторить попытку при следующей прокрутке.
+            } catch (e: SocialException) {
+                if (request == revision) moreError = e.message
             } finally {
                 if (request == revision) loadingMore = false
             }
@@ -507,6 +521,9 @@ fun FeedScreen(
                     )
                     HorizontalDivider(color = Theme.ink.copy(alpha = 0.07f))
                 }
+            }
+            moreError?.let { message ->
+                item(key = "more-error") { SocialErrorCard(message) { moreError = null; moreRetry++ } }
             }
             if (loadingMore || (loading && posts.isEmpty())) {
                 item(key = "loading") {
