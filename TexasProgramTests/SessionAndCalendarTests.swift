@@ -598,6 +598,7 @@ final class SessionAndCalendarTests: XCTestCase {
         XCTAssertEqual(row.sets.first?.reps, 6)
     }
 
+    @MainActor
     func testDiscardWorkoutRestoresPlanEdits() throws {
         let profile = texas()
         let manager = WorkoutSessionManager.shared
