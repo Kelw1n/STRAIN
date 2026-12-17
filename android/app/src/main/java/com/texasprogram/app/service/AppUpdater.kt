@@ -45,7 +45,11 @@ object AppUpdater {
     data class Change(val versionCode: Long, val versionName: String = "", val notes: String = "", val date: String? = null) {
         /// Строки описания — каждая пунктом списка, без своих маркеров.
         val points: List<String>
-            get() = notes.lines().map { it.trim().trimStart('•', '-', '*', '—').trim() }.filter { it.isNotEmpty() }
+            get() = notes.lines()
+                .map { it.trim() }
+                .filter { !it.startsWith("#") }
+                .map { it.trimStart('•', '-', '*', '—').trim().replace("**", "") }
+                .filter { it.isNotEmpty() }
     }
 
     @Serializable

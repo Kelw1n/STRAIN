@@ -77,6 +77,65 @@ class CoachTest {
     }
 
     @Test
+    fun contextIncludesPauseDeloadSkipsUpcomingAndNotes() {
+        var profile = profile()
+        profile = profile.startPause(com.texasprogram.app.model.SkipReason.VACATION)
+        profile = profile.withDeloadWeek(profile.currentWeek)
+        val pending = profile.schedule().allPending.drop(1).first()
+        profile = profile.markSkipped(pending.week, pending.day.number, holdsProgression = false, reason = com.texasprogram.app.model.SkipReason.ILLNESS)
+        profile = profile.setExerciseNote("Приседания", "Локти ближе к корпусу")
+        profile = profile.copy(workoutNotes = profile.workoutNotes + (profile.dayKey(1, 1) to "Самочувствие бодрое"))
+
+        val text = Coach.context(profile, null)
+        assertTrue(text, text.contains("Статус: тренировочная пауза (отпуск / поездка)."))
+        assertTrue(text, text.contains("Разгрузочная неделя активна"))
+        assertTrue(text, text.contains("Ближайшая тренировка:"))
+        assertTrue(text, text.contains("Пропуски за 6 недель:"))
+        assertTrue(text, text.contains("болезнь / травма"))
+        assertTrue(text, text.contains("Заметки к упражнениям: Приседания: Локти ближе к корпусу"))
+        assertTrue(text, text.contains("[заметка: Самочувствие бодрое]"))
+    }
+
+    @Test
+    fun newActionsParseResolveAndApply() {
+        val reply = Coach.parse(
+            """
+            {
+              "reply": "План на неделю готов.",
+              "actions": [
+                {"type": "deload_week"},
+                {"type": "swap_exercise", "exercise": "Приседания", "to": "Фронтальные приседания", "scope": "rest"},
+                {"type": "create_template", "title": "Лёгкий верх", "exercises": [{"name": "Жим гантелей лёжа", "sets": 3, "reps": "10", "weight": "24,5"}]}
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals(3, reply.actions.size)
+        assertEquals(24.5, reply.actions[2].exercises!!.first().weight!!, 0.001)
+
+        var profile = profile()
+        val deload = reply.actions[0]
+        assertNotNull(Coach.resolve(deload, profile))
+        profile = Coach.apply(deload, profile)
+        assertTrue(profile.isDeloadActive)
+        assertNull(Coach.resolve(deload, profile))
+
+        val focus = profile.schedule().focus!!
+        val firstEx = profile.exercises(focus).first()
+        val swap = CoachAction("swap_exercise", exercise = firstEx.name, to = "Фронтальные приседания", scope = "rest")
+        val resolvedSwap = Coach.resolve(swap, profile)!!
+        assertTrue(resolvedSwap.detail.contains("Только на ближайшую тренировку"))
+        profile = Coach.apply(swap, profile)
+        assertTrue(profile.exercises(profile.schedule().focus!!).any { it.name == "Фронтальные приседания" })
+
+        val create = reply.actions[2]
+        assertNotNull(Coach.resolve(create, profile))
+        profile = Coach.apply(create, profile)
+        assertTrue(profile.workoutTemplates.any { it.name == "Лёгкий верх" && it.exercises.first().sets.first().weight == 24.5 })
+        assertNull("повторный шаблон с тем же именем не предлагается", Coach.resolve(create, profile))
+    }
+
+    @Test
     fun weeklyReviewOnMondayOnce() {
         val monday = LocalDate.of(2026, 10, 26)
         val profile = ProgramProfile.texas(ProgramInput.demo).copy(

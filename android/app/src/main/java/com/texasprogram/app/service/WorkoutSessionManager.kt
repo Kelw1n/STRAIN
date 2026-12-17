@@ -1,5 +1,16 @@
 package com.texasprogram.app.service
 
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import com.texasprogram.app.MainActivity
+import com.texasprogram.app.R
 import com.texasprogram.app.model.discardFreeWorkout
 import com.texasprogram.app.model.replaceFreeExercise
 import com.texasprogram.app.model.appendFreeExercises
@@ -147,7 +158,9 @@ private data class SavedSession(
     val snapshotProgress: Map<String, Int> = emptyMap(),
     val snapshotLog: Map<String, SetEntry> = emptyMap(),
     /// Замены упражнений в этой тренировке: отмена тренировки их откатывает.
-    val swapUndo: SwapUndo = SwapUndo()
+    val swapUndo: SwapUndo = SwapUndo(),
+    /// Время последнего выполненного или отредактированного подхода — чтобы найти забытую тренировку.
+    val lastActivityMillis: Long? = null
 )
 
 // MARK: - Менеджер
@@ -165,7 +178,22 @@ object WorkoutSessionManager {
     /// отстают, когда система придерживает приложение в фоне.
     var startMillis by mutableLongStateOf(0L)
         private set
+    var lastActivityMillis by mutableLongStateOf(0L)
+        private set
     val exercises = mutableStateListOf<ActiveExerciseState>()
+
+    const val STALE_THRESHOLD_MS = 2L * 60 * 60 * 1000L
+    const val STALE_TAIL_SECONDS = 3 * 60
+    const val FORGOTTEN_NOTIFICATION_ID = 4209
+    const val CHANNEL_FORGOTTEN = "workout.forgotten"
+    const val ACTION_FORGOTTEN = "com.texasprogram.app.WORKOUT_FORGOTTEN"
+
+    @Volatile
+    private var appContext: Context? = null
+
+    fun attachContext(context: Context) {
+        appContext = context.applicationContext
+    }
 
     var publishToFeed by mutableStateOf(true)
         private set
@@ -225,6 +253,51 @@ object WorkoutSessionManager {
         if (activeWorkout == null || startMillis <= 0) 0 else ((now - startMillis) / 1000).toInt().coerceAtLeast(0)
 
     val elapsedSeconds: Int get() = elapsedSeconds()
+
+    /// Идёт ли тренировка дольше двух часов без отмеченных подходов или правки весов.
+    fun isStale(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        if (activeWorkout == null || lastActivityMillis <= 0L || totalCompletedSets <= 0) return false
+        return nowMillis - lastActivityMillis >= STALE_THRESHOLD_MS
+    }
+
+    /// Длительность для сводки: у забытой тренировки обрезаем по последнему подходу (+3 мин),
+    /// чтобы таймер не записал в статистику ночь ожидания.
+    fun suggestedDurationSeconds(nowMillis: Long = System.currentTimeMillis()): Int {
+        val elapsed = elapsedSeconds(nowMillis)
+        if (!isStale(nowMillis)) return maxOf(elapsed, 60)
+        val suggested = maxOf(((lastActivityMillis - startMillis) / 1000L).toInt() + STALE_TAIL_SECONDS, 60)
+        return minOf(suggested, maxOf(elapsed, 60))
+    }
+
+    internal fun recordActivity(nowMillis: Long = System.currentTimeMillis()) {
+        if (activeWorkout == null) return
+        lastActivityMillis = nowMillis
+        scheduleForgottenAlarm(nowMillis)
+    }
+
+    private fun forgottenIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        FORGOTTEN_NOTIFICATION_ID,
+        Intent(context, ForgottenWorkoutReceiver::class.java).setAction(ACTION_FORGOTTEN),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    private fun scheduleForgottenAlarm(nowMillis: Long) {
+        val context = appContext ?: return
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        val delayMs = (lastActivityMillis + STALE_THRESHOLD_MS - nowMillis).coerceAtLeast(1000L)
+        val trigger = SystemClock.elapsedRealtime() + delayMs
+        val intent = forgottenIntent(context)
+        runCatching {
+            manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, intent)
+        }
+    }
+
+    private fun cancelForgottenAlarm() {
+        val context = appContext ?: return
+        runCatching { context.getSystemService(AlarmManager::class.java)?.cancel(forgottenIntent(context)) }
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(FORGOTTEN_NOTIFICATION_ID) }
+    }
 
     val totalCompletedSets: Int get() = exercises.sumOf { it.doneCount }
     val totalSetsCount: Int get() = exercises.sumOf { it.sets.size }
@@ -333,6 +406,8 @@ object WorkoutSessionManager {
         activeWorkout = workout.copy(date = today, weekday = RuDate.weekdayOf(today))
         profileId = profile.id
         startMillis = now
+        lastActivityMillis = 0L
+        cancelForgottenAlarm()
         publishToFeed = true
         recipients = emptySet()
         noteText = profile.note(workout.week, workout.day.number)
@@ -631,6 +706,8 @@ object WorkoutSessionManager {
         swapUndo = SwapUndo()
         swapTarget = null
         startMillis = 0L
+        lastActivityMillis = 0L
+        cancelForgottenAlarm()
         exercises.clear()
     }
 
@@ -642,9 +719,15 @@ object WorkoutSessionManager {
         val exercise = exercises.getOrNull(index) ?: return false
         if (step !in exercise.warmUpSteps) return false
         val done = exercise.completedWarmUp
+        val prevActivity = lastActivityMillis
         exercises[index] = exercise.copy(completedWarmUp = if (step in done) done - step else done + step)
-        if (writeNow()) return true
+        lastActivityMillis = System.currentTimeMillis()
+        if (writeNow()) {
+            scheduleForgottenAlarm(lastActivityMillis)
+            return true
+        }
         exercises[index] = exercise
+        lastActivityMillis = prevActivity
         save()
         return false
     }
@@ -695,10 +778,15 @@ object WorkoutSessionManager {
                 completedSets = updatedEx.doneCount,
                 totalSets = updatedEx.sets.size
             )
+            recordActivity()
         } else {
             updateSet(exIdx, sIdx) { it.copy(isDone = false, isRecord = false) }
             val cleared = profile.clearSetEntry(workout.week, workout.day.number, ex.prescription, set.index)
             onUpdateProfile(cleared.updateCompletedSets(workout.week, workout.day.number, ex.prescription, exercises[exIdx].doneCount))
+            if (totalCompletedSets == 0) {
+                lastActivityMillis = 0L
+                cancelForgottenAlarm()
+            }
         }
         save()
     }
@@ -773,6 +861,7 @@ object WorkoutSessionManager {
     private fun rerecordIfDone(exIdx: Int, sIdx: Int, set: ActiveSetState, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
         val workout = activeWorkout ?: return
         if (!set.isDone) return
+        recordActivity()
         val ex = exercises[exIdx]
         updateSet(exIdx, sIdx) { it.copy(countOnly = false, isRecord = ex.beatsRecord(it)) }
         onUpdateProfile(profile.recordSet(
@@ -979,7 +1068,8 @@ object WorkoutSessionManager {
             },
             snapshotProgress = snapshotProgress,
             snapshotLog = snapshotLog,
-            swapUndo = swapUndo
+            swapUndo = swapUndo,
+            lastActivityMillis = lastActivityMillis.takeIf { it > 0L }
         )
     }
 
@@ -1014,6 +1104,7 @@ object WorkoutSessionManager {
         activeWorkout = null
         isPresented = false
         profileId = null
+        lastActivityMillis = 0L
         exercises.clear()
     }
 
@@ -1061,6 +1152,7 @@ object WorkoutSessionManager {
         activeWorkout = workout
         profileId = session.profileId
         startMillis = session.startMillis
+        lastActivityMillis = session.lastActivityMillis ?: 0L
         publishToFeed = session.publishToFeed
         recipients = session.recipients
         noteText = session.note
@@ -1070,5 +1162,49 @@ object WorkoutSessionManager {
         exercises.clear()
         exercises.addAll(restored)
         isPresented = false
+        if (lastActivityMillis > 0L && totalCompletedSets > 0 &&
+            now - lastActivityMillis < STALE_THRESHOLD_MS
+        ) {
+            scheduleForgottenAlarm(now)
+        }
+    }
+}
+
+/// Тихое напоминание через два часа бездействия во время активной тренировки.
+class ForgottenWorkoutReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val workout = WorkoutSessionManager.activeWorkout ?: return
+        if (WorkoutSessionManager.totalCompletedSets <= 0) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    WorkoutSessionManager.CHANNEL_FORGOTTEN,
+                    L("Незавершённые тренировки"),
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    setShowBadge(false)
+                    enableVibration(false)
+                    setSound(null, null)
+                }
+            )
+        }
+        val builder = NotificationCompat.Builder(context, WorkoutSessionManager.CHANNEL_FORGOTTEN)
+            .setSmallIcon(R.drawable.ic_stat_rest)
+            .setColor(0xFFFF6029.toInt())
+            .setContentTitle(L("Тренировка закончена?"))
+            .setContentText(L("Прошло два часа с последнего подхода (${workout.day.title}). Не забудьте завершить запись."))
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    WorkoutSessionManager.FORGOTTEN_NOTIFICATION_ID,
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
+        context.postNotification(WorkoutSessionManager.FORGOTTEN_NOTIFICATION_ID, builder.build())
     }
 }

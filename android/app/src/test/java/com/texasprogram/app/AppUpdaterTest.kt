@@ -29,4 +29,15 @@ class AppUpdaterTest {
         assertEquals(listOf("Рекорды"), release.changes(since = 1158).single().points)
         assertEquals(emptyList<AppUpdater.Change>(), release.changes(since = 1163))
     }
+
+    @Test
+    fun pointsStripMarkdownHeadingsAndBoldMarkers() {
+        val release = json.decodeFromString<AppUpdater.Release>(
+            """{"versionCode":1422,"versionName":"3.1.422","notes":"## Что изменилось\n- **Единый номер сборки.** Версии совпадают.\n• **ИИ-тренер.** Видит заметки и пропуски."}"""
+        )
+        assertEquals(
+            listOf("Единый номер сборки. Версии совпадают.", "ИИ-тренер. Видит заметки и пропуски."),
+            release.changes(since = 1400).single().points
+        )
+    }
 }

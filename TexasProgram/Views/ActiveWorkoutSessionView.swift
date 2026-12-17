@@ -93,6 +93,29 @@ struct ActiveWorkoutSessionView: View {
                             liveProgressStrip
                             // Совместная тренировка: что сейчас делает напарник.
                             PartnerStrip()
+                            if sessionManager.isStale() {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                    Text(L("Прошло больше 2 часов с последнего подхода"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(.ink)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Button(L("Завершить")) { handleFinishTapped() }
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(Capsule().fill(Theme.accent))
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .fill(Color.ink.opacity(0.06))
+                                )
+                            }
                             exerciseList
                             if isFree && !reorder.isActive { addExerciseButton }
                         }

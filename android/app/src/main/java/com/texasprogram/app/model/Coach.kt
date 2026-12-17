@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -24,13 +25,26 @@ import java.util.UUID
 // только у проверенных действий — сброс максимума при застое и шаг прибавки.
 // Переписка хранится только на телефоне. Правила те же, что на iPhone.
 
+/// Упражнение из шаблона, который предлагает создать тренер.
+@Serializable
+data class CoachTemplateItem(
+    val name: String,
+    val sets: Int = 3,
+    val reps: Int = 10,
+    val weight: Double? = null
+)
+
 /// Действие, которое предложил тренер. Применяется только по нажатию.
 @Serializable
 data class CoachAction(
     val type: String,
     val lift: String? = null,
     val exercise: String? = null,
-    val step: Double? = null
+    val step: Double? = null,
+    val to: String? = null,
+    val scope: String? = null,
+    val title: String? = null,
+    val exercises: List<CoachTemplateItem>? = null
 )
 
 @Serializable
@@ -108,7 +122,7 @@ object Coach {
         get() = if (L10n.isEnglish) "\nВажно: интерфейс на английском — пиши reply по-английски (reply in English)." else ""
 
     val system = """
-        Ты — тренер по силовым тренировкам в приложении STRAIN. Отвечай по-русски, коротко и по делу: 2–6 предложений или короткий список. Опирайся на данные человека ниже: программу, максимумы, подходы за последние недели, тяжесть, застои, вес тела и питание. Не выдумывай цифры, которых нет в данных; если данных мало — скажи, что записывать. Ты не меняешь программу сам. Если уместно, предложи действия только из этого списка: stall_reset — сбросить максимум движения на 10% при застое (поле lift: squat, bench или deadlift); weight_step — поменять шаг прибавки упражнения (поле exercise — точное название из данных, поле step — одно из 1, 1.25, 2.5, 5, 10). Не предлагай действие, если для него нет причины в данных. Не советуй лекарства и не ставь диагнозы; при боли советуй врача. Ответ — строго JSON без пояснений вокруг: {"reply": "текст ответа", "actions": [{"type": "stall_reset", "lift": "bench"}]}. Если действий нет, actions — пустой список.
+        Ты — тренер по силовым тренировкам в приложении STRAIN. Отвечай по-русски, коротко и по делу: 2–6 предложений или короткий список. Опирайся на данные человека ниже: программу, максимумы, подходы за последние недели, тяжесть, застои, паузу, разгрузку, пропуски, заметки, вес тела и питание. Не выдумывай цифры, которых нет в данных; если данных мало — скажи, что записывать. Ты не меняешь программу сам. Если уместно, предложи действия только из этого списка: stall_reset — сбросить максимум движения на 10% при застое (поле lift: squat, bench или deadlift); weight_step — поменять шаг прибавки упражнения (поле exercise — точное название из данных, поле step — одно из 1, 1.25, 2.5, 5, 10); deload_week — включить разгрузочную неделю (−20% рабочих весов) на текущей неделе при переутомлении, плохом восстановлении или после болезни/паузы (без доп. полей); swap_exercise — заменить упражнение в ближайшей тренировке (поля: exercise — точное название заменяемого упражнения из ближайшей тренировки, to — новое упражнение, scope — "today" только на ближайшую тренировку или "rest" до конца цикла); create_template — сохранить готовый шаблон своей тренировки в профиль, если пользователь просит составить тренировку/шаблон (поля: title — название шаблона, exercises — список из 2–10 объектов {"name": "...", "sets": 3, "reps": 10, "weight": 0}). Не предлагай действие, если для него нет причины в данных. Не советуй лекарства и не ставь диагнозы; при боли советуй врача. Ответ — строго JSON без пояснений вокруг: {"reply": "текст ответа", "actions": [{"type": "stall_reset", "lift": "bench"}]}. Если действий нет, actions — пустой список.
     """.trimIndent()
 
     // MARK: Данные для тренера
@@ -117,6 +131,17 @@ object Coach {
         val lines = mutableListOf<String>()
         lines += "Сегодня: ${RuDate.shortDayMonth(today)} ${today.year}, ${RuDate.full(RuDate.weekdayOf(today))}."
         lines += "Программа: ${profile.programKind.title}, неделя ${profile.currentWeek} из ${profile.workoutPlan.weeks.size}, ${profile.trainingDayCount} тренировки в неделю, цикл ${profile.cycleNumber}."
+        if (profile.isPaused) {
+            val reason = profile.pauseReason?.let { " (${it.title.lowercase()})" } ?: ""
+            lines += "Статус: тренировочная пауза$reason."
+        }
+        if (profile.isDeloadActive) {
+            lines += "Разгрузочная неделя активна (неделя ${profile.currentWeek}, −20% рабочих весов)."
+        } else {
+            profile.deloadWeek?.let { dw ->
+                lines += "Разгрузка назначена на неделю $dw."
+            }
+        }
         maxesLine(profile)?.let { lines += it }
         var steps = "Шаг прибавки по умолчанию: ${formatWeight(profile.defaultWeightStep)} кг"
         if (profile.weightSteps.isNotEmpty()) {
@@ -127,6 +152,31 @@ object Coach {
         lines += "Уровень: ${level.level} (${level.title}), опыт ${level.xp}."
         val stalled = profile.stalledLifts
         if (stalled.isNotEmpty()) lines += "Застой по оценкам тяжёлых дней: " + stalled.joinToString(", ") { it.title } + "."
+        profile.schedule(today).focus?.let { focus ->
+            val upcoming = profile.exercises(focus).map { "${it.name} ${it.sets}×${it.reps}" }
+            if (upcoming.isNotEmpty()) {
+                lines += "Ближайшая тренировка: неделя ${focus.week}, день ${focus.day.number} (${focus.day.title}) — " + upcoming.joinToString(", ") + "."
+            }
+        }
+        val skipSince = today.minusDays(42).toEpochDay()
+        val skips = profile.activeSkips
+            .filter { it.epochDay >= skipSince }
+            .sortedByDescending { it.epochDay }
+            .take(10)
+        if (skips.isNotEmpty()) {
+            lines += "Пропуски за 6 недель: " + skips.joinToString("; ") { skip ->
+                val dateStr = RuDate.shortDayMonth(LocalDate.ofEpochDay(skip.epochDay))
+                val reason = skip.reason?.let { ", ${it.title.lowercase()}" } ?: ""
+                "$dateStr (нед. ${skip.week}, д. ${skip.day}$reason)"
+            } + "."
+        }
+        val exNotes = profile.exerciseNotes.entries.mapNotNull { (key, value) ->
+            val cleaned = value.trim().replace('\n', ' ')
+            if (cleaned.isEmpty()) null else key to cleaned.take(120)
+        }.sortedBy { it.first }.take(15)
+        if (exNotes.isNotEmpty()) {
+            lines += "Заметки к упражнениям: " + exNotes.joinToString("; ") { "${it.first}: ${it.second}" } + "."
+        }
         val weights = profile.bodyWeightSeries.takeLast(6).reversed()
         lines += if (weights.isNotEmpty()) {
             "Вес тела (новые первыми): " + weights.joinToString(", ") { "${formatWeight(it.weight)} кг (${RuDate.shortDayMonth(LocalDate.ofEpochDay(it.epochDay))})" } + "."
@@ -193,7 +243,9 @@ object Coach {
             val exercises = (byDay[record.key] ?: emptyMap()).toSortedMap().map { (name, sets) ->
                 "$name " + sets.sortedBy { it.first }.joinToString(", ") { "${formatWeight(it.second.weight)}×${it.second.reps}" }
             }
-            line + if (exercises.isEmpty()) ": подходы не записаны" else ": " + exercises.joinToString("; ")
+            val rawNote = profile.workoutNotes[record.key]?.trim()?.replace('\n', ' ')
+            val noteSuffix = if (!rawNote.isNullOrEmpty()) " [заметка: ${rawNote.take(120)}]" else ""
+            line + (if (exercises.isEmpty()) ": подходы не записаны" else ": " + exercises.joinToString("; ")) + noteSuffix
         }
     }
 
@@ -249,8 +301,52 @@ object Coach {
             if (name == null || step == null || step !in ProgramProfile.weightStepOptions || step == profile.weightStep(name)) null
             else Resolved("Шаг прибавки: ${formatWeight(step)} кг", "$name: сейчас ${formatWeight(profile.weightStep(name))} кг")
         }
+        "deload_week" -> {
+            if (profile.isPeaking || profile.isDeloadActive || profile.workoutPlan.weeks.isEmpty()) null
+            else Resolved("Включить разгрузочную неделю", "Неделя ${profile.currentWeek}: рабочие веса снизятся на 20%")
+        }
+        "swap_exercise" -> {
+            val focus = profile.schedule().focus
+            val old = if (focus != null && focus.week != ProgramProfile.FREE_WEEK) scheduledExercise(action.exercise, focus, profile) else null
+            val rawTo = action.to?.trim()?.takeIf { it.isNotEmpty() && it.length <= 80 }
+            if (focus == null || old == null || rawTo == null ||
+                ProgramProfile.weightStepKey(rawTo) == ProgramProfile.weightStepKey(old.name)
+            ) null else {
+                val scope = if (profile.isProgramLift(old)) SwapScope.TODAY else if (action.scope?.lowercase() == "rest") SwapScope.REST else SwapScope.TODAY
+                val detail = if (scope == SwapScope.REST) {
+                    "Неделя ${focus.week}, день ${focus.day.number} и до конца программы"
+                } else {
+                    "Только на ближайшую тренировку (неделя ${focus.week}, день ${focus.day.number})"
+                }
+                Resolved("Заменить «${old.name}» → «$rawTo»", detail)
+            }
+        }
+        "create_template" -> {
+            val title = action.title?.trim()?.takeIf { it.isNotEmpty() && it.length <= 60 }
+            val items = sanitizedTemplateItems(action.exercises)
+            if (title == null || items.isEmpty() || profile.workoutTemplates.any { it.name.equals(title, ignoreCase = true) }) null
+            else Resolved("Сохранить шаблон «$title»", "${items.size} упр. в «Мои шаблоны»")
+        }
         else -> null
     }
+
+    private fun scheduledExercise(raw: String?, focus: com.texasprogram.app.service.ScheduledWorkout, profile: ProgramProfile): ExercisePrescription? {
+        raw ?: return null
+        val key = ProgramProfile.weightStepKey(raw)
+        return profile.exercises(focus).firstOrNull { ProgramProfile.weightStepKey(it.name) == key }
+    }
+
+    private fun sanitizedTemplateItems(raw: List<CoachTemplateItem>?): List<CoachTemplateItem> =
+        raw.orEmpty().mapNotNull { item ->
+            val cleaned = item.name.trim()
+            if (cleaned.isEmpty()) null
+            else CoachTemplateItem(
+                name = cleaned.take(80),
+                sets = item.sets.coerceIn(1, 10),
+                reps = item.reps.coerceIn(1, 100),
+                weight = item.weight?.coerceIn(0.0, 1000.0)
+            )
+        }.take(12)
 
     fun apply(action: CoachAction, profile: ProgramProfile): ProgramProfile {
         if (resolve(action, profile) == null) return profile
@@ -264,6 +360,29 @@ object Coach {
             "weight_step" -> {
                 val name = exercise(action.exercise, profile) ?: return profile
                 profile.setWeightStep(action.step ?: return profile, name)
+            }
+            "deload_week" -> profile.withDeloadWeek(profile.currentWeek)
+            "swap_exercise" -> {
+                val focus = profile.schedule().focus ?: return profile
+                if (focus.week == ProgramProfile.FREE_WEEK) return profile
+                val old = scheduledExercise(action.exercise, focus, profile) ?: return profile
+                val to = action.to?.trim()?.takeIf { it.isNotEmpty() }?.take(80) ?: return profile
+                val scope = if (profile.isProgramLift(old)) SwapScope.TODAY else if (action.scope?.lowercase() == "rest") SwapScope.REST else SwapScope.TODAY
+                profile.swapExercise(old, to, focus.week, focus.day.number, scope, SwapUndo()).profile
+            }
+            "create_template" -> {
+                val title = action.title?.trim()?.takeIf { it.isNotEmpty() } ?: return profile
+                val items = sanitizedTemplateItems(action.exercises)
+                if (items.isEmpty()) return profile
+                val rest = profile.defaultRestSeconds.coerceIn(30, 600)
+                val templateExercises = items.map { item ->
+                    TemplateExercise(
+                        name = item.name,
+                        restSeconds = rest,
+                        sets = List(item.sets) { TemplateSet(weight = item.weight ?: 0.0, reps = item.reps) }
+                    )
+                }
+                profile.copy(workoutTemplates = profile.workoutTemplates + WorkoutTemplate(name = title, exercises = templateExercises))
             }
             else -> profile
         }
@@ -289,7 +408,32 @@ object Coach {
                 val type = (obj["type"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
                 val stepValue = obj["step"] as? JsonPrimitive
                 val step = stepValue?.doubleOrNull ?: stepValue?.contentOrNull?.replace(',', '.')?.toDoubleOrNull()
-                CoachAction(type, (obj["lift"] as? JsonPrimitive)?.contentOrNull, (obj["exercise"] as? JsonPrimitive)?.contentOrNull, step)
+                val exercises = (obj["exercises"] as? JsonArray)?.take(12)?.mapNotNull { exEl ->
+                    val exObj = exEl as? JsonObject ?: return@mapNotNull null
+                    val name = (exObj["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val setsP = exObj["sets"] as? JsonPrimitive
+                    val repsP = exObj["reps"] as? JsonPrimitive
+                    val weightP = exObj["weight"] as? JsonPrimitive
+                    val sets = setsP?.intOrNull ?: setsP?.doubleOrNull?.toInt() ?: setsP?.contentOrNull?.trim()?.toIntOrNull() ?: 3
+                    val reps = repsP?.intOrNull ?: repsP?.doubleOrNull?.toInt() ?: repsP?.contentOrNull?.trim()?.toIntOrNull() ?: 10
+                    val weight = weightP?.doubleOrNull ?: weightP?.contentOrNull?.replace(',', '.')?.toDoubleOrNull()
+                    CoachTemplateItem(
+                        name = name.take(80),
+                        sets = sets.coerceIn(1, 10),
+                        reps = reps.coerceIn(1, 100),
+                        weight = weight?.coerceIn(0.0, 1000.0)
+                    )
+                }
+                CoachAction(
+                    type = type,
+                    lift = (obj["lift"] as? JsonPrimitive)?.contentOrNull,
+                    exercise = (obj["exercise"] as? JsonPrimitive)?.contentOrNull,
+                    step = step,
+                    to = (obj["to"] as? JsonPrimitive)?.contentOrNull,
+                    scope = (obj["scope"] as? JsonPrimitive)?.contentOrNull,
+                    title = (obj["title"] as? JsonPrimitive)?.contentOrNull,
+                    exercises = exercises
+                )
             }
             if (text.isNotEmpty()) return Reply(text, actions)
         }

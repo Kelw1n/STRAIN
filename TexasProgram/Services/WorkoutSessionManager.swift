@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 // MARK: - Модели состояния сессии тренировки
 
@@ -58,6 +59,8 @@ private struct SavedSession: Codable {
     var swapUndo: ProgramProfile.SwapUndo?
     /// Для совместимости с прежними сессиями. Новые хранят только изменённые правки в swapUndo.
     var startPlanEdits: [PlanEdit]? = nil
+    /// Время последнего выполненного или отредактированного подхода — чтобы найти забытую тренировку.
+    var lastActivityDate: Date? = nil
 }
 
 // MARK: - Менеджер активной тренировки
@@ -71,7 +74,12 @@ final class WorkoutSessionManager {
     var isRunning: Bool { activeWorkout != nil }
 
     var startDate: Date = Date()
+    var lastActivityDate: Date? = nil
     var exercises: [ActiveExerciseState] = []
+
+    static let staleThresholdSeconds = 2 * 60 * 60
+    static let staleTailSeconds = 3 * 60
+    private static let forgottenNotificationID = "strain.forgotten.workout"
 
     var noteText: String = "" {
         didSet { if noteText != oldValue { save() } }
@@ -134,6 +142,54 @@ final class WorkoutSessionManager {
     }
 
     var elapsedSeconds: Int { elapsed() }
+
+    /// Идёт ли тренировка дольше двух часов без отмеченных подходов или правки весов.
+    func isStale(at now: Date = Date()) -> Bool {
+        guard activeWorkout != nil, let lastActivityDate, totalCompletedSets > 0 else { return false }
+        return now.timeIntervalSince(lastActivityDate) >= TimeInterval(Self.staleThresholdSeconds)
+    }
+
+    /// Длительность для сводки: у забытой тренировки обрезаем по последнему подходу (+3 мин),
+    /// чтобы таймер не записал в статистику ночь ожидания.
+    func suggestedDurationSeconds(at now: Date = Date()) -> Int {
+        let elapsedSeconds = elapsed(at: now)
+        guard isStale(at: now), let lastActivityDate else { return max(elapsedSeconds, 60) }
+        let suggested = max(Int(lastActivityDate.timeIntervalSince(startDate)) + Self.staleTailSeconds, 60)
+        return min(suggested, max(elapsedSeconds, 60))
+    }
+
+    func recordActivity(at now: Date = Date()) {
+        guard activeWorkout != nil else { return }
+        lastActivityDate = now
+        scheduleForgottenNotification(after: TimeInterval(Self.staleThresholdSeconds))
+    }
+
+    private func scheduleForgottenNotification(after seconds: TimeInterval) {
+        guard seconds > 0, activeWorkout != nil, let title = activeWorkout?.day.title else { return }
+        let id = Self.forgottenNotificationID
+        let content = UNMutableNotificationContent()
+        content.title = L("Тренировка закончена?")
+        content.body = L("Прошло два часа с последнего подхода (\(title)). Не забудьте завершить запись.")
+        content.sound = nil
+
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            guard status == .authorized || status == .provisional else { return }
+            center.add(UNNotificationRequest(
+                identifier: id,
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+            ))
+        }
+    }
+
+    private func cancelForgottenNotification() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.forgottenNotificationID])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.forgottenNotificationID])
+    }
 
     // MARK: - Сводка
 
@@ -312,6 +368,8 @@ final class WorkoutSessionManager {
         }
         templateRows = [:]
         pendingProfile = nil
+        lastActivityDate = nil
+        cancelForgottenNotification()
 
         save()
         withAnimation(Motion.sheet) { isPresented = true }
@@ -514,6 +572,7 @@ final class WorkoutSessionManager {
         if let profileID { clearSaved(for: profileID) }
         startSnapshot = nil
         startPlanEdits = nil
+        lastActivityDate = nil
         profileID = nil
         swapUndo = ProgramProfile.SwapUndo()
         swapTarget = nil
@@ -527,6 +586,8 @@ final class WorkoutSessionManager {
         lastRecord = nil
         noteText = ""
         templateRows = [:]
+        lastActivityDate = nil
+        cancelForgottenNotification()
         activeWorkout = nil
         isPresented = false
         exercises = []
@@ -539,11 +600,17 @@ final class WorkoutSessionManager {
         guard activeWorkout != nil, let index = exercises.firstIndex(where: { $0.id == exerciseID }),
               exercises[index].warmUpSteps.contains(step) else { return false }
         let previous = exercises[index].completedWarmUp
+        let previousActivity = lastActivityDate
         var completed = exercises[index].completedWarmUp ?? []
         if !completed.insert(step).inserted { completed.remove(step) }
         exercises[index].completedWarmUp = completed
-        if writeNow() { return true }
+        lastActivityDate = Date()
+        if writeNow() {
+            scheduleForgottenNotification(after: TimeInterval(Self.staleThresholdSeconds))
+            return true
+        }
         exercises[index].completedWarmUp = previous
+        lastActivityDate = previousActivity
         return false
     }
 
@@ -598,6 +665,12 @@ final class WorkoutSessionManager {
                 exercise: ex.prescription,
                 count: exercises[exIdx].sets.filter(\.isDone).count
             )
+        }
+        if set.isDone {
+            recordActivity()
+        } else if totalCompletedSets == 0 {
+            lastActivityDate = nil
+            cancelForgottenNotification()
         }
         save()
     }
@@ -683,6 +756,7 @@ final class WorkoutSessionManager {
         guard let workout = activeWorkout else { return }
         let set = exercises[exIdx].sets[sIdx]
         guard set.isDone else { return }
+        recordActivity()
         let ex = exercises[exIdx]
         exercises[exIdx].sets[sIdx].countOnly = false
         exercises[exIdx].sets[sIdx].isRecord = ex.beatsRecord(set)
@@ -891,7 +965,8 @@ final class WorkoutSessionManager {
             noteText: noteText,
             snapshot: startSnapshot,
             swapUndo: swapUndo,
-            startPlanEdits: startPlanEdits
+            startPlanEdits: startPlanEdits,
+            lastActivityDate: lastActivityDate
         )
         guard let data = try? JSONEncoder().encode(session) else { return false }
         let url = Self.saveURL(for: profileID)
@@ -929,6 +1004,7 @@ final class WorkoutSessionManager {
     func forgetForTesting() {
         startSnapshot = nil
         startPlanEdits = nil
+        lastActivityDate = nil
         profileID = nil
         activeWorkout = nil
         isPresented = false
@@ -963,6 +1039,13 @@ final class WorkoutSessionManager {
         startPlanEdits = session.startPlanEdits
         swapUndo = session.swapUndo ?? ProgramProfile.SwapUndo()
         noteText = session.noteText
+        lastActivityDate = session.lastActivityDate
+        if let lastActivityDate, totalCompletedSets > 0 {
+            let remaining = TimeInterval(Self.staleThresholdSeconds) - Date().timeIntervalSince(lastActivityDate)
+            if remaining > 5 {
+                scheduleForgottenNotification(after: remaining)
+            }
+        }
         isPresented = false
     }
 }
