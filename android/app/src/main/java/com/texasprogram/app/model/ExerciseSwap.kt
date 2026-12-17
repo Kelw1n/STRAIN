@@ -297,6 +297,7 @@ fun ProgramProfile.swapExercise(
         // Следующие недели: там, где на месте этого упражнения ещё стоит прежнее.
         val plan = next.workoutPlan
         for (later in plan.weeks.map { it.number }.filter { it > week }) {
+            if (isCompleted(later, day)) continue
             val exercises = plan.weeks.firstOrNull { it.number == later }?.days?.firstOrNull { it.number == day }?.exercises ?: continue
             if (exercises.none { it.key == target }) continue
             append(target, later)

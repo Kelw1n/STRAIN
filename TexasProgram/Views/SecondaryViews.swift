@@ -707,6 +707,7 @@ struct SettingsView: View {
             defer { cloudBusy = false }
             do {
                 let payload = try await SocialService.shared.downloadCloudBackup()
+                guard !Task.isCancelled, SocialService.shared.token == account else { return }
                 guard let data = payload.data.data(using: .utf8) else {
                     backupMessage = "Неверный формат облачной копии"
                     return
@@ -716,10 +717,7 @@ struct SettingsView: View {
                     backupMessage = "В облачной копии нет профилей"
                     return
                 }
-                let existingIDs = Set(profiles.map(\.profileID))
                 let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
-                let affectedIDs = existingIDs.union(archive.profiles.compactMap { UUID(uuidString: $0.id) })
-                for id in affectedIDs { WorkoutSessionManager.shared.forgetProfile(id) }
                 NutritionStore.shared.reload()
                 SocialService.shared.didRestoreCloudBackup(payload, account: account)
                 let freshProfiles = (try? modelContext.fetch(FetchDescriptor<ProgramProfile>())) ?? profiles
@@ -767,10 +765,7 @@ struct SettingsView: View {
                 backupMessage = "В файле нет профилей"
                 return
             }
-            let existingIDs = Set(profiles.map(\.profileID))
             let count = try BackupService.restore(archive, into: modelContext, existing: profiles)
-            let affectedIDs = existingIDs.union(archive.profiles.compactMap { UUID(uuidString: $0.id) })
-            for id in affectedIDs { WorkoutSessionManager.shared.forgetProfile(id) }
             NutritionStore.shared.reload()
             SocialService.shared.adoptBackupToken(archive.socialToken)
             let freshProfiles = (try? modelContext.fetch(FetchDescriptor<ProgramProfile>())) ?? profiles

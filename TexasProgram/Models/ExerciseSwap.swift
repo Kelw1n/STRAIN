@@ -301,7 +301,8 @@ extension ProgramProfile {
         let plan = workoutPlan
         let weeks = plan.weeks.map(\.number).filter { $0 > week }
         for next in weeks {
-            guard let exercises = plan.weeks.first(where: { $0.number == next })?
+            guard !isCompleted(week: next, day: day),
+                  let exercises = plan.weeks.first(where: { $0.number == next })?
                 .days.first(where: { $0.number == day })?.exercises,
                   exercises.contains(where: { $0.id == target }) else { continue }
             _ = append(target: target, week: next)

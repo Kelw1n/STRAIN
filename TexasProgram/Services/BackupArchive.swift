@@ -348,7 +348,15 @@ enum BackupService {
     // MARK: - Загрузка
 
     static func archive(from data: Data) throws -> BackupArchive {
-        try decoder.decode(BackupArchive.self, from: data)
+        let archive = try decoder.decode(BackupArchive.self, from: data)
+        var ids = Set<String>()
+        for snapshot in archive.profiles {
+            guard !snapshot.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  ids.insert(snapshot.id.lowercased()).inserted else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        }
+        return archive
     }
 
     /// Восстанавливает профили в хранилище, заменяя существующие с тем же идентификатором.

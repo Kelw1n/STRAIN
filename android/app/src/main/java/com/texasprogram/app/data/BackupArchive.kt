@@ -200,7 +200,12 @@ object BackupService {
             )
         )
 
-    fun parse(text: String): BackupArchive = json.decodeFromString(text)
+    fun parse(text: String): BackupArchive {
+        val archive = json.decodeFromString<BackupArchive>(text)
+        val ids = mutableSetOf<String>()
+        require(archive.profiles.all { it.id.isNotBlank() && ids.add(it.id.lowercase()) })
+        return archive
+    }
 
     /// iPhone пишет UUID прописными буквами, Android обычно использует строчные.
     fun matchExistingProfiles(archive: BackupArchive, existing: List<ProgramProfile>): BackupArchive {

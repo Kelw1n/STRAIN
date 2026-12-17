@@ -264,8 +264,6 @@ private fun rememberBackupImport(store: AppStore, onResult: (String) -> Unit): a
                 if (restored.isEmpty()) {
                     "В файле нет профилей"
                 } else {
-                    (existingSnapshot.map { it.id } + restored.map { it.id }).distinct()
-                        .forEach(com.texasprogram.app.service.WorkoutSessionManager::forgetProfile)
                     store.restoreAll(restored)
                     store.active?.let { ReminderScheduler.reschedule(context, it) }
                     withContext(Dispatchers.IO) {

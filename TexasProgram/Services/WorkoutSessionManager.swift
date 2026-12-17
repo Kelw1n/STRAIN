@@ -56,7 +56,7 @@ private struct SavedSession: Codable {
     var snapshot: ProgramProfile.DaySnapshot?
     /// Замены упражнений в этой тренировке. Необязательное: в сохранённых раньше его нет.
     var swapUndo: ProgramProfile.SwapUndo?
-    /// Правки плана до начала тренировки (суперсеты/сплиты): отмена откатывает их целиком.
+    /// Для совместимости с прежними сессиями. Новые хранят только изменённые правки в swapUndo.
     var startPlanEdits: [PlanEdit]? = nil
 }
 
@@ -206,7 +206,7 @@ final class WorkoutSessionManager {
     func startTemplate(_ template: WorkoutTemplate, profile: ProgramProfile) {
         if let stale = pendingWorkout, stale.week == ProgramProfile.freeWeek {
             let staleProfile = pendingProfile ?? profile
-            staleProfile.freeWorkouts.removeAll { $0.number == stale.day.number && !$0.completed }
+            staleProfile.discardFreeWorkout(stale.day.number)
         }
         let workout = profile.startWorkout(from: template)
         templateRows = Dictionary(template.exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -239,7 +239,7 @@ final class WorkoutSessionManager {
     /// Пустой вес — из прошлого раза, а если упражнение делается впервые — ноль, впишешь сам.
     private func apply(_ row: TemplateExercise, to state: inout ActiveExerciseState) {
         state.restSeconds = row.restSeconds
-        let fresh = state.sets.allSatisfy { $0.previous == nil } && state.bestBefore == 0
+        let fresh = state.sets.allSatisfy { $0.previous == nil }
         for index in state.sets.indices where !state.sets[index].isDone {
             guard index < row.sets.count else { continue }
             let planned = row.sets[index]
@@ -258,7 +258,11 @@ final class WorkoutSessionManager {
         pendingWorkout = nil
         discardWorkout(profile: profile)
         templateRows = savedTemplateRows
-        startWorkout(workout: next, profile: profile)
+        // Отмена могла изменить и будущий день, например при замене до конца программы.
+        let day = profile.dayPlan(week: next.week, day: next.day.number) ?? next.day
+        let updated = ScheduledWorkout(week: next.week, day: day, date: next.date, weekday: next.weekday,
+                                       isCompleted: next.isCompleted, benchSession: next.benchSession)
+        startWorkout(workout: updated, profile: profile)
     }
 
     /// Полноэкранную тренировку нельзя показать, пока открыт лист: система
@@ -291,7 +295,7 @@ final class WorkoutSessionManager {
         profileID = profile.profileID
         startDate = now
         startSnapshot = profile.snapshotDay(week: workout.week, day: workout.day.number)
-        startPlanEdits = profile.planEdits
+        startPlanEdits = nil
         noteText = profile.note(week: workout.week, day: workout.day.number)
         showingZeroSetsAlert = false
         showingSummary = false
@@ -300,8 +304,9 @@ final class WorkoutSessionManager {
         swapTarget = nil
         swapUndo = ProgramProfile.SwapUndo()
 
+        let histories = profile.allCyclesHistoryByName().points
         exercises = profile.exercises(for: workout).map { presc in
-            var state = activeState(for: presc, profile: profile, workout: workout)
+            var state = activeState(for: presc, profile: profile, workout: workout, historyPoints: histories[presc.name] ?? [])
             if let row = templateRows[presc.id] { apply(row, to: &state) }
             return state
         }
@@ -315,14 +320,15 @@ final class WorkoutSessionManager {
     /// Строки подходов упражнения: прошлый раз, плановый вес и уже записанное за день.
     private func activeState(for presc: ExercisePrescription, profile: ProgramProfile, workout: ScheduledWorkout,
                              weight override: Double? = nil, reps overrideReps: Int? = nil,
-                             count overrideCount: Int? = nil, rest: Int? = nil) -> ActiveExerciseState {
-        // История — один проход на упражнение. Раньше её пересобирали
-        // по всему плану для каждого подхода и ещё раз для веса.
-        let history = profile.history(forExerciseNamed: presc.name)
-            .filter { !($0.week == workout.week && $0.day == workout.day.number) }
-        let last = history.last { !$0.entries.isEmpty }?.entries ?? []
-        let best = history.map(\.best).max() ?? 0
-        let bestEst = history.flatMap(\.entries).map { PersonalRecords.estimate(weight: $0.weight, reps: $0.reps) }.max() ?? 0
+                             count overrideCount: Int? = nil, rest: Int? = nil,
+                             historyPoints: [ExerciseHistoryPoint]? = nil) -> ActiveExerciseState {
+        // Архив участвует в рекордах, но не подменяет плановый вес нового цикла.
+        let history = (historyPoints ?? profile.fullHistory(forExerciseNamed: presc.name))
+            .filter { $0.archiveKey != nil || $0.week != workout.week || $0.day != workout.day.number }
+        let last = history.last { $0.archiveKey == nil && !$0.entries.isEmpty }?.entries ?? []
+        let valid = history.flatMap(\.entries).filter { $0.reps > 0 }
+        let best = valid.map(\.weight).max() ?? 0
+        let bestEst = valid.map { PersonalRecords.estimate(weight: $0.weight, reps: $0.reps) }.max() ?? 0
         let plannedWeight = override ?? plannedWeight(for: presc, profile: profile, workout: workout, last: last)
         let plannedReps = overrideReps ?? presc.plannedReps ?? 10
         let rawWave = presc.benchSession.flatMap { session in
@@ -352,7 +358,7 @@ final class WorkoutSessionManager {
             let reps = overrideReps ?? waveReps ?? plannedReps
             return ActiveSetState(
                 index: index,
-                previous: index < last.count ? last[index] : last.first,
+                previous: last.indices.contains(index) ? last[index] : last.first,
                 weight: logged[index]?.weight ?? weight,
                 reps: logged[index]?.reps ?? reps,
                 isDone: logged[index] != nil || dots.contains(index),
@@ -400,11 +406,7 @@ final class WorkoutSessionManager {
             rest: old.restSeconds
         )
         exercises[exIdx].prescription.supersetID = old.prescription.supersetID
-        if let groupID = old.prescription.supersetID {
-            for i in profile.planEdits.indices where profile.planEdits[i].id == groupID {
-                profile.planEdits[i].order = profile.planEdits[i].order?.map { $0 == old.prescription.id ? presc.id : $0 }
-            }
-        }
+        // swapExercise уже добавил новый ID в группу. Старый нужен для остальных недель.
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         save()
     }
@@ -653,14 +655,15 @@ final class WorkoutSessionManager {
     /// иначе до «Завершить» в истории висел бы старый вес.
     func setWeight(_ weight: Double, exIdx: Int, sIdx: Int, profile: ProgramProfile) {
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx) else { return }
-        exercises[exIdx].sets[sIdx].weight = max(0, weight)
+        guard weight.isFinite else { return }
+        exercises[exIdx].sets[sIdx].weight = min(1000, max(0, weight))
         rerecordIfDone(exIdx: exIdx, sIdx: sIdx, profile: profile)
         save()
     }
 
     func setReps(_ reps: Int, exIdx: Int, sIdx: Int, profile: ProgramProfile) {
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx) else { return }
-        exercises[exIdx].sets[sIdx].reps = max(0, reps)
+        exercises[exIdx].sets[sIdx].reps = min(999, max(0, reps))
         rerecordIfDone(exIdx: exIdx, sIdx: sIdx, profile: profile)
         save()
     }
@@ -710,6 +713,7 @@ final class WorkoutSessionManager {
               !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
         let selected = exercises.filter { ids.contains($0.id) && $0.prescription.supersetID == nil && $0.prescription.splitNames.isEmpty }
         guard selected.count >= 2, let first = exercises.firstIndex(where: { ids.contains($0.id) }) else { return }
+        let before = profile.planEdits
         let groupID = "superset-" + UUID().uuidString
         let memberIDs = selected.map(\.id)
         exercises.removeAll { memberIDs.contains($0.id) }
@@ -720,6 +724,7 @@ final class WorkoutSessionManager {
         profile.planEdits.append(PlanEdit(id: groupID, kind: .superset, day: workout.day.number,
             week: nil, isPeaking: profile.isPeaking, order: memberIDs, includedWeeks: weeks))
         for week in weeks { persistSupersetOrder(profile: profile, week: week, day: workout.day.number) }
+        rememberEdits(before: before, after: profile.planEdits)
         SocialService.shared.scheduleSync(from: profile)
         save()
     }
@@ -730,6 +735,7 @@ final class WorkoutSessionManager {
               workout.week != ProgramProfile.freeWeek,
               !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
         let exercise = exercises[index]
+        let before = profile.planEdits
         let weeks = editableWeeks(profile: profile, workout: workout)
         if let group = exercise.prescription.supersetID {
             let members = exercises.filter { $0.prescription.supersetID == group }.map(\.id)
@@ -765,8 +771,18 @@ final class WorkoutSessionManager {
             exercises.replaceSubrange(index...index, with: states)
             for week in weeks { persistSupersetOrder(profile: profile, week: week, day: workout.day.number) }
         }
+        rememberEdits(before: before, after: profile.planEdits)
         SocialService.shared.scheduleSync(from: profile)
         save()
+    }
+
+    // Сохраняем первую версию каждой затронутой правки, включая удалённые порядки дней.
+    private func rememberEdits(before: [PlanEdit], after: [PlanEdit]) {
+        let oldIDs = Set(before.map(\.id))
+        let current = Set(after)
+        let tracked = Set(swapUndo.added + swapUndo.originals.map(\.id))
+        swapUndo.originals += before.filter { !current.contains($0) && !tracked.contains($0.id) }
+        swapUndo.added += after.map(\.id).filter { !oldIDs.contains($0) && !tracked.contains($0) }
     }
 
     private func persistSupersetOrder(profile: ProgramProfile, week: Int, day: Int) {

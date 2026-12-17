@@ -62,7 +62,8 @@ object CSVExport {
 
     /// Точка с запятой, кавычки и ведущие символы формул нейтрализуются для Excel.
     private fun escape(text: String): String {
-        val safe = if (text.isNotEmpty() && text[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) "'" + text else text
+        val first = text.firstOrNull { it != ' ' }
+        val safe = if (first != null && first in "=+-@\t\r\n") "'" + text else text
         if (!safe.contains(SEPARATOR) && !safe.contains("\"") && !safe.contains("\n") && !safe.contains("\r")) return safe
         return "\"" + safe.replace("\"", "\"\"") + "\""
     }

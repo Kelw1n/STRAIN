@@ -114,6 +114,11 @@ class RestTimer private constructor(context: Context) {
         completedSets: Int = 0,
         totalSets: Int = 0
     ) {
+        if (seconds <= 0) {
+            stop()
+            return
+        }
+        runCatching { NotificationManagerCompat.from(context).cancel(DONE_ID) }
         totalSeconds = seconds
         val now = System.currentTimeMillis()
         endsAtMillis = now + seconds * 1000
@@ -133,15 +138,13 @@ class RestTimer private constructor(context: Context) {
     fun add(extraSeconds: Long) {
         if (!isRunning) return
         nowMillis = System.currentTimeMillis()
-        val newRemaining = maxOf(0L, remainingSeconds + extraSeconds)
-        if (newRemaining <= 0) {
+        val updated = endsAtMillis + extraSeconds * 1000L
+        if (updated <= nowMillis) {
             stop()
             return
         }
-        val now = System.currentTimeMillis()
-        endsAtMillis = now + (newRemaining * 1000)
-        totalSeconds = maxOf(newRemaining, totalSeconds + extraSeconds)
-        nowMillis = now
+        endsAtMillis = updated
+        totalSeconds = maxOf(remainingSeconds, totalSeconds + extraSeconds)
         lastBeepSecond = -1L
         scheduleAlarm()
         persist()
@@ -193,10 +196,13 @@ class RestTimer private constructor(context: Context) {
         }
     }
 
-    /// Будильник сработал, пока приложение было в фоне: звук уже дал
-    /// системный сигнал, здесь только убираем отсчёт.
-    fun finishedInBackground() {
-        if (isRunning && System.currentTimeMillis() + 1500 >= endsAtMillis) stop()
+    // При холодном запуске истёкший таймер уже не виден в UI. Сохранённый срок
+    // остаётся до обработки будильника. Пропуск и обычный tick обнуляют его.
+    fun finishedInBackground(): Boolean {
+        val deadline = prefs.getLong("endsAt", 0L)
+        if (deadline <= 0L || System.currentTimeMillis() < deadline) return false
+        stop()
+        return true
     }
 
     // MARK: - Сохранение
@@ -217,10 +223,7 @@ class RestTimer private constructor(context: Context) {
 
     private fun restore() {
         val ends = prefs.getLong("endsAt", 0L)
-        if (ends <= System.currentTimeMillis()) {
-            if (ends > 0) runCatching { prefs.edit().putLong("endsAt", 0L).apply() }
-            return
-        }
+        if (ends <= System.currentTimeMillis()) return
         endsAtMillis = ends
         totalSeconds = prefs.getLong("total", 0L)
         startedAtMillis = prefs.getLong("startedAt", 0L)
@@ -307,7 +310,13 @@ class RestTimer private constructor(context: Context) {
             if (toneGenerator == null) {
                 toneGenerator = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 90)
             }
-            toneGenerator?.startTone(android.media.ToneGenerator.TONE_PROP_PROMPT, 350)
+            // stop() вызывается сразу после старта звука. Генератор освобождаем после сигнала.
+            val finishing = toneGenerator ?: return
+            finishing.startTone(android.media.ToneGenerator.TONE_PROP_PROMPT, 350)
+            toneGenerator = null
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                runCatching { finishing.release() }
+            }, 400L)
         } catch (_: Exception) {}
     }
 
@@ -397,8 +406,7 @@ class RestActionReceiver : BroadcastReceiver() {
 class RestFinishedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val timer = RestTimer.get(context)
-        if (!timer.isRunning || System.currentTimeMillis() + 1500 < timer.endsAtMillis) return
-        runCatching { timer.finishedInBackground() }
+        if (!timer.finishedInBackground()) return
         val sound = timer.soundEnabled
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {

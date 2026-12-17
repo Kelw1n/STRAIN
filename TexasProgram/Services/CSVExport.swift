@@ -70,8 +70,10 @@ enum CSVExport {
         return text.replacingOccurrences(of: ".", with: ",")
     }
 
-    /// Точка с запятой и кавычки внутри названия сломали бы разбор.
-    private static func escape(_ text: String) -> String {
+    /// Excel читает формулы даже внутри кавычек CSV. Названия должны оставаться текстом.
+    private static func escape(_ raw: String) -> String {
+        let first = raw.drop(while: { $0 == " " }).first
+        let text = first.map { "=+-@".contains($0) || $0 == "\t" || $0.isNewline } == true ? "'" + raw : raw
         guard text.contains(separator) || text.contains("\"") || text.contains(where: { $0.isNewline }) else { return text }
         return "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }

@@ -35,6 +35,10 @@ final class RestTimer {
             withMutation(keyPath: \.isSoundEnabled) {
                 UserDefaults.standard.set(newValue, forKey: "rest_timer_sound_enabled")
             }
+            if let endsAt, endsAt > Date() {
+                cancelNotification()
+                scheduleNotification(after: endsAt.timeIntervalSinceNow)
+            }
         }
     }
 
@@ -120,7 +124,7 @@ final class RestTimer {
             return
         }
         self.endsAt = updated
-        total = max(15, total + extra)
+        total = max(0, total + extra)
         remaining = max(0, updated.timeIntervalSinceNow)
         lastTickSecond = nil
         scheduleNotification(after: max(0, remaining))
@@ -347,7 +351,14 @@ final class RestTimer {
                     identifier: id,
                     content: content,
                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)
-                ))
+                )) { error in
+                    guard error == nil else { return }
+                    DispatchQueue.main.async {
+                        if self.notificationID != id {
+                            center.removePendingNotificationRequests(withIdentifiers: [id])
+                        }
+                    }
+                }
             }
         }
     }

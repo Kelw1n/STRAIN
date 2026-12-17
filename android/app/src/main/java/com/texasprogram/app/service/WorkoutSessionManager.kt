@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.texasprogram.app.model.ExercisePrescription
 import com.texasprogram.app.model.LoadPrescription
+import com.texasprogram.app.model.PlanEdit
 import com.texasprogram.app.model.PersonalRecords
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.undoSwaps
@@ -94,7 +95,7 @@ data class ActiveExerciseState(
         if (bestBefore <= 0 && bestEstimateBefore <= 0) return false
         val est = PersonalRecords.estimate(set.weight, set.reps)
         return (bestBefore > 0 && set.weight > bestBefore) ||
-            (bestEstimateBefore > 0 && est > bestEstimateBefore + 0.5)
+            (bestEstimateBefore > 0 && est > bestEstimateBefore)
     }
 }
 
@@ -272,7 +273,10 @@ object WorkoutSessionManager {
 
     /// Тренировка по шаблону — своему, из каталога или сообщества. Программа не двигается.
     fun startTemplate(template: WorkoutTemplate, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
-        val (next, workout) = profile.startWorkout(template)
+        val pending = pendingWorkout
+        val base = if (pending != null && pending.week == ProgramProfile.FREE_WEEK)
+            profile.discardFreeWorkout(pending.day.number) else profile
+        val (next, workout) = base.startWorkout(template)
         onUpdateProfile(next)
         templateRows = template.exercises.associateBy { it.id }
         requestStart(workout, next)
@@ -292,7 +296,7 @@ object WorkoutSessionManager {
     /// Строки шаблона поверх расчёта: свой вес и повторы в каждом подходе, свой отдых.
     /// Пустой вес — из прошлого раза, а если упражнение делается впервые — ноль.
     private fun apply(row: TemplateExercise, state: ActiveExerciseState): ActiveExerciseState {
-        val fresh = state.sets.all { it.previous == null } && state.bestBefore == 0.0
+        val fresh = state.sets.all { it.previous == null }
         val sets = state.sets.mapIndexed { index, set ->
             val planned = row.sets.getOrNull(index)
             if (set.isDone || planned == null) set
@@ -314,7 +318,8 @@ object WorkoutSessionManager {
         val pendingTemplateRows = templateRows
         val restored = discardWorkout(profile, onUpdateProfile)
         templateRows = pendingTemplateRows
-        startWorkout(next, restored)
+        val day = restored.dayPlan(next.week, next.day.number) ?: next.day
+        startWorkout(next.copy(day = day), restored)
     }
 
     fun startWorkout(workout: ScheduledWorkout, profile: ProgramProfile, now: Long = System.currentTimeMillis()) {
@@ -364,11 +369,12 @@ object WorkoutSessionManager {
     ): ActiveExerciseState {
         // История — один проход на упражнение: раньше её пересобирали по всему
         // плану для каждого подхода и ещё раз для веса.
-        val history = profile.history(presc.name)
-            .filterNot { it.week == workout.week && it.day == workout.day.number }
-        val last = history.lastOrNull { it.entries.isNotEmpty() }?.entries.orEmpty()
-        val best = history.maxOfOrNull { it.best } ?: 0.0
-        val bestEst = history.flatMap { it.entries }
+        val history = profile.fullHistory(presc.name)
+            .filterNot { it.archiveKey == null && it.week == workout.week && it.day == workout.day.number }
+        val last = history.lastOrNull { it.archiveKey == null && it.entries.isNotEmpty() }?.entries.orEmpty()
+        val valid = history.flatMap { it.entries }.filter { it.reps > 0 }
+        val best = valid.maxOfOrNull { it.weight } ?: 0.0
+        val bestEst = valid
             .maxOfOrNull { PersonalRecords.estimate(it.weight, it.reps) } ?: 0.0
         val planned = weight ?: plannedWeight(presc, profile, workout, last)
         val reps = repsOverride ?: presc.plannedReps ?: 10
@@ -499,7 +505,8 @@ object WorkoutSessionManager {
         val updated = profile.setWeightStep(step, target.prescription.name)
         onUpdateProfile(updated)
 
-        val fresh = updated.exercises(workout)
+        val freshDay = updated.dayPlan(workout.week, workout.day.number) ?: workout.day
+        val fresh = updated.exercises(freshDay, workout.benchSession, workout.week)
         affected.forEachIndexed { offset, idx ->
             val ex = exercises[idx]
             val presc = fresh.firstOrNull { it.key == ex.key } ?: ex.prescription
@@ -740,6 +747,7 @@ object WorkoutSessionManager {
     /// Вес из поля ввода. Отмеченный подход переписываем сразу,
     /// иначе до «Завершить» в истории висел бы старый вес.
     fun setWeight(value: Double, exIdx: Int, sIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (!value.isFinite()) return
         val set = updateSet(exIdx, sIdx) { it.copy(weight = value.coerceIn(0.0, 1000.0)) } ?: return
         rerecordIfDone(exIdx, sIdx, set, profile, onUpdateProfile)
         save()
@@ -797,6 +805,7 @@ object WorkoutSessionManager {
             day = workout.day.number, isPeaking = profile.isPeaking, order = members, includedWeeks = weeks
         ))
         for (week in weeks) next = persistSupersetOrder(next, week, workout.day.number)
+        rememberEdits(profile.planEdits, next.planEdits)
         update(next)
         SocialService.scheduleSync(next)
         save()
@@ -846,9 +855,21 @@ object WorkoutSessionManager {
             exercises.addAll(index, states)
             for (week in weeks) next = persistSupersetOrder(next, week, workout.day.number)
         }
+        rememberEdits(profile.planEdits, next.planEdits)
         update(next)
         SocialService.scheduleSync(next)
         save()
+    }
+
+    // Отмена откатывает и замены, и суперсеты. Сохраняем исходную версию лишь один раз.
+    private fun rememberEdits(before: List<PlanEdit>, after: List<PlanEdit>) {
+        val oldIDs = before.map { it.id }.toSet()
+        val current = after.toSet()
+        val tracked = (swapUndo.added + swapUndo.originals.map { it.id }).toSet()
+        swapUndo = SwapUndo(
+            added = swapUndo.added + after.map { it.id }.filter { it !in oldIDs && it !in tracked },
+            originals = swapUndo.originals + before.filter { it !in current && it.id !in tracked }
+        )
     }
 
     private fun persistSupersetOrder(profile: ProgramProfile, week: Int, day: Int): ProgramProfile =

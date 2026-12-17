@@ -150,7 +150,15 @@ class AppStore private constructor(val context: Context) {
 
     /// Профили неизменяемые: правка — это замена элемента списка новой копией.
     fun update(id: String, transform: (ProgramProfile) -> ProgramProfile) {
-        profiles = profiles.map { if (it.id == id) transform(it) else it }
+        profiles = profiles.map { current ->
+            if (current.id != id) return@map current
+            val updated = transform(current)
+            // Номера дней совпадают в разных циклах. Старая сессия не должна писать в новый журнал.
+            if (updated.cycleNumber != current.cycleNumber) {
+                com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(id)
+            }
+            updated
+        }
         persist()
     }
 

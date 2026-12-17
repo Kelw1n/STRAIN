@@ -133,6 +133,8 @@ object AppUpdater {
         try {
             val text = withContext(Dispatchers.IO) { fetchText(VERSION_URL) }
             val release = json.decodeFromString<Release>(text)
+            // Пока шёл запрос версии, пользователь уже мог начать загрузку APK.
+            if (download?.isActive == true) return state.release != null
             lastCheck = now
             val app = context.applicationContext
             val installed = installedVersionCode(app)
@@ -204,7 +206,9 @@ object AppUpdater {
                 withContext(Dispatchers.IO) {
                     fetchFile(APK_URL, file) { progress ->
                         scope.launch(Dispatchers.Main.immediate) {
-                            if (state is State.Downloading) state = State.Downloading(release, progress)
+                            if ((state as? State.Downloading)?.release == release) {
+                                state = State.Downloading(release, progress)
+                            }
                         }
                     }
                 }
@@ -249,11 +253,13 @@ object AppUpdater {
     }
 
     private fun install(context: Context, file: File, release: Release) {
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }.onFailure {
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }.onFailure {
             state = State.Failed(release, "Не удалось открыть установщик Android.")
         }
     }
