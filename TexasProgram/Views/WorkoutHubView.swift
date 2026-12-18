@@ -7,14 +7,18 @@ struct WorkoutHubView: View {
     @Bindable var profile: ProgramProfile
     let onStartWorkout: (ScheduledWorkout) -> Void
     var onOpenBench: ((Int) -> Void)?
+    var onOpenNutrition: (() -> Void)? = nil
 
     @AppStorage("workout_hub_cards_v2") private var storedCards = ""
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
+    @AppStorage("workout_hub_bodymap_seeded") private var bodyMapSeeded = false
     @Namespace private var hubZoom
     @State private var path = NavigationPath()
     @State private var editing = false
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
+    @State private var showingBodyRecovery = false
+    @State private var recoveryRefreshTick = 0
     @State private var showingProgramCatalog = false
     @State private var showingToday = false
     @State private var showingTemplates = false
@@ -44,7 +48,7 @@ struct WorkoutHubView: View {
         var pendingBento: [WorkoutHubCard] = []
         var bentoIndex = 0
         for card in cards {
-            if card == .todayPlan || card == .streak {
+            if card == .todayPlan || card == .bodyMap || card == .streak {
                 if !pendingBento.isEmpty {
                     result.append(.bento(bentoIndex, pendingBento))
                     bentoIndex += 1
@@ -67,7 +71,7 @@ struct WorkoutHubView: View {
             .compactMap { WorkoutHubCard(rawValue: String($0)) }
             .filter { seen.insert($0).inserted }
         if storedCards.isEmpty {
-            return [.todayPlan, .streak, .goal, .program, .templates, .exercises]
+            return [.todayPlan, .bodyMap, .streak, .goal, .program, .templates, .exercises]
         }
         return seen.contains(.todayPlan) ? saved : [.todayPlan] + saved
     }
@@ -221,6 +225,22 @@ struct WorkoutHubView: View {
             .sheet(item: $recoveryWorkout) { target in
                 WorkoutRecoverySheet(profile: profile, workout: target)
             }
+            .sheet(isPresented: $showingBodyRecovery) {
+                BodyRecoverySheet(profile: profile) {
+                    recoveryRefreshTick += 1
+                }
+            }
+            .onAppear {
+                if !bodyMapSeeded {
+                    if !storedCards.isEmpty && !layout.contains(.bodyMap) {
+                        var next = layout
+                        let idx = next.firstIndex(of: .todayPlan).map { $0 + 1 } ?? 0
+                        next.insert(.bodyMap, at: idx)
+                        storedCards = next.map(\.rawValue).joined(separator: ",")
+                    }
+                    bodyMapSeeded = true
+                }
+            }
             .confirmationDialog(
                 L("Возвращение к тренировкам"),
                 isPresented: $showingResumeConfirm,
@@ -269,6 +289,9 @@ struct WorkoutHubView: View {
                 if card == .todayPlan {
                     heroPlanCard(schedule: schedule)
                         .allowsHitTesting(false)
+                } else if card == .bodyMap {
+                    BodyRecoveryPreviewCard(snapshot: MuscleRecoveryEngine.snapshot(for: profile), onOpen: {})
+                        .allowsHitTesting(false)
                 } else {
                     WorkoutHubWidget(
                         card: card, profile: profile, schedule: schedule,
@@ -290,11 +313,23 @@ struct WorkoutHubView: View {
 
     @ViewBuilder
     private func hubContentList(cards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
+        let _ = recoveryRefreshTick
+        let recoverySnapshot = MuscleRecoveryEngine.snapshot(for: profile)
         let blocks = hubBlocks(from: cards)
+
+        HomeTelemetryStrip(
+            profile: profile,
+            snapshot: recoverySnapshot,
+            onTapPlan: { showingGoalSheet = true },
+            onTapVolume: { showingStreak = true },
+            onTapProtein: onOpenNutrition,
+            onTapBody: { showingBodyRecovery = true }
+        )
+
         ForEach(blocks) { block in
             switch block {
             case .full(let card):
-                fullHubBlock(card: card, schedule: schedule)
+                fullHubBlock(card: card, schedule: schedule, recoverySnapshot: recoverySnapshot)
             case .bento(_, let bentoCards):
                 bentoGrid(bentoCards, schedule: schedule)
             }
@@ -302,10 +337,23 @@ struct WorkoutHubView: View {
     }
 
     @ViewBuilder
-    private func fullHubBlock(card: WorkoutHubCard, schedule: WorkoutSchedule) -> some View {
+    private func fullHubBlock(card: WorkoutHubCard, schedule: WorkoutSchedule, recoverySnapshot: BodyRecoverySnapshot) -> some View {
         if card == .todayPlan {
             heroPlanCard(schedule: schedule)
                 .zoomSource(card, in: hubZoom, cornerRadius: 22)
+        } else if card == .bodyMap {
+            BodyRecoveryPreviewCard(
+                snapshot: recoverySnapshot,
+                onOpen: { showingBodyRecovery = true },
+                onMoodChanged: { recoveryRefreshTick += 1 }
+            )
+            .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onDrag {
+                draggingCard = card
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                return NSItemProvider(object: card.rawValue as NSString)
+            }
+            .onDrop(of: [.text], delegate: HubCardDropDelegate(item: card, dragging: $draggingCard, move: moveCard))
         } else {
             Button {
                 draggingCard = nil
@@ -364,6 +412,7 @@ struct WorkoutHubView: View {
     private func open(_ card: WorkoutHubCard) {
         switch card {
         case .todayPlan: showingToday = true
+        case .bodyMap: showingBodyRecovery = true
         case .streak: showingStreak = true
         case .goal: showingGoalSheet = true
         case .program: showingProgramCatalog = true
@@ -632,13 +681,14 @@ struct WorkoutHubView: View {
 }
 
 private enum WorkoutHubCard: String, CaseIterable, Identifiable {
-    case todayPlan, streak, goal, program, templates, exercises
+    case todayPlan, bodyMap, streak, goal, program, templates, exercises
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .todayPlan: return "План на сегодня"
+        case .bodyMap: return "Карта тела"
         case .streak: return "Серия активностей"
         case .goal: return "Цель"
         case .program: return "Программы"
@@ -650,6 +700,7 @@ private enum WorkoutHubCard: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .todayPlan: return "list.bullet"
+        case .bodyMap: return "figure.stand"
         case .streak: return "flame.fill"
         case .goal: return "target"
         case .program: return "calendar"
@@ -693,7 +744,7 @@ private struct WorkoutHubWidget: View {
             }
 
             switch card {
-            case .todayPlan:
+            case .todayPlan, .bodyMap:
                 EmptyView()
             case .streak:
                 streakContent
@@ -909,6 +960,7 @@ private struct SolidFlameShape: Shape {
 
 private struct WorkoutStreakHeroCard: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let profile: ProgramProfile
 
     var body: some View {
@@ -945,7 +997,7 @@ private struct WorkoutStreakHeroCard: View {
                             .monospacedDigit()
                             .foregroundStyle(weeks > 0 ? Color.white : Color.ink.opacity(0.35))
                             .contentTransition(.numericText())
-                            .animation(Motion.snappy, value: weeks)
+                            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: weeks)
                             .offset(y: 7)
                     }
                     Text(L(RuPlural.word(weeks, "неделя", "недели", "недель")))
@@ -988,6 +1040,7 @@ private struct WorkoutStreakHeroCard: View {
 
 private struct WorkoutHubBentoTile: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let card: WorkoutHubCard
     let profile: ProgramProfile
     let schedule: WorkoutSchedule
@@ -1040,7 +1093,7 @@ private struct WorkoutHubBentoTile: View {
             tileBadge("list.bullet.rectangle")
         case .exercises:
             tileBadge("dumbbell")
-        case .todayPlan, .streak:
+        case .todayPlan, .bodyMap, .streak:
             EmptyView()
         }
     }
@@ -1072,7 +1125,7 @@ private struct WorkoutHubBentoTile: View {
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .animation(Motion.snappy, value: goal.done)
+                    .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: goal.done)
             }
         case .program:
             VStack(alignment: .leading, spacing: 2) {
@@ -1093,7 +1146,7 @@ private struct WorkoutHubBentoTile: View {
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .animation(Motion.snappy, value: templates.count)
+                    .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: templates.count)
                     .lineLimit(1)
                 Text(templates.max(by: { $0.createdAt < $1.createdAt })?.name ?? L("Свои и каталог"))
                     .font(.system(size: 12.5))
@@ -1108,14 +1161,14 @@ private struct WorkoutHubBentoTile: View {
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .animation(Motion.snappy, value: count)
+                    .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: count)
                     .lineLimit(1)
                 Text(L("Техника и мышцы"))
                     .font(.system(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
-        case .todayPlan, .streak:
+        case .todayPlan, .bodyMap, .streak:
             EmptyView()
         }
     }

@@ -333,7 +333,7 @@ struct CoachView: View {
         Coach.apply(message.actions[index], to: profile)
         SocialService.shared.scheduleSync(from: profile)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation(Motion.snappy) { messages[position].applied.append(index) }
+        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { messages[position].applied.append(index) }
         CoachHistory.write(messages, for: profile.profileID)
     }
 }
@@ -359,7 +359,7 @@ private struct CoachComposer: View {
                     HStack(spacing: 8) {
                         ForEach(Coach.quickQuestions, id: \.self) { question in
                             Button { onAsk(L(question)) } label: {
-                                Text(question)
+                                Text(L(question))
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(.ink)
                                     .padding(.horizontal, 12)
@@ -399,7 +399,7 @@ private struct CoachComposer: View {
                         .frame(width: 44, height: 44)
                         .background(canSend ? Color.ink : Color.tone(0.13), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .disabled(!canSend)
                 .accessibilityLabel(L("Отправить"))
             }

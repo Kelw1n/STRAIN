@@ -819,6 +819,7 @@ struct SignUpView: View {
                 }
                 .buttonStyle(.pressable)
                 .disabled(busy || !SocialFormat.isValidUsername(normalized))
+                .opacity(busy ? 0.6 : 1)
 
                 if let error {
                     Text(error)
@@ -843,6 +844,7 @@ struct SignUpView: View {
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Theme.accent)
                             .disabled(busy || code.isEmpty)
+                            .opacity(busy || code.isEmpty ? 0.4 : 1)
                     }
                     .padding(.top, 10)
                 } label: {

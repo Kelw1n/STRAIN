@@ -3,6 +3,8 @@ import SwiftUI
 /// Карточка активного отдыха в стиле REBRN с контекстом упражнения, весом, подходами и кнопками управления.
 struct RebrnRestTimerCard: View {
     @Environment(RestTimer.self) private var timer
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if timer.isRunning {
@@ -17,7 +19,7 @@ struct RebrnRestTimerCard: View {
                                     .trim(from: 0, to: CGFloat(timer.progress))
                                     .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                                     .rotationEffect(.degrees(-90))
-                                    .animation(.linear(duration: 0.2), value: timer.progress)
+                                    .animation(Motion.maybe(.linear(duration: 0.2), reduce: reduceMotion), value: timer.progress)
                             }
                             .frame(width: 14, height: 14)
 
@@ -33,7 +35,7 @@ struct RebrnRestTimerCard: View {
                         .foregroundStyle(.ink.opacity(0.85))
                         .monospacedDigit()
                         .contentTransition(.numericText(countsDown: false))
-                        .animation(.snappy(duration: 0.25), value: timer.elapsedText)
+                        .animation(Motion.maybe(.snappy(duration: 0.25), reduce: reduceMotion), value: timer.elapsedText)
                 }
 
                 // Средняя строка: иконка упражнения + название + точки подходов и вес
@@ -76,7 +78,8 @@ struct RebrnRestTimerCard: View {
                 // Нижняя строка: кнопки «−», большой таймер, «+», и оранжевая кнопка «Пропустить»
                 HStack(spacing: 12) {
                     Button {
-                        withAnimation(Motion.snappy) { timer.add(-30) }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { timer.add(-30) }
                     } label: {
                         Image(systemName: "minus")
                             .font(.system(size: 16, weight: .bold))
@@ -85,6 +88,7 @@ struct RebrnRestTimerCard: View {
                             .background(Color.tone(0.18), in: Circle())
                     }
                     .buttonStyle(.pressable)
+                    .accessibilityLabel(L("Минус 30 секунд"))
 
                     Spacer()
 
@@ -92,14 +96,17 @@ struct RebrnRestTimerCard: View {
                         .font(.system(size: 30, weight: .black, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         // Цифры перекатываются, а не прыгают.
                         .contentTransition(.numericText(countsDown: true))
-                        .animation(.snappy(duration: 0.3), value: timer.remainingText)
+                        .animation(Motion.maybe(.snappy(duration: 0.3), reduce: reduceMotion), value: timer.remainingText)
 
                     Spacer()
 
                     Button {
-                        withAnimation(Motion.snappy) { timer.add(30) }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { timer.add(30) }
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .bold))
@@ -108,6 +115,7 @@ struct RebrnRestTimerCard: View {
                             .background(Color.tone(0.18), in: Circle())
                     }
                     .buttonStyle(.pressable)
+                    .accessibilityLabel(L("Плюс 30 секунд"))
 
                     Button {
                         timer.stop()
@@ -116,6 +124,8 @@ struct RebrnRestTimerCard: View {
                         Text(L("Пропустить"))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                             .padding(.horizontal, 22)
                             .padding(.vertical, 12)
                             .background(Theme.accent, in: Capsule())
@@ -128,20 +138,9 @@ struct RebrnRestTimerCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color.ink.opacity(0.28), location: 0.0),
-                                .init(color: Theme.accent.opacity(0.35), location: 0.5),
-                                .init(color: Color.ink.opacity(0.08), location: 1.0)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
+                    .strokeBorder(Color.ink.opacity(scheme == .dark ? 0.14 : 0.08), lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.6), radius: 20, y: 10)
+            .shadow(color: Color.black.opacity(scheme == .dark ? 0.55 : 0.14), radius: 20, y: 10)
             .padding(.horizontal, 16)
         }
     }

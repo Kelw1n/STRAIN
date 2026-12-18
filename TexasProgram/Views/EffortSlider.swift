@@ -38,6 +38,7 @@ enum EffortScale {
 struct EffortSlider: View {
     @Binding var score: Int?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let barHeight: CGFloat = 30
     private let gap: CGFloat = 8
@@ -85,14 +86,12 @@ struct EffortSlider: View {
                     .frame(height: 36)
             }
             Spacer()
-            Text(score.flatMap { EffortScale.titles[$0] } ?? L("Можно пропустить"))
+            Text(score.flatMap { EffortScale.titles[$0].map(L) } ?? L("Можно пропустить"))
                 .font(.system(size: 14, weight: score == nil ? .medium : .semibold))
                 .foregroundStyle(score.map { EffortScale.color($0) } ?? Color.ink.opacity(0.4))
                 .contentTransition(.opacity)
-                .id(score ?? 0)
-                .transition(.opacity)
         }
-        .animation(.snappy(duration: 0.22), value: score)
+        .animation(Motion.maybe(.snappy(duration: 0.22), reduce: reduceMotion), value: score)
     }
 
     private var bar: some View {
@@ -123,7 +122,7 @@ struct EffortSlider: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in set(scoreAt(value.location.x, width: width)) }
             )
-            .animation(.snappy(duration: 0.25), value: score)
+            .animation(Motion.maybe(.snappy(duration: 0.25), reduce: reduceMotion), value: score)
         }
         .frame(height: barHeight)
     }
@@ -137,14 +136,14 @@ struct EffortSlider: View {
             Spacer()
             zoneLabel("ОЧЕНЬ ТЯЖЕЛО", color: EffortScale.hard, on: active == 2)
         }
-        .animation(.easeOut(duration: 0.2), value: active)
+        .animation(Motion.maybe(.easeOut(duration: 0.2), reduce: reduceMotion), value: active)
     }
 
     /// На светлом фоне бледные зелёный и жёлтый не читаются: там подпись
     /// темнее и не так прозрачна.
     private func zoneLabel(_ text: String, color: Color, on: Bool) -> some View {
         let light = scheme == .light
-        return Text(text)
+        return Text(L(text))
             .font(.system(size: 10, weight: .heavy))
             .tracking(0.4)
             .foregroundStyle(light ? Self.darker(color) : color)

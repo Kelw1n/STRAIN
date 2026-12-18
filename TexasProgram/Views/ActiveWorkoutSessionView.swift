@@ -335,7 +335,7 @@ struct ActiveWorkoutSessionView: View {
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.ink)
                         .frame(width: 36, height: 36)
                         .background(Color.ink.opacity(0.12), in: Circle())
                 }
@@ -363,7 +363,7 @@ struct ActiveWorkoutSessionView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.ink)
                         .frame(width: 36, height: 36)
                         .background(Color.ink.opacity(0.12), in: Circle())
                 }
@@ -394,7 +394,7 @@ struct ActiveWorkoutSessionView: View {
                         adjustFocusedWeight(target, delta: -step)
                     }
                     .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.ink)
 
                     Button("+\(WeightFormat.plain(step))") {
                         adjustFocusedWeight(target, delta: step)
@@ -419,7 +419,7 @@ struct ActiveWorkoutSessionView: View {
                         adjustFocusedReps(target, delta: -1)
                     }
                     .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.ink)
 
                     Button("+1") {
                         adjustFocusedReps(target, delta: 1)
@@ -460,7 +460,7 @@ struct ActiveWorkoutSessionView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(L("Новый рекорд"))
                         .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.ink)
                     let details = record.reps > 0
                         ? "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight)) × \(record.reps)"
                         : "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight))"
@@ -514,7 +514,7 @@ struct ActiveWorkoutSessionView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("@\(cheer.sender.username)")
                         .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.ink)
                     Text(L(preset.title))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.ink.opacity(0.7))
@@ -565,7 +565,7 @@ struct ActiveWorkoutSessionView: View {
 
                 Text(sessionManager.totalCompletedSets == 0 ? L("Ни одного подхода не отмечено") : L("Отменить тренировку?"))
                     .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.ink)
                     .multilineTextAlignment(.center)
 
                 Text(L("Тренировка удалится вместе с введёнными значениями и счётчиком времени."))
@@ -588,8 +588,11 @@ struct ActiveWorkoutSessionView: View {
                     Text(L("Вернуться к тренировке"))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.85))
+                        .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.pressable)
             }
             .padding(24)
             .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -611,7 +614,7 @@ struct ActiveWorkoutSessionView: View {
                     .padding(12)
                     .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .scrollContentBackground(.hidden)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.ink)
 
                 Spacer()
             }
@@ -765,6 +768,7 @@ private struct ExerciseSessionCard: View {
     @Binding var isCollapsed: Bool
 
     @Environment(WorkoutNumberNavigation.self) private var numberNavigation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var holding = false
     /// Только что добавленный подход: его номер пару секунд пульсирует, а под
     /// кнопкой — подсказка, как убрать лишний (первые три раза).
@@ -877,7 +881,7 @@ private struct ExerciseSessionCard: View {
                 exerciseName: exercise.prescription.name
             ) { newWeight in
                 let targetIdx = exercise.sets.firstIndex(where: { !$0.isDone }) ?? max(0, exercise.sets.count - 1)
-                withAnimation(Motion.snappy) {
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
                     manager.setWeight(newWeight, exIdx: index, sIdx: targetIdx, profile: profile)
                 }
             }
@@ -894,21 +898,21 @@ private struct ExerciseSessionCard: View {
                    exercise.sets.contains(where: { $0.id == uuid }) {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
-                withAnimation(Motion.card) { isCollapsed = true }
+                withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = true }
             } else {
-                withAnimation(Motion.card) { isCollapsed = false }
+                withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = false }
             }
         }
         .onChange(of: recordCount) { oldCount, newCount in
             guard newCount > oldCount else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            withAnimation(Motion.snappy) { prFlash = true }
+            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { prFlash = true }
         }
         .task(id: prFlash) {
             guard prFlash else { return }
             try? await Task.sleep(for: .milliseconds(1100))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.45)) { prFlash = false }
+            withAnimation(Motion.maybe(.easeOut(duration: 0.45), reduce: reduceMotion)) { prFlash = false }
         }
         .onChange(of: holding) { _, isHolding in
             // Жест отменила система (звонок, уведомление) — onEnded не придёт.
@@ -943,7 +947,7 @@ private struct ExerciseSessionCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            withAnimation(Motion.card) { isCollapsed = false }
+            withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = false }
         }
         .reorderHold(fallback: reorderGesture) {
             if !reorder.isActive { reorder.begin(id: exercise.id, index: index) }
@@ -953,7 +957,7 @@ private struct ExerciseSessionCard: View {
             reorder.end()
         }
         .accessibilityAction(named: L("Развернуть")) {
-            withAnimation(Motion.card) { isCollapsed = false }
+            withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = false }
         }
         .accessibilityHint(L("Нажмите, чтобы развернуть упражнение, или удерживайте, чтобы переставить"))
     }
@@ -973,7 +977,7 @@ private struct ExerciseSessionCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise.prescription.name)
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.ink)
                         .lineLimit(compact ? 1 : 2)
                         .minimumScaleFactor(0.85)
                     if exercise.prescription.supersetID != nil && !compact {
@@ -1028,10 +1032,10 @@ private struct ExerciseSessionCard: View {
             .accessibilityHint(L("Удерживайте, чтобы переставить"))
             .accessibilityActions {
                 if index > 0 {
-                    Button(L("Переместить выше")) { withAnimation(Motion.reorder) { manager.moveExercise(from: index, to: index - 1) } }
+                    Button(L("Переместить выше")) { withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.moveExercise(from: index, to: index - 1) } }
                 }
                 if index < count - 1 {
-                    Button(L("Переместить ниже")) { withAnimation(Motion.reorder) { manager.moveExercise(from: index, to: index + 1) } }
+                    Button(L("Переместить ниже")) { withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.moveExercise(from: index, to: index + 1) } }
                 }
             }
 
@@ -1039,7 +1043,7 @@ private struct ExerciseSessionCard: View {
                 HStack(spacing: 4) {
                     if allSetsDone {
                         Button {
-                            withAnimation(Motion.card) { isCollapsed = true }
+                            withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = true }
                         } label: {
                             Image(systemName: "chevron.up")
                                 .font(.system(size: 13, weight: .bold))
@@ -1108,7 +1112,7 @@ private struct ExerciseSessionCard: View {
             if manager.activeWorkout?.week != ProgramProfile.freeWeek && !workoutIsCompleted {
                 if exercise.prescription.supersetID != nil || exercise.prescription.splitNames.count >= 2 {
                     Button {
-                        withAnimation(Motion.reorder) { manager.splitSuperset(at: index, profile: profile) }
+                        withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.splitSuperset(at: index, profile: profile) }
                     } label: {
                         Label(L("Разделить суперсет"), systemImage: "link.badge.plus")
                     }
@@ -1123,7 +1127,7 @@ private struct ExerciseSessionCard: View {
                 }
             }
             Button {
-                withAnimation(Motion.reorder) { manager.addSet(to: index, profile: profile) }
+                withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.addSet(to: index, profile: profile) }
             } label: {
                 Label(L("Добавить подход"), systemImage: "plus")
             }
@@ -1157,7 +1161,7 @@ private struct ExerciseSessionCard: View {
                 Picker(L("Шаг прибавки"), selection: Binding(
                     get: { profile.weightStep(for: exercise.prescription.name) },
                     set: { step in
-                        withAnimation(Motion.snappy) { manager.changeWeightStep(step, for: index, profile: profile) }
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { manager.changeWeightStep(step, for: index, profile: profile) }
                     }
                 )) {
                     ForEach(ProgramProfile.weightStepOptions, id: \.self) { option in
@@ -1169,14 +1173,14 @@ private struct ExerciseSessionCard: View {
             }
             if index > 0 {
                 Button {
-                    withAnimation(Motion.reorder) { manager.moveExercise(from: index, to: index - 1) }
+                    withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.moveExercise(from: index, to: index - 1) }
                 } label: {
                     Label(L("Переместить выше"), systemImage: "arrow.up")
                 }
             }
             if index < count - 1 {
                 Button {
-                    withAnimation(Motion.reorder) { manager.moveExercise(from: index, to: index + 1) }
+                    withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.moveExercise(from: index, to: index + 1) }
                 } label: {
                     Label(L("Переместить ниже"), systemImage: "arrow.down")
                 }
@@ -1220,9 +1224,9 @@ private struct ExerciseSessionCard: View {
             }
 
             Button {
-                withAnimation(Motion.reorder) { manager.addSet(to: index, profile: profile) }
+                withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.addSet(to: index, profile: profile) }
                 let added = manager.exercises.indices.contains(index) ? manager.exercises[index].sets.last?.id : nil
-                withAnimation(Motion.snappy) {
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
                     justAdded = added
                     if deleteHintsShown < 3 {
                         showsDeleteHint = true
@@ -1258,7 +1262,7 @@ private struct ExerciseSessionCard: View {
             guard justAdded != nil else { return }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(Motion.snappy) {
+            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
                 justAdded = nil
                 showsDeleteHint = false
             }
@@ -1298,6 +1302,7 @@ private struct SetRowView: View {
     @State private var prBurst: CGFloat = 0
     @State private var showPRBurst = false
     @State private var burstTask: Task<Void, Never>?
+    @State private var deleteTask: Task<Void, Never>?
 
     private var threshold: CGFloat { max(90, rowWidth * 0.38) }
 
@@ -1360,6 +1365,8 @@ private struct SetRowView: View {
             .onDisappear {
                 burstTask?.cancel()
                 burstTask = nil
+                deleteTask?.cancel()
+                deleteTask = nil
             }
             .accessibilityAction(named: "Удалить подход") {
                 if canDelete { delete() }
@@ -1385,7 +1392,7 @@ private struct SetRowView: View {
     private var previousButton: some View {
         // «БЫЛО»: нажал — подставилось то, что было в прошлый раз.
         Button {
-            withAnimation(Motion.snappy) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
+            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
         } label: {
             Text(set.previousText)
                 .font(.system(size: 12, weight: .medium, design: Theme.fontDesign))
@@ -1449,7 +1456,7 @@ private struct SetRowView: View {
         }
         .frame(width: revealed)
         .opacity(revealed > 0 ? 1 : 0)
-        .animation(Motion.bouncy, value: armed)
+        .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: armed)
         .accessibilityHidden(true)
     }
 
@@ -1475,21 +1482,32 @@ private struct SetRowView: View {
         if armed {
             delete()
         } else {
-            withAnimation(Motion.bouncy) { swipe = 0 }
+            withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) { swipe = 0 }
         }
     }
 
     private func delete() {
-        withAnimation(.easeIn(duration: 0.17)) { swipe = -max(rowWidth, 400) }
         let id = set.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
+        deleteTask?.cancel()
+        if reduceMotion {
+            guard manager.exercises.indices.contains(exerciseIndex),
+                  let at = manager.exercises[exerciseIndex].sets.firstIndex(where: { $0.id == id }) else { return }
+            manager.deleteSet(exIdx: exerciseIndex, sIdx: at, profile: profile)
+            armed = false
+            swipe = 0
+            return
+        }
+        withAnimation(.easeIn(duration: 0.17)) { swipe = -max(rowWidth, 400) }
+        deleteTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(170))
+            guard !Task.isCancelled else { return }
             // По идентификатору: пока строка уезжала, номера могли сдвинуться.
             guard manager.exercises.indices.contains(exerciseIndex),
                   let at = manager.exercises[exerciseIndex].sets.firstIndex(where: { $0.id == id }) else { return }
-            withAnimation(Motion.reorder) { manager.deleteSet(exIdx: exerciseIndex, sIdx: at, profile: profile) }
+            withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.deleteSet(exIdx: exerciseIndex, sIdx: at, profile: profile) }
             // Если подход почему-то остался — строка возвращается на место.
             armed = false
-            withAnimation(Motion.bouncy) { swipe = 0 }
+            withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) { swipe = 0 }
         }
     }
 
@@ -1499,14 +1517,14 @@ private struct SetRowView: View {
         Menu {
             if set.previous != nil {
                 Button {
-                    withAnimation(Motion.snappy) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
+                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
                 } label: {
                     Label(L("Как в прошлый раз"), systemImage: "arrow.uturn.backward")
                 }
             }
             if canDelete {
                 Button(role: .destructive) {
-                    withAnimation(Motion.reorder) { manager.deleteSet(exIdx: exerciseIndex, sIdx: position, profile: profile) }
+                    withAnimation(Motion.maybe(Motion.reorder, reduce: reduceMotion)) { manager.deleteSet(exIdx: exerciseIndex, sIdx: position, profile: profile) }
                 } label: {
                     Label(L("Удалить подход"), systemImage: "trash")
                 }
@@ -1537,7 +1555,7 @@ private struct SetRowView: View {
                     if set.isRecord {
                         Image(systemName: "trophy.fill")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.accent)
                             .padding(3)
                             .background(Color.canvas, in: Circle())
                             .offset(x: 5, y: -5)
@@ -1554,9 +1572,9 @@ private struct SetRowView: View {
                 }
                 .contentShape(Rectangle())
         }
-        .animation(Motion.bouncy, value: set.isRecord)
-        .animation(Motion.snappy, value: isCurrent)
-        .animation(Motion.snappy, value: highlighted)
+        .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: set.isRecord)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: isCurrent)
+        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: highlighted)
         .accessibilityLabel(L("Подход \(position + 1)"))
     }
 
@@ -1586,7 +1604,7 @@ private struct SetRowView: View {
                     .scaleEffect(set.isDone ? 1 : 0.4)
                     .opacity(set.isDone ? 1 : 0)
             }
-            .animation(Motion.bouncy, value: set.isDone)
+            .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: set.isDone)
             .frame(width: 30, height: 30)
             .frame(width: 40, height: 44)
             .contentShape(Rectangle())
@@ -1644,7 +1662,7 @@ struct MinimizedWorkoutBar: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(workout.weekdayName.localizedCapitalized + " · " + workout.day.title)
                             .font(.system(size: 13, weight: .semibold, design: Theme.fontDesign))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.ink)
                             .lineLimit(2)
 
                         Text(L("\(sessionManager.totalCompletedSets) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))

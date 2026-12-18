@@ -247,7 +247,7 @@ struct AvatarView: View {
                     LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
                     Text(String(username.prefix(1)).uppercased())
                         .font(.system(size: size * 0.42, weight: .heavy, design: Theme.fontDesign))
-                        .foregroundStyle(.ink)
+                        .foregroundStyle(.white)
                 }
             }
         }
