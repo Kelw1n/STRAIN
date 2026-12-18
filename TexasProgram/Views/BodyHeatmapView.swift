@@ -718,7 +718,7 @@ struct BodyRecoverySheet: View {
 
     var body: some View {
         let snap = snapshot
-        NavigationStack {
+        ScreenNavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     readinessHero(snap)
@@ -735,9 +735,10 @@ struct BodyRecoverySheet: View {
             .navigationTitle(L("Карта тела"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .fontWeight(.semibold)
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(Theme.accent)
                 }
             }
             .tint(Theme.accent)

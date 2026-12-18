@@ -321,7 +321,7 @@ enum BackupService {
             weightSteps: profile.weightSteps,
             defaultWeightStep: profile.defaultWeightStep,
             stallDismissed: profile.stallDismissed,
-            nutrition: try NutritionStore.readDiary(profile.profileID),
+            nutrition: try? NutritionStore.readDiary(profile.profileID),
             challengeAwards: profile.challengeAwards.isEmpty ? nil : profile.challengeAwards,
             customExercises: profile.customExercises.isEmpty ? nil : profile.customExercises,
             workoutTemplates: profile.workoutTemplates.isEmpty ? nil : profile.workoutTemplates,

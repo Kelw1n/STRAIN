@@ -316,7 +316,12 @@ enum MuscleRecoveryEngine {
         for record in sortedDays {
             let hoursAgo = max(0.5, now.timeIntervalSince(record.date) / 3600.0)
             let effortMultiplier = effortFactor(record.effort)
-            let dayExercises = setsByDayAndName[record.key] ?? [:]
+            var dayExercises = setsByDayAndName[record.key] ?? [:]
+            if dayExercises.isEmpty, let day = profile.dayPlan(week: record.week, day: record.day) {
+                for ex in profile.exercises(day: day, benchSession: record.benchSession, week: record.week) {
+                    dayExercises[ex.name, default: 0] += max(ex.sets, 1)
+                }
+            }
 
             for (exerciseName, count) in dayExercises where count > 0 {
                 let mapped = regions(for: exerciseName, custom: custom)

@@ -67,6 +67,7 @@ struct ActivityProgressView: View {
                             onOpen: { showingBodyRecovery = true },
                             onMoodChanged: { recoveryRefreshTick += 1 }
                         )
+                        .zoomSource("bodyMap", in: progressZoom, cornerRadius: 20)
                         HStack(spacing: 12) {
                             bodyWeightSummaryCard
                             muscleGroupsRadarCard
@@ -154,7 +155,7 @@ struct ActivityProgressView: View {
             .zoomScreen(isPresented: $showingMuscleSheet, sourceID: "muscles", in: progressZoom) {
                 MuscleGroupsDetailSheet(profile: profile)
             }
-            .sheet(isPresented: $showingBodyRecovery) {
+            .zoomScreen(isPresented: $showingBodyRecovery, sourceID: "bodyMap", in: progressZoom) {
                 BodyRecoverySheet(profile: profile) {
                     recoveryRefreshTick += 1
                 }
@@ -819,19 +820,7 @@ struct MuscleGroupAnalytics {
         }
 
         // 1. Проверяем фактически выполненные подходы из setLog
-        var idToName: [String: String] = [:]
-        for week in profile.historyWeeks {
-            for day in week.days {
-                for ex in day.exercises {
-                    idToName[ex.id] = ex.name
-                }
-            }
-        }
-        for edit in profile.planEdits {
-            if let targetID = edit.targetID {
-                idToName[targetID] = edit.name
-            }
-        }
+        let idToName = PersonalRecords.names(for: profile)
 
         var loggedSetsCount = 0
         // Группа по названию — один раз на упражнение, а не на каждый подход:
@@ -1005,18 +994,7 @@ private enum WeeklyMuscleVolume {
             return ordered(counts)
         }
 
-        var idToName: [String: String] = [:]
-        for week in profile.historyWeeks {
-            for day in week.days {
-                for ex in day.exercises { idToName[ex.id] = ex.name }
-            }
-        }
-        for edit in profile.planEdits {
-            if let targetID = edit.targetID { idToName[targetID] = edit.name }
-        }
-        if let past = profile.pastExerciseNames {
-            for (k, v) in past { idToName[k] = v }
-        }
+        let idToName = PersonalRecords.names(for: profile)
 
         for (key, _) in profile.setLog {
             let parts = key.split(separator: "|")

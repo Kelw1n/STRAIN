@@ -88,21 +88,7 @@ object MuscleGroupAnalytics {
         }
 
         // 1. Проверяем фактически выполненные подходы из setLog
-        val idToName = mutableMapOf<String, String>()
-        for (week in profile.historyWeeks) {
-            for (day in week.days) {
-                for (ex in day.exercises) {
-                    ex.id?.let { idToName[it] = ex.name }
-                    idToName[ex.name] = ex.name
-                }
-            }
-        }
-        for (edit in profile.planEdits) {
-            if ((edit.kind == com.texasprogram.app.model.PlanEditKind.ADD || edit.kind == com.texasprogram.app.model.PlanEditKind.REPLACE) && edit.name.isNotBlank()) {
-                idToName[edit.id] = edit.name
-            }
-        }
-        profile.pastExerciseNames?.forEach { (k, v) -> idToName[k] = v }
+        val idToName = com.texasprogram.app.model.PersonalRecords.names(profile)
 
         var loggedSetsCount = 0
         for ((key, _) in profile.setLog) {
@@ -191,21 +177,7 @@ object WeeklyMuscleVolume {
         val counts = HashMap<String, Int>()
         if (recentKeys.isEmpty()) return ordered(counts)
 
-        val idToName = HashMap<String, String>()
-        for (week in profile.historyWeeks) {
-            for (day in week.days) {
-                for (ex in day.exercises) {
-                    ex.id?.let { idToName[it] = ex.name }
-                    idToName[ex.name] = ex.name
-                }
-            }
-        }
-        for (edit in profile.planEdits) {
-            if ((edit.kind == com.texasprogram.app.model.PlanEditKind.ADD || edit.kind == com.texasprogram.app.model.PlanEditKind.REPLACE) && edit.name.isNotBlank()) {
-                idToName[edit.id] = edit.name
-            }
-        }
-        profile.pastExerciseNames?.forEach { (k, v) -> idToName[k] = v }
+        val idToName = com.texasprogram.app.model.PersonalRecords.names(profile)
 
         for ((key, _) in profile.setLog) {
             val parts = key.split("|")

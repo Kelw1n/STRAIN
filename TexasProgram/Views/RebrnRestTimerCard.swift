@@ -78,7 +78,6 @@ struct RebrnRestTimerCard: View {
                 // Нижняя строка: кнопки «−», большой таймер, «+», и оранжевая кнопка «Пропустить»
                 HStack(spacing: 12) {
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { timer.add(-30) }
                     } label: {
                         Image(systemName: "minus")
@@ -105,7 +104,6 @@ struct RebrnRestTimerCard: View {
                     Spacer()
 
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { timer.add(30) }
                     } label: {
                         Image(systemName: "plus")

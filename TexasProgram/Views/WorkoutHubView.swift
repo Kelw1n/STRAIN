@@ -225,7 +225,7 @@ struct WorkoutHubView: View {
             .sheet(item: $recoveryWorkout) { target in
                 WorkoutRecoverySheet(profile: profile, workout: target)
             }
-            .sheet(isPresented: $showingBodyRecovery) {
+            .zoomScreen(isPresented: $showingBodyRecovery, sourceID: WorkoutHubCard.bodyMap, in: hubZoom) {
                 BodyRecoverySheet(profile: profile) {
                     recoveryRefreshTick += 1
                 }
@@ -347,6 +347,7 @@ struct WorkoutHubView: View {
                 onOpen: { showingBodyRecovery = true },
                 onMoodChanged: { recoveryRefreshTick += 1 }
             )
+            .zoomSource(card, in: hubZoom, cornerRadius: 20)
             .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
             .onDrag {
                 draggingCard = card

@@ -378,7 +378,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                 try {
                     val nutrition = NutritionStore.directory(context)
                     val bytes = BackupService.export(store.profiles, SocialService.token, store.active?.id) { id ->
-                        NutritionStore.readDiary(nutrition, id)
+                        NutritionStore.read(nutrition, id)
                     }.toByteArray()
                     requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
                     "Копия сохранена"
@@ -535,7 +535,8 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                     onOpenPlan = { showPlan = true },
                     onOpenToday = { showToday = true },
                     onUpdateProfile = { updated -> store.update(updated.id) { updated } },
-                    onOpenProfile = { showProfile = true }
+                    onOpenProfile = { showProfile = true },
+                    onOpenNutrition = { tab = MainTabItem.NUTRITION }
                 )
                 MainTabItem.PROGRESS -> ProgressScreen(
                     profile = profile,

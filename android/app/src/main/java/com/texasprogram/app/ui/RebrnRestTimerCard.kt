@@ -117,7 +117,7 @@ fun RebrnRestTimerCard(
                         .padding(horizontal = 22.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Пропустить", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Пропустить", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }

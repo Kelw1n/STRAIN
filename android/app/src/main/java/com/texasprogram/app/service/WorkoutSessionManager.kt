@@ -524,6 +524,10 @@ object WorkoutSessionManager {
                 rest = old.restSeconds
             )
             swapTarget = null
+            if (totalCompletedSets == 0) {
+                lastActivityMillis = 0L
+                cancelForgottenAlarm()
+            }
             save()
             return
         }
@@ -548,6 +552,10 @@ object WorkoutSessionManager {
         )
         exercises[exIdx] = exercises[exIdx].copy(prescription = exercises[exIdx].prescription.copy(supersetID = old.prescription.supersetID))
         swapTarget = null
+        if (totalCompletedSets == 0) {
+            lastActivityMillis = 0L
+            cancelForgottenAlarm()
+        }
         save()
     }
 
@@ -604,6 +612,8 @@ object WorkoutSessionManager {
         if (activeWorkout == null || owner == profile.id) return
         writeNow()
         restTimer?.takeIf { it.isRunning }?.stop()
+        lastActivityMillis = 0L
+        cancelForgottenAlarm()
         saveJob?.cancel()
         activeWorkout = null
         isPresented = false
@@ -820,6 +830,10 @@ object WorkoutSessionManager {
         if (removed.isDone) {
             val cleared = profile.clearSetEntry(workout.week, workout.day.number, ex.prescription, removed.index)
             onUpdateProfile(cleared.updateCompletedSets(workout.week, workout.day.number, ex.prescription, rest.count { it.isDone }))
+            if (totalCompletedSets == 0) {
+                lastActivityMillis = 0L
+                cancelForgottenAlarm()
+            }
         }
         save()
     }
@@ -1117,6 +1131,7 @@ object WorkoutSessionManager {
         } ?: return
         if (session.profileId != profile.id) return
         if (now - session.startMillis > 24 * 3600 * 1000L) {
+            cancelForgottenAlarm()
             clearSavedFor(profile.id)
             return
         }

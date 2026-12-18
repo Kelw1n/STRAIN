@@ -61,9 +61,15 @@ extension View {
         @ViewBuilder content: @escaping () -> Destination
     ) -> some View {
         fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) {
-            content()
-                .environment(\.isPushedScreen, false)
-                .zoomTransition(sourceID: sourceID, in: namespace)
+            if #available(iOS 18.0, *) {
+                content()
+                    .environment(\.isPushedScreen, false)
+                    .zoomTransition(sourceID: sourceID, in: namespace)
+            } else {
+                content()
+                    .environment(\.isPushedScreen, false)
+                    .edgeSwipeBack { isPresented.wrappedValue = false }
+            }
         }
     }
 }
