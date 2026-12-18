@@ -80,7 +80,8 @@ struct MainTabView: View {
                 onStartWorkout: { workout in
                     sessionManager.requestStart(workout: workout, profile: profile)
                 },
-                onOpenBench: benchHandler
+                onOpenBench: benchHandler,
+                onOpenNutrition: { select(.nutrition) }
             )
         case .progress:
             ActivityProgressView(

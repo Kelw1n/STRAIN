@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,13 +42,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.CompletionRecord
+import com.texasprogram.app.model.MuscleRecoveryEngine
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.ReadinessMood
 import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.model.TrainingRecap
 import com.texasprogram.app.model.formatWeight
@@ -78,6 +82,9 @@ fun ProgressScreen(
     val total = profile.totalDays
     val ratio = if (total > 0) done.toFloat() / total else 0f
     var showMuscleDialog by remember { mutableStateOf(false) }
+    var showBodyRecovery by remember { mutableStateOf(false) }
+    var recoveryRefreshTick by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
     var restoringHistory by remember { mutableStateOf(false) }
     var editingWorkoutDate by remember { mutableStateOf<CompletionRecord?>(null) }
     val undated = remember(profile) { profile.undatedWorkouts }
@@ -212,6 +219,22 @@ fun ProgressScreen(
             }
 
             ProgressTab.BODY -> {
+                item(key = "body-map") {
+                    val today = remember { LocalDate.now() }
+                    val snapshot = remember(profile, today, recoveryRefreshTick) {
+                        MuscleRecoveryEngine.snapshot(profile, today, ReadinessMood.today(context, today))
+                    }
+                    BodyRecoveryPreviewCard(
+                        snapshot = snapshot,
+                        modifier = Modifier.appearIn(0),
+                        onOpen = { showBodyRecovery = true },
+                        onMoodChanged = { mood ->
+                            ReadinessMood.saveToday(context, mood, today)
+                            recoveryRefreshTick++
+                        }
+                    )
+                }
+
                 item(key = "bodyweight") {
                     BodyWeightCard(profile, Modifier.appearIn(0), onOpen = onOpenBodyWeight)
                 }
@@ -320,11 +343,17 @@ fun ProgressScreen(
     if (showMuscleDialog) {
         MuscleGroupsDetailDialog(profile) { showMuscleDialog = false }
     }
+    if (showBodyRecovery) {
+        BodyRecoverySheet(
+            profile = profile,
+            onChanged = { recoveryRefreshTick++ },
+            onDismiss = { showBodyRecovery = false }
+        )
+    }
 }
 
 @Composable
 private fun HeatCell(isDone: Boolean, delayMs: Int, modifier: Modifier = Modifier) {
-    val scale by animateFloatAsState(if (isDone) 1f else 1f, Motion.bouncy(), label = "cell")
     Box(
         modifier
             .height(20.dp)

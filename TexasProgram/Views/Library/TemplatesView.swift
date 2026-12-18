@@ -17,6 +17,7 @@ struct TemplatesView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: Tab = .mine
     @State private var query = ""
     @State private var editing: EditorTarget?
@@ -119,7 +120,7 @@ struct TemplatesView: View {
 
         .confirmationDialog(L("Удалить «\(deleting?.name ?? "")»?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button(L("Удалить"), role: .destructive) {
-                if let deleting { withAnimation(Motion.snappy) { profile.deleteTemplate(deleting.id) } }
+                if let deleting { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { profile.deleteTemplate(deleting.id) } }
                 deleting = nil
             }
         } message: {
@@ -141,16 +142,16 @@ struct TemplatesView: View {
             ForEach(Tab.allCases) { item in
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(Motion.snappy) { tab = item }
+                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { tab = item }
                 } label: {
-                    Text(item.rawValue)
+                    Text(L(item.rawValue))
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(tab == item ? Color.ink : Color.ink.opacity(0.5))
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
                         .background(tab == item ? Color.tone(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
             }
         }
         .padding(4)
@@ -165,6 +166,17 @@ struct TemplatesView: View {
             TextField(tab == .community ? L("Поиск программы") : L("Поиск тренировки"), text: $query)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.ink)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(Color.ink.opacity(0.35))
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(L("Очистить поиск"))
+            }
         }
         .padding(.horizontal, 14)
         .frame(height: 44)

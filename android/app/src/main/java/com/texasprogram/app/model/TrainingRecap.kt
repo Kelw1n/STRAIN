@@ -131,16 +131,7 @@ data class TrainingRecap(
         /// Итоги профиля. Подходы берутся прямо из записей: в ключе — день и
         /// упражнение, поэтому прошлые циклы программы тоже попадают в итоги.
         fun build(profile: ProgramProfile, period: Period): TrainingRecap {
-            val names = mutableMapOf<String, String>()
-            profile.pastExerciseNames?.let { names.putAll(it) }
-            for (edit in profile.planEdits) {
-                if ((edit.kind == PlanEditKind.ADD || edit.kind == PlanEditKind.REPLACE) && edit.name.isNotBlank()) {
-                    names[edit.id] = edit.name
-                }
-            }
-            profile.historyWeeks.forEach { week ->
-                week.days.forEach { day -> day.exercises.forEach { names[it.key] = it.name } }
-            }
+            val names = PersonalRecords.names(profile)
             return build(profile.completionLog, profile.setLog, names, period)
         }
 

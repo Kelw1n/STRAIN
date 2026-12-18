@@ -13,13 +13,19 @@ struct WorkoutCompletionSummaryView: View {
 
     private enum SummaryPanel: Hashable { case photo, effort, note, feed, friends, story }
 
+    private struct PickedSummaryPhoto: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
+
     @State private var workoutTitle: String = ""
     /// Оценка усилия 1–10; пусто — не ставили.
     @State private var effortScore: Int? = nil
 
     // Выбор фото (до 5 штук): первое ложится на карточку для сторис
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
-    @State private var selectedImages: [UIImage] = []
+    @State private var selectedPhotos: [PickedSummaryPhoto] = []
+    private var selectedImages: [UIImage] { selectedPhotos.map(\.image) }
     @State private var showingCamera = false
     /// Публиковать ли тренировку в ленту — по умолчанию да, если есть профиль.
     @State private var publishToFeed = true
@@ -130,15 +136,16 @@ struct WorkoutCompletionSummaryView: View {
                         }
                     }
                     await MainActor.run {
-                        selectedImages = Array((selectedImages + loaded).prefix(5))
+                        let added = loaded.map { PickedSummaryPhoto(image: $0) }
+                        selectedPhotos = Array((selectedPhotos + added).prefix(5))
                         // Сбрасываем выбор: следующий заход в галерею добавляет, а не заменяет.
                         selectedPhotoItems = []
                     }
                 }
             }
             .cameraSheet(isPresented: $showingCamera) { image in
-                guard selectedImages.count < 5 else { return }
-                selectedImages.append(image.downscaled())
+                guard selectedPhotos.count < 5 else { return }
+                selectedPhotos.append(PickedSummaryPhoto(image: image.downscaled()))
             }
         }
         .onAppear {
@@ -146,14 +153,16 @@ struct WorkoutCompletionSummaryView: View {
             durationSeconds = sessionManager.suggestedDurationSeconds()
             pickerHours = durationSeconds / 3600
             pickerMinutes = (durationSeconds % 3600) / 60
+        }
+        .task {
             if reduceMotion {
                 revealed = true
             } else {
                 revealed = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                    withAnimation(.spring(response: 0.65, dampingFraction: 0.86)) {
-                        revealed = true
-                    }
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.65, dampingFraction: 0.86)) {
+                    revealed = true
                 }
             }
         }
@@ -191,7 +200,7 @@ struct WorkoutCompletionSummaryView: View {
                         Text(L("\(prSets.count) PR"))
                             .font(.system(size: 12, weight: .heavy, design: Theme.fontDesign))
                     }
-                    .foregroundStyle(.canvas)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(Theme.accent, in: Capsule())
@@ -344,7 +353,7 @@ struct WorkoutCompletionSummaryView: View {
         let selected = expandedPanel == panel
         return Button {
             UISelectionFeedbackGenerator().selectionChanged()
-            withAnimation(Motion.card) {
+            withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) {
                 expandedPanel = selected ? nil : panel
             }
         } label: {
@@ -430,16 +439,16 @@ struct WorkoutCompletionSummaryView: View {
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
-                            ForEach(Array(selectedImages.enumerated()), id: \.offset) { index, img in
+                            ForEach(selectedPhotos) { photo in
                                 ZStack(alignment: .topTrailing) {
-                                    Image(uiImage: img)
+                                    Image(uiImage: photo.image)
                                         .resizable()
                                         .scaledToFill()
                                         .frame(width: 80, height: 80)
                                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     Button {
-                                        if index < selectedImages.count {
-                                            _ = withAnimation(Motion.snappy) { selectedImages.remove(at: index) }
+                                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                                            selectedPhotos.removeAll { $0.id == photo.id }
                                         }
                                     } label: {
                                         Image(systemName: "xmark.circle.fill")
@@ -867,6 +876,7 @@ struct WorkoutCompletionSummaryView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
                 .disabled(pickerHours == 0 && pickerMinutes == 0)
+                .opacity(pickerHours == 0 && pickerMinutes == 0 ? 0.35 : 1)
             }
             .background(Color.tone(0.08).ignoresSafeArea())
             .navigationTitle(L("Время тренировки"))

@@ -464,6 +464,10 @@ final class WorkoutSessionManager {
             rest: old.restSeconds
         )
         exercises[exIdx].prescription.supersetID = old.prescription.supersetID
+        if totalCompletedSets == 0 {
+            lastActivityDate = nil
+            cancelForgottenNotification()
+        }
         // swapExercise уже добавил новый ID в группу. Старый нужен для остальных недель.
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         save()
@@ -476,6 +480,7 @@ final class WorkoutSessionManager {
         guard activeWorkout != nil, let owner = profileID, owner != profile.profileID else { return }
         writeNow()
         if restTimer?.isRunning == true { restTimer?.stop() }
+        cancelForgottenNotification()
         forgetForTesting()
         showingSummary = false
         showingZeroSetsAlert = false
@@ -586,7 +591,6 @@ final class WorkoutSessionManager {
         lastRecord = nil
         noteText = ""
         templateRows = [:]
-        lastActivityDate = nil
         cancelForgottenNotification()
         activeWorkout = nil
         isPresented = false
@@ -708,6 +712,10 @@ final class WorkoutSessionManager {
                 exercise: ex.prescription,
                 count: ex.sets.filter(\.isDone).count
             )
+            if totalCompletedSets == 0 {
+                lastActivityDate = nil
+                cancelForgottenNotification()
+            }
         }
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
         save()
@@ -1024,6 +1032,7 @@ final class WorkoutSessionManager {
             if session.workout.week == ProgramProfile.freeWeek {
                 profile.freeWorkouts.removeAll { $0.number == session.workout.day.number && !$0.completed }
             }
+            cancelForgottenNotification()
             clearSaved(for: profile.profileID)
             return
         }

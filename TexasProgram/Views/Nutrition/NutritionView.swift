@@ -5,6 +5,7 @@ import UIKit
 /// Вкладка «Питание»: дневник еды и метод Лимара — неделя наблюдения,
 /// поддержка, дальше +30 г углеводов на наборе или −13 г жиров на сушке.
 struct NutritionView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var profile: ProgramProfile
 
     @State private var path = NavigationPath()
@@ -54,8 +55,8 @@ struct NutritionView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .tabScrollAnchor(.nutrition)
-                .animation(Motion.card, value: store.data.plan)
-                .animation(Motion.card, value: dayEntries)
+                .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: store.data.plan)
+                .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: dayEntries)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
@@ -99,7 +100,7 @@ struct NutritionView: View {
         .onTabReselect(.nutrition) {
             let today = calendar.startOfDay(for: Date())
             if day != today {
-                withAnimation(Motion.snappy) { day = today }
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { day = today }
                 weightInput = ""
             }
             TabReselection.shared.scrollToTop(.nutrition)
@@ -462,6 +463,7 @@ struct NutritionView: View {
     private var dayPicker: some View {
         HStack {
             Button { shiftDay(-1) } label: { chevron("chevron.left") }
+                .buttonStyle(.pressable)
                 .accessibilityLabel(L("Предыдущий день"))
             Spacer()
             Text(NutritionFormat.dayTitle(day))
@@ -470,6 +472,7 @@ struct NutritionView: View {
                 .contentTransition(.opacity)
             Spacer()
             Button { shiftDay(1) } label: { chevron("chevron.right") }
+                .buttonStyle(.pressable)
                 .disabled(calendar.isDateInToday(day))
                 .opacity(calendar.isDateInToday(day) ? 0.3 : 1)
                 .accessibilityLabel(L("Следующий день"))
@@ -489,7 +492,7 @@ struct NutritionView: View {
         guard let next = calendar.date(byAdding: .day, value: delta, to: day),
               next <= calendar.startOfDay(for: Date()) else { return }
         UISelectionFeedbackGenerator().selectionChanged()
-        withAnimation(Motion.snappy) { day = next }
+        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { day = next }
         weightInput = ""
     }
 
@@ -508,11 +511,11 @@ struct NutritionView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(eaten.kcal > target.kcal ? Theme.warning : Color.ink.opacity(0.45))
                             .contentTransition(.numericText())
-                            .animation(Motion.snappy, value: eaten.kcal)
+                            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: eaten.kcal)
                     }
                 }
             }
-            .animation(Motion.snappy, value: eaten.kcal)
+            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: eaten.kcal)
             if let target, target.kcal > 0 {
                 LineMeter(value: eaten.kcal / target.kcal)
             }
@@ -544,7 +547,7 @@ struct NutritionView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
-                .animation(Motion.snappy, value: value)
+                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: value)
             if let goal {
                 Text(L("из \(NutritionFormat.grams(goal)) г"))
                     .font(.system(size: 11, weight: .semibold))
@@ -573,7 +576,7 @@ struct NutritionView: View {
                         .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(Theme.success)
                         .contentTransition(.numericText())
-                        .animation(Motion.snappy, value: dayWeight.weight)
+                        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: dayWeight.weight)
                 }
             }
             HStack(spacing: 10) {
@@ -615,7 +618,7 @@ struct NutritionView: View {
     private func recordWeight() {
         guard let parsedWeight else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation(Motion.card) {
+        withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) {
             profile.recordBodyWeight(parsedWeight, on: day)
             weightInput = ""
             typingWeight = false
@@ -696,7 +699,7 @@ struct NutritionView: View {
                     .buttonStyle(.pressable)
                     .contextMenu {
                         Button(role: .destructive) {
-                            withAnimation(Motion.snappy) { _ = store.remove(entry) }
+                            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { _ = store.remove(entry) }
                         } label: {
                             Label(L("Удалить"), systemImage: "trash")
                         }

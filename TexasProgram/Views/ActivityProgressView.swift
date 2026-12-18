@@ -23,6 +23,8 @@ struct ActivityProgressView: View {
     @State private var selectedPeriod = "3 месяца"
     @State private var showingWeightSheet = false
     @State private var showingMuscleSheet = false
+    @State private var showingBodyRecovery = false
+    @State private var recoveryRefreshTick = 0
     @State private var restoringHistory = false
     @State private var editingWorkoutDate: CompletionRecord?
     @State private var showingResumeConfirm = false
@@ -59,6 +61,13 @@ struct ActivityProgressView: View {
                         strengthRecordsCard
 
                     case .body:
+                        let _ = recoveryRefreshTick
+                        BodyRecoveryPreviewCard(
+                            snapshot: MuscleRecoveryEngine.snapshot(for: profile),
+                            onOpen: { showingBodyRecovery = true },
+                            onMoodChanged: { recoveryRefreshTick += 1 }
+                        )
+                        .zoomSource("bodyMap", in: progressZoom, cornerRadius: 20)
                         HStack(spacing: 12) {
                             bodyWeightSummaryCard
                             muscleGroupsRadarCard
@@ -93,6 +102,7 @@ struct ActivityProgressView: View {
                 }
             }
             .onChange(of: selectedPeriod) { _, _ in
+                selectedVolumeBar = nil
                 guard !reduceMotion else { return }
                 chartRevealed = false
                 withAnimation(Motion.card) { chartRevealed = true }
@@ -116,11 +126,11 @@ struct ActivityProgressView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         ForEach(periods, id: \.self) { p in
-                            Button(p) { selectedPeriod = p }
+                            Button(L(p)) { selectedPeriod = p }
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text(selectedPeriod)
+                            Text(L(selectedPeriod))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(Color.ink.opacity(0.9))
                             Image(systemName: "chevron.down")
@@ -144,6 +154,11 @@ struct ActivityProgressView: View {
             }
             .zoomScreen(isPresented: $showingMuscleSheet, sourceID: "muscles", in: progressZoom) {
                 MuscleGroupsDetailSheet(profile: profile)
+            }
+            .zoomScreen(isPresented: $showingBodyRecovery, sourceID: "bodyMap", in: progressZoom) {
+                BodyRecoverySheet(profile: profile) {
+                    recoveryRefreshTick += 1
+                }
             }
             .confirmationDialog(
                 L("Возвращение к тренировкам"),
@@ -292,7 +307,7 @@ struct ActivityProgressView: View {
                 } else {
                     Text(records.isEmpty
                          ? (profile.completionLog.isEmpty ? L("Появятся после первой тренировки") : L("За этот период тренировок нет"))
-                         : "\(selectedPeriod == "Всё время" ? "За всё время" : "За \(selectedPeriod)")")
+                         : (selectedPeriod == "Всё время" ? L("За всё время") : L("За \(selectedPeriod)")))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
@@ -360,7 +375,7 @@ struct ActivityProgressView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
-                .animation(Motion.snappy, value: value)
+                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: value)
             Text(title)
                 .font(.system(size: 11))
                 .foregroundStyle(Color.ink.opacity(0.45))
@@ -431,7 +446,7 @@ struct ActivityProgressView: View {
                             .foregroundStyle(.ink)
                             .monospacedDigit()
                             .contentTransition(.numericText())
-                            .animation(Motion.snappy, value: weight)
+                            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: weight)
                         Text(L("Текущий вес"))
                             .font(.system(size: 11))
                             .foregroundStyle(Color.ink.opacity(0.45))
@@ -805,19 +820,7 @@ struct MuscleGroupAnalytics {
         }
 
         // 1. Проверяем фактически выполненные подходы из setLog
-        var idToName: [String: String] = [:]
-        for week in profile.historyWeeks {
-            for day in week.days {
-                for ex in day.exercises {
-                    idToName[ex.id] = ex.name
-                }
-            }
-        }
-        for edit in profile.planEdits {
-            if let targetID = edit.targetID {
-                idToName[targetID] = edit.name
-            }
-        }
+        let idToName = PersonalRecords.names(for: profile)
 
         var loggedSetsCount = 0
         // Группа по названию — один раз на упражнение, а не на каждый подход:
@@ -991,18 +994,7 @@ private enum WeeklyMuscleVolume {
             return ordered(counts)
         }
 
-        var idToName: [String: String] = [:]
-        for week in profile.historyWeeks {
-            for day in week.days {
-                for ex in day.exercises { idToName[ex.id] = ex.name }
-            }
-        }
-        for edit in profile.planEdits {
-            if let targetID = edit.targetID { idToName[targetID] = edit.name }
-        }
-        if let past = profile.pastExerciseNames {
-            for (k, v) in past { idToName[k] = v }
-        }
+        let idToName = PersonalRecords.names(for: profile)
 
         for (key, _) in profile.setLog {
             let parts = key.split(separator: "|")

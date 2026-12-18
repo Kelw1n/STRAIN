@@ -56,6 +56,10 @@ final class RestTimer {
         restore()
     }
 
+    deinit {
+        ticker?.invalidate()
+    }
+
     var progress: Double {
         guard total > 0 else { return 0 }
         return min(max(1 - remaining / total, 0), 1)
@@ -124,8 +128,8 @@ final class RestTimer {
             return
         }
         self.endsAt = updated
-        total = max(0, total + extra)
         remaining = max(0, updated.timeIntervalSinceNow)
+        total = max(remaining, total + extra)
         lastTickSecond = nil
         scheduleNotification(after: max(0, remaining))
         updateActivity(to: updated)
