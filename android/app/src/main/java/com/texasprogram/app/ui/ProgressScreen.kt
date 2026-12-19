@@ -83,6 +83,7 @@ fun ProgressScreen(
     val ratio = if (total > 0) done.toFloat() / total else 0f
     var showMuscleDialog by remember { mutableStateOf(false) }
     var showBodyRecovery by remember { mutableStateOf(false) }
+    var showSteps by remember { mutableStateOf(false) }
     var recoveryRefreshTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     var restoringHistory by remember { mutableStateOf(false) }
@@ -180,6 +181,13 @@ fun ProgressScreen(
 
                 item(key = "chart") {
                     ProgressChartView(profile.completionLog, Modifier.appearIn(1))
+                }
+
+                item(key = "steps") {
+                    StepsPreviewCard(
+                        onOpen = { showSteps = true },
+                        modifier = Modifier.appearIn(1)
+                    )
                 }
 
                 item(key = "maxes") {
@@ -349,6 +357,9 @@ fun ProgressScreen(
             onChanged = { recoveryRefreshTick++ },
             onDismiss = { showBodyRecovery = false }
         )
+    }
+    if (showSteps) {
+        StepsSheet(onDismiss = { showSteps = false })
     }
 }
 

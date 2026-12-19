@@ -12,12 +12,14 @@ struct WorkoutHubView: View {
     @AppStorage("workout_hub_cards_v2") private var storedCards = ""
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
     @AppStorage("workout_hub_bodymap_seeded") private var bodyMapSeeded = false
+    @AppStorage("workout_hub_steps_seeded") private var stepsSeeded = false
     @Namespace private var hubZoom
     @State private var path = NavigationPath()
     @State private var editing = false
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
     @State private var showingBodyRecovery = false
+    @State private var showingSteps = false
     @State private var recoveryRefreshTick = 0
     @State private var showingProgramCatalog = false
     @State private var showingToday = false
@@ -48,7 +50,7 @@ struct WorkoutHubView: View {
         var pendingBento: [WorkoutHubCard] = []
         var bentoIndex = 0
         for card in cards {
-            if card == .todayPlan || card == .bodyMap || card == .streak {
+            if card == .todayPlan || card == .bodyMap || card == .steps || card == .streak {
                 if !pendingBento.isEmpty {
                     result.append(.bento(bentoIndex, pendingBento))
                     bentoIndex += 1
@@ -71,7 +73,7 @@ struct WorkoutHubView: View {
             .compactMap { WorkoutHubCard(rawValue: String($0)) }
             .filter { seen.insert($0).inserted }
         if storedCards.isEmpty {
-            return [.todayPlan, .bodyMap, .streak, .goal, .program, .templates, .exercises]
+            return [.todayPlan, .bodyMap, .steps, .streak, .goal, .program, .templates, .exercises]
         }
         return seen.contains(.todayPlan) ? saved : [.todayPlan] + saved
     }
@@ -230,6 +232,9 @@ struct WorkoutHubView: View {
                     recoveryRefreshTick += 1
                 }
             }
+            .zoomScreen(isPresented: $showingSteps, sourceID: WorkoutHubCard.steps, in: hubZoom) {
+                StepsScreen()
+            }
             .onAppear {
                 if !bodyMapSeeded {
                     if !storedCards.isEmpty && !layout.contains(.bodyMap) {
@@ -239,6 +244,16 @@ struct WorkoutHubView: View {
                         storedCards = next.map(\.rawValue).joined(separator: ",")
                     }
                     bodyMapSeeded = true
+                }
+                if !stepsSeeded {
+                    if !storedCards.isEmpty && !layout.contains(.steps) {
+                        var next = layout
+                        let anchorIdx = next.firstIndex(of: .bodyMap) ?? next.firstIndex(of: .todayPlan)
+                        let idx = anchorIdx.map { $0 + 1 } ?? 0
+                        next.insert(.steps, at: idx)
+                        storedCards = next.map(\.rawValue).joined(separator: ",")
+                    }
+                    stepsSeeded = true
                 }
             }
             .confirmationDialog(
@@ -291,6 +306,9 @@ struct WorkoutHubView: View {
                         .allowsHitTesting(false)
                 } else if card == .bodyMap {
                     BodyRecoveryPreviewCard(snapshot: MuscleRecoveryEngine.snapshot(for: profile), onOpen: {})
+                        .allowsHitTesting(false)
+                } else if card == .steps {
+                    StepsPreviewCard(onOpen: {}, interactive: false)
                         .allowsHitTesting(false)
                 } else {
                     WorkoutHubWidget(
@@ -347,6 +365,19 @@ struct WorkoutHubView: View {
                 onOpen: { showingBodyRecovery = true },
                 onMoodChanged: { recoveryRefreshTick += 1 }
             )
+            .zoomSource(card, in: hubZoom, cornerRadius: 20)
+            .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onDrag {
+                draggingCard = card
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                return NSItemProvider(object: card.rawValue as NSString)
+            }
+            .onDrop(of: [.text], delegate: HubCardDropDelegate(item: card, dragging: $draggingCard, move: moveCard))
+        } else if card == .steps {
+            StepsPreviewCard(onOpen: {
+                draggingCard = nil
+                showingSteps = true
+            })
             .zoomSource(card, in: hubZoom, cornerRadius: 20)
             .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
             .onDrag {
@@ -414,6 +445,7 @@ struct WorkoutHubView: View {
         switch card {
         case .todayPlan: showingToday = true
         case .bodyMap: showingBodyRecovery = true
+        case .steps: showingSteps = true
         case .streak: showingStreak = true
         case .goal: showingGoalSheet = true
         case .program: showingProgramCatalog = true
@@ -682,7 +714,7 @@ struct WorkoutHubView: View {
 }
 
 private enum WorkoutHubCard: String, CaseIterable, Identifiable {
-    case todayPlan, bodyMap, streak, goal, program, templates, exercises
+    case todayPlan, bodyMap, steps, streak, goal, program, templates, exercises
 
     var id: Self { self }
 
@@ -690,6 +722,7 @@ private enum WorkoutHubCard: String, CaseIterable, Identifiable {
         switch self {
         case .todayPlan: return "План на сегодня"
         case .bodyMap: return "Карта тела"
+        case .steps: return "Шаги"
         case .streak: return "Серия активностей"
         case .goal: return "Цель"
         case .program: return "Программы"
@@ -702,6 +735,7 @@ private enum WorkoutHubCard: String, CaseIterable, Identifiable {
         switch self {
         case .todayPlan: return "list.bullet"
         case .bodyMap: return "figure.stand"
+        case .steps: return "figure.walk"
         case .streak: return "flame.fill"
         case .goal: return "target"
         case .program: return "calendar"
@@ -745,7 +779,7 @@ private struct WorkoutHubWidget: View {
             }
 
             switch card {
-            case .todayPlan, .bodyMap:
+            case .todayPlan, .bodyMap, .steps:
                 EmptyView()
             case .streak:
                 streakContent
@@ -1094,7 +1128,7 @@ private struct WorkoutHubBentoTile: View {
             tileBadge("list.bullet.rectangle")
         case .exercises:
             tileBadge("dumbbell")
-        case .todayPlan, .bodyMap, .streak:
+        case .todayPlan, .bodyMap, .steps, .streak:
             EmptyView()
         }
     }
@@ -1169,7 +1203,7 @@ private struct WorkoutHubBentoTile: View {
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
-        case .todayPlan, .bodyMap, .streak:
+        case .todayPlan, .bodyMap, .steps, .streak:
             EmptyView()
         }
     }

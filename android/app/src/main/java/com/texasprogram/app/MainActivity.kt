@@ -214,10 +214,12 @@ class MainActivity : ComponentActivity() {
         }
         // Вышла ли новая версия; вернулись из настроек с разрешением — ставим дальше.
         com.texasprogram.app.service.AppUpdater.onResume(this)
+        runCatching { com.texasprogram.app.service.StepsTracker.startIfAuthorized(applicationContext) }
     }
 
     override fun onStop() {
         super.onStop()
+        runCatching { com.texasprogram.app.service.StepsTracker.stop(applicationContext) }
         // Уходим в фон — тренировка ложится на диск сразу, а не через задержку.
         WorkoutSessionManager.writeNow()
         // И профили: система может выгрузить свёрнутое приложение в любой момент.
