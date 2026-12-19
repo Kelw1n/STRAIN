@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
@@ -129,6 +130,7 @@ fun WorkoutHubScreen(
     var showingStreak by remember { mutableStateOf(false) }
     var showingGoal by remember { mutableStateOf(false) }
     var showingBodyMap by remember { mutableStateOf(false) }
+    var showingSteps by remember { mutableStateOf(false) }
     var recoveryRefreshTick by remember { mutableIntStateOf(0) }
     var showingTemplates by remember { mutableStateOf(false) }
     var showingLibrary by remember { mutableStateOf(false) }
@@ -142,21 +144,36 @@ fun WorkoutHubScreen(
         val entries = WorkoutHubCard.entries.associateBy { it.key }
         val raw = preferences.getString("cards_v2", null)
         val seeded = preferences.getBoolean("bodymap_seeded", false)
+        val stepsSeeded = preferences.getBoolean("steps_seeded", false)
         val initial = if (raw == null) {
-            preferences.edit().putBoolean("bodymap_seeded", true).apply()
+            preferences.edit().putBoolean("bodymap_seeded", true).putBoolean("steps_seeded", true).apply()
             WorkoutHubCard.entries.toList()
         } else {
             val saved = raw.split(",").mapNotNull(entries::get).distinct().toMutableList()
             if (WorkoutHubCard.TODAY_PLAN !in saved) saved.add(0, WorkoutHubCard.TODAY_PLAN)
+            var changed = false
             if (!seeded) {
                 if (WorkoutHubCard.BODY_MAP !in saved) {
                     val idx = (saved.indexOf(WorkoutHubCard.TODAY_PLAN) + 1).coerceAtLeast(0)
                     saved.add(idx, WorkoutHubCard.BODY_MAP)
+                    changed = true
                 }
-                preferences.edit()
-                    .putString("cards_v2", saved.joinToString(",") { it.key })
+            }
+            if (!stepsSeeded) {
+                if (WorkoutHubCard.STEPS !in saved) {
+                    val anchor = saved.indexOf(WorkoutHubCard.BODY_MAP).takeIf { it >= 0 }
+                        ?: saved.indexOf(WorkoutHubCard.TODAY_PLAN)
+                    val idx = (anchor + 1).coerceAtLeast(0)
+                    saved.add(idx, WorkoutHubCard.STEPS)
+                    changed = true
+                }
+            }
+            if (!seeded || !stepsSeeded) {
+                val editor = preferences.edit()
                     .putBoolean("bodymap_seeded", true)
-                    .apply()
+                    .putBoolean("steps_seeded", true)
+                if (changed) editor.putString("cards_v2", saved.joinToString(",") { it.key })
+                editor.apply()
             }
             saved
         }
@@ -177,6 +194,7 @@ fun WorkoutHubScreen(
         when (card) {
             WorkoutHubCard.TODAY_PLAN -> onOpenToday()
             WorkoutHubCard.BODY_MAP -> showingBodyMap = true
+            WorkoutHubCard.STEPS -> showingSteps = true
             WorkoutHubCard.STREAK -> showingStreak = true
             WorkoutHubCard.GOAL -> showingGoal = true
             WorkoutHubCard.PROGRAM -> onOpenPlan()
@@ -408,6 +426,8 @@ fun WorkoutHubScreen(
                             onOpen = {},
                             onMoodChanged = {}
                         )
+                    } else if (card == WorkoutHubCard.STEPS) {
+                        StepsPreviewCard(onOpen = {}, interactive = false)
                     } else {
                         WorkoutHubWidget(card, profile, today, focus?.week, compact, editing = true) { openCard(card) }
                     }
@@ -514,6 +534,15 @@ fun WorkoutHubScreen(
                                     }
                                 )
                             }
+                            WorkoutHubCard.STEPS -> Box(
+                                Modifier
+                                    .animateItem()
+                                    .then(dragCardModifier(WorkoutHubCard.STEPS, corner = 20f))
+                            ) {
+                                StepsPreviewCard(
+                                    onOpen = { if (draggingCard == null) showingSteps = true }
+                                )
+                            }
                             WorkoutHubCard.STREAK -> Box(
                                 Modifier
                                     .animateItem()
@@ -570,6 +599,9 @@ fun WorkoutHubScreen(
             onChanged = { recoveryRefreshTick++ },
             onDismiss = { showingBodyMap = false }
         )
+    }
+    if (showingSteps) {
+        StepsSheet(onDismiss = { showingSteps = false })
     }
     if (showingTemplates) {
         TemplatesSheet(
@@ -659,7 +691,7 @@ private fun hubBlocks(cards: List<WorkoutHubCard>): List<HubBlock> {
     val pending = mutableListOf<WorkoutHubCard>()
     var rowIndex = 0
     for (card in cards) {
-        if (card == WorkoutHubCard.TODAY_PLAN || card == WorkoutHubCard.BODY_MAP || card == WorkoutHubCard.STREAK) {
+        if (card == WorkoutHubCard.TODAY_PLAN || card == WorkoutHubCard.BODY_MAP || card == WorkoutHubCard.STEPS || card == WorkoutHubCard.STREAK) {
             if (pending.isNotEmpty()) {
                 pending.chunked(2).forEach { result.add(HubBlock.BentoRow(rowIndex++, it)) }
                 pending.clear()
@@ -678,6 +710,7 @@ private fun hubBlocks(cards: List<WorkoutHubCard>): List<HubBlock> {
 private enum class WorkoutHubCard(val key: String, val title: String, val icon: ImageVector) {
     TODAY_PLAN("todayPlan", "План на сегодня", Icons.Filled.ViewAgenda),
     BODY_MAP("bodyMap", "Карта тела", Icons.Filled.AccessibilityNew),
+    STEPS("steps", "Шаги", Icons.AutoMirrored.Filled.DirectionsWalk),
     STREAK("streak", "Серия активностей", Icons.Filled.LocalFireDepartment),
     GOAL("goal", "Цель", Icons.Filled.TrackChanges),
     PROGRAM("program", "Программы", Icons.Filled.CalendarToday),
@@ -782,7 +815,7 @@ private fun WorkoutHubWidget(
         }
 
         when (card) {
-            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP -> Unit
+            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STEPS -> Unit
             WorkoutHubCard.STREAK -> {
                 val weeks = remember(profile.completionLog, profile.frozenWeeks, profile.pauseStartEpochDay, today) {
                     profile.calendarStreak(today).weeks
@@ -1250,7 +1283,7 @@ private fun WorkoutHubBentoTile(
             WorkoutHubCard.PROGRAM -> TileNeutralBadge(Icons.Filled.Layers)
             WorkoutHubCard.TEMPLATES -> TileNeutralBadge(Icons.Filled.ViewAgenda)
             WorkoutHubCard.EXERCISES -> TileNeutralBadge(Icons.Filled.FitnessCenter)
-            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STREAK -> Unit
+            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STEPS, WorkoutHubCard.STREAK -> Unit
         }
 
         Spacer(Modifier.weight(1f))
@@ -1294,7 +1327,7 @@ private fun WorkoutHubBentoTile(
                     )
                     Text("Техника и мышцы", color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.5.sp, maxLines = 1)
                 }
-                WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STREAK -> Unit
+                WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STEPS, WorkoutHubCard.STREAK -> Unit
             }
         }
     }

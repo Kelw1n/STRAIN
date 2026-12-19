@@ -64,6 +64,7 @@ struct TexasProgramApp: App {
             switch phase {
             case .active:
                 restTimer.refresh()
+                StepsService.shared.refreshIfAuthorized()
                 AppSigningStatus.shared.refresh()
                 SocialService.shared.flushOutbox()
                 Task {
@@ -74,6 +75,7 @@ struct TexasProgramApp: App {
             case .background:
                 // Свёрнутое приложение iOS может выгрузить — тренировку пишем сразу.
                 WorkoutSessionManager.shared.writeNow()
+                StepsService.shared.stopLiveUpdates()
                 SocialNotifier.shared.scheduleRefresh()
             default:
                 break

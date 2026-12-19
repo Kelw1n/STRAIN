@@ -24,6 +24,7 @@ struct ActivityProgressView: View {
     @State private var showingWeightSheet = false
     @State private var showingMuscleSheet = false
     @State private var showingBodyRecovery = false
+    @State private var showingSteps = false
     @State private var recoveryRefreshTick = 0
     @State private var restoringHistory = false
     @State private var editingWorkoutDate: CompletionRecord?
@@ -58,6 +59,8 @@ struct ActivityProgressView: View {
                     switch section {
                     case .overview:
                         volumeAndWorkoutsCard
+                        StepsPreviewCard(onOpen: { showingSteps = true })
+                            .zoomSource("steps", in: progressZoom, cornerRadius: 20)
                         strengthRecordsCard
 
                     case .body:
@@ -159,6 +162,9 @@ struct ActivityProgressView: View {
                 BodyRecoverySheet(profile: profile) {
                     recoveryRefreshTick += 1
                 }
+            }
+            .zoomScreen(isPresented: $showingSteps, sourceID: "steps", in: progressZoom) {
+                StepsScreen()
             }
             .confirmationDialog(
                 L("Возвращение к тренировкам"),
