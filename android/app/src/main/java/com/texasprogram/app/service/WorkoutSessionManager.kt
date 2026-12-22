@@ -1,5 +1,8 @@
 package com.texasprogram.app.service
 
+import com.texasprogram.app.model.LoadAdvice
+import com.texasprogram.app.model.TrainingProgramKind
+import com.texasprogram.app.model.confirmableWeight
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -94,6 +97,7 @@ data class ActiveExerciseState(
     val bestBefore: Double = 0.0,
     /// Лучший расчётный максимум по Эпли до этой тренировки.
     val bestEstimateBefore: Double = 0.0,
+    val advice: LoadAdvice? = null,
     val completedWarmUp: Set<WarmUp.Step> = emptySet()
 ) {
     val key: String get() = prescription.key
@@ -140,6 +144,7 @@ private data class SavedExercise(
     val bestBefore: Double,
     val bestEstimateBefore: Double = 0.0,
     val sets: List<SavedSet>,
+    val advice: LoadAdvice? = null,
     val completedWarmUp: Set<WarmUp.Step> = emptySet(),
     val prescription: ExercisePrescription? = null
 )
@@ -426,11 +431,47 @@ object WorkoutSessionManager {
         exercises.clear()
         exercises.addAll(profile.exercises(workout).map { presc ->
             val state = buildExercise(presc, profile, workout)
-            templateRows[presc.key]?.let { apply(it, state) } ?: state
+            val prepared = templateRows[presc.key]?.let { apply(it, state) } ?: state
+            prepared.copy(advice = advice(prepared, profile, workout, today.toEpochDay()))
         })
         templateRows = emptyMap()
         save()
         isPresented = true
+    }
+
+    private fun advice(state: ActiveExerciseState, profile: ProgramProfile, workout: ScheduledWorkout, today: Long): LoadAdvice? {
+        val ex = state.prescription
+        val target = ex.topReps ?: return null
+        val free = workout.week == ProgramProfile.FREE_WEEK
+        if (!profile.accessoryProgressionEnabled || profile.isPeaking || workout.week == profile.deloadWeek ||
+            profile.isCompleted(workout.week, workout.day.number) || ex.splitNames.isNotEmpty() ||
+            ex.benchSession != null || ex.load is LoadPrescription.TestOneRepMax || state.doneCount > 0 ||
+            (!free && !ex.needsOwnWeight && profile.programKind != TrainingProgramKind.CUSTOM)) return null
+        if (ex.needsOwnWeight) {
+            val hint = profile.accessoryHint(ex, workout.week, workout.day.number)
+            if (hint != null && (!hint.isStepUp || hint.isDeload)) return null
+        }
+        val completed = profile.completionLog.associateBy { it.key }
+        val history = profile.history(ex.name).mapNotNull { point ->
+            if (point.archiveKey != null || (!free && point.week == ProgramProfile.FREE_WEEK)) return@mapNotNull null
+            val record = completed[profile.dayKey(point.week, point.day)] ?: return@mapNotNull null
+            LoadAdvice.Sample(record.epochDay, point.entries, record.effort?.substringBefore("/")?.toIntOrNull())
+        }
+        return LoadAdvice.recommend(history, state.sets.size, target, profile.weightStep(ex.name), today)
+            ?.takeIf { suggestion -> state.sets.all { it.weight == suggestion.base } }
+    }
+
+    fun toggleAdvice(index: Int, id: Long, expected: LoadAdvice): Boolean {
+        val ex = exercises.getOrNull(index) ?: return false
+        if (activeWorkout == null || ex.id != id || ex.advice != expected || ex.doneCount != 0) return false
+        val current = if (expected.accepted) expected.proposed else expected.base
+        if (ex.sets.any { it.weight != current }) return false
+        val next = if (expected.accepted) expected.base else expected.proposed
+        exercises[index] = ex.copy(advice = expected.copy(accepted = !expected.accepted),
+            sets = ex.sets.map { it.copy(weight = next) })
+        if (writeNow()) return true
+        exercises[index] = ex
+        return false
     }
 
     private fun buildExercise(
@@ -566,7 +607,7 @@ object WorkoutSessionManager {
         last: List<SetEntry>? = null
     ): Double {
         (presc.load as? LoadPrescription.Kilograms)?.let { return it.value }
-        profile.accessoryHint(presc, workout.week, workout.day.number)?.weight?.let { return it }
+        profile.confirmableWeight(presc, workout.week, workout.day.number)?.let { return it }
         val previous = last ?: profile.history(presc.name)
             .filterNot { it.week == workout.week && it.day == workout.day.number }
             .lastOrNull { it.entries.isNotEmpty() }?.entries.orEmpty()
@@ -596,6 +637,7 @@ object WorkoutSessionManager {
             val after = plannedWeight(presc, updated, workout)
             exercises[idx] = ex.copy(
                 prescription = presc,
+                advice = null,
                 sets = if (after == before[offset]) ex.sets else ex.sets.map {
                     if (!it.isDone && it.weight == before[offset]) it.copy(weight = after) else it
                 }
@@ -746,7 +788,7 @@ object WorkoutSessionManager {
         val ex = exercises.getOrNull(exIdx) ?: return null
         val set = ex.sets.getOrNull(sIdx) ?: return null
         val updated = change(set)
-        exercises[exIdx] = ex.copy(sets = ex.sets.toMutableList().also { it[sIdx] = updated })
+        exercises[exIdx] = ex.copy(advice = null, sets = ex.sets.toMutableList().also { it[sIdx] = updated })
         return updated
     }
 
@@ -809,7 +851,7 @@ object WorkoutSessionManager {
         val highest = ex.sets.maxOfOrNull { it.index } ?: -1
         val index = if (highest < Int.MAX_VALUE) highest + 1 else (0..ex.sets.size).first { candidate -> ex.sets.none { it.index == candidate } }
         val last = ex.sets.lastOrNull()
-        exercises[exIdx] = ex.copy(sets = ex.sets + ActiveSetState(
+        exercises[exIdx] = ex.copy(advice = null, sets = ex.sets + ActiveSetState(
             index = index,
             previous = last?.previous,
             weight = last?.weight ?: 50.0,
@@ -826,7 +868,7 @@ object WorkoutSessionManager {
         if (ex.sets.size <= 1 || sIdx !in ex.sets.indices) return
         val removed = ex.sets[sIdx]
         val rest = ex.sets.filterIndexed { i, _ -> i != sIdx }
-        exercises[exIdx] = ex.copy(sets = rest)
+        exercises[exIdx] = ex.copy(advice = null, sets = rest)
         if (removed.isDone) {
             val cleared = profile.clearSetEntry(workout.week, workout.day.number, ex.prescription, removed.index)
             onUpdateProfile(cleared.updateCompletedSets(workout.week, workout.day.number, ex.prescription, rest.count { it.isDone }))
@@ -1076,6 +1118,7 @@ object WorkoutSessionManager {
                     bestBefore = ex.bestBefore,
                     bestEstimateBefore = ex.bestEstimateBefore,
                     sets = ex.sets.map { SavedSet(it.id, it.index, it.previous, it.weight, it.reps, it.isDone, it.isRecord, it.countOnly) },
+                    advice = ex.advice,
                     completedWarmUp = ex.completedWarmUp,
                     prescription = ex.prescription
                 )
@@ -1160,6 +1203,7 @@ object WorkoutSessionManager {
                 sets = saved.sets.map { ActiveSetState(nextId(), it.index, it.previous, it.weight, it.reps, it.isDone, it.isRecord, it.countOnly) },
                 bestBefore = saved.bestBefore,
                 bestEstimateBefore = saved.bestEstimateBefore,
+                advice = saved.advice,
                 completedWarmUp = saved.completedWarmUp
             )
         }

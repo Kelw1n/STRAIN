@@ -159,9 +159,9 @@ fun BodyWeightScreen(
         MeasurementsDialog(
             initial = profile.latestBodyMeasurement,
             onDismiss = { showMeasurements = false },
-            onSave = { w, c, b, t ->
+            onSave = { w, c, b, t, s ->
                 haptics.success()
-                onUpdate(profile.recordBodyMeasurement(w, c, b, t))
+                onUpdate(profile.recordBodyMeasurement(w, c, b, t, shoulders = s))
                 showMeasurements = false
             }
         )
@@ -611,6 +611,7 @@ private fun MeasurementsCard(profile: ProgramProfile, onOpenEdit: () -> Unit) {
         if (latest != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MeasurementTile("Плечи", latest.shoulders, prev?.shoulders, Modifier.weight(1f))
                     MeasurementTile("Талия", latest.waist, prev?.waist, Modifier.weight(1f))
                     MeasurementTile("Грудь", latest.chest, prev?.chest, Modifier.weight(1f))
                 }
@@ -669,14 +670,15 @@ private fun MeasurementTile(title: String, value: Double?, previous: Double?, mo
 private fun MeasurementsDialog(
     initial: BodyMeasurementEntry?,
     onDismiss: () -> Unit,
-    onSave: (waist: Double?, chest: Double?, biceps: Double?, thigh: Double?) -> Unit
+    onSave: (waist: Double?, chest: Double?, biceps: Double?, thigh: Double?, shoulders: Double?) -> Unit
 ) {
     var waist by remember(initial) { mutableStateOf(initial?.waist?.let(::formatWeight).orEmpty()) }
     var chest by remember(initial) { mutableStateOf(initial?.chest?.let(::formatWeight).orEmpty()) }
     var biceps by remember(initial) { mutableStateOf(initial?.biceps?.let(::formatWeight).orEmpty()) }
+    var shoulders by remember(initial) { mutableStateOf(initial?.shoulders?.let(::formatWeight).orEmpty()) }
     var thigh by remember(initial) { mutableStateOf(initial?.thigh?.let(::formatWeight).orEmpty()) }
     fun parseCm(raw: String): Double? = raw.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 10 && it < 300 }
-    val valid = listOf(waist, chest, biceps, thigh).any { parseCm(it) != null }
+    val valid = listOf(waist, chest, biceps, thigh, shoulders).any { parseCm(it) != null }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -688,13 +690,14 @@ private fun MeasurementsDialog(
                 CmField("Талия, см", waist) { waist = it }
                 CmField("Грудь, см", chest) { chest = it }
                 CmField("Бицепс, см", biceps) { biceps = it }
+                CmField("Плечи, см", shoulders) { shoulders = it }
                 CmField("Бедро, см", thigh) { thigh = it }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = valid,
-                onClick = { onSave(parseCm(waist), parseCm(chest), parseCm(biceps), parseCm(thigh)) }
+                onClick = { onSave(parseCm(waist), parseCm(chest), parseCm(biceps), parseCm(thigh), parseCm(shoulders)) }
             ) {
                 Text("Сохранить", color = if (valid) Theme.accent else Theme.textTertiary, fontWeight = FontWeight.Bold)
             }

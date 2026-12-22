@@ -1,6 +1,7 @@
 package com.texasprogram.app.ui
 
 import android.content.Context
+import com.texasprogram.app.model.confirmableWeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -543,34 +544,56 @@ fun WorkoutHubScreen(
                             WorkoutHubCard.TODAY_PLAN -> Box(
                                 Modifier.animateItem()
                             ) {
-                                when {
-                                    profile.isPaused -> PausedWorkoutCard(
-                                        profile = profile,
-                                        enabled = true,
-                                        onResume = { showingResumeDialog = true }
-                                    )
-                                    focus != null -> TodaysWorkoutPreviewCard(
-                                        profile = profile,
-                                        workout = focus,
-                                        subtitle = schedule.relativeTitle(focus),
-                                        canStart = true,
-                                        onStart = if (isRunning) null else {
-                                            {
-                                                haptics.light()
-                                                onStartWorkout(focus)
+                                val finished = profile.completionLog.filter { it.epochDay == today.toEpochDay() }
+                                val plan = schedule.today
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (isRunning) {
+                                        LiveSessionCard()
+                                    } else {
+                                        val scheduled = plan != null && !plan.isCompleted && !profile.isPaused && finished.isEmpty()
+                                        if (scheduled && plan != null) {
+                                            TodaysWorkoutPreviewCard(profile = profile, workout = plan,
+                                                subtitle = schedule.relativeTitle(plan), canStart = true,
+                                                onStart = { haptics.light(); onStartWorkout(plan) },
+                                                onRecovery = { recoveryWorkout = plan })
+                                        } else {
+                                            HighlightCard {
+                                                if (finished.isNotEmpty()) {
+                                                    val kg = finished.sumOf { profile.tonnage(it.key) }
+                                                    Text("Сегодня выполнено · ${finished.size}", color = Theme.success)
+                                                    Text("${formatWeight(kg)} кг · ${finished.sumOf { it.durationSeconds ?: 0 } / 60} мин",
+                                                        fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Theme.ink)
+                                                    val previous = profile.completionLog.filter { it.epochDay < today.toEpochDay() }.maxByOrNull { it.epochDay }
+                                                    if (previous != null && finished.size == 1 && profile.tonnage(previous.key) > 0) {
+                                                        val delta = kg - profile.tonnage(previous.key)
+                                                        Text("К прошлой тренировке  ${if (delta > 0) "+" else ""}${formatWeight(delta)} кг", color = Theme.ink)
+                                                    }
+                                                    NutritionButton("Нагрузка на мышцы", primary = false) { showingBodyMap = true }
+                                                } else {
+                                                    Text(if (profile.isPaused) "Программа на паузе" else "Сегодня отдых",
+                                                        color = Theme.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                                                    if (focus != null && !profile.isPaused) Text(schedule.relativeTitle(focus), color = Theme.ink)
+                                                }
+                                                var choosing by remember { mutableStateOf(false) }
+                                                NutritionButton(if (finished.isEmpty()) "Тренироваться сегодня" else "Начать ещё одну тренировку") { choosing = true }
+                                                if (choosing) TrainingChoice(
+                                                    plan = focus?.takeIf { !profile.isPaused && !it.isCompleted },
+                                                    start = onStartWorkout,
+                                                    free = { WorkoutSessionManager.startTemplate(com.texasprogram.app.model.WorkoutTemplate(name = "Тренировка"), profile, onUpdateProfile) },
+                                                    templates = { showingTemplates = true },
+                                                    close = { choosing = false })
                                             }
-                                        },
-                                        onRecovery = if (isRunning) null else {
-                                            {
-                                                haptics.light()
-                                                recoveryWorkout = focus
-                                            }
+                                            if (profile.isPaused) PausedWorkoutCard(profile = profile, enabled = true, onResume = { showingResumeDialog = true })
+                                            else if (profile.isProgramFinished) ProgramFinishedCard(profile) { showingCycleFinish = true }
                                         }
-                                    )
-                                    profile.isProgramFinished -> ProgramFinishedCard(profile) {
-                                        showingCycleFinish = true
+                                        if (scheduled) {
+                                            var options by remember { mutableStateOf(false) }
+                                            NutritionButton("Другой вариант", primary = false) { options = true }
+                                            if (options) TrainingChoice(null, onStartWorkout,
+                                                { WorkoutSessionManager.startTemplate(com.texasprogram.app.model.WorkoutTemplate(name = "Тренировка"), profile, onUpdateProfile) },
+                                                { showingTemplates = true }, { options = false })
+                                        }
                                     }
-                                    else -> RestDayCard()
                                 }
                             }
                             WorkoutHubCard.BODY_MAP -> Box(
@@ -1052,7 +1075,7 @@ private fun TodaysWorkoutPreviewCard(
             previewExercises.forEach { ex ->
                 val setsLabel = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps
                 val targetWeight = (ex.load as? LoadPrescription.Kilograms)?.value
-                    ?: profile.accessoryHint(ex, workout.week, workout.day.number)?.weight
+                    ?: profile.confirmableWeight(ex, workout.week, workout.day.number)
                 val detailLabel = if (targetWeight != null && targetWeight > 0) {
                     "$setsLabel · ${formatWeight(targetWeight)} ${L("кг")}"
                 } else {
@@ -1414,4 +1437,42 @@ private fun TileNeutralBadge(icon: ImageVector) {
     ) {
         Icon(icon, contentDescription = null, tint = Theme.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
     }
+}
+
+@Composable
+private fun LiveSessionCard() {
+    val session = WorkoutSessionManager
+    var seconds by remember { mutableIntStateOf(session.elapsedSeconds) }
+    LaunchedEffect(session.activeWorkout?.id) {
+        while (true) {
+            seconds = session.elapsedSeconds
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    HighlightCard {
+        Text("В зале · ${formatClock(seconds)}", color = Theme.accent, fontWeight = FontWeight.Bold)
+        Text(session.activeWorkout?.day?.title.orEmpty(), color = Theme.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Подходы  ${session.totalCompletedSets}/${session.totalSetsCount}   ·   ${formatWeight(session.totalTonnage)} кг", color = Theme.ink)
+        session.exercises.firstOrNull { it.doneCount < it.sets.size }?.let {
+            Text("Дальше · ${it.prescription.name}", color = Theme.ink)
+        }
+        NutritionButton("Продолжить тренировку") { session.expand() }
+    }
+}
+
+@Composable
+private fun TrainingChoice(plan: ScheduledWorkout?, start: (ScheduledWorkout) -> Unit, free: () -> Unit,
+                           templates: () -> Unit, close: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close, containerColor = Theme.canvas,
+        title = { Text("Выбери тренировку", color = Theme.ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (plan != null) NutritionButton("Ближайшая по плану") { close(); start(plan) }
+                NutritionButton("Свободная тренировка") { close(); free() }
+                NutritionButton("Из шаблона", primary = false) { close(); templates() }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = close) { Text("Отмена", color = Theme.accent) } }
+    )
 }

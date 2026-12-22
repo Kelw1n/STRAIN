@@ -1300,6 +1300,17 @@ private fun ExerciseSessionCard(
                         }
                     }
                 }
+                exercise.advice?.let { offer ->
+                    val ctx = LocalContext.current
+                    val base = com.texasprogram.app.model.formatWeight(offer.base)
+                    val next = com.texasprogram.app.model.formatWeight(offer.proposed)
+                    Text("Три тренировки по плану · $base → $next кг", color = Theme.ink, fontWeight = FontWeight.Bold)
+                    if (offer.easing) Text("Нагрузка стала ощущаться легче", color = Theme.ink)
+                    NutritionButton(if (offer.accepted) "Вернуть $base кг" else "Применить ко всем подходам") {
+                        if (!WorkoutSessionManager.toggleAdvice(index, exercise.id, offer))
+                            android.widget.Toast.makeText(ctx, "Не удалось изменить вес", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
                 SetsTable(exercise, index, actions, onFocusChange)
             }
         }
