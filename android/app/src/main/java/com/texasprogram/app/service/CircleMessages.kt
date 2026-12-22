@@ -10,6 +10,7 @@ import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.ExperimentalPersistentRecording
@@ -70,13 +71,16 @@ class CircleRecording(val file: File, val durationMs: Int, val poster: ByteArray
 object CircleMediaProcessor {
     const val OUTPUT_SIDE = 360
     const val POSTER_SIDE = 240
-    const val VIDEO_BITRATE = 750_000
+    const val VIDEO_BITRATE = 850_000
 
     fun extractSquarePoster(file: File): ByteArray? {
         val reader = MediaMetadataRetriever()
         return try {
             reader.setDataSource(file.absolutePath)
-            val raw = reader.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
+            // Берём кадр ~0.35с, когда автоэкспозиция уже выровнялась; иначе 0.
+            val raw = reader.getFrameAtTime(350_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: reader.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: return null
             val side = minOf(raw.width, raw.height)
             val x = (raw.width - side) / 2
             val y = (raw.height - side) / 2
@@ -225,7 +229,9 @@ class CircleRecorder(private val context: Context) {
             val recorder = Recorder.Builder()
                 .setQualitySelector(QualitySelector.from(Quality.SD))
                 .build()
-            val vc = VideoCapture.withOutput(recorder)
+            val vc = VideoCapture.Builder(recorder)
+                .setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY)
+                .build()
             val pv = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
             videoCapture = vc
             preview = pv
@@ -329,6 +335,7 @@ class CircleRecorder(private val context: Context) {
         }
         isRecording = false
         isPreparing = false
+        flashEnabled = false
         pendingStopCallback = onReady
         runCatching { camera?.cameraControl?.enableTorch(false) }
         runCatching { rec.stop() }.onFailure {
@@ -405,6 +412,7 @@ class CircleRecorder(private val context: Context) {
         boundLifecycleOwner = null
         isRecording = false
         isPreparing = false
+        flashEnabled = false
         elapsedMs = 0L
         startedAt = 0L
     }

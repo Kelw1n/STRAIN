@@ -448,14 +448,14 @@ internal fun CircleMessageContent(
             }
         }
 
-        // Плашка с длительностью и точкой «не просмотрено».
+        // Плашка с длительностью и точкой «не просмотрено» по центру снизу.
         Row(
             Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 14.dp)
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 10.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
+                .padding(horizontal = 9.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -466,7 +466,7 @@ internal fun CircleMessageContent(
                 style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
             )
             if (!heard && !isLocal) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Theme.accent))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(if (fromMe) Color.White else Theme.accent))
             }
         }
     }

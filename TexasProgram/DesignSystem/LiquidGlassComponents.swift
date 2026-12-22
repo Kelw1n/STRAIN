@@ -155,6 +155,65 @@ extension View {
     ) -> some View {
         modifier(FloatingGlass(shape: shape, enabled: enabled, interactive: interactive, dimming: dimming))
     }
+
+    /// Чистое системное жидкое стекло Apple (iOS 26 `.regular`), идентичное системной
+    /// навигационной панели и iMessage. Используется в нижней панели переписки и
+    /// элементах записи кружков; до iOS 26 — системный `.ultraThinMaterial`.
+    func appleBarGlass<S: Shape>(
+        _ shape: S,
+        enabled: Bool = true,
+        interactive: Bool = false,
+        tint: Color? = nil
+    ) -> some View {
+        modifier(AppleBarGlass(shape: shape, enabled: enabled, interactive: interactive, tint: tint))
+    }
+}
+
+private struct AppleBarGlass<S: Shape>: ViewModifier {
+    let shape: S
+    let enabled: Bool
+    let interactive: Bool
+    let tint: Color?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if !enabled {
+            content
+        } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                content.glassEffect(makeGlass(), in: shape)
+            } else {
+                fallback(content)
+            }
+            #else
+            fallback(content)
+            #endif
+        }
+    }
+
+    #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    private func makeGlass() -> Glass {
+        var glass = Glass.regular
+        if let tint { glass = glass.tint(tint) }
+        if interactive { glass = glass.interactive() }
+        return glass
+    }
+    #endif
+
+    @ViewBuilder
+    private func fallback(_ content: Content) -> some View {
+        if let tint {
+            content
+                .background(tint, in: shape)
+                .overlay(shape.stroke(Color.white.opacity(0.18), lineWidth: 0.75))
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(Color.ink.opacity(0.12), lineWidth: 0.75))
+        }
+    }
 }
 
 /// Соседние стеклянные кнопки и плашки — в одном `GlassEffectContainer`.

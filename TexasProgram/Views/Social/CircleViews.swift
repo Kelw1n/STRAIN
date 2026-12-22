@@ -2,26 +2,46 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Живое превью камеры в круге без лишнего оверхеда SwiftUI.
+/// Живое превью камеры в круге — использует общий `AVCaptureVideoPreviewLayer`
+/// из `CircleRecorder`, чтобы угол поворота совпадал с записанным видео.
 struct CircleCameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
+    let previewLayer: AVCaptureVideoPreviewLayer
+    var onAttach: (() -> Void)? = nil
 
-    func makeUIView(context: Context) -> PreviewView {
-        let view = PreviewView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspectFill
+    func makeUIView(context: Context) -> PreviewHostView {
+        let view = PreviewHostView()
+        if view.attach(previewLayer) { onAttach?() }
         return view
     }
 
-    func updateUIView(_ uiView: PreviewView, context: Context) {
-        if uiView.previewLayer.session !== session {
-            uiView.previewLayer.session = session
-        }
+    func updateUIView(_ uiView: PreviewHostView, context: Context) {
+        if uiView.attach(previewLayer) { onAttach?() }
     }
 
-    final class PreviewView: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    final class PreviewHostView: UIView {
+        private weak var hostedLayer: AVCaptureVideoPreviewLayer?
+
+        @discardableResult
+        func attach(_ layer: AVCaptureVideoPreviewLayer) -> Bool {
+            if hostedLayer !== layer || layer.superlayer !== self.layer {
+                layer.removeFromSuperlayer()
+                layer.videoGravity = .resizeAspectFill
+                self.layer.addSublayer(layer)
+                hostedLayer = layer
+                setNeedsLayout()
+                return true
+            }
+            return false
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let hostedLayer else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            hostedLayer.frame = bounds
+            CATransaction.commit()
+        }
     }
 }
 
@@ -97,9 +117,10 @@ struct CircleRecordOverlay: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(
-                    (screenFlashActive ? Color.black.opacity(0.08) : Color.black.opacity(0.5)),
+                    screenFlashActive ? Color.black.opacity(0.08) : Color.clear,
                     in: Capsule()
                 )
+                .appleBarGlass(Capsule(), enabled: !screenFlashActive)
 
                 // Круглое превью камеры + прогресс-кольцо.
                 ZStack {
@@ -126,7 +147,9 @@ struct CircleRecordOverlay: View {
                         .frame(width: 274, height: 274)
                         .rotationEffect(.degrees(-90))
 
-                    CircleCameraPreview(session: recorder.session)
+                    CircleCameraPreview(previewLayer: recorder.previewLayer) {
+                        recorder.syncPreviewConnection()
+                    }
                         .frame(width: 262, height: 262)
                         .background(Color.black)
                         .clipShape(Circle())
@@ -144,64 +167,70 @@ struct CircleRecordOverlay: View {
                 .allowsHitTesting(isLocked)
 
                 if isLocked {
-                    // Замок зафиксирован — удобные кнопки под кружком.
-                    HStack(spacing: 18) {
-                        controlButton(
-                            icon: "trash.fill",
-                            tint: Theme.record,
-                            bg: screenFlashActive ? Color.black.opacity(0.08) : Color.white.opacity(0.16),
-                            label: L("Удалить кружок"),
-                            action: onCancel
-                        )
+                    // Замок зафиксирован — системные стеклянные кнопки под кружком.
+                    GlassGroup(spacing: 12) {
+                        HStack(spacing: 16) {
+                            controlButton(
+                                icon: "trash.fill",
+                                tint: Theme.record,
+                                useGlass: !screenFlashActive,
+                                bg: screenFlashActive ? Color.black.opacity(0.08) : Color.clear,
+                                label: L("Удалить кружок"),
+                                action: onCancel
+                            )
 
-                        controlButton(
-                            icon: recorder.flashEnabled ? "bolt.fill" : "bolt.slash.fill",
-                            tint: recorder.flashEnabled ? Color.yellow : (screenFlashActive ? Color.black : Color.white),
-                            bg: recorder.flashEnabled
-                                ? Color.black.opacity(screenFlashActive ? 0.85 : 0.42)
-                                : (screenFlashActive ? Color.black.opacity(0.08) : Color.white.opacity(0.16)),
-                            label: recorder.flashEnabled ? L("Выключить вспышку") : L("Включить вспышку"),
-                            action: toggleFlash
-                        )
+                            controlButton(
+                                icon: recorder.flashEnabled ? "bolt.fill" : "bolt.slash.fill",
+                                tint: recorder.flashEnabled ? Color.yellow : (screenFlashActive ? Color.black : Color.white),
+                                useGlass: !screenFlashActive,
+                                bg: recorder.flashEnabled
+                                    ? Color.black.opacity(screenFlashActive ? 0.85 : 0.0)
+                                    : (screenFlashActive ? Color.black.opacity(0.08) : Color.clear),
+                                tintGlass: recorder.flashEnabled && !screenFlashActive ? Color.black.opacity(0.45) : nil,
+                                label: recorder.flashEnabled ? L("Выключить вспышку") : L("Включить вспышку"),
+                                action: toggleFlash
+                            )
 
-                        if recorder.canFlipCamera {
-                            Button(action: flip) {
-                                Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
-                                    .font(.system(size: 20, weight: .bold))
-                                    .foregroundStyle(screenFlashActive ? Color.black : Color.white)
-                                    .rotation3DEffect(.degrees(flipTurns * 180), axis: (x: 0, y: 1, z: 0))
-                                    .frame(width: 52, height: 52)
-                                    .background(
-                                        screenFlashActive ? Color.black.opacity(0.08) : Color.white.opacity(0.16),
-                                        in: Circle()
-                                    )
+                            if recorder.canFlipCamera {
+                                Button(action: flip) {
+                                    Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                                        .font(.system(size: 20, weight: .bold))
+                                        .foregroundStyle(screenFlashActive ? Color.black : Color.white)
+                                        .rotation3DEffect(.degrees(flipTurns * 180), axis: (x: 0, y: 1, z: 0))
+                                        .frame(width: 52, height: 52)
+                                        .background(
+                                            screenFlashActive ? Color.black.opacity(0.08) : Color.clear,
+                                            in: Circle()
+                                        )
+                                        .appleBarGlass(Circle(), enabled: !screenFlashActive, interactive: true)
+                                }
+                                .buttonStyle(.pressable)
+                                .accessibilityLabel(L("Сменить камеру"))
+                            }
+
+                            Button(action: onSend) {
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 22, weight: .heavy))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 58, height: 58)
+                                    .appleBarGlass(Circle(), interactive: true, tint: Theme.accent)
                             }
                             .buttonStyle(.pressable)
-                            .accessibilityLabel(L("Сменить камеру"))
+                            .accessibilityLabel(L("Отправить кружок"))
                         }
-
-                        Button(action: onSend) {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 22, weight: .heavy))
-                                .foregroundStyle(.white)
-                                .frame(width: 58, height: 58)
-                                .background(Theme.accent, in: Circle())
-                                .shadow(color: Theme.accent.opacity(0.45), radius: 10, y: 4)
-                        }
-                        .buttonStyle(.pressable)
-                        .accessibilityLabel(L("Отправить кружок"))
                     }
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
                 } else {
                     Text(L("↑ замок · ← отмена"))
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(screenFlashActive ? Color.black.opacity(0.6) : Color.white.opacity(0.75))
+                        .foregroundStyle(screenFlashActive ? Color.black.opacity(0.6) : Color.white.opacity(0.85))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                         .background(
-                            screenFlashActive ? Color.black.opacity(0.07) : Color.black.opacity(0.35),
+                            screenFlashActive ? Color.black.opacity(0.07) : Color.clear,
                             in: Capsule()
                         )
+                        .appleBarGlass(Capsule(), enabled: !screenFlashActive)
                         .allowsHitTesting(false)
                 }
 
@@ -214,13 +243,14 @@ struct CircleRecordOverlay: View {
         .onDisappear { restoreBrightness() }
     }
 
-    private func controlButton(icon: String, tint: Color, bg: Color, label: String, action: @escaping () -> Void) -> some View {
+    private func controlButton(icon: String, tint: Color, useGlass: Bool = true, bg: Color, tintGlass: Color? = nil, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(tint)
                 .frame(width: 52, height: 52)
                 .background(bg, in: Circle())
+                .appleBarGlass(Circle(), enabled: useGlass, interactive: true, tint: tintGlass)
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(label)
@@ -311,29 +341,25 @@ struct CircleMessageContent: View {
                             .padding(1.5)
                     }
 
-                    // Плашка с длительностью и точкой «не просмотрено».
+                    // Плашка с длительностью и точкой «не просмотрено» по центру снизу.
                     VStack {
                         Spacer()
-                        HStack {
-                            HStack(spacing: 5) {
-                                let shown = active ? player.currentTime(of: circle.id) : circle.duration
-                                Text(SocialVoice.format(shown))
-                                    .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                    .foregroundStyle(.white)
-                                if !heard && !isLocal {
-                                    Circle()
-                                        .fill(Theme.accent)
-                                        .frame(width: 6, height: 6)
-                                        .accessibilityLabel(L("Не просмотрено"))
-                                }
+                        HStack(spacing: 5) {
+                            let shown = active ? player.currentTime(of: circle.id) : circle.duration
+                            Text(SocialVoice.format(shown))
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                            if !heard && !isLocal {
+                                Circle()
+                                    .fill(fromMe ? Color.white : Theme.accent)
+                                    .frame(width: 6, height: 6)
+                                    .accessibilityLabel(L("Не просмотрено"))
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.black.opacity(0.55), in: Capsule())
-                            Spacer()
                         }
-                        .padding(.leading, 14)
-                        .padding(.bottom, 12)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(Color.black.opacity(0.55), in: Capsule())
+                        .padding(.bottom, 10)
                     }
                 }
             }

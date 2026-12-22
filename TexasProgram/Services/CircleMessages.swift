@@ -31,14 +31,20 @@ final class CircleRecorder {
 
     @ObservationIgnored var onLimit: (() -> Void)?
     @ObservationIgnored let session = AVCaptureSession()
+    /// Единый `AVCaptureVideoPreviewLayer`, привязанный к `RotationCoordinator`,
+    /// чтобы превью и записанный MP4 всегда имели одинаковый правильный угол на любом iPhone.
+    @ObservationIgnored let previewLayer = AVCaptureVideoPreviewLayer()
 
     @ObservationIgnored private let captureQueue = DispatchQueue(label: "strain.circle.capture", qos: .userInitiated)
     @ObservationIgnored private let pipeline = CapturePipeline()
+    @ObservationIgnored private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     @ObservationIgnored nonisolated(unsafe) private var timer: Timer?
     @ObservationIgnored private var startedAt: Date?
     @ObservationIgnored private var stopContinuation: CheckedContinuation<CircleRecording?, Never>?
 
     init() {
+        previewLayer.session = session
+        previewLayer.videoGravity = .resizeAspectFill
         let discovery = AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInWideAngleCamera],
             mediaType: .video,
@@ -49,6 +55,30 @@ final class CircleRecorder {
         canFlipCamera = hasFront && hasBack
         hasRearTorch = discovery.devices.first { $0.position == .back }?.hasTorch ?? false
         if !hasFront && hasBack { isFrontCamera = false }
+    }
+
+    /// Определяет реальный угол поворота сенсора для текущего iPhone через `RotationCoordinator`.
+    /// На iPhone 17 (фронт-камера Center Stage) в портрете это `0°`, на более ранних — `90°`.
+    private func resolveRotationAngle(for position: AVCaptureDevice.Position) -> CGFloat {
+        guard let cam = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) else {
+            return 90
+        }
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: cam, previewLayer: previewLayer)
+        rotationCoordinator = coordinator
+        return coordinator.videoRotationAngleForHorizonLevelPreview
+    }
+
+    func syncPreviewConnection(front: Bool? = nil) {
+        let isFront = front ?? isFrontCamera
+        let angle = resolveRotationAngle(for: isFront ? .front : .back)
+        guard let conn = previewLayer.connection else { return }
+        if conn.isVideoRotationAngleSupported(angle) {
+            conn.videoRotationAngle = angle
+        }
+        if conn.isVideoMirroringSupported {
+            conn.automaticallyAdjustsVideoMirroring = false
+            conn.isVideoMirrored = isFront
+        }
     }
 
     deinit {
@@ -93,6 +123,7 @@ final class CircleRecorder {
 
         let front = isFrontCamera
         let flash = flashEnabled
+        let initialAngle = resolveRotationAngle(for: front ? .front : .back)
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("circle-\(UUID().uuidString.lowercased()).mp4")
 
@@ -104,7 +135,7 @@ final class CircleRecorder {
         let session = self.session
         let pipeline = self.pipeline
         captureQueue.async { [weak self] in
-            let ok = pipeline.start(session: session, outputURL: outputURL, front: front, flash: flash)
+            let ok = pipeline.start(session: session, outputURL: outputURL, front: front, flash: flash, rotationAngle: initialAngle)
             Task { @MainActor [weak self] in
                 guard let self else {
                     if ok { pipeline.cancel(session: session) }
@@ -122,6 +153,7 @@ final class CircleRecorder {
                     self.timer = nil
                     return
                 }
+                self.syncPreviewConnection(front: self.isFrontCamera)
                 self.startedAt = Date()
                 self.timer?.invalidate()
                 self.timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
@@ -138,10 +170,14 @@ final class CircleRecorder {
         let nextFront = !isFrontCamera
         isFrontCamera = nextFront
         let flash = flashEnabled
+        let nextAngle = resolveRotationAngle(for: nextFront ? .front : .back)
         let session = self.session
         let pipeline = self.pipeline
-        captureQueue.async {
-            pipeline.switchCamera(session: session, toFront: nextFront, flash: flash)
+        captureQueue.async { [weak self] in
+            pipeline.switchCamera(session: session, toFront: nextFront, flash: flash, rotationAngle: nextAngle)
+            Task { @MainActor [weak self] in
+                self?.syncPreviewConnection(front: nextFront)
+            }
         }
     }
 
@@ -160,6 +196,7 @@ final class CircleRecorder {
         guard isRecording else { return nil }
         isRecording = false
         isPreparing = false
+        flashEnabled = false
         timer?.invalidate()
         timer = nil
         let measuredElapsed = startedAt.map { Date().timeIntervalSince($0) } ?? elapsed
@@ -229,9 +266,10 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
     private var lastVideoPTS: CMTime = .invalid
     private var lastAudioPTS: CMTime = .invalid
     private var posterData: Data?
+    private var videoFrameCount = 0
     private var sessionActive = false
 
-    func start(session: AVCaptureSession, outputURL: URL, front: Bool, flash: Bool) -> Bool {
+    func start(session: AVCaptureSession, outputURL: URL, front: Bool, flash: Bool, rotationAngle: CGFloat) -> Bool {
         cleanupSession(session)
         self.outputURL = outputURL
         self.frontCamera = front
@@ -242,6 +280,7 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
         self.lastVideoPTS = .invalid
         self.lastAudioPTS = .invalid
         self.posterData = nil
+        self.videoFrameCount = 0
 
         let audioSession = AVAudioSession.sharedInstance()
         do {
@@ -275,7 +314,7 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
             AVVideoWidthKey: size,
             AVVideoHeightKey: size,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 750_000,
+                AVVideoAverageBitRateKey: 850_000,
                 AVVideoMaxKeyFrameIntervalKey: 30,
                 AVVideoExpectedSourceFrameRateKey: 30,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
@@ -314,7 +353,9 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
         // 2. AVCaptureSession
         session.beginConfiguration()
         session.automaticallyConfiguresApplicationAudioSession = false
-        if session.canSetSessionPreset(.vga640x480) {
+        if session.canSetSessionPreset(.hd1280x720) {
+            session.sessionPreset = .hd1280x720
+        } else if session.canSetSessionPreset(.vga640x480) {
             session.sessionPreset = .vga640x480
         } else if session.canSetSessionPreset(.medium) {
             session.sessionPreset = .medium
@@ -327,6 +368,7 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
             deactivateAudioSession()
             return false
         }
+        enableLowLightBoost(on: camera)
         session.addInput(vDevInput)
         currentVideoDevice = camera
         currentVideoInput = vDevInput
@@ -347,8 +389,10 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
         audioOutput.setSampleBufferDelegate(self, queue: queue)
         if session.canAddOutput(audioOutput) { session.addOutput(audioOutput) }
 
-        configureVideoConnection(front: frontCamera)
+        configureVideoConnection(front: frontCamera, rotationAngle: rotationAngle)
         session.commitConfiguration()
+        // Повторная проверка после commitConfiguration: на некоторых устройствах соединение создаётся при коммите.
+        configureVideoConnection(front: frontCamera, rotationAngle: rotationAngle)
 
         guard newWriter.startWriting() else {
             cleanupSession(session)
@@ -368,7 +412,7 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
         return true
     }
 
-    func switchCamera(session: AVCaptureSession, toFront: Bool, flash: Bool) {
+    func switchCamera(session: AVCaptureSession, toFront: Bool, flash: Bool, rotationAngle: CGFloat) {
         guard active else { return }
         switchingCamera = true
         applyTorch(enabled: false)
@@ -379,6 +423,7 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
             return
         }
 
+        enableLowLightBoost(on: target)
         session.beginConfiguration()
         if let old = currentVideoInput { session.removeInput(old) }
         if session.canAddInput(newInput) {
@@ -389,13 +434,23 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
         } else if let old = currentVideoInput, session.canAddInput(old) {
             session.addInput(old)
         }
-        configureVideoConnection(front: frontCamera)
+        configureVideoConnection(front: frontCamera, rotationAngle: rotationAngle)
         session.commitConfiguration()
+        configureVideoConnection(front: frontCamera, rotationAngle: rotationAngle)
 
         if flash && !frontCamera {
             applyTorch(enabled: true)
         }
         switchingCamera = false
+    }
+
+    private func enableLowLightBoost(on device: AVCaptureDevice) {
+        guard device.isLowLightBoostSupported else { return }
+        do {
+            try device.lockForConfiguration()
+            device.automaticallyEnablesLowLightBoostWhenAvailable = true
+            device.unlockForConfiguration()
+        } catch {}
     }
 
     func applyTorch(enabled: Bool) {
@@ -502,10 +557,10 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
     }
 
-    private func configureVideoConnection(front: Bool) {
+    private func configureVideoConnection(front: Bool, rotationAngle: CGFloat) {
         guard let connection = videoOutput.connection(with: .video) else { return }
-        if connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
+        if connection.isVideoRotationAngleSupported(rotationAngle) {
+            connection.videoRotationAngle = rotationAngle
         }
         if connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false
@@ -554,15 +609,17 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
 
             ciContext.render(cropped, to: pixelBuffer)
 
-            if posterData == nil {
-                let posterImage = cropped.transformed(by: CGAffineTransform(scaleX: 240 / targetSide, y: 240 / targetSide))
-                if let cg = ciContext.createCGImage(posterImage, from: CGRect(x: 0, y: 0, width: 240, height: 240)) {
-                    posterData = UIImage(cgImage: cg).jpegData(compressionQuality: 0.72)
-                }
-            }
-
             if adaptor.append(pixelBuffer, withPresentationTime: pts) {
                 lastVideoPTS = pts
+                videoFrameCount += 1
+                // Первый кадр — запасной вариант; на 12-м (~0.4с) переписываем превью, когда
+                // автоэкспозиция и баланс белого уже выровнялись (кружок не выглядит чёрным).
+                if posterData == nil || videoFrameCount == 12 {
+                    let posterImage = cropped.transformed(by: CGAffineTransform(scaleX: 240 / targetSide, y: 240 / targetSide))
+                    if let cg = ciContext.createCGImage(posterImage, from: CGRect(x: 0, y: 0, width: 240, height: 240)) {
+                        posterData = UIImage(cgImage: cg).jpegData(compressionQuality: 0.78)
+                    }
+                }
             }
         } else if output === audioOutput {
             guard writerStarted, let aInput = audioInput, aInput.isReadyForMoreMediaData else { return }

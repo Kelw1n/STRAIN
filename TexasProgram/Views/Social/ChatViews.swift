@@ -312,8 +312,8 @@ struct ChatView: View {
                 if value && followingLatest { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo("typing", anchor: .bottom) } }
             }
         }
-        // The footer reserves space for messages and follows the keyboard as one surface.
-        .safeAreaInset(edge: .bottom, spacing: 0) { inputBar.socialInputSurface() }
+        // Панель ввода из системного жидкого стекла Apple iOS 26 — парит над перепиской, как в iMessage.
+        .safeAreaInset(edge: .bottom, spacing: 0) { GlassGroup(spacing: 8) { inputBar } }
         .overlay {
             if circleRecorder.isRecording {
                 CircleRecordOverlay(
@@ -470,14 +470,14 @@ struct ChatView: View {
                     .foregroundStyle(Theme.warning)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .chatGlass(Capsule())
+                    .appleBarGlass(Capsule())
             } else if waitingForNetwork {
                 Label(L("Нет связи — сообщения уйдут сами, когда она появится"), systemImage: "wifi.slash")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.ink.opacity(0.8))
+                    .foregroundStyle(Color.ink.opacity(0.85))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .chatGlass(Capsule())
+                    .appleBarGlass(Capsule())
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let hint {
@@ -486,7 +486,7 @@ struct ChatView: View {
                     .foregroundStyle(.ink)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .chatGlass(Capsule())
+                    .appleBarGlass(Capsule())
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let editing {
@@ -520,7 +520,7 @@ struct ChatView: View {
                     .accessibilityLabel(L("Убрать фото"))
                 }
                 .padding(6)
-                .chatGlass(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .appleBarGlass(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
             HStack(alignment: .bottom, spacing: 8) {
@@ -549,9 +549,8 @@ struct ChatView: View {
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.ink)
                         .frame(width: 44, height: 44)
-                        // Весь кружок, а не только значок: под стеклом нет залитого фона.
                         .contentShape(Circle())
-                        .background(Color.tone(0.13), in: Circle())
+                        .appleBarGlass(Circle(), interactive: true)
                 }
                 .disabled(editing != nil)
                 .opacity(editing == nil ? 1 : 0.4)
@@ -565,8 +564,7 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
                     .frame(minHeight: 44)
-                    .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.ink.opacity(0.08), lineWidth: 0.5) }
+                    .appleBarGlass(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
 
                 if showsMic {
@@ -584,10 +582,9 @@ struct ChatView: View {
                     Image(systemName: editing == nil ? "arrow.up" : "checkmark")
                         .font(.system(size: 17, weight: .heavy))
                         .contentTransition(.symbolEffect(.replace))
-                        .foregroundStyle(canSend ? Color.canvas : Color.ink.opacity(0.5))
+                        .foregroundStyle(canSend ? .white : Color.ink.opacity(0.45))
                         .frame(width: 44, height: 44)
-                        .background(canSend ? Color.ink : Color.clear, in: Circle())
-                        .background(canSend ? Color.clear : Color.tone(0.13), in: Circle())
+                        .appleBarGlass(Circle(), interactive: true, tint: canSend ? Theme.accent : nil)
                 }
                 .buttonStyle(PressableStyle(scale: 0.88))
                 .disabled(!canSend)
@@ -637,7 +634,7 @@ struct ChatView: View {
         .padding(.leading, 14)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .chatGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .appleBarGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -667,10 +664,8 @@ struct ChatView: View {
                 .foregroundStyle((armed ? Color.white : Color.ink).opacity(0.65))
         }
         .frame(width: 40, height: 58)
-        .background(armed ? Theme.accent : Color.tone(0.18), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.ink.opacity(0.12), lineWidth: 1))
+        .appleBarGlass(Capsule(), tint: armed ? Theme.accent : nil)
         .scaleEffect(armed ? 1.12 : 1)
-        .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
         .animation(Motion.bouncy, value: armed)
     }
 
@@ -682,8 +677,7 @@ struct ChatView: View {
             .contentTransition(.symbolEffect(.replace))
             .foregroundStyle(recording ? .white : .ink)
             .frame(width: 44, height: 44)
-            .background(recording ? Theme.record : Color.clear, in: Circle())
-            .chatGlass(Circle(), enabled: !recording)
+            .appleBarGlass(Circle(), tint: recording ? Theme.record : nil)
             .scaleEffect(recording ? 1.28 : (recordPressed ? 0.92 : 1))
             .offset(
                 x: recording && !recordLocked ? micDrag : 0,
@@ -691,8 +685,7 @@ struct ChatView: View {
             )
             .animation(Motion.bouncy, value: recording)
             .animation(.easeOut(duration: 0.12), value: recordPressed)
-            .frame(width: 48, height: 48)
-            .contentShape(Circle())
+            .contentShape(Circle().inset(by: -6))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .updating($micGestureActive) { _, state, _ in
@@ -771,7 +764,7 @@ struct ChatView: View {
                             // Короткое нажатие — переключаем режим 🎤 ↔ 🎥.
                             recordMode = (recordMode == .voice) ? .circle : .voice
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            showHint(recordMode == .circle ? "Режим кружков — зажми для записи" : "Голосовые — зажми для записи")
+                            showHint(recordMode == .circle ? "Кружки — зажми для записи" : "Голосовые — зажми для записи", duration: 1.4)
                             return
                         }
                         if recordMode == .circle {
@@ -881,10 +874,10 @@ struct ChatView: View {
         }
     }
 
-    private func showHint(_ text: String) {
+    private func showHint(_ text: String, duration: TimeInterval = 2.5) {
         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { hint = text }
         Task {
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
             if hint == text { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { hint = nil } }
         }
     }
@@ -1889,7 +1882,7 @@ struct VoiceRecordingStrip: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
-        .chatGlass(Capsule())
+        .appleBarGlass(Capsule())
     }
 }
 
@@ -1924,7 +1917,7 @@ struct CircleRecordingStrip: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
-        .chatGlass(Capsule())
+        .appleBarGlass(Capsule())
     }
 }
 
@@ -1941,7 +1934,7 @@ struct VoiceLockedBar: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.record)
                     .frame(width: 44, height: 44)
-                    .background(Color.tone(0.14), in: Circle())
+                    .appleBarGlass(Circle(), interactive: true)
             }
             .buttonStyle(.pressable)
             .accessibilityLabel(L("Удалить запись"))
@@ -1963,14 +1956,14 @@ struct VoiceLockedBar: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 44)
-            .chatGlass(Capsule())
+            .appleBarGlass(Capsule())
 
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .heavy))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(Theme.accent, in: Circle())
+                    .appleBarGlass(Circle(), interactive: true, tint: Theme.accent)
             }
             .buttonStyle(.pressable)
             .accessibilityLabel(L("Отправить голосовое"))
