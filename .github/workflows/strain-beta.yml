@@ -61,10 +61,10 @@ jobs:
       - name: Test beta
         run: |
           set -euo pipefail
-          xcodebuild test-without-building -project TexasProgram.xcodeproj -scheme TexasProgram -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath testbuild -parallel-testing-enabled NO -only-testing:TexasProgramTests/BetaSessionIntegrationTests -only-testing:TexasProgramTests/SessionGuidanceTests -only-testing:TexasProgramTests/SessionAndCalendarTests -only-testing:TexasProgramTests/WorkoutTemplateTests -only-testing:TexasProgramTests/WeightStepTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
+          xcodebuild test-without-building -project TexasProgram.xcodeproj -scheme TexasProgram -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath testbuild -parallel-testing-enabled NO -skip-testing:TexasProgramTests/SnapshotTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
           grep 'Executed .* tests' test.log | tail -3
       - name: Render training screens
-        if: always() && env.UDID != ''
+        if: success() && !startsWith(github.event.head_commit.message, 'Simulator checks only')
         run: |
           set -euo pipefail
           mkdir snapshots
