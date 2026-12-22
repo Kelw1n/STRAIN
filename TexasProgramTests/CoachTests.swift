@@ -96,7 +96,10 @@ final class CoachTests: XCTestCase {
         let resolvedSwap = try XCTUnwrap(Coach.resolve(swap, profile: profile))
         XCTAssertTrue(resolvedSwap.detail.contains("Только на ближайшую тренировку"), "базовое движение меняется только на сегодня")
         Coach.apply(swap, to: profile)
-        XCTAssertTrue(profile.exercises(for: focus).contains { $0.name == "Фронтальные приседания" })
+        // ScheduledWorkout stores a copy of the day before the edit.
+        let updated = try XCTUnwrap(profile.schedule.focus)
+        XCTAssertEqual(updated.id, focus.id)
+        XCTAssertTrue(profile.exercises(for: updated).contains { $0.name == "Фронтальные приседания" })
 
         let create = reply.actions[2]
         XCTAssertNotNil(Coach.resolve(create, profile: profile))
