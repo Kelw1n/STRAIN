@@ -1382,17 +1382,18 @@ final class ProgramProfile {
         bodyMeasurementSeries.last
     }
 
-    func recordBodyMeasurement(waist: Double?, chest: Double?, biceps: Double?, thigh: Double?, on date: Date = Date(), calendar: Calendar = .current) {
+    func recordBodyMeasurement(waist: Double?, chest: Double?, biceps: Double?, thigh: Double?, shoulders: Double? = nil, on date: Date = Date(), calendar: Calendar = .current) {
         let day = calendar.startOfDay(for: date)
         var items = bodyMeasurements ?? []
         items.removeAll { calendar.isDate($0.date, inSameDayAs: day) }
-        if [waist, chest, biceps, thigh].contains(where: { ($0 ?? 0) > 0 }) {
+        if [waist, chest, biceps, thigh, shoulders].contains(where: { ($0 ?? 0) > 0 }) {
             items.append(BodyMeasurementEntry(
                 date: day,
                 waist: waist.flatMap { $0 > 0 ? $0 : nil },
                 chest: chest.flatMap { $0 > 0 ? $0 : nil },
                 biceps: biceps.flatMap { $0 > 0 ? $0 : nil },
-                thigh: thigh.flatMap { $0 > 0 ? $0 : nil }
+                thigh: thigh.flatMap { $0 > 0 ? $0 : nil },
+                shoulders: shoulders.flatMap { $0 > 0 ? $0 : nil }
             ))
         }
         bodyMeasurements = items.isEmpty ? nil : items

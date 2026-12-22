@@ -96,7 +96,7 @@ struct MainTabView: View {
         case .nutrition:
             NutritionView(profile: profile)
         case .community:
-            SocialHubView()
+            SocialHubView(profile: profile)
                 .id(SocialService.shared.accountGeneration)
         }
     }

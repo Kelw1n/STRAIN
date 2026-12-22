@@ -799,6 +799,7 @@ private struct ExerciseSessionCard: View {
     @State private var exerciseNoteDraft = ""
     @State private var showingPlateCalculator = false
     @State private var plateCalcWeight: Double = 60
+    @State private var adviceFailed = false
     @State private var warmUpSaveFailed = false
     @State private var justAdded: UUID?
     @State private var showsDeleteHint = false
@@ -832,6 +833,25 @@ private struct ExerciseSessionCard: View {
         guard let workout = manager.activeWorkout else { return true }
         return profile.isCompleted(week: workout.week, day: workout.day.number)
     }
+    private func adviceCard(_ advice: LoadAdvice) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Прогрессия · только сегодня", systemImage: "chart.line.uptrend.xyaxis").font(.caption.bold()).foregroundStyle(Theme.accent)
+            Text(verbatim: "\(BetaFormat.number(advice.base)) → \(BetaFormat.number(advice.proposed)) кг")
+                .font(.title2.bold()).monospacedDigit()
+            Text(verbatim: "Три тренировки с выполненными подходами." + (advice.easing ? " По твоим оценкам тренировки стали легче." : ""))
+                .font(.footnote).foregroundStyle(.secondary)
+            Button {
+                adviceFailed = !manager.toggleAdvice(id: exercise.id, expected: advice, profile: profile)
+            } label: {
+                Text(verbatim: advice.accepted ? "Отменить прибавку" : "Применить ко всем подходам")
+                    .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Theme.accent.opacity(0.18), in: Capsule()).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+        .padding(12).background(Theme.accent.opacity(0.075), in: RoundedRectangle(cornerRadius: 16))
+        .alert("Не удалось применить вес. Проверь подходы.", isPresented: $adviceFailed) { Button("OK") {} }
+    }
+
     private var groupLabel: String {
         let groups = manager.exercises.compactMap { $0.prescription.supersetID }.reduce(into: [String]()) { groups, id in
             if !groups.contains(id) { groups.append(id) }
@@ -847,6 +867,9 @@ private struct ExerciseSessionCard: View {
             } else {
                 VStack(alignment: .leading, spacing: 14) {
                     header
+                    if !compact, let advice = exercise.visibleAdvice {
+                        adviceCard(advice)
+                    }
                     // Разминка — пока не сделан первый рабочий подход.
                     if !compact, warmUpEnabled, doneCount == 0, !warmUp.isEmpty {
                         WarmUpRow(steps: warmUp, done: exercise.completedWarmUp ?? []) { step in

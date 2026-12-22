@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -108,6 +109,8 @@ fun SocialHubScreen(
     contentPadding: PaddingValues,
     onOpenProfile: () -> Unit
 ) {
+    var league by rememberSaveable(profile.id) { mutableStateOf(false) }
+    if (league) ProgressDetail(Detail.LEAGUE, profile, close = { league = false })
     val navigator = rememberSocialNavigator()
     var segment by rememberSaveable { mutableIntStateOf(0) }
     var openedFriends by rememberSaveable { mutableStateOf(false) }
@@ -160,6 +163,9 @@ fun SocialHubScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                androidx.compose.material3.IconButton(onClick = { league = true }) {
+                    androidx.compose.material3.Icon(Icons.Filled.EmojiEvents, "Лига", tint = Theme.accent)
+                }
                 if (SocialService.isSignedIn) {
                     ActivityBell { navigator.push(SocialRoute.Activity) }
                 }

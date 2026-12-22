@@ -125,6 +125,7 @@
         <receiver
             android:name=".service.ForgottenWorkoutReceiver"
             android:exported="false" />
+        <receiver android:name=".service.WeeklyReminder" android:exported="false" />
     </application>
 
 </manifest>

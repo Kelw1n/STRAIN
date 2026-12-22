@@ -805,16 +805,18 @@ data class ProgramProfile(
         chest: Double?,
         biceps: Double?,
         thigh: Double?,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        shoulders: Double? = null
     ): ProgramProfile {
         val w = waist?.takeIf { it > 0 }
         val c = chest?.takeIf { it > 0 }
         val b = biceps?.takeIf { it > 0 }
         val t = thigh?.takeIf { it > 0 }
-        if (w == null && c == null && b == null && t == null) return this
+        val shoulder = shoulders?.takeIf { it.isFinite() && it > 0 }
+        if (w == null && c == null && b == null && t == null && shoulder == null) return this
         val day = today.toEpochDay()
         val rest = bodyMeasurements.filterNot { it.epochDay == day }
-        return copy(bodyMeasurements = rest + BodyMeasurementEntry(day, w, c, b, t))
+        return copy(bodyMeasurements = rest + BodyMeasurementEntry(day, w, c, b, t, shoulder))
     }
 
     fun removeBodyMeasurement(epochDay: Long): ProgramProfile =

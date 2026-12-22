@@ -128,7 +128,7 @@ jobs:
           COMMITS="$(git rev-list --count HEAD)"
           PATCH="$((20 + COMMITS))"
           echo "STRAIN_VERSION_CODE=$((1000 + PATCH))" >> "$GITHUB_ENV"
-          echo "STRAIN_VERSION_NAME=3.1.$PATCH" >> "$GITHUB_ENV"
+          echo "STRAIN_VERSION_NAME=3.2.$((PATCH - 426))" >> "$GITHUB_ENV"
       - name: Build unsigned app
         run: |
           set -euo pipefail

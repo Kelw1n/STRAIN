@@ -59,7 +59,7 @@ final class AppUpdaterTests: XCTestCase {
         {"versionCode":1422,"versionName":"3.1.422","notes":"## Что изменилось\\n- **Единый номер сборки.** Версии совпадают.\\n• **ИИ-тренер.** Видит заметки и пропуски."}
         """)
         XCTAssertEqual(
-            change.history.first?.points,
+            change.changes(since: 1421).first?.points,
             ["Единый номер сборки. Версии совпадают.", "ИИ-тренер. Видит заметки и пропуски."]
         )
     }
