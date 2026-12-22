@@ -26,10 +26,13 @@ struct ConditionalTabScrollAnchor: ViewModifier {
 
 /// Единая вкладка «Сообщество»: объединяет «Лента» и «Друзья».
 struct SocialHubView: View {
+    @Bindable var profile: ProgramProfile
     private enum Segment: Hashable { case feed, friends }
 
     @State private var segment: Segment = .feed
     @State private var openedFriends = false
+    @Namespace private var leagueZoom
+    @State private var showingBetaLeague = false
     @State private var path = NavigationPath()
     @State private var feedReselectTick = 0
     @State private var friendsReselectTick = 0
@@ -76,6 +79,9 @@ struct SocialHubView: View {
             .navigationTitle(segment == .feed ? L("Лента") : L("Друзья"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    BetaLink(page: .league, namespace: leagueZoom, opened: $showingBetaLeague, iconOnly: true)
+                }
                 if social.isSignedIn {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { path.append(FeedRoute.activity) } label: {
@@ -110,6 +116,9 @@ struct SocialHubView: View {
                     .pickerStyle(.segmented)
                     .frame(width: 210)
                 }
+            }
+            .zoomScreen(isPresented: $showingBetaLeague, sourceID: BetaPage.league, in: leagueZoom) {
+                BetaDestination(page: .league, profile: profile)
             }
             .accountNavigation(path: $path, handlesFeedRoutes: true)
             .navigationDestination(for: FeedRoute.self) { route in

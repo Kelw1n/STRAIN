@@ -70,7 +70,8 @@ data class BodyMeasurementEntry(
     val waist: Double? = null,
     val chest: Double? = null,
     val biceps: Double? = null,
-    val thigh: Double? = null
+    val thigh: Double? = null,
+    val shoulders: Double? = null
 )
 
 /// Одна тренировка в истории упражнения.

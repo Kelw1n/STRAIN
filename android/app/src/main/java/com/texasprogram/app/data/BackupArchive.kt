@@ -142,7 +142,8 @@ data class BodyMeasurementSnapshot(
     val waist: Double? = null,
     val chest: Double? = null,
     val biceps: Double? = null,
-    val thigh: Double? = null
+    val thigh: Double? = null,
+    val shoulders: Double? = null
 )
 
 @Serializable
@@ -283,7 +284,7 @@ object BackupService {
         pastExerciseNames = profile.pastExerciseNames,
         bodyWeightLog = profile.bodyWeightLog.map { BodyWeightSnapshot(isoDate(it.epochDay), it.weight) },
         bodyMeasurements = profile.bodyMeasurements.takeIf { it.isNotEmpty() }?.map {
-            BodyMeasurementSnapshot(isoDate(it.epochDay), it.waist, it.chest, it.biceps, it.thigh)
+            BodyMeasurementSnapshot(isoDate(it.epochDay), it.waist, it.chest, it.biceps, it.thigh, it.shoulders)
         },
         weightSteps = profile.weightSteps,
         defaultWeightStep = profile.defaultWeightStep,
@@ -366,7 +367,7 @@ object BackupService {
         },
         bodyMeasurements = snapshot.bodyMeasurements.orEmpty().mapNotNull { entry ->
             epochDayOf(entry.date)?.let {
-                com.texasprogram.app.model.BodyMeasurementEntry(it, entry.waist, entry.chest, entry.biceps, entry.thigh)
+                com.texasprogram.app.model.BodyMeasurementEntry(it, entry.waist, entry.chest, entry.biceps, entry.thigh, entry.shoulders)
             }
         },
         weightSteps = snapshot.weightSteps,

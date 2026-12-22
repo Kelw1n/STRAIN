@@ -1,6 +1,10 @@
 package com.texasprogram.app
 
 import com.texasprogram.app.model.ProgramInput
+import com.texasprogram.app.model.startFreeWorkout
+import com.texasprogram.app.model.setFreeCompleted
+import com.texasprogram.app.model.ExercisePrescription
+import com.texasprogram.app.model.LoadPrescription
 import com.texasprogram.app.model.PlanEditScope
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.UpperLowerInput
@@ -572,5 +576,34 @@ class WorkoutSessionTest {
         manager.restoreIfNeeded(profile, now = atTwoHours)
         assertTrue(manager.isStale(atTwoHours))
         assertEquals(40 * 60 + WorkoutSessionManager.STALE_TAIL_SECONDS, manager.suggestedDurationSeconds(atTwoHours))
+    }
+
+    @Test fun progressionIsConfirmedOnceAndSurvivesRestore() {
+        val name = "Жим штанги лёжа"
+        val exercise = ExercisePrescription(name = name, sets = 3, reps = "5", load = LoadPrescription.Kilograms(100.0))
+        profile = profile.setWeightStep(2.5, name)
+        for (offset in listOf(9L, 6L, 3L)) {
+            val date = LocalDate.now().minusDays(offset).atStartOfDay(ZoneId.systemDefault()).toInstant()
+            val (next, workout) = profile.startFreeWorkout("Жим", listOf(exercise), now = date)
+            profile = next
+            repeat(3) { profile = profile.recordSet(workout.week, workout.day.number, workout.day.exercises.first(), it, 5, 100.0) }
+            profile = profile.setFreeCompleted(workout.day.number, true, date, effort = "7/10")
+        }
+        val (next, today) = profile.startFreeWorkout("Сегодня", listOf(exercise))
+        profile = next
+        manager.startWorkout(today, profile)
+        val state = manager.exercises.first()
+        val advice = requireNotNull(state.advice)
+        assertTrue(state.sets.all { it.weight == 100.0 })
+        assertTrue(manager.toggleAdvice(0, state.id, advice))
+        assertFalse(manager.toggleAdvice(0, state.id, advice))
+        manager.forgetForTesting()
+        manager.restoreIfNeeded(profile)
+        val restored = manager.exercises.first()
+        assertTrue(restored.sets.all { it.weight == 102.5 })
+        assertTrue(manager.toggleAdvice(0, restored.id, requireNotNull(restored.advice)))
+        assertTrue(manager.exercises.first().sets.all { it.weight == 100.0 })
+        manager.setWeight(98.0, 0, 0, profile) { profile = it }
+        assertFalse(manager.toggleAdvice(0, restored.id, advice))
     }
 }

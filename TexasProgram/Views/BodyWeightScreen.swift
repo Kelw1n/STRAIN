@@ -16,6 +16,7 @@ struct BodyWeightScreen: View {
     @State private var chestInput = ""
     @State private var bicepsInput = ""
     @State private var thighInput = ""
+    @State private var shouldersInput = ""
     @State private var selectedDate: Date?
     @FocusState private var typing: Bool
 
@@ -361,6 +362,7 @@ struct BodyWeightScreen: View {
                     chestInput = latest?.chest.map { WeightFormat.plain($0) } ?? ""
                     bicepsInput = latest?.biceps.map { WeightFormat.plain($0) } ?? ""
                     thighInput = latest?.thigh.map { WeightFormat.plain($0) } ?? ""
+                    shouldersInput = latest?.shoulders.map { WeightFormat.plain($0) } ?? ""
                     showingMeasurements = true
                 } label: {
                     Text(latest == nil ? L("Записать") : L("Обновить"))
@@ -379,6 +381,7 @@ struct BodyWeightScreen: View {
                     measurementTile("Грудь", latest.chest, prev?.chest)
                     measurementTile("Бицепс", latest.biceps, prev?.biceps)
                     measurementTile("Бедро", latest.thigh, prev?.thigh)
+                    measurementTile("Плечи", latest.shoulders, prev?.shoulders)
                 }
                 Text(L("Последний замер: \(RuDate.dayMonth(latest.date))"))
                     .font(.system(size: 11))
@@ -424,6 +427,7 @@ struct BodyWeightScreen: View {
                     measurementField("Грудь, см", text: $chestInput)
                     measurementField("Бицепс, см", text: $bicepsInput)
                     measurementField("Бедро, см", text: $thighInput)
+                    measurementField("Плечи, см", text: $shouldersInput)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -439,13 +443,13 @@ struct BodyWeightScreen: View {
                             waist: parseCm(waistInput),
                             chest: parseCm(chestInput),
                             biceps: parseCm(bicepsInput),
-                            thigh: parseCm(thighInput)
+                            thigh: parseCm(thighInput), shoulders: parseCm(shouldersInput)
                         )
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                         showingMeasurements = false
                     }
                     .font(.body.weight(.bold))
-                    .disabled([waistInput, chestInput, bicepsInput, thighInput].allSatisfy { parseCm($0) == nil })
+                    .disabled([waistInput, chestInput, bicepsInput, thighInput, shouldersInput].allSatisfy { parseCm($0) == nil })
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
