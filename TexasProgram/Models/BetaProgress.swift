@@ -18,6 +18,7 @@ struct BetaGoal: Codable {
     var deadline: Date?
     var manual: Double?
     var manualDate: Date?
+    var updates: [Date: Double]? = nil
 
     func progress(_ value: Double) -> Double {
         guard target != initial else { return 1 }

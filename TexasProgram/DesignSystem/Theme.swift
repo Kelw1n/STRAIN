@@ -12,23 +12,17 @@ enum Theme {
     static let fontDesign: Font.Design = .default
 
     /// Фирменный пламенный оранжевый (#FF6029).
-    static var accent: Color {
-        switch UserDefaults.standard.integer(forKey: "betaAccent") {
-        case 1: return .indigo
-        case 2: return .teal
-        default: return Color(red: 1.0, green: 0.38, blue: 0.16)
-        }
-    }
+    static let accent = Color(red: 1.0, green: 0.38, blue: 0.16)
     /// Глубокий тлеющий янтарно-оранжевый.
-    static var accentDeep: Color { accent.opacity(0.78) }
+    static let accentDeep = Color(red: 0.88, green: 0.28, blue: 0.10)
     /// Мятно-зелёный индикатор выполнения.
     static let success = Color(red: 0.18, green: 0.82, blue: 0.45)
     static let warning = Color(red: 1.0, green: 0.65, blue: 0.20)
     static let record = Color(red: 1.0, green: 0.32, blue: 0.32)
 
-    static var accentGradient: LinearGradient { LinearGradient(colors: [accent, accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing) }
-    static var deepGradient: LinearGradient { LinearGradient(colors: [accentDeep, accent], startPoint: .topLeading, endPoint: .bottomTrailing) }
-    static var successGradient: LinearGradient { LinearGradient(colors: [success, accent], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    static let accentGradient = LinearGradient(colors: [accent, accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let deepGradient = LinearGradient(colors: [accentDeep, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let successGradient = LinearGradient(colors: [success, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let recordGradient = LinearGradient(colors: [warning, record], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     /// Карточки держатся на контрасте с чёрным фоном, без обводки.

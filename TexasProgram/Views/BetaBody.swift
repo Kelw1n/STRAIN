@@ -13,6 +13,27 @@ struct BetaBody: View {
     @State private var problem = ""
     @State private var deleting = false
 
+    @State private var side = BodySide.front
+    @State private var muscle = BodyRegion.chest
+    @State private var measureIndex = 0
+    @State private var gallery: [URL] = []
+    private var folder: URL { URL.applicationSupportDirectory.appending(path: "gallery-\(profile.profileID)") }
+    private func refreshGallery() {
+        gallery = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+    private func keep(_ data: Data) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "\(Date.now.timeIntervalSince1970).jpg")
+        try data.write(to: file, options: [.atomic, .completeFileProtection])
+        refreshGallery()
+    }
+    private func select(_ url: URL, side: Int) {
+        do {
+            let data = try Data(contentsOf: url)
+            try data.write(to: path(side), options: [.atomic, .completeFileProtection])
+            if side == 0 { before = UIImage(data: data) } else { after = UIImage(data: data) }
+        } catch { problem = "Не удалось открыть снимок" }
+    }
     private func path(_ side: Int) -> URL {
         URL.applicationSupportDirectory.appending(path: "shape-\(profile.profileID)-\(side).jpg")
     }
@@ -24,30 +45,129 @@ struct BetaBody: View {
                   let small = await image.byPreparingThumbnail(ofSize: CGSize(width: 1280, height: 1600)),
                   let data = small.jpegData(compressionQuality: 0.85) else { throw CocoaError(.fileReadCorruptFile) }
             try Task.checkCancellation()
+            try keep(data)
             try data.write(to: path(side), options: [.atomic, .completeFileProtection])
             if side == 0 { before = small } else { after = small }
             problem = ""
         } catch { if !Task.isCancelled { problem = "Не удалось сохранить фото" } }
     }
     var body: some View {
-        List {
-            Section("Тело и нагрузка") {
-                Button("Карта мышц · спереди и сзади") { map = true }
-                Button("Записать вес и обхваты") { measures = true }
-                let states = MuscleRecoveryEngine.snapshot(for: profile).orderedStates
-                if !profile.completionLog.isEmpty {
-                    ForEach(Array(states.filter { $0.weeklySets < Double($0.region.optimalWeeklyRange.lowerBound) && !$0.inTodayPlan && $0.recoveryPercent >= 85 }.prefix(2))) { item in
-                        Text("\(item.region.title) · \(item.weeklySetsRounded) подх. за 7 дней. Если это твой приоритет, добавь упражнение в следующий план.").font(.footnote)
+        BetaCanvas {
+            anatomy
+            measurements
+            photos
+            history
+        }
+        .sheet(isPresented: $map) { BodyRecoverySheet(profile: profile) }
+        .sheet(isPresented: $measures) { BodyWeightScreen(profile: profile) }
+        .task {
+            before = UIImage(contentsOfFile: path(0).path)
+            after = UIImage(contentsOfFile: path(1).path)
+            refreshGallery()
+            if gallery.isEmpty {
+                for side in 0...1 {
+                    if let data = try? Data(contentsOf: path(side)) { try? keep(data) }
+                }
+            }
+        }
+        .task(id: first) { await load(first, side: 0) }
+        .task(id: second) { await load(second, side: 1) }
+        .confirmationDialog("Удалить все снимки формы?", isPresented: $deleting) {
+            Button("Удалить все", role: .destructive) {
+                first = nil
+                second = nil
+                do {
+                    for url in [folder, path(0), path(1)] where FileManager.default.fileExists(atPath: url.path) {
+                        try FileManager.default.removeItem(at: url)
+                    }
+                    before = nil
+                    after = nil
+                    refreshGallery()
+                } catch { problem = "Не удалось удалить снимок" }
+            }
+        }
+    }
+
+    private var anatomy: some View {
+        let snapshot = MuscleRecoveryEngine.snapshot(for: profile)
+        let selected = snapshot.state(for: muscle)
+        return VStack(spacing: 16) {
+            Picker("Вид", selection: $side) {
+                Text("Спереди").tag(BodySide.front)
+                Text("Сзади").tag(BodySide.back)
+            }.pickerStyle(.segmented)
+            .onChange(of: side) { _, value in muscle = value == .front ? .chest : .back }
+            HStack(spacing: 8) {
+                AnatomicalBodyView(side: side, mode: .recovery(snapshot, selected: muscle), glowIntensity: 0.6, onSelect: { muscle = $0 })
+                    .frame(maxWidth: 170).frame(height: 296)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: muscle.title).font(.title3.bold())
+                    Text("\(selected.recoveryPercent)%").font(.system(size: 36, weight: .heavy, design: .rounded)).foregroundStyle(Theme.accent).minimumScaleFactor(0.6).lineLimit(1)
+                    Text("Восстановление").font(.caption).foregroundStyle(.secondary)
+                    Divider()
+                    Text("\(selected.weeklySetsRounded) подх.").font(.title3.bold())
+                    Text("За 7 дней").font(.caption).foregroundStyle(.secondary)
+                    if selected.weeklySets < Double(muscle.optimalWeeklyRange.lowerBound) && !selected.inTodayPlan && !profile.completionLog.isEmpty {
+                        Text("Мало нагрузки. Если это приоритет, добавь упражнение.").font(.caption)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button { map = true } label: {
+                Label("Вся карта мышц", systemImage: "figure.arms.open").font(.subheadline.bold()).padding().betaGlass()
+            }
+        }.betaPanel()
+    }
+
+    private var measurements: some View {
+        let fields: [KeyPath<BodyMeasurementEntry, Double?>] = [\.shoulders, \.chest, \.waist, \.biceps, \.thigh]
+        let titles = ["Плечи","Грудь","Талия","Бицепс","Бедро"]
+        let items = profile.bodyMeasurementSeries
+        let values = items.compactMap { $0[keyPath: fields[measureIndex]] }
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Мои замеры").font(.title2.bold())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(titles.indices, id: \.self) { i in
+                        Button {
+                            measureIndex = i
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(verbatim: titles[i]).font(.caption.bold())
+                                let v = items.compactMap { $0[keyPath: fields[i]] }.last
+                                Text(verbatim: v.map { BetaFormat.number($0) + " см" } ?? "—").font(.headline)
+                            }.frame(minWidth: 76, alignment: .leading).padding(14)
+                                .background(measureIndex == i ? Theme.accent : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                                .foregroundStyle(measureIndex == i ? Color.black : Color.primary)
+                        }
                     }
                 }
             }
-            Section("Фото формы") {
-                HStack {
-                    PhotosPicker("До", selection: $first, matching: .images)
-                    Spacer()
-                    PhotosPicker("После", selection: $second, matching: .images)
-                }.buttonStyle(.borderless)
-                if before != nil || after != nil {
+            if !values.isEmpty { BetaTrend(values: values, unit: "см") }
+            Button { measures = true } label: { Label("Записать замеры", systemImage: "plus").betaAction() }
+        }
+    }
+    private var photos: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Фото формы").font(.title2.bold())
+            HStack {
+                PhotosPicker(selection: $first, matching: .images) { photoTile("До", before) }
+                PhotosPicker(selection: $second, matching: .images) { photoTile("После", after) }
+            }
+            if !gallery.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack {
+                        ForEach(gallery, id: \.self) { url in
+                            Menu {
+                                Button("Выбрать «До»") { select(url, side: 0) }
+                                Button("Выбрать «После»") { select(url, side: 1) }
+                            } label: {
+                                BetaThumbnail(url: url)
+                            }
+                        }
+                    }
+                }
+            }
+            if before != nil || after != nil {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             if let photo = after ?? before { frame(photo, geo.size) }
@@ -58,53 +178,36 @@ struct BetaBody: View {
                         }.clipShape(RoundedRectangle(cornerRadius: 16))
                     }.frame(height: 340)
                     if before != nil && after != nil { Slider(value: $split).accessibilityLabel("Разделитель фото") }
-                    Button("Удалить фото", role: .destructive) { deleting = true }
+                    Button("Удалить все снимки", role: .destructive) { deleting = true }
                 }
-                Text("Два снимка хранятся в приложении на этом устройстве. Новый снимок заменяет выбранный.").font(.footnote)
-                if !problem.isEmpty { Text(problem) }
+            Text("Снимки хранятся на устройстве. Нажми миниатюру, чтобы выбрать фото для сравнения.").font(.footnote).foregroundStyle(.secondary)
+            if !problem.isEmpty { Text(verbatim: problem) }
+        }.betaPanel(.secondary)
+    }
+    private func photoTile(_ label: String, _ photo: UIImage?) -> some View {
+        ZStack {
+            if let photo {
+                GeometryReader { geo in
+                    Image(uiImage: photo).resizable().scaledToFill().frame(width: geo.size.width, height: 110).clipped()
+                }
             }
-            Section("Плечи / талия") {
-                let items = profile.bodyMeasurementSeries.filter { ($0.shoulders ?? 0) > 0 && ($0.waist ?? 0) > 0 }
-                if items.isEmpty {
-                    Text("Запиши обхват плеч и талии в один день, чтобы сравнить пропорции.").font(.footnote)
-                }
+            Label(label, systemImage: "plus").font(.subheadline.bold()).padding(10).betaGlass()
+        }.frame(maxWidth: .infinity).frame(height: 110).background(Color.secondary.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+    @ViewBuilder private var history: some View {
+        let items = profile.bodyMeasurementSeries
+        if !items.isEmpty {
+            DisclosureGroup("История обхватов · см") {
                 ForEach(items.reversed()) { entry in
-                    let ratio = (entry.shoulders ?? 0) / (entry.waist ?? 1)
-                    HStack {
-                        Text(entry.date, style: .date)
-                        Spacer()
-                        Text(ratio, format: .number.precision(.fractionLength(2))).bold()
-                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: BetaFormat.date(entry.date)).bold()
+                        Text(verbatim: details(entry)).font(.subheadline)
+                        if let a = entry.shoulders, let b = entry.waist, b > 0 {
+                            Text(verbatim: "Плечи / талия   " + BetaFormat.number(a / b)).foregroundStyle(Theme.accent)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
-            }
-            Section("История обхватов · см") {
-                ForEach(profile.bodyMeasurementSeries.reversed()) { entry in
-                    VStack(alignment: .leading) {
-                        Text(entry.date, style: .date).bold()
-                        Text(details(entry)).font(.subheadline)
-                    }
-                }
-            }
-        }
-        .sheet(isPresented: $map) { BodyRecoverySheet(profile: profile) }
-        .sheet(isPresented: $measures) { BodyWeightScreen(profile: profile) }
-        .task {
-            before = UIImage(contentsOfFile: path(0).path)
-            after = UIImage(contentsOfFile: path(1).path)
-        }
-        .task(id: first) { await load(first, side: 0) }
-        .task(id: second) { await load(second, side: 1) }
-        .confirmationDialog("Удалить оба снимка?", isPresented: $deleting) {
-            Button("Удалить", role: .destructive) {
-                first = nil
-                second = nil
-                for side in 0...1 where FileManager.default.fileExists(atPath: path(side).path) {
-                    do {
-                        try FileManager.default.removeItem(at: path(side))
-                        if side == 0 { before = nil } else { after = nil }
-                    } catch { problem = "Не удалось удалить снимок" }
-                }
-            }
+            }.betaPanel(.secondary)
         }
     }
     private func frame(_ photo: UIImage, _ size: CGSize) -> some View {
@@ -112,6 +215,18 @@ struct BetaBody: View {
     }
     private func details(_ e: BodyMeasurementEntry) -> String {
         let pairs = [("Плечи",e.shoulders),("Грудь",e.chest),("Талия",e.waist),("Бицепс",e.biceps),("Бедро",e.thigh)]
-        return pairs.compactMap { name, value in value.map { name + " " + WeightFormat.plain($0) } }.joined(separator: " · ")
+        return pairs.compactMap { name, value in value.map { name + " " + BetaFormat.number($0) } }.joined(separator: " · ")
+    }
+}
+
+private struct BetaThumbnail: View {
+    let url: URL
+    @State private var thumbnail: UIImage?
+    var body: some View {
+        ZStack {
+            Color.secondary.opacity(0.12)
+            if let thumbnail { Image(uiImage: thumbnail).resizable().scaledToFill() }
+        }.frame(width: 64, height: 80).clipShape(RoundedRectangle(cornerRadius: 10))
+        .task { thumbnail = await UIImage(contentsOfFile: url.path)?.byPreparingThumbnail(ofSize: CGSize(width: 180, height: 220)) }
     }
 }
