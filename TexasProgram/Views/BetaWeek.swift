@@ -5,8 +5,16 @@ struct BetaLeague: View {
     @Bindable var profile: ProgramProfile
     @State private var input = ""
     @State private var error = ""
-    @AppStorage("betaFriends") private var friendsData = Data()
-    @AppStorage("betaAwards") private var awardsData = Data()
+    @AppStorage private var friendsData: Data
+    @AppStorage private var awardsData: Data
+    @AppStorage private var nickname: String
+    init(profile: ProgramProfile) {
+        self.profile = profile
+        let suffix = profile.profileID.uuidString
+        _friendsData = AppStorage(wrappedValue: Data(), "betaFriends-" + suffix)
+        _awardsData = AppStorage(wrappedValue: Data(), "betaAwards-" + suffix)
+        _nickname = AppStorage(wrappedValue: profile.name, "betaNick-" + suffix)
+    }
     private let colors: [Color] = [.brown, .gray, .yellow, .cyan, .indigo, .orange]
     private var calendar: Calendar { WorkoutScheduler.trainingCalendar() }
     private var season: DateInterval { BetaSeason.interval(.now, calendar: calendar) }
@@ -17,7 +25,7 @@ struct BetaLeague: View {
         return list.filter { $0.season == key }
     }
     private var score: Int {
-        let logs = profile.completionLog.filter { $0.date >= season.start && $0.date <= .now }
+        let logs = profile.completionLog.filter { $0.date >= season.start && $0.date <= .now }.sorted { $0.date < $1.date }
         let days = Set(logs.map { calendar.dateComponents([.day], from: season.start, to: $0.date).day ?? 0 })
         let met = logs.contains { record in
             let goal = profile.weekGoal(now: record.date)
@@ -32,13 +40,18 @@ struct BetaLeague: View {
     var body: some View {
         let points = score
         let tier = BetaSeason.tier(points)
-        let me = BetaFriend(name: profile.name, score: points, season: key)
+        let me = BetaFriend(name: nickname.isEmpty ? profile.name : nickname, score: points, season: key)
         let ranking = ([BetaFriend(name: "Вы", score: points, season: key)] + opponents).sorted { $0.score > $1.score }
         List {
             Section {
                 HStack {
-                    Image(systemName: "trophy.fill").font(.largeTitle).foregroundStyle(colors[tier])
-                        .padding(16).overlay(Circle().stroke(colors[tier], lineWidth: 3))
+                    Text(String(me.name.prefix(1)).uppercased()).font(.title.bold())
+                        .frame(width: 60, height: 60)
+                        .background(colors[tier].opacity(0.15), in: Circle())
+                        .overlay(Circle().stroke(colors[tier].gradient, lineWidth: 4))
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "trophy.fill").foregroundStyle(colors[tier]).background(.background, in: Circle())
+                        }
                     VStack(alignment: .leading) {
                         Text(BetaSeason.names[tier]).font(.title.bold())
                         Text("\(points) очков · 30 дней")
@@ -59,10 +72,12 @@ struct BetaLeague: View {
                         Text("\(ranking[i].score)").bold()
                     }
                 }
+                TextField("Имя в лиге", text: $nickname)
+                    .onChange(of: nickname) { _, value in nickname = String(value.prefix(40)) }
                 ShareLink(item: me.code) { Label("Поделиться результатом", systemImage: "square.and.arrow.up") }
                 TextField("Вставь код друга", text: $input).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Обновить таблицу") {
-                    guard let friend = BetaFriend(code: input, season: key), friend.name != "Вы" else {
+                    guard let friend = BetaFriend(code: input, season: key), friend.name != "Вы", friend.name != me.name else {
                         error = "Нужен код текущего сезона."
                         return
                     }
@@ -83,7 +98,7 @@ struct BetaLeague: View {
         .onAppear {
             guard points > 0 else { return }
             var saved = awards
-            let id = key + " · " + profile.name
+            let id = key
             saved[id] = max(tier, saved[id] ?? 0)
             awardsData = (try? JSONEncoder().encode(saved)) ?? awardsData
         }

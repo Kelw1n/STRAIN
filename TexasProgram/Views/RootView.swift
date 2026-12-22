@@ -69,6 +69,13 @@ struct RootView: View {
         WorkoutSessionManager.shared.forgetProfile(profile.profileID)
         NutritionStore.delete(profile.profileID)
         CoachHistory.delete(profile.profileID)
+        for key in ["goal32-", "betaFriends-", "betaAwards-", "betaNick-"] {
+            UserDefaults.standard.removeObject(forKey: key + profile.profileID.uuidString)
+        }
+        for side in 0...1 {
+            let url = URL.applicationSupportDirectory.appending(path: "shape-\(profile.profileID)-\(side).jpg")
+            try? FileManager.default.removeItem(at: url)
+        }
         modelContext.delete(profile)
         try? modelContext.save()
         activeProfileID = fallback?.profileID.uuidString ?? ""

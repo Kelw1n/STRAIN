@@ -5,17 +5,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: strain-beta-features
+  group: strain-beta-rc
   cancel-in-progress: true
 jobs:
   beta:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build and encrypt
+      - name: Build iOS 3.2 beta
         run: |
           set -euo pipefail
           XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
@@ -23,6 +23,9 @@ jobs:
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           rm -rf TexasProgram/Assets.xcassets
           xcodebuild -quiet build -project TexasProgram.xcodeproj -scheme TexasProgram -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=incremental
+      - name: Package encrypted IPA
+        run: |
+          set -euo pipefail
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/TexasProgram.app Payload/
           /usr/bin/ditto -c -k --keepParent Payload "$RUNNER_TEMP/strain.ipa"

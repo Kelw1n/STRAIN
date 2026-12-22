@@ -63,6 +63,20 @@ struct BetaBody: View {
                 Text("Два снимка хранятся в приложении на этом устройстве. Новый снимок заменяет выбранный.").font(.footnote)
                 if !problem.isEmpty { Text(problem) }
             }
+            Section("Плечи / талия") {
+                let items = profile.bodyMeasurementSeries.filter { ($0.shoulders ?? 0) > 0 && ($0.waist ?? 0) > 0 }
+                if items.isEmpty {
+                    Text("Запиши обхват плеч и талии в один день, чтобы сравнить пропорции.").font(.footnote)
+                }
+                ForEach(items.reversed()) { entry in
+                    let ratio = (entry.shoulders ?? 0) / (entry.waist ?? 1)
+                    HStack {
+                        Text(entry.date, style: .date)
+                        Spacer()
+                        Text(ratio, format: .number.precision(.fractionLength(2))).bold()
+                    }
+                }
+            }
             Section("История обхватов · см") {
                 ForEach(profile.bodyMeasurementSeries.reversed()) { entry in
                     VStack(alignment: .leading) {
