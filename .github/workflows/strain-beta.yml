@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: strain-beta
+  group: strain-beta-features
   cancel-in-progress: true
 jobs:
   beta:
@@ -22,7 +22,7 @@ jobs:
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           rm -rf TexasProgram/Assets.xcassets
-          xcodebuild -quiet build -project TexasProgram.xcodeproj -scheme TexasProgram -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          xcodebuild -quiet build -project TexasProgram.xcodeproj -scheme TexasProgram -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=incremental
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/TexasProgram.app Payload/
           /usr/bin/ditto -c -k --keepParent Payload "$RUNNER_TEMP/strain.ipa"

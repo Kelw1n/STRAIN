@@ -33,6 +33,7 @@ struct LaunchReveal: View {
             mark
                 .foregroundStyle(Self.markColor)
                 .opacity(fill)
+            Text("3.2   /   BETA").font(.caption.bold()).tracking(4).foregroundStyle(Theme.accent).offset(y: 62).opacity(fill).scaleEffect(scale)
         }
         .ignoresSafeArea()
         .opacity(fade)

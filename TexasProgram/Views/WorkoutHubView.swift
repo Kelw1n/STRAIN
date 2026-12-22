@@ -91,6 +91,7 @@ struct WorkoutHubView: View {
                     if editing {
                         editorList(cards: cards, schedule: schedule, compact: compact)
                     } else {
+                        BetaHub(profile: profile).id(profile.profileID)
                         hubContentList(cards: cards, schedule: schedule)
                     }
 

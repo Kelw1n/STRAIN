@@ -44,6 +44,7 @@ struct ActiveWorkoutSessionView: View {
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @State private var reorder = ExerciseReorder()
     @State private var addingExercises = false
+    @State private var showingLive = false
     @State private var editingNumbers = false
     @State private var numberNavigation = WorkoutNumberNavigation()
     @State private var plateTarget: FocusedPlateTarget?
@@ -92,6 +93,10 @@ struct ActiveWorkoutSessionView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             liveProgressStrip
+                            Button { showingLive = true } label: {
+                                Label("STRAIN LIVE", systemImage: "waveform").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            }.buttonStyle(.borderedProminent).tint(Theme.accent)
+                            .fullScreenCover(isPresented: $showingLive) { StrainLive(profile: profile) }
                             // Совместная тренировка: что сейчас делает напарник.
                             PartnerStrip()
                             if sessionManager.isStale() {

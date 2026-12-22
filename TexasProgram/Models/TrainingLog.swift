@@ -90,6 +90,7 @@ struct BodyMeasurementEntry: Codable, Equatable, Hashable, Identifiable, Sendabl
     var chest: Double?
     var biceps: Double?
     var thigh: Double?
+    var shoulders: Double? = nil
 
     var id: Date { date }
 }
