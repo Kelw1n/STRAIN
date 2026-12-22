@@ -552,7 +552,7 @@ fun WorkoutHubScreen(
                                     } else {
                                         val scheduled = plan != null && !plan.isCompleted && !profile.isPaused && finished.isEmpty()
                                         if (scheduled && plan != null) {
-                                            TodaysWorkoutPreviewCard(profile = profile, workout = plan,
+                                            TodaysWorkoutPreviewCard(profile = profile, workout = plan, readiness = recoverySnapshot.readinessScore,
                                                 subtitle = schedule.relativeTitle(plan), canStart = true,
                                                 onStart = { haptics.light(); onStartWorkout(plan) },
                                                 onRecovery = { recoveryWorkout = plan })
@@ -568,11 +568,39 @@ fun WorkoutHubScreen(
                                                         val delta = kg - profile.tonnage(previous.key)
                                                         Text("К прошлой тренировке  ${if (delta > 0) "+" else ""}${formatWeight(delta)} кг", color = Theme.ink)
                                                     }
+                                                    val dayKeys = finished.map { it.key }.toSet()
+                                                    val highlights = remember(profile, dayKeys, today) {
+                                                        val names = com.texasprogram.app.model.PersonalRecords.names(profile)
+                                                        val logged = com.texasprogram.app.model.TrainingRecap.setsByDay(profile.setLog)
+                                                        val before = mutableMapOf<String, Double>()
+                                                        val now = mutableMapOf<String, Double>()
+                                                        for (record in profile.completionLog) {
+                                                            if (record.epochDay > today.toEpochDay()) continue
+                                                            val table = if (record.key in dayKeys) now else before
+                                                            for ((key, sets) in logged[record.key].orEmpty()) {
+                                                                val name = names[key] ?: key
+                                                                val best = sets.filter { it.reps > 0 }.maxOfOrNull { it.weight } ?: 0.0
+                                                                table[name] = maxOf(table[name] ?: 0.0, best)
+                                                            }
+                                                        }
+                                                        val muscles = MuscleRecoveryEngine.workedRegions(now.keys.toList(), profile.customExercises)
+                                                        val records = now.filter { (name, value) -> (before[name] ?: 0.0) > 0 && value > before.getValue(name) }
+                                                        muscles.first.joinToString { it.title } to records
+                                                    }
+                                                    if (highlights.first.isNotBlank()) Text(highlights.first, color = Theme.ink)
+                                                    highlights.second.entries.take(3).forEach { (name, kg) ->
+                                                        Text("Рекорд · $name  ${formatWeight(kg)} кг", color = Theme.success)
+                                                    }
                                                     NutritionButton("Нагрузка на мышцы", primary = false) { showingBodyMap = true }
                                                 } else {
                                                     Text(if (profile.isPaused) "Программа на паузе" else "Сегодня отдых",
                                                         color = Theme.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                                                    Text("Готовность · ${recoverySnapshot.readinessScore}%", color = Theme.accent)
                                                     if (focus != null && !profile.isPaused) Text(schedule.relativeTitle(focus), color = Theme.ink)
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        NutritionButton("Шаги", Modifier.weight(1f), primary = false) { showingSteps = true }
+                                                        NutritionButton("Питание", Modifier.weight(1f), primary = false) { onOpenNutrition() }
+                                                    }
                                                 }
                                                 var choosing by remember { mutableStateOf(false) }
                                                 NutritionButton(if (finished.isEmpty()) "Тренироваться сегодня" else "Начать ещё одну тренировку") { choosing = true }
@@ -1009,7 +1037,8 @@ private fun TodaysWorkoutPreviewCard(
     subtitle: String,
     canStart: Boolean,
     onStart: (() -> Unit)?,
-    onRecovery: (() -> Unit)? = null
+    onRecovery: (() -> Unit)? = null,
+    readiness: Int? = null
 ) {
     val exercises = remember(profile, workout) { profile.exercises(workout) }
     val totalSets = remember(exercises) { exercises.sumOf { maxOf(it.sets, 1) } }
@@ -1071,6 +1100,12 @@ private fun TodaysWorkoutPreviewCard(
             }
         }
 
+        if (readiness != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Готовность · $readiness%", color = Theme.accent)
+                Text("Подходы · $totalSets", color = Theme.ink)
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             previewExercises.forEach { ex ->
                 val setsLabel = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps
@@ -1452,6 +1487,11 @@ private fun LiveSessionCard() {
     HighlightCard {
         Text("В зале · ${formatClock(seconds)}", color = Theme.accent, fontWeight = FontWeight.Bold)
         Text(session.activeWorkout?.day?.title.orEmpty(), color = Theme.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        val completed = session.exercises.count { it.sets.isNotEmpty() && it.doneCount == it.sets.size }
+        Text("Упражнения  $completed/${session.exercises.size}", color = Theme.ink)
+        Box(Modifier.fillMaxWidth().height(6.dp).background(Theme.ink.copy(alpha = .14f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(session.totalCompletedSets.toFloat() / maxOf(1, session.totalSetsCount)).background(Theme.accent))
+        }
         Text("Подходы  ${session.totalCompletedSets}/${session.totalSetsCount}   ·   ${formatWeight(session.totalTonnage)} кг", color = Theme.ink)
         session.exercises.firstOrNull { it.doneCount < it.sets.size }?.let {
             Text("Дальше · ${it.prescription.name}", color = Theme.ink)

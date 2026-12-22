@@ -14,7 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -29,7 +29,7 @@ import kotlinx.coroutines.*
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeFormatter
-import java.util.UUID
+import androidx.compose.ui.graphics.Color
 
 internal enum class Detail(val title: String) {
     GOAL("Моя цель"), WEEK("Итоги недели"), BODY("Моё тело"), LEAGUE("Лига")
@@ -124,7 +124,7 @@ private fun GoalEditor(p: ProgramProfile, prefs: SharedPreferences) {
         NutritionButton("Сохранить цель", enabled = valid) {
             prefs.edit().putString("goal", b.toString()).putString("initial", a.toString()).putInt("kind", kind)
                 .putLong("start", today.toEpochDay()).putLong("end", deadline.toEpochDay())
-                .remove("manual").remove("since").apply()
+                .remove("manual").remove("since").remove("goalHistory").apply()
             update = ""
             editing = false
         }
@@ -159,6 +159,24 @@ private fun GoalEditor(p: ProgramProfile, prefs: SharedPreferences) {
         Line(types[kind])
         Heading("${formatWeight(current)} из ${formatWeight(b)} $unit")
         Meter(fraction)
+        val observations = prefs.getString("goalHistory", "").orEmpty().split(",").mapNotNull { it.amount() }
+        val trend = listOf(a) + when (kind) {
+            0 -> p.completionLog.filter { it.epochDay >= start }.sortedBy { it.epochDay }.mapNotNull { it.actualBench }
+            1 -> p.bodyWeightSeries.filter { it.epochDay >= start }.map { it.weight }
+            3 -> (1..current.toInt()).map { it.toDouble() }
+            else -> emptyList()
+        } + observations + current
+        val samples = trend.takeLast(60)
+        val low = samples.minOrNull() ?: a
+        val high = samples.maxOrNull() ?: b
+        val tint = Theme.accent
+        Canvas(Modifier.fillMaxWidth().height(78.dp).padding(5.dp)) {
+            val points = samples.mapIndexed { i, value ->
+                Offset(size.width * i / (samples.size - 1), if (high == low) size.height / 2 else size.height * ((high - value) / (high - low)).toFloat())
+            }
+            points.zipWithNext().forEach { (from, to) -> drawLine(tint, from, to, strokeWidth = 3.dp.toPx()) }
+            drawCircle(tint, 4.dp.toPx(), points.last())
+        }
         val step = if (kind == 0) 2.5 else 1.0
         val next = if (a < b) minOf(b, current + step) else maxOf(b, current - step)
         Line(if (fraction >= 1) "Цель достигнута" else "Следующий рубеж — ${formatWeight(next)} $unit")
@@ -171,7 +189,8 @@ private fun GoalEditor(p: ProgramProfile, prefs: SharedPreferences) {
         Field("Уточнить результат, $unit", update) { update = it }
         val value = update.amount()
         NutritionButton("Записать", enabled = value != null && (kind != 1 || value > 0) && (kind != 2 || value % 1 == 0.0)) {
-            prefs.edit().putString("manual", value.toString()).putLong("since", today.toEpochDay() + 1).apply()
+            val history = (prefs.getString("goalHistory", "").orEmpty().split(",").filter { it.isNotBlank() } + value.toString()).takeLast(60)
+            prefs.edit().putString("goalHistory", history.joinToString(",")).putString("manual", value.toString()).putLong("since", today.toEpochDay() + 1).apply()
             update = ""
         }
     }
