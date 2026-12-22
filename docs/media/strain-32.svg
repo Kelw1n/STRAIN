@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="360" viewBox="0 0 1320 360" role="img" aria-labelledby="title">
+  <title id="title">STRAIN 3.2 — дневник силовых тренировок для iPhone и Android</title>
+  <defs>
+    <radialGradient id="glow" cx=".789" cy=".50" r=".34" gradientTransform="translate(0 -1.335) scale(1 3.67)">
+      <stop stop-color="#371506"/><stop offset=".58" stop-color="#20120d"/><stop offset="1" stop-color="#09090b"/>
+    </radialGradient>
+    <linearGradient id="fire" x2=".95" y2=".35">
+      <stop stop-color="#ffac46"/><stop offset=".55" stop-color="#ff6025"/><stop offset="1" stop-color="#ed3b0d"/>
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.25" fill="#ff8750" opacity=".32"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1320" height="360" rx="32"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1320" height="360" fill="url(#glow)"/>
+    <path d="M804 0H1320V360H676Z" fill="url(#dots)"/>
+    <g transform="translate(1040 180)">
+      <g fill="none" stroke="#ff7132">
+        <circle r="309" opacity=".14"/>
+        <circle r="264" opacity=".24"/>
+        <circle r="225" stroke-width="16" stroke-dasharray="2 10.83" opacity=".38"/>
+        <circle r="187" stroke="#33211a" stroke-width="14"/>
+        <circle r="187" stroke="url(#fire)" stroke-width="14" stroke-dasharray="850 330" stroke-linecap="round" transform="rotate(-145)"/>
+        <circle r="152" stroke="#432318" stroke-width="23"/>
+        <circle r="152" stroke="url(#fire)" stroke-width="23" stroke-dasharray="688 270" stroke-linecap="round" transform="rotate(-90)"/>
+      </g>
+      <circle r="127" fill="#0b0b0c" stroke="#64311e"/>
+      <g fill="white" transform="translate(-110 -47) scale(1.69)">
+        <path id="wing" d="M0 0 44 14 65 38 86 14 130 0 116 14 95 15 113 17 99 30 92 21 97 32 82 40 89 22 65 56 41 22 48 40 33 32 38 21 31 30 17 17 35 15 14 14Z"/>
+        <path d="M60 27 65 29 70 27 65 35Z"/>
+      </g>
+    </g>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <rect x="69" y="46" width="94" height="38" rx="19" fill="#ff612b"/>
+      <text x="116" y="73" font-size="25" font-weight="bold" text-anchor="middle" fill="#0a0a0b">3.2</text>
+      <text x="190" y="73" font-size="23" font-weight="bold" letter-spacing="3.2" fill="#dedede">iOS 17+   /   ANDROID 8+</text>
+      <g transform="translate(84 112) skewX(-11)" fill="#fff">
+        <path d="M99 35H64C64 26 58 24 48 24Q35 24 35 32C35 47 102 36 102 78Q102 120 49 120Q-1 120 0 81H35Q35 95 51 95Q66 95 66 86C66 70 0 82 0 38Q0 0 51 0Q99 0 99 35Z"/>
+        <path d="M105 2H207V31H174V118H138V31H105Z"/>
+        <path fill-rule="evenodd" d="M215 2H273Q319 2 319 41Q319 65 297 75L324 118H284L262 81H250V118H215ZM250 29V55H268Q283 55 283 42Q283 29 268 29Z"/>
+        <path fill-rule="evenodd" d="M326 118 368 2H415L456 118H418L412 98H370L364 118ZM379 71H404L392 29Z"/>
+        <path d="M463 2H499V118H463ZM514 2H548L586 66V2H620V118H586L548 56V118H514Z"/>
+      </g>
+      <text x="68" y="304" font-size="40" font-weight="bold" letter-spacing="-.7" fill="#f3f3f4">Дневник силовых тренировок</text>
+    </g>
+  </g>
+</svg>
