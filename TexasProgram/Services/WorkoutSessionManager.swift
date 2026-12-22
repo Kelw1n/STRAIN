@@ -29,7 +29,15 @@ struct ActiveExerciseState: Identifiable, Equatable, Codable {
     var restSeconds: Int
     var sets: [ActiveSetState]
     /// Лучший вес до этой тренировки — от него считается рекорд.
+    var advice: LoadAdvice? = nil
     var bestBefore: Double = 0
+
+    var visibleAdvice: LoadAdvice? {
+        guard let advice, sets.count == prescription.sets,
+              sets.allSatisfy({ !$0.isDone && $0.reps == prescription.plannedReps &&
+                  $0.weight == (advice.accepted ? advice.proposed : advice.base) }) else { return nil }
+        return advice
+    }
     /// Лучший расчётный 1ПМ до этой тренировки.
     var bestEstimateBefore: Double = 0
     /// В сессиях, сохранённых до появления галочек разминки, поля нет.
@@ -423,13 +431,72 @@ final class WorkoutSessionManager {
                 countOnly: dots.contains(index)
             )
         }
-        return ActiveExerciseState(
+        var state = ActiveExerciseState(
             prescription: presc,
             restSeconds: rest ?? (presc.benchSession != nil ? 180 : profile.defaultRestSeconds),
             sets: sets,
             bestBefore: best,
             bestEstimateBefore: bestEst
         )
+        if override == nil, overrideReps == nil, overrideCount == nil {
+            prepareAdvice(&state, profile: profile, workout: workout, history: history)
+        }
+        return state
+    }
+
+    private func prepareAdvice(_ state: inout ActiveExerciseState, profile: ProgramProfile,
+                               workout: ScheduledWorkout, history: [ExerciseHistoryPoint]) {
+        let ex = state.prescription
+        let free = workout.week == ProgramProfile.freeWeek
+        guard profile.accessoryProgressionEnabled, ex.benchSession == nil,
+              !profile.isPeaking, profile.deloadWeek != workout.week,
+              !profile.isCompleted(week: workout.week, day: workout.day.number),
+              ex.splitNames.isEmpty, let target = ex.topReps,
+              state.sets.allSatisfy({ !$0.isDone }) else { return }
+        if case .testOneRepMax = ex.load { return }
+        // Loads calculated by the program stay authoritative.
+        guard free || ex.needsOwnWeight || profile.programKind == .custom else { return }
+        let completed = Dictionary(profile.completionLog.map { ($0.key, $0) }, uniquingKeysWith: { a,b in a.date > b.date ? a : b })
+        let samples: [LoadAdvice.Sample] = history.compactMap { point in
+            guard point.archiveKey == nil, free || point.week != ProgramProfile.freeWeek,
+                  let record = completed[profile.dayKey(week: point.week, day: point.day)] else { return nil }
+            let effort = record.effort?.split(separator: "/").first.flatMap { Int($0) }
+            return LoadAdvice.Sample(date: record.date, loads: point.entries.map(\.weight),
+                                     reps: point.entries.map(\.reps), effort: effort)
+        }
+        let step = profile.weightStep(for: ex.name)
+        let suggestion = LoadAdvice.recommend(history: samples, count: ex.sets, target: target,
+                                              step: step, now: startDate)
+        if ex.needsOwnWeight, let hint = profile.accessoryHint(for: ex, week: workout.week, day: workout.day.number) {
+            if hint.isDeload || !hint.isStepUp { return }
+            // Keep the last working weight until the user accepts a progression.
+            if let raised = hint.weight {
+                let base = ((raised - step) * 100).rounded() / 100
+                guard base > 0 else { return }
+                for index in state.sets.indices where state.sets[index].weight == raised {
+                    state.sets[index].weight = base
+                }
+            }
+        }
+        guard let suggestion, state.sets.allSatisfy({ $0.weight == suggestion.base }) else { return }
+        state.advice = suggestion
+    }
+
+    @discardableResult
+    func toggleAdvice(id: String, expected: LoadAdvice, profile: ProgramProfile) -> Bool {
+        guard profileID == profile.profileID, let workout = activeWorkout,
+              !profile.isCompleted(week: workout.week, day: workout.day.number),
+              let index = exercises.firstIndex(where: { $0.id == id }),
+              exercises[index].visibleAdvice == expected else { return false }
+        let previous = exercises[index]
+        var updated = previous
+        for i in updated.sets.indices {
+            updated.sets[i].weight = expected.accepted ? expected.base : expected.proposed
+        }
+        updated.advice?.accepted.toggle()
+        exercises[index] = updated
+        guard writeNow() else { exercises[index] = previous; return false }
+        return true
     }
 
     /// Тренажёр занят — меняем упражнение на похожее прямо в тренировке.
@@ -900,6 +967,7 @@ final class WorkoutSessionManager {
         let freshDay = profile.dayPlan(week: workout.week, day: workout.day.number) ?? workout.day
         let fresh = profile.exercises(day: freshDay, benchSession: workout.benchSession, week: workout.week)
         for (offset, idx) in affected.enumerated() {
+            exercises[idx].advice = nil
             if let updated = fresh.first(where: { $0.id == exercises[idx].prescription.id }) {
                 exercises[idx].prescription = updated
             }

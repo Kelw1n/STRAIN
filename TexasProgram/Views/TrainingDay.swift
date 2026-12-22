@@ -1,0 +1,98 @@
+import SwiftUI
+
+struct RunningDay: View {
+    private var manager: WorkoutSessionManager { .shared }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Label("В зале", systemImage: "waveform.path.ecg").font(.headline).foregroundStyle(Theme.accent)
+                Spacer()
+                SessionClock(size: 24)
+            }
+            Text(verbatim: manager.activeWorkout?.day.title ?? "Тренировка").font(.title2.bold())
+            let finished = manager.exercises.filter { !$0.sets.isEmpty && $0.sets.allSatisfy(\.isDone) }.count
+            HStack {
+                Text("Упражнения  \(finished)/\(manager.exercises.count)")
+                Spacer()
+                Text("Подходы  \(manager.totalCompletedSets)/\(manager.totalSetsCount)")
+            }.font(.subheadline.monospacedDigit())
+            ProgressView(value: Double(manager.totalCompletedSets), total: Double(max(1, manager.totalSetsCount))).tint(Theme.accent)
+            Text(verbatim: "Тоннаж  " + BetaFormat.number(manager.totalTonnage) + " кг").font(.headline)
+            if let next = manager.exercises.first(where: { $0.sets.contains { !$0.isDone } }) {
+                Text(verbatim: "Дальше · " + next.prescription.name).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Button { manager.expand() } label: {
+                Label("Продолжить тренировку", systemImage: "play.fill").betaAction()
+            }.buttonStyle(.plain)
+        }.betaPanel()
+    }
+}
+
+struct FinishedDay: View {
+    let profile: ProgramProfile
+    let today: [CompletionRecord]
+    let openBody: () -> Void
+    let start: () -> Void
+
+    var body: some View {
+        let keys = Set(today.map(\.key))
+        let logs = TrainingRecap.setsByDay(profile.setLog)
+        let names = PersonalRecords.names(for: profile)
+        let entries = keys.flatMap { Array((logs[$0] ?? [:]).keys) }.map { names[$0] ?? $0 }
+        let groups = MuscleRecoveryEngine.workedRegions(for: entries, custom: profile.customExercises)
+        let tonnage = keys.reduce(0.0) { $0 + profile.tonnage(forDayKey: $1) }
+        let seconds = today.reduce(0) { $0 + ($1.durationSeconds ?? 0) }
+        let records = newRecords(logs, names, keys)
+        return VStack(alignment: .leading, spacing: 13) {
+            Label("Сегодня выполнено · \(today.count)", systemImage: "checkmark.circle.fill")
+                .font(.headline).foregroundStyle(Theme.success)
+            Text(verbatim: "\(BetaFormat.number(tonnage)) кг  ·  \(seconds / 60) мин")
+                .font(.title.bold()).minimumScaleFactor(0.7).lineLimit(1)
+            if let latest = today.last, let prior = profile.completionLog.filter({ $0.date < latest.date && $0.key != latest.key }).max(by: { $0.date < $1.date }) {
+                let previous = profile.tonnage(forDayKey: prior.key)
+                let current = profile.tonnage(forDayKey: latest.key)
+                if previous > 0 && current > 0 {
+                    let change = current - previous
+                    Text(verbatim: "Последняя тренировка к предыдущей  " + (change > 0 ? "+" : "") + BetaFormat.number(change) + " кг")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if !records.isEmpty {
+                Label(records.joined(separator: " · "), systemImage: "trophy.fill").font(.subheadline.bold()).foregroundStyle(Theme.accent)
+            }
+            if !groups.primary.isEmpty || !groups.secondary.isEmpty {
+                Button(action: openBody) {
+                    HStack {
+                        AnatomicalBodyView(side: .front, mode: .worked(primary: groups.primary, secondary: groups.secondary)).frame(width: 56, height: 108)
+                        AnatomicalBodyView(side: .back, mode: .worked(primary: groups.primary, secondary: groups.secondary)).frame(width: 56, height: 108)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Нагрузка").font(.headline)
+                            Text(verbatim: groups.primary.map(\.title).sorted().joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            Button(action: start) { Text("Начать ещё одну тренировку").betaAction() }.buttonStyle(.plain)
+        }.betaPanel(Theme.success)
+    }
+
+    private func newRecords(_ logs: [String:[String:[SetEntry]]], _ names: [String:String], _ keys: Set<String>) -> [String] {
+        var before: [String:Double] = [:]
+        var result: [String:Double] = [:]
+        guard let first = today.first else { return [] }
+        for day in profile.completionLog where keys.contains(day.key) || day.date < first.date {
+            for (id, sets) in logs[day.key] ?? [:] {
+                let name = names[id] ?? id
+                guard let peak = sets.filter({ $0.reps > 0 }).map(\.weight).max(), peak > 0 else { continue }
+                if keys.contains(day.key) { result[name] = max(result[name] ?? 0, peak) }
+                else { before[name] = max(before[name] ?? 0, peak) }
+            }
+        }
+        return result.keys.sorted().compactMap { name in
+            guard let old = before[name], let best = result[name], best > old else { return nil }
+            return "Рекорд · \(name) \(BetaFormat.number(best)) кг"
+        }
+    }
+}

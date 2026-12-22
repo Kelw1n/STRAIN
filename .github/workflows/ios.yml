@@ -128,7 +128,8 @@ jobs:
           COMMITS="$(git rev-list --count HEAD)"
           PATCH="$((20 + COMMITS))"
           echo "STRAIN_VERSION_CODE=$((1000 + PATCH))" >> "$GITHUB_ENV"
-          echo "STRAIN_VERSION_NAME=3.1.$PATCH" >> "$GITHUB_ENV"
+          # 3.2.0 starts at build 1426, immediately after 3.1.425.
+          echo "STRAIN_VERSION_NAME=3.2.$((PATCH - 426))" >> "$GITHUB_ENV"
       - name: Build unsigned app
         run: |
           set -euo pipefail
@@ -160,6 +161,12 @@ jobs:
         run: |
           set -euo pipefail
           test -d build/Build/Products/Release-iphoneos/TexasProgram.app
+          APP=build/Build/Products/Release-iphoneos/TexasProgram.app
+          test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = com.texasprogram.app
+          test "$(plutil -extract CFBundleDisplayName raw "$APP/Info.plist")" = STRAIN
+          test "$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")" = "$STRAIN_VERSION_NAME"
+          test "$(plutil -extract CFBundleVersion raw "$APP/Info.plist")" = "$STRAIN_VERSION_CODE"
+          if plutil -extract StrainBeta raw "$APP/Info.plist" >/dev/null 2>&1; then exit 1; fi
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/TexasProgram.app Payload/
           /usr/bin/ditto -c -k --keepParent Payload TexasProgram-unsigned.ipa
@@ -216,3 +223,15 @@ jobs:
               --notes "$RELEASE_NOTES"
           fi
           echo "Прямая ссылка: https://github.com/$GITHUB_REPOSITORY/releases/download/ios-latest/STRAIN.ipa" >> "$GITHUB_STEP_SUMMARY"
+
+      # 3.2.0 ships on iPhone first. The combined workflow waits for both platforms.
+      - name: Publish stable iPhone release
+        if: github.ref == 'refs/heads/main' && env.STRAIN_VERSION_NAME == '3.2.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -e '.versionCode == 1426 and .versionName == "3.2.0"' version.json
+          sed 's/{{version}}/3.2.0/g' .github/release-notes.md > notes.md
+          cp STRAIN.ipa STRAIN-3.2.0.ipa
+          gh release create v3.2.0 STRAIN-3.2.0.ipa --target "$GITHUB_SHA" --title "STRAIN 3.2.0 для iPhone" --notes-file notes.md --latest

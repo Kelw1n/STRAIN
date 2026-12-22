@@ -761,3 +761,25 @@ private enum Fixtures {
         """)
     }
 }
+
+extension SnapshotTests {
+    @MainActor func testBetaHome() throws {
+        let profile = ProgramProfile(input: .demo)
+        let manager = WorkoutSessionManager.shared
+        manager.forgetForTesting()
+        let weekday = Calendar.current.component(.weekday, from: Date())
+        profile.scheduleWeekdays = [weekday, weekday % 7 + 1, (weekday + 2) % 7 + 1]
+        try snap("beta-plan") { WorkoutHubView(profile: profile, onStartWorkout: { _ in }) }
+        let exercise = ExercisePrescription(name: "Жим лёжа", sets: 3, reps: "5", load: .kilograms(100))
+        let workout = profile.startFreeWorkout(title: "Верх тела", exercises: [exercise])
+        manager.startWorkout(workout: workout, profile: profile)
+        manager.minimize()
+        manager.toggleSetDone(exIdx: 0, sIdx: 0, profile: profile, restTimer: RestTimer())
+        try snap("beta-running") { WorkoutHubView(profile: profile, onStartWorkout: { _ in }) }
+        manager.finishWorkout(profile: profile, customDuration: 1200)
+        try snap("beta-done") { WorkoutHubView(profile: profile, onStartWorkout: { _ in }) }
+        let other = ProgramProfile(input: .demo)
+        other.scheduleWeekdays = [weekday % 7 + 1, (weekday + 1) % 7 + 1, (weekday + 3) % 7 + 1]
+        try snap("beta-rest") { WorkoutHubView(profile: other, onStartWorkout: { _ in }) }
+    }
+}

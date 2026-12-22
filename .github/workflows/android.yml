@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   build-apk:
+    if: "!contains(github.event.head_commit.message, '[ios only]')"
     runs-on: ubuntu-latest
     # Запись — чтобы выложить APK в релиз с прямой ссылкой.
     permissions:
@@ -81,7 +82,8 @@ jobs:
           COMMITS="$(git rev-list --count HEAD)"
           PATCH="$((20 + COMMITS))"
           echo "STRAIN_VERSION_CODE=$((1000 + PATCH))" >> "$GITHUB_ENV"
-          echo "STRAIN_VERSION_NAME=3.1.$PATCH" >> "$GITHUB_ENV"
+          # 3.2.0 starts at build 1426, immediately after 3.1.425.
+          echo "STRAIN_VERSION_NAME=3.2.$((PATCH - 426))" >> "$GITHUB_ENV"
 
       # Release с R8: debug-сборка Compose на телефоне заметно лагает.
       - name: Build Android APK
@@ -126,7 +128,7 @@ jobs:
       # Рядом с APK — version.json: номер сборки и «что нового». Его читает само
       # приложение и предлагает обновиться.
       - name: Publish APK
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.STRAIN_VERSION_NAME != '3.2.0'
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES_INPUT: ${{ github.event.inputs.notes }}
