@@ -53,7 +53,22 @@ import androidx.compose.animation.core.RepeatMode
 import com.texasprogram.app.service.VoiceRecording
 import com.texasprogram.app.service.VoiceRecorder
 import com.texasprogram.app.service.VoicePlayer
+import com.texasprogram.app.service.CircleRecording
+import com.texasprogram.app.service.CircleRecorder
+import com.texasprogram.app.service.CirclePlayer
 import com.texasprogram.app.model.SocialVoice
+import com.texasprogram.app.model.SocialCircle
+import androidx.camera.view.PreviewView
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
 import android.content.ClipData
 import androidx.compose.animation.core.Animatable
@@ -318,6 +333,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val density = LocalDensity.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var user by remember { mutableStateOf<SocialUserShort?>(null) }
     val messages = remember { mutableStateListOf<SocialMessage>() }
     val deletedMessageIDs = remember { mutableSetOf<String>() }
@@ -332,6 +348,8 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     var attachMenu by remember { mutableStateOf(false) }
     /// Фото ещё не ушедших сообщений: пока идёт загрузка, видно их.
     val localImages = remember { mutableStateMapOf<String, Any>() }
+    /// Превью кружков ещё не ушедших сообщений.
+    val localPosters = remember { mutableStateMapOf<String, ByteArray>() }
     var viewing by remember { mutableStateOf<String?>(null) }
     /// На какое сообщение отвечаем — цитата над полем ввода.
     var replyingTo by remember { mutableStateOf<SocialMessage?>(null) }
@@ -350,14 +368,26 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     var lastSeen by remember { mutableStateOf<Double?>(null) }
     var live by remember { mutableStateOf<SocialLive?>(null) }
     val listState = rememberLazyListState()
-    // Голосовое: запись, сдвиг пальца влево (отмена) и подсказка над полем.
+    // Голосовое и кружок: режим, запись, сдвиг влево (отмена), вверх (замок) и подсказка.
     var followingLatest by remember { mutableStateOf(true) }
     var previousLastKey by remember { mutableStateOf<String?>(null) }
     val haptics = rememberHapticEngine()
     val recorder = remember { VoiceRecorder(context.applicationContext) }
+    val circleRecorder = remember { CircleRecorder(context.applicationContext) }
+    val circlePreviewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    var circleMode by remember { mutableStateOf(false) }
+    var recordLocked by remember { mutableStateOf(false) }
     val micDrag = remember { Animatable(0f) }
+    val micDragY = remember { Animatable(0f) }
     var hint by remember { mutableStateOf<String?>(null) }
-    val cancelPx = with(density) { 110.dp.toPx() }
+    val cancelPx = with(density) { 95.dp.toPx() }
+    val lockPx = with(density) { 64.dp.toPx() }
+    val isAnyRecording = recorder.isRecording || circleRecorder.isRecording
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) attachment = uri }
     val camera = rememberCameraLauncher { attachment = it }
@@ -374,13 +404,20 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         if (granted) showHint("Готово — теперь зажми микрофон и говори")
         else error = "Без доступа к микрофону голосовое не записать"
     }
+    val circlePermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) showHint("Готово — зажми камеру для записи кружка")
+        else error = "Нужен доступ к камере и микрофону"
+    }
 
     /// Новое добавляется, изменённое заменяется, удалённое пропадает.
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
     fun applyChanges(incoming: List<SocialMessage>) {
         deletedMessageIDs.addAll(incoming.filter { it.deleted }.map { it.id })
         for (message in incoming) {
-            if (!message.isLocal && message.clientId != null) localImages.remove(message.key)
+            if (!message.isLocal && message.clientId != null) {
+                localImages.remove(message.key)
+                localPosters.remove(message.key)
+            }
             if (message.id == replyingTo?.id) replyingTo = message.takeUnless { it.deleted }
             if (message.deleted && editing?.id == message.id) {
                 editing = null
@@ -397,6 +434,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// галочкой. Пузырь не пересоздаётся — ничего не мигает и не прыгает.
     fun confirm(clientId: String, sent: SocialMessage) {
         localImages.remove("local-$clientId")
+        localPosters.remove("local-$clientId")
         if (sent.deleted) deletedMessageIDs.add(sent.id)
         val updated = SocialMessage.merged(messages.filter { it.id != "local-$clientId" }, listOf(sent.copy(rowKey = "local-$clientId")))
             .filterNot { it.id in deletedMessageIDs }
@@ -423,6 +461,17 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         VoicePlayer.play(context, voice)
     }
 
+    /// Следующий кружок сразу после текущего включается сам.
+    fun playNextCircle(circleId: String) {
+        val index = messages.indexOfFirst { it.circle?.id == circleId }
+        if (index < 0 || index + 1 >= messages.size) return
+        val next = messages[index + 1]
+        val circle = next.circle ?: return
+        if (next.isLocal) return
+        listened(next)
+        CirclePlayer.play(context, circle)
+    }
+
     /// Сообщения, которые ждали отправки, когда переписку закрыли, — снова на месте.
     fun restorePending() {
         val known = messages.map { it.key }.toSet()
@@ -431,15 +480,20 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         waiting.filter { it.hasPhotoFile }.forEach { item ->
             SocialService.pendingPhoto(item.clientId)?.let { localImages[item.message.key] = it }
         }
+        waiting.filter { it.hasCircleFile }.forEach { item ->
+            SocialService.pendingCirclePoster(item.clientId)?.let { localPosters[item.message.key] = it }
+        }
         applyChanges(waiting.map { it.message })
     }
 
     DisposableEffect(username) {
         // Ушло из очереди — пузырь с часиками становится обычным на том же месте.
         val unregister = SocialService.onMessageSent(username) { clientId, sent -> confirm(clientId, sent) }
-        // Доиграло голосовое — следующее включается само.
+        // Доиграло голосовое или кружок — следующее включается само.
         val onFinish: (String) -> Unit = { id -> playNext(id) }
+        val onCircleFinish: (String) -> Unit = { id -> playNextCircle(id) }
         VoicePlayer.onFinish = onFinish
+        CirclePlayer.onFinish = onCircleFinish
         restorePending()
         onDispose {
             unregister()
@@ -447,8 +501,15 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 VoicePlayer.onFinish = null
                 VoicePlayer.stop()
             }
+            if (CirclePlayer.onFinish === onCircleFinish) {
+                CirclePlayer.onFinish = null
+                CirclePlayer.stop()
+            }
+            recordLocked = false
             recorder.cancel()
             recorder.onLimit = null
+            circleRecorder.cancel()
+            circleRecorder.onLimit = null
         }
     }
 
@@ -687,6 +748,24 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         error = null
     }
 
+    /// Кружок сразу появляется в переписке с постером, а видео сжимается и уходит на фоне.
+    fun sendCircle(recording: CircleRecording) {
+        val clientId = SocialService.newClientId()
+        val item = ChatPending(
+            clientId = clientId,
+            username = username,
+            text = SocialCircle.PREVIEW,
+            replyTo = replyingTo?.quote,
+            circle = SocialCircle("local-$clientId", recording.durationMs)
+        )
+        val local = item.message
+        recording.poster?.let { localPosters[local.key] = it }
+        replyingTo = null
+        messages.add(local)
+        SocialService.queueCircle(context, item, recording.file, recording.poster)
+        error = null
+    }
+
     /// Пересланное уходит той же очередью; переслали сюда же — появляется и здесь.
     fun forward(message: SocialMessage, target: SocialUserShort) {
         val item = ChatPending(
@@ -695,6 +774,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             text = message.text,
             image = message.image,
             voice = message.voice,
+            circle = message.circle,
             workout = message.workout,
             forward = message.id,
             forwarded = message.forwarded ?: SocialForward(if (message.fromMe) SocialService.me?.username else username)
@@ -710,6 +790,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             message.clientId?.let { SocialService.discardPending(it) }
             messages.removeAll { it.id == message.id }
             localImages.remove(message.key)
+            localPosters.remove(message.key)
             return
         }
         scope.launch {
@@ -724,10 +805,10 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
 
     /// Нажали микрофон: есть разрешение — пишем, нет — спрашиваем.
     fun beginRecording(): Boolean {
-        val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
             return false
         }
         if (!recorder.start(scope)) {
@@ -740,19 +821,64 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         return true
     }
 
+    fun beginCircleRecording(): Boolean {
+        val camOK = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        val micOK = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!camOK || !micOK) {
+            circlePermissions.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+            return false
+        }
+        circleRecorder.start(scope, lifecycleOwner, circlePreviewView)
+        haptics.medium()
+        error = null
+        hint = null
+        return true
+    }
+
+    fun beginActiveRecording(): Boolean {
+        recordLocked = false
+        return if (circleMode) beginCircleRecording() else beginRecording()
+    }
+
+    fun cancelActiveRecording() {
+        recordLocked = false
+        scope.launch { micDrag.snapTo(0f); micDragY.snapTo(0f) }
+        if (recorder.isRecording) recorder.cancel()
+        if (circleRecorder.isRecording) circleRecorder.cancel()
+    }
+
     fun finishRecording() {
+        recordLocked = false
         if (!recorder.isRecording) return
         val recording = recorder.stop()
         if (recording != null) {
             haptics.light()
             sendVoice(recording)
         } else {
-            showHint("Удерживай микрофон, чтобы записать голосовое")
+            showHint("Удерживай микрофон или потяни вверх на замок")
         }
     }
 
-    // Дошли до минуты — голосовое уходит само.
-    SideEffect { recorder.onLimit = { finishRecording() } }
+    fun finishCircleRecording() {
+        recordLocked = false
+        if (!circleRecorder.isRecording) return
+        circleRecorder.stop { recording ->
+            if (recording != null) {
+                haptics.light()
+                sendCircle(recording)
+            } else {
+                showHint("Удерживай камеру дольше или потяни вверх на замок")
+            }
+        }
+    }
+
+    // Дошли до минуты — голосовое или кружок уходит сам.
+    SideEffect {
+        recorder.onLimit = { finishRecording() }
+        circleRecorder.onLimit = { finishCircleRecording() }
+    }
 
     val failures = SocialService.pendingFailures
     val waitingForNetwork = SocialService.chatOffline && SocialService.pending(username).any { it.clientId !in failures }
@@ -813,7 +939,12 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 // Ключ строки, а не id: своё сообщение после ответа сервера остаётся
                 // той же строкой. Новое вылетает, удалённое тает, соседи съезжаются.
                 itemsIndexed(messages, key = { _, message -> message.key }, contentType = { _, message ->
-                    when { message.invite != null -> "invite"; message.voice != null -> "voice"; else -> "message" }
+                    when {
+                        message.invite != null -> "invite"
+                        message.voice != null -> "voice"
+                        message.circle != null -> "circle"
+                        else -> "message"
+                    }
                 }) { index, message ->
                     Column(
                         Modifier
@@ -842,6 +973,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                             message,
                             username = username,
                             localImage = localImages[message.key],
+                            localPoster = localPosters[message.key],
                             highlighted = highlighted == message.id,
                             failure = if (message.isLocal) message.clientId?.let { failures[it] } else null,
                             onOpenImage = { viewing = it },
@@ -926,8 +1058,18 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                     }
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (recorder.isRecording && recordLocked) {
+                        VoiceLockedBar(
+                            recorder = recorder,
+                            onCancel = { cancelActiveRecording() },
+                            onSend = { finishRecording() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
                     if (recorder.isRecording) {
                         VoiceRecordingStrip(recorder, { micDrag.value }, cancelPx, Modifier.weight(1f))
+                    } else if (circleRecorder.isRecording && !recordLocked) {
+                        CircleRecordingStrip(circleRecorder, { micDrag.value }, cancelPx, Modifier.weight(1f))
                     } else {
                     Box {
                         Box(
@@ -980,26 +1122,66 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                     }
                     }
                     val canSend = if (edited != null) draft.isNotBlank() || edited.image != null else draft.isNotBlank() || attachment != null
-                    // Поле пустое и фото нет — вместо «Отправить» микрофон, как в Telegram.
-                    val showsMic = edited == null && (recorder.isRecording || (attachment == null && draft.isBlank()))
+                    // Поле пустое и фото нет — вместо «Отправить» кнопка 🎤/🎥, как в Telegram.
+                    val showsMic = edited == null && (isAnyRecording || (attachment == null && draft.isBlank()))
                     if (showsMic) {
-                        MicButton(
-                            recording = recorder.isRecording,
-                            drag = { micDrag.value },
-                            onPress = { beginRecording() },
-                            onDrag = { dx ->
-                                scope.launch { micDrag.snapTo(dx) }
-                                if (dx < -cancelPx) {
-                                    recorder.cancel()
-                                    haptics.medium()
-                                    true
-                                } else false
-                            },
-                            onRelease = { cancelled ->
-                                scope.launch { micDrag.animateTo(0f, Motion.snappy()) }
-                                if (!cancelled) finishRecording()
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isAnyRecording && !recordLocked) {
+                                LockPill(
+                                    dragY = { micDragY.value },
+                                    lockPx = lockPx,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .offset {
+                                            val dy = micDragY.value.coerceIn(-lockPx, 0f)
+                                            IntOffset(0, (-76.dp.toPx() + dy * 0.45f).roundToInt())
+                                        }
+                                )
                             }
-                        )
+                            RecordButton(
+                                circleMode = circleMode,
+                                recording = isAnyRecording,
+                                locked = recordLocked,
+                                dragX = { micDrag.value },
+                                dragY = { micDragY.value },
+                                lockPx = lockPx,
+                                onTap = {
+                                    circleMode = !circleMode
+                                    haptics.selection()
+                                    showHint(if (circleMode) "Режим кружков — зажми для записи" else "Голосовые — зажми для записи")
+                                },
+                                onHoldStart = { beginActiveRecording() },
+                                onDrag = { dx, dy ->
+                                    scope.launch {
+                                        micDrag.snapTo(dx)
+                                        micDragY.snapTo(dy)
+                                    }
+                                    when {
+                                        dy < -lockPx && abs(dy) > abs(dx) -> {
+                                            recordLocked = true
+                                            scope.launch { micDrag.snapTo(0f); micDragY.snapTo(0f) }
+                                            haptics.medium()
+                                            RecordDragResult.LOCKED
+                                        }
+                                        dx < -cancelPx -> {
+                                            cancelActiveRecording()
+                                            haptics.medium()
+                                            RecordDragResult.CANCELLED
+                                        }
+                                        else -> RecordDragResult.CONTINUE
+                                    }
+                                },
+                                onRelease = {
+                                    scope.launch {
+                                        micDrag.animateTo(0f, Motion.snappy())
+                                        micDragY.animateTo(0f, Motion.snappy())
+                                    }
+                                    if (!recordLocked) {
+                                        if (circleMode) finishCircleRecording() else finishRecording()
+                                    }
+                                }
+                            )
+                        }
                     } else {
                     Box(
                         Modifier
@@ -1015,9 +1197,21 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                         )
                     }
                     }
+                    }
                 }
             }
 
+        }
+        if (circleRecorder.isRecording) {
+            CircleRecordOverlay(
+                recorder = circleRecorder,
+                previewView = circlePreviewView,
+                isLocked = recordLocked,
+                dragX = micDrag.value,
+                cancelPx = cancelPx,
+                onCancel = { cancelActiveRecording() },
+                onSend = { finishCircleRecording() }
+            )
         }
     }
 
@@ -1217,6 +1411,7 @@ internal fun MessageBubble(
     message: SocialMessage,
     username: String = "",
     localImage: Any? = null,
+    localPoster: ByteArray? = null,
     highlighted: Boolean = false,
     /// Почему своё сообщение не ушло: сервер отказал.
     failure: String? = null,
@@ -1310,7 +1505,81 @@ internal fun MessageBubble(
                 horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(
+                val circle = message.circle
+                if (circle != null) {
+                    Column(
+                        Modifier
+                            .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { if (failure != null) onFailedTap() },
+                                onDoubleClick = { onReact("🔥") },
+                                onLongClick = { menu = true }
+                            ),
+                        horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        message.forwarded?.let { forwarded ->
+                            Row(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(Theme.tone(0xFF292929))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(forwarded.title, color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        message.replyTo?.let { quote ->
+                            QuoteBlock(
+                                quote = quote,
+                                name = if (quote.fromMe) "Вы" else "@$username",
+                                onMine = false,
+                                modifier = Modifier
+                                    .widthIn(max = 216.dp)
+                                    .pressable { onOpenQuote(quote.id) }
+                            )
+                        }
+                        Box {
+                            CircleMessageContent(
+                                circle = circle,
+                                fromMe = message.fromMe,
+                                localPoster = localPoster,
+                                isLocal = message.isLocal,
+                                heard = message.heard,
+                                onListen = onListen
+                            )
+                            if (highlighted) {
+                                Box(Modifier.size(216.dp).clip(CircleShape).background(Theme.ink.copy(alpha = 0.2f)))
+                            }
+                        }
+                        Row(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Theme.tone(0xFF292929))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(time, color = Theme.ink.copy(alpha = 0.65f), fontSize = 11.sp)
+                            if (message.fromMe) {
+                                Icon(
+                                    when {
+                                        failure != null -> Icons.Filled.Error
+                                        message.isLocal -> Icons.Filled.Schedule
+                                        message.read -> Icons.Filled.DoneAll
+                                        else -> Icons.Filled.Done
+                                    },
+                                    contentDescription = null,
+                                    tint = if (failure != null) Theme.record else Theme.ink.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
+                } else Column(
                     Modifier
                         .widthIn(max = 290.dp)
                         .clip(RoundedCornerShape(18.dp))
@@ -1500,7 +1769,7 @@ internal fun MessageBubble(
                         }
                     )
                 }
-                if (message.text.isNotEmpty() && message.voice == null && message.workout == null) {
+                if (message.text.isNotEmpty() && message.voice == null && message.circle == null && message.workout == null) {
                     DropdownMenuItem(text = { Text("Скопировать") }, onClick = {
                         menu = false
                         onCopy()
@@ -1787,59 +2056,238 @@ private fun VoiceRecordingStrip(recorder: VoiceRecorder, drag: () -> Float, canc
     }
 }
 
-/// Микрофон: зажал — пишет, отпустил — ушло, увёл влево — отменено. Пока
-/// пишет, кнопка крупнее, красная и едет за пальцем.
+private enum class RecordDragResult { CONTINUE, CANCELLED, LOCKED }
+
 @Composable
-private fun MicButton(
-    recording: Boolean,
-    drag: () -> Float,
-    onPress: () -> Boolean,
-    onDrag: (Float) -> Boolean,
-    onRelease: (cancelled: Boolean) -> Unit
+private fun LockPill(dragY: () -> Float, lockPx: Float, modifier: Modifier = Modifier) {
+    val pulled = (-dragY() / lockPx).coerceIn(0f, 1f)
+    val armed = pulled >= 0.92f
+    Column(
+        modifier
+            .width(40.dp)
+            .height(58.dp)
+            .graphicsLayer {
+                val s = if (armed) 1.12f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .clip(CircleShape)
+            .background(if (armed) Theme.accent else Theme.tone(0xFF2B2B30))
+            .border(1.dp, Theme.ink.copy(alpha = 0.14f), CircleShape),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            if (armed) Icons.Filled.Lock else Icons.Filled.LockOpen,
+            contentDescription = null,
+            tint = if (armed) Color.White else Theme.ink,
+            modifier = Modifier.size(17.dp)
+        )
+        Icon(
+            Icons.Filled.KeyboardArrowUp,
+            contentDescription = null,
+            tint = (if (armed) Color.White else Theme.ink).copy(alpha = 0.65f),
+            modifier = Modifier.size(14.dp)
+        )
+    }
+}
+
+/// Полоска внизу во время удержания записи кружка.
+@Composable
+private fun CircleRecordingStrip(recorder: CircleRecorder, drag: () -> Float, cancelPx: Float, modifier: Modifier = Modifier) {
+    val pulse = rememberInfiniteTransition(label = "circleStripPulse")
+    val dot by pulse.animateFloat(1f, 0.3f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "dot")
+    Row(
+        modifier
+            .height(44.dp)
+            .chatGlass(CircleShape)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(10.dp).graphicsLayer { alpha = dot }.background(Theme.record, CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            SocialVoice.format(recorder.elapsedMs),
+            color = Theme.ink,
+            style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+        )
+        Spacer(Modifier.width(10.dp))
+        Text("Кружок", color = Theme.ink.copy(alpha = 0.65f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier.graphicsLayer {
+                val pulled = (-drag() / cancelPx).coerceIn(0f, 1f)
+                alpha = 1f - pulled
+                translationX = drag() * 0.4f
+            },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = Theme.ink.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+            Text("отмена", color = Theme.ink.copy(alpha = 0.6f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/// Панель голосового в режиме замка: удалить, живая волна и отправить.
+@Composable
+private fun VoiceLockedBar(
+    recorder: VoiceRecorder,
+    onCancel: () -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val scale by animateFloatAsState(if (recording) 1.3f else 1f, Motion.bouncy(), label = "mic")
-    val currentPress by rememberUpdatedState(onPress)
+    val pulse = rememberInfiniteTransition(label = "lockedVoicePulse")
+    val dot by pulse.animateFloat(1f, 0.3f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "dot")
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .pressable(onClick = onCancel)
+                .clip(CircleShape)
+                .background(Theme.tone(0xFF292929)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Delete, contentDescription = "Удалить запись", tint = Theme.record, modifier = Modifier.size(20.dp))
+        }
+        Row(
+            Modifier
+                .weight(1f)
+                .height(44.dp)
+                .chatGlass(CircleShape)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(9.dp).graphicsLayer { alpha = dot }.background(Theme.record, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                SocialVoice.format(recorder.elapsedMs),
+                color = Theme.ink,
+                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+            )
+            Spacer(Modifier.width(8.dp))
+            VoiceWaveform(recorder.recentLevels.toList(), { 1f }, fromMe = !Theme.isLight, modifier = Modifier.weight(1f).height(22.dp))
+        }
+        Box(
+            Modifier
+                .size(44.dp)
+                .pressable(onClick = onSend)
+                .clip(CircleShape)
+                .background(Theme.accent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.ArrowUpward, contentDescription = "Отправить голосовое", tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/// Единая кнопка 🎤/🎥 как в Telegram:
+/// - короткое нажатие переключает режим (голосовые ↔ кружки);
+/// - удержание сразу запускает запись;
+/// - свайп влево отменяет, свайп вверх фиксирует на замок (можно отпустить палец).
+@Composable
+private fun RecordButton(
+    circleMode: Boolean,
+    recording: Boolean,
+    locked: Boolean,
+    dragX: () -> Float,
+    dragY: () -> Float,
+    lockPx: Float,
+    onTap: () -> Unit,
+    onHoldStart: () -> Boolean,
+    onDrag: (dx: Float, dy: Float) -> RecordDragResult,
+    onRelease: () -> Unit
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        when {
+            recording -> 1.28f
+            pressed -> 0.92f
+            else -> 1f
+        },
+        Motion.bouncy(),
+        label = "recordBtn"
+    )
+    val scope = rememberCoroutineScope()
+    val startSlopPx = with(LocalDensity.current) { 12.dp.toPx() }
+    val currentTap by rememberUpdatedState(onTap)
+    val currentHoldStart by rememberUpdatedState(onHoldStart)
     val currentDrag by rememberUpdatedState(onDrag)
     val currentRelease by rememberUpdatedState(onRelease)
+
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    val down = awaitFirstDown()
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    if (!currentPress()) {
-                        waitForUpOrCancellation()
-                        return@awaitEachGesture
+                    pressed = true
+                    var started = false
+                    var startOk = false
+                    var result = RecordDragResult.CONTINUE
+
+                    val holdJob = scope.launch {
+                        delay(180)
+                        if (!started) {
+                            started = true
+                            startOk = currentHoldStart()
+                        }
                     }
-                    var cancelled = false
+
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
                         change.consume()
-                        if (currentDrag((change.position.x - down.position.x).coerceAtMost(0f))) {
-                            cancelled = true
-                            break
+                        val dx = (change.position.x - down.position.x).coerceAtMost(0f)
+                        val dy = (change.position.y - down.position.y).coerceAtMost(0f)
+                        if (!started && (abs(dx) > startSlopPx || abs(dy) > startSlopPx)) {
+                            holdJob.cancel()
+                            started = true
+                            startOk = currentHoldStart()
+                        }
+                        if (started && startOk) {
+                            result = currentDrag(dx, dy)
+                            if (result != RecordDragResult.CONTINUE) break
                         }
                     }
-                    currentRelease(cancelled)
+
+                    holdJob.cancel()
+                    pressed = false
+                    when {
+                        !started -> currentTap()
+                        startOk && result == RecordDragResult.CONTINUE -> currentRelease()
+                    }
                 }
             }
-            .semantics { contentDescription = "Голосовое: удерживай и говори" },
+            .semantics {
+                contentDescription = if (circleMode) {
+                    "Кружок: удерживай для записи, нажми для голосовых"
+                } else {
+                    "Голосовое: удерживай и говори, нажми для кружков"
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
             Modifier
-                .fillMaxSize()
+                .size(44.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                    translationX = drag()
+                    if (recording && !locked) {
+                        translationX = dragX()
+                        translationY = dragY().coerceIn(-lockPx * 0.45f, 0f)
+                    }
                 }
                 .then(if (recording) Modifier.clip(CircleShape).background(Theme.record) else Modifier.chatGlass(CircleShape)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.Mic, contentDescription = null, tint = if (recording) Color.White else Theme.ink, modifier = Modifier.size(20.dp))
+            Icon(
+                if (circleMode) Icons.Filled.Videocam else Icons.Filled.Mic,
+                contentDescription = null,
+                tint = if (recording) Color.White else Theme.ink,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

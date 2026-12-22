@@ -765,6 +765,7 @@ final class SocialService {
         let text: String
         var image: String?
         var voice: String?
+        var circle: String?
         var replyTo: String?
         let clientId: String
         var workout: SocialChatWorkout?
@@ -807,9 +808,9 @@ final class SocialService {
     }
 
     /// Сообщение — сначала на диск, потом в путь. Нет связи — дождётся её.
-    func queue(_ item: ChatPending, photo: Data? = nil, voice: Data? = nil) {
+    func queue(_ item: ChatPending, photo: Data? = nil, voice: Data? = nil, circleURL: URL? = nil, circlePoster: Data? = nil) {
         guard token != nil else { return }
-        ChatOutboxStore.save(item, photo: photo, voice: voice)
+        ChatOutboxStore.save(item, photo: photo, voice: voice, circleURL: circleURL, circlePoster: circlePoster)
         pendingMessages.append(item)
         flushMessages()
     }
@@ -907,10 +908,30 @@ final class SocialService {
             guard shouldSend() else { return nil }
             savePending(item)
         }
+        if item.hasCircleFile, item.uploadedCircle == nil, let circle = item.circle {
+            guard let fileURL = ChatOutboxStore.circleURL(item.clientId) else {
+                throw SocialError(message: "Кружок потерялся — запиши заново", status: 400)
+            }
+            if item.uploadedPoster == nil, let posterData = ChatOutboxStore.circlePoster(item.clientId) {
+                item.uploadedPoster = try? await uploadImage(posterData)
+                guard shouldSend() else { return nil }
+                savePending(item)
+            }
+            let uploaded = try await uploadCircle(fileURL: fileURL, durationMs: circle.durationMs, poster: item.uploadedPoster)
+            guard shouldSend() else { return nil }
+            item.uploadedCircle = uploaded.id
+            // Кэшируем отправленный кружок локально — автор пересмотрит его мгновенно без повторной загрузки.
+            let cacheDest = await CirclePlayer.cacheURL(for: uploaded.id)
+            if !FileManager.default.fileExists(atPath: cacheDest.path) {
+                try? FileManager.default.copyItem(at: fileURL, to: cacheDest)
+            }
+            savePending(item)
+        }
         var body = MessageBody(text: item.text, replyTo: item.replyTo?.id, clientId: item.clientId, workout: item.workout, forward: item.forward)
         if item.forward == nil {
             body.image = item.hasPhotoFile ? item.uploadedImage : item.image
             body.voice = item.hasVoiceFile ? item.uploadedVoice : nil
+            body.circle = item.hasCircleFile ? item.uploadedCircle : nil
         }
         do {
             return try await request("POST", "/chats/\(item.username)/messages", json: body, requiresAuth: true, token: accountToken)
@@ -936,6 +957,24 @@ final class SocialService {
 
     func voiceURL(_ id: String) -> URL? {
         URL(string: "\(serverURL)/v2/voices/\(id)")
+    }
+
+    /// Видеосообщение-кружок (MP4 H.264/AAC): длительность и опциональный постер — в адресе.
+    func uploadCircle(fileURL: URL, durationMs: Int, poster: String?) async throws -> SocialCircle {
+        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+        var query = [URLQueryItem(name: "durationMs", value: String(durationMs))]
+        if let poster { query.append(URLQueryItem(name: "poster", value: poster)) }
+        return try await request(
+            "POST", "/circles",
+            query: query,
+            data: data,
+            contentType: "video/mp4",
+            requiresAuth: true
+        )
+    }
+
+    func circleURL(_ id: String) -> URL? {
+        URL(string: "\(serverURL)/v2/circles/\(id)")
     }
 
     private struct ReactBody: Encodable { let emoji: String }
@@ -1376,11 +1415,19 @@ enum ChatOutboxStore {
 
     private static func folder(_ id: String) -> URL { root.appendingPathComponent(id, isDirectory: true) }
 
-    static func save(_ item: ChatPending, photo: Data?, voice: Data?) {
+    static func save(_ item: ChatPending, photo: Data?, voice: Data?, circleURL: URL? = nil, circlePoster: Data? = nil) {
         let dir = folder(item.clientId)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let photo { try? photo.write(to: dir.appendingPathComponent("photo.jpg"), options: .atomic) }
         if let voice { try? voice.write(to: dir.appendingPathComponent("voice.m4a"), options: .atomic) }
+        if let circleURL {
+            let dest = dir.appendingPathComponent("circle.mp4")
+            try? FileManager.default.removeItem(at: dest)
+            if (try? FileManager.default.moveItem(at: circleURL, to: dest)) == nil {
+                try? FileManager.default.copyItem(at: circleURL, to: dest)
+            }
+        }
+        if let circlePoster { try? circlePoster.write(to: dir.appendingPathComponent("circle_poster.jpg"), options: .atomic) }
         update(item)
     }
 
@@ -1398,6 +1445,15 @@ enum ChatOutboxStore {
 
     static func voice(_ id: String) -> Data? {
         try? Data(contentsOf: folder(id).appendingPathComponent("voice.m4a"))
+    }
+
+    static func circleURL(_ id: String) -> URL? {
+        let url = folder(id).appendingPathComponent("circle.mp4")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    static func circlePoster(_ id: String) -> Data? {
+        try? Data(contentsOf: folder(id).appendingPathComponent("circle_poster.jpg"))
     }
 
     static func remove(_ id: String) {

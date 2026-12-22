@@ -368,7 +368,9 @@ struct SocialMessage: Codable, Hashable, Identifiable, Sendable {
     var invite: SocialInvite?
     /// Голосовое сообщение.
     var voice: SocialVoice?
-    /// Голосовое прослушано получателем.
+    /// Видеосообщение-кружок.
+    var circle: SocialCircle?
+    /// Голосовое или кружок прослушано/просмотрено получателем.
     var heard = false
     /// Текст поправили после отправки.
     var edited = false
@@ -385,30 +387,33 @@ struct SocialMessage: Codable, Hashable, Identifiable, Sendable {
     var key: String { rowKey ?? clientId.map { "local-" + $0 } ?? id }
     var date: Date { Date(timeIntervalSince1970: createdAt / 1000) }
     var isLocal: Bool { id.hasPrefix("local-") }
-    /// Подпись в списке переписок: фото без текста — «Фото», голосовое — «Голосовое».
+    /// Подпись в списке переписок: фото без текста — «Фото», голосовое — «Голосовое», кружок — «Видеосообщение».
     var preview: String {
         if voice != nil { return SocialVoice.previewText }
+        if circle != nil { return SocialCircle.previewText }
         if let workout { return workout.previewText }
         return text.isEmpty && image != nil ? "📷 Фото" : text
     }
 
-    /// Свой текст или подпись к фото можно поправить; голосовое, приглашение,
+    /// Свой текст или подпись к фото можно поправить; голосовое, кружок, приглашение,
     /// тренировку и пересланное — нет, как и на сервере.
     var canEdit: Bool {
-        fromMe && !isLocal && voice == nil && invite == nil && workout == nil && forwarded == nil
+        fromMe && !isLocal && voice == nil && circle == nil && invite == nil && workout == nil && forwarded == nil
     }
 
     /// Пересылают всё, кроме приглашения на совместную тренировку.
     var canForward: Bool { !isLocal && invite == nil }
 
     init(id: String, clientId: String? = nil, text: String, image: String? = nil, voice: SocialVoice? = nil,
-         workout: SocialChatWorkout? = nil, forwarded: SocialForward? = nil, fromMe: Bool, createdAt: Double,
-         read: Bool = false, reactions: [SocialReaction] = [], replyTo: SocialMessageQuote? = nil) {
+         circle: SocialCircle? = nil, workout: SocialChatWorkout? = nil, forwarded: SocialForward? = nil,
+         fromMe: Bool, createdAt: Double, read: Bool = false, reactions: [SocialReaction] = [],
+         replyTo: SocialMessageQuote? = nil) {
         self.id = id
         self.clientId = clientId
         self.text = text
         self.image = image
         self.voice = voice
+        self.circle = circle
         self.workout = workout
         self.forwarded = forwarded
         self.fromMe = fromMe
@@ -429,6 +434,7 @@ struct SocialMessage: Codable, Hashable, Identifiable, Sendable {
         replyTo = try? c.decodeIfPresent(SocialMessageQuote.self, forKey: .replyTo)
         invite = try? c.decodeIfPresent(SocialInvite.self, forKey: .invite)
         voice = try? c.decodeIfPresent(SocialVoice.self, forKey: .voice)
+        circle = try? c.decodeIfPresent(SocialCircle.self, forKey: .circle)
         heard = (try? c.decodeIfPresent(Bool.self, forKey: .heard)) ?? false
         edited = (try? c.decodeIfPresent(Bool.self, forKey: .edited)) ?? false
         forwarded = try? c.decodeIfPresent(SocialForward.self, forKey: .forwarded)
@@ -560,13 +566,16 @@ struct SocialMessageQuote: Codable, Hashable, Sendable {
     var image: String?
     /// Отвечают на голосовое.
     var voice = false
+    /// Отвечают на кружок.
+    var circle = false
     let fromMe: Bool
 
-    init(id: String, text: String, image: String?, voice: Bool = false, fromMe: Bool) {
+    init(id: String, text: String, image: String?, voice: Bool = false, circle: Bool = false, fromMe: Bool) {
         self.id = id
         self.text = text
         self.image = image
         self.voice = voice
+        self.circle = circle
         self.fromMe = fromMe
     }
 
@@ -576,11 +585,13 @@ struct SocialMessageQuote: Codable, Hashable, Sendable {
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
         image = try c.decodeIfPresent(String.self, forKey: .image)
         voice = (try? c.decodeIfPresent(Bool.self, forKey: .voice)) ?? false
+        circle = (try? c.decodeIfPresent(Bool.self, forKey: .circle)) ?? false
         fromMe = try c.decodeIfPresent(Bool.self, forKey: .fromMe) ?? false
     }
 
     var preview: String {
         if voice { return SocialVoice.previewText }
+        if circle { return SocialCircle.previewText }
         return text.isEmpty ? (image != nil ? "📷 Фото" : "Сообщение удалено") : text
     }
 }
@@ -588,8 +599,9 @@ struct SocialMessageQuote: Codable, Hashable, Sendable {
 extension SocialMessageQuote {
     /// Цитата сообщения, на которое отвечают.
     init(_ message: SocialMessage) {
-        self.init(id: message.id, text: message.workout?.previewText ?? message.text, image: message.image,
-                  voice: message.voice != nil, fromMe: message.fromMe)
+        self.init(id: message.id, text: message.workout?.previewText ?? message.text,
+                  image: message.image ?? message.circle?.poster,
+                  voice: message.voice != nil, circle: message.circle != nil, fromMe: message.fromMe)
     }
 }
 
@@ -629,6 +641,31 @@ struct SocialVoice: Codable, Hashable, Sendable {
     static func format(_ seconds: TimeInterval) -> String {
         let total = max(0, Int(seconds.rounded(.down)))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// Видеосообщение-кружок: MP4 на сервере (потоково с диска), длительность и JPEG-превью.
+struct SocialCircle: Codable, Hashable, Sendable {
+    let id: String
+    var durationMs: Int
+    var poster: String? = nil
+
+    /// Подпись в списке переписок и текст для старых версий приложения.
+    static let previewText = "🎥 Видеосообщение"
+
+    var duration: TimeInterval { Double(durationMs) / 1000 }
+
+    init(id: String, durationMs: Int, poster: String? = nil) {
+        self.id = id
+        self.durationMs = durationMs
+        self.poster = poster
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        durationMs = (try? c.decodeIfPresent(Int.self, forKey: .durationMs)) ?? 0
+        poster = try? c.decodeIfPresent(String.self, forKey: .poster)
     }
 }
 
@@ -951,17 +988,21 @@ struct ChatPending: Codable, Hashable, Identifiable, Sendable {
     var image: String?
     /// Своё голосовое ещё на телефоне — с id «local-…».
     var voice: SocialVoice?
+    /// Свой кружок ещё на телефоне — с id «local-…».
+    var circle: SocialCircle?
     var workout: SocialChatWorkout?
     /// Пересылка: какое сообщение и от кого оно изначально.
     var forward: String?
     var forwarded: SocialForward?
-    /// Уже загруженные фото и звук: после обрыва связи второй раз их не грузим.
+    /// Уже загруженные фото, звук и кружок: после обрыва связи второй раз их не грузим.
     var uploadedImage: String?
     var uploadedVoice: String?
+    var uploadedPoster: String?
+    var uploadedCircle: String?
 
     init(clientId: String = UUID().uuidString.lowercased(), username: String, createdAt: Double = Date().timeIntervalSince1970 * 1000,
          text: String, replyTo: SocialMessageQuote? = nil, image: String? = nil, voice: SocialVoice? = nil,
-         workout: SocialChatWorkout? = nil, forward: String? = nil, forwarded: SocialForward? = nil) {
+         circle: SocialCircle? = nil, workout: SocialChatWorkout? = nil, forward: String? = nil, forwarded: SocialForward? = nil) {
         self.clientId = clientId
         self.username = username
         self.createdAt = createdAt
@@ -969,20 +1010,22 @@ struct ChatPending: Codable, Hashable, Identifiable, Sendable {
         self.replyTo = replyTo
         self.image = image
         self.voice = voice
+        self.circle = circle
         self.workout = workout
         self.forward = forward
         self.forwarded = forwarded
     }
 
-    /// Своё фото или голосовое, которое ещё надо загрузить на сервер.
+    /// Своё фото, голосовое или кружок, которые ещё надо загрузить на сервер.
     var hasPhotoFile: Bool { forward == nil && image == "local" }
     var hasVoiceFile: Bool { forward == nil && voice?.id.hasPrefix("local-") == true }
+    var hasCircleFile: Bool { forward == nil && circle?.id.hasPrefix("local-") == true }
 
     /// Пузырь, пока сообщение в пути.
     var message: SocialMessage {
         SocialMessage(
             id: "local-" + clientId, clientId: clientId, text: text, image: image, voice: voice,
-            workout: workout, forwarded: forwarded, fromMe: true, createdAt: createdAt, replyTo: replyTo
+            circle: circle, workout: workout, forwarded: forwarded, fromMe: true, createdAt: createdAt, replyTo: replyTo
         )
     }
 }

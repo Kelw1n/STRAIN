@@ -16,8 +16,12 @@ const isoWeek = (date) => {
 };
 
 test('лента, профили, подписки, фото и комментарии', { skip: !url && 'нет TEST_DATABASE_URL' }, async (t) => {
-    const social = createSocial({ databaseUrl: url });
-    await social.pool().query('DROP TABLE IF EXISTS live_cheers, user_backups, post_moderation_log, post_moderator_grants, ai_usage, profile_media, challenge_members, challenges, weekly_stats, messages, together, comments, likes, posts, images, voices, follows, users CASCADE');
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const circlesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'strain-circles-test-'));
+    const social = createSocial({ databaseUrl: url, circlesDir });
+    await social.pool().query('DROP TABLE IF EXISTS live_cheers, user_backups, post_moderation_log, post_moderator_grants, ai_usage, profile_media, challenge_members, challenges, weekly_stats, messages, together, comments, likes, posts, images, voices, circles, follows, users CASCADE');
     await social.init();
 
     const app = express();
@@ -28,6 +32,7 @@ test('лента, профили, подписки, фото и коммента
     t.after(async () => {
         server.close();
         await social.pool().end();
+        fs.rmSync(circlesDir, { recursive: true, force: true });
     });
 
     const call = async (method, path, { token, body, raw, type, headers: extraHeaders } = {}) => {
@@ -939,6 +944,69 @@ test('лента, профили, подписки, фото и коммента
         assert.equal((await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { forward: sentImg.id } })).status, 201);
         assert.equal((await call('DELETE', '/me', { token: outsider.token })).status, 200);
         assert.equal((await call('GET', `/images/${imgId}`)).status, 200);
+    });
+
+    await t.test('кружки: загрузка, приватность, Range, пересылка, просмотрено и удаление', async () => {
+        const fakeMp4 = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypisom'), Buffer.alloc(64, 0x42)]);
+        const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+        const posterId = (await call('POST', '/images', { token: me.token, raw: jpeg })).data.id;
+
+        assert.equal((await call('POST', '/circles?durationMs=3000', { token: me.token, raw: fakeMp4, type: 'video/webm' })).status, 400);
+        assert.equal((await call('POST', '/circles?durationMs=3000', { token: me.token, raw: Buffer.from('not-an-mp4'), type: 'video/mp4' })).status, 400);
+        assert.equal((await call('POST', '/circles?durationMs=100', { token: me.token, raw: fakeMp4, type: 'video/mp4' })).status, 400);
+        assert.equal((await call('POST', `/circles?durationMs=3000&poster=${posterId}`, { token: friend.token, raw: fakeMp4, type: 'video/mp4' })).status, 400);
+
+        const uploaded = await call('POST', `/circles?durationMs=4200&poster=${posterId}`, { token: me.token, raw: fakeMp4, type: 'video/mp4' });
+        assert.equal(uploaded.status, 201);
+        const circleId = uploaded.data.id;
+        assert.equal(uploaded.data.durationMs, 4200);
+        assert.equal(uploaded.data.poster, posterId);
+
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
+        const ownerFull = await call('GET', `/circles/${circleId}`, { token: me.token });
+        assert.equal(ownerFull.status, 200);
+        assert.equal(ownerFull.headers.get('accept-ranges'), 'bytes');
+        assert.equal(ownerFull.data.length, fakeMp4.length);
+
+        const ranged = await call('GET', `/circles/${circleId}`, { token: me.token, headers: { range: 'bytes=0-15' } });
+        assert.equal(ranged.status, 206);
+        assert.equal(ranged.headers.get('content-range'), `bytes 0-15/${fakeMp4.length}`);
+        assert.equal(ranged.data.length, 16);
+
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: me.token, headers: { range: 'bytes=9999-10000' } })).status, 416);
+
+        const sent = await call('POST', '/chats/semobsessed/messages', {
+            token: me.token,
+            body: { text: '🎥 Видеосообщение', circle: circleId }
+        });
+        assert.equal(sent.status, 201);
+        assert.equal(sent.data.circle.id, circleId);
+        assert.equal(sent.data.circle.poster, posterId);
+        assert.equal(sent.data.heard, false);
+
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: friend.token })).status, 200);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
+        assert.equal((await call('PATCH', `/messages/${sent.data.id}`, { token: me.token, body: { text: 'правка' } })).status, 400);
+
+        const chats = (await call('GET', '/chats', { token: friend.token })).data.chats;
+        assert.equal(chats.find((c) => c.user.username === 'tim').last.circle.id, circleId);
+
+        assert.equal((await call('POST', `/messages/${sent.data.id}/heard`, { token: friend.token })).status, 200);
+        const afterHeard = (await call('GET', '/chats/semobsessed/messages', { token: me.token })).data.messages.find((m) => m.id === sent.data.id);
+        assert.equal(afterHeard.heard, true);
+
+        const forwarded = await call('POST', '/chats/kelw1n/messages', { token: friend.token, body: { forward: sent.data.id } });
+        assert.equal(forwarded.status, 201);
+        assert.equal(forwarded.data.circle.id, circleId);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 200);
+
+        assert.equal((await call('DELETE', `/messages/${sent.data.id}`, { token: me.token })).status, 200);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 200);
+
+        assert.equal((await call('DELETE', `/messages/${forwarded.data.id}`, { token: friend.token })).status, 200);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
+        assert.equal(fs.existsSync(path.join(circlesDir, `${circleId}.mp4`)), false);
+        assert.equal((await call('GET', `/images/${posterId}`)).status, 404);
     });
 
     await t.test('удаление профиля', async () => {

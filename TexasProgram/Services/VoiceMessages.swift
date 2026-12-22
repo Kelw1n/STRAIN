@@ -54,6 +54,7 @@ final class VoiceRecorder {
     func start() -> Bool {
         guard !isRecording, permission == .granted else { return false }
         VoicePlayer.shared.stop()
+        CirclePlayer.shared.stop()
         let session = AVAudioSession.sharedInstance()
         do {
             let options: AVAudioSession.CategoryOptions
@@ -215,6 +216,7 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
 
     /// С начала или с места на волне, от 0 до 1.
     func play(_ voice: SocialVoice, from fraction: Double = 0) {
+        CirclePlayer.shared.stop()
         stop()
         failedId = nil
         let generation = playbackGeneration

@@ -16,6 +16,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.texasprogram.app.data.BackupService
 import com.texasprogram.app.data.NutritionStore
 import com.texasprogram.app.model.SocialVoice
+import com.texasprogram.app.model.SocialCircle
 import com.texasprogram.app.model.ChallengeKind
 import com.texasprogram.app.model.ChallengeScoreUpdate
 import com.texasprogram.app.model.SocialChallenge
@@ -75,6 +76,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
+import java.util.concurrent.TimeUnit
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -819,11 +825,47 @@ object SocialService {
     fun pending(username: String): List<ChatPending> = pendingMessages.filter { it.username == username }
 
     /// Сообщение — сначала на диск, потом в путь. Нет связи — дождётся её.
-    fun queue(item: ChatPending, photo: ByteArray? = null, voice: ByteArray? = null) {
+    fun queue(item: ChatPending, photo: ByteArray? = null, voice: ByteArray? = null, circleFile: File? = null, circlePoster: ByteArray? = null) {
         if (token == null) return
-        runCatching { ChatOutboxStore.save(item, photo, voice) }
+        runCatching { ChatOutboxStore.save(item, photo, voice, circleFile, circlePoster) }
         pendingMessages = pendingMessages + item
         flushMessages()
+    }
+
+    /// Кружок сжимается в квадратный MP4 360×360 на фоне и сразу встаёт в очередь.
+    fun queueCircle(context: Context, item: ChatPending, rawFile: File, poster: ByteArray?) {
+        val accountToken = token ?: run { rawFile.delete(); return }
+        cancelledPreparingMessages.remove(item.clientId)
+        pendingMessages = pendingMessages + item
+        scope.launch {
+            val prepared = try {
+                CircleMediaProcessor.prepareSquareMp4(context, rawFile)
+            } catch (e: CancellationException) {
+                rawFile.delete()
+                throw e
+            } catch (_: Exception) {
+                if (rawFile.exists() && rawFile.length() <= 10 * 1024 * 1024) rawFile else null
+            }
+            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
+                prepared?.delete()
+                rawFile.delete()
+                return@launch
+            }
+            if (prepared == null) {
+                rawFile.delete()
+                pendingFailures = pendingFailures + (item.clientId to "Не удалось подготовить кружок")
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                runCatching { ChatOutboxStore.save(item, null, null, prepared, poster) }
+                if (prepared !== rawFile) rawFile.delete()
+            }
+            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
+                withContext(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
+                return@launch
+            }
+            flushMessages()
+        }
     }
 
     /// Фото с телефона сжимается в фоне, потом сообщение встаёт в очередь.
@@ -962,6 +1004,30 @@ object SocialService {
             if (!shouldSend()) return null
             savePending(item)
         }
+        val circle = item.circle
+        if (item.hasCircleFile && item.uploadedCircle == null && circle != null) {
+            val file = withContext(Dispatchers.IO) { ChatOutboxStore.circleFile(item.clientId) }
+                ?: throw SocialException("Кружок потерялся — запиши заново", 400)
+            if (item.uploadedPoster == null) {
+                val posterBytes = withContext(Dispatchers.IO) { ChatOutboxStore.circlePoster(item.clientId) }
+                if (posterBytes != null) {
+                    val uploadedPosterId = runCatching { uploadImage(posterBytes, accountToken) }.getOrNull()
+                    if (!shouldSend()) return null
+                    if (uploadedPosterId != null) {
+                        item = item.copy(uploadedPoster = uploadedPosterId)
+                        savePending(item)
+                    }
+                }
+            }
+            val uploaded = uploadCircle(file, circle.durationMs, item.uploadedPoster, accountToken)
+            if (!shouldSend()) return null
+            item = item.copy(uploadedCircle = uploaded.id)
+            withContext(Dispatchers.IO) {
+                val cacheDest = CirclePlayer.cacheFile(appContext, uploaded.id)
+                if (!cacheDest.exists()) runCatching { file.copyTo(cacheDest, overwrite = false) }
+            }
+            savePending(item)
+        }
         val ready = item
         val body = buildJsonObject {
             put("text", ready.text)
@@ -972,6 +1038,7 @@ object SocialService {
             } else {
                 (if (ready.hasPhotoFile) ready.uploadedImage else ready.image)?.let { put("image", it) }
                 if (ready.hasVoiceFile) ready.uploadedVoice?.let { put("voice", it) }
+                if (ready.hasCircleFile) ready.uploadedCircle?.let { put("circle", it) }
                 ready.replyTo?.let { put("replyTo", it.id) }
                 ready.workout?.let { put("workout", json.encodeToJsonElement(SocialChatWorkout.serializer(), it)) }
             }
@@ -1138,6 +1205,45 @@ object SocialService {
         )
 
     fun voiceUrl(id: String): String = "$serverUrl/v2/voices/$id"
+
+    private val streamClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    /// Потоковая загрузка MP4-кружка с диска без загрузки всего файла в ОЗУ.
+    suspend fun uploadCircle(file: File, durationMs: Int, poster: String?, useToken: String? = token): SocialCircle =
+        withContext(Dispatchers.IO) {
+            val authToken = useToken ?: throw SocialException("Нужно войти в профиль", 401)
+            val query = buildString {
+                append("durationMs=").append(durationMs)
+                if (!poster.isNullOrBlank()) append("&poster=").append(q(poster))
+            }
+            val request = Request.Builder()
+                .url("$serverUrl/v2/circles?$query")
+                .addHeader("Authorization", "Bearer $authToken")
+                .post(file.asRequestBody("video/mp4".toMediaType()))
+                .build()
+            try {
+                streamClient.newCall(request).execute().use { response ->
+                    val text = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val msg = runCatching {
+                            json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content
+                        }.getOrNull() ?: "Не удалось загрузить кружок"
+                        throw SocialException(msg, response.code)
+                    }
+                    decode(text)
+                }
+            } catch (e: SocialException) {
+                throw e
+            } catch (e: IOException) {
+                throw SocialException("Нет связи с сервером", 0)
+            }
+        }
+
+    fun circleUrl(id: String): String = "$serverUrl/v2/circles/$id"
 
     suspend fun uploadImage(jpeg: ByteArray, useToken: String? = token): String =
         decode<ImageResponse>(call("POST", "/images", bytes = jpeg, contentType = "image/jpeg", requiresAuth = true, useToken = useToken)).id
@@ -1413,10 +1519,19 @@ object SocialService {
         private val root: File get() = File(appContext.filesDir, "chat_outbox")
         private fun folder(id: String) = File(root, id)
 
-        fun save(item: ChatPending, photo: ByteArray?, voice: ByteArray?) {
+        fun save(item: ChatPending, photo: ByteArray?, voice: ByteArray?, circleFile: File? = null, circlePoster: ByteArray? = null) {
             val dir = folder(item.clientId).apply { mkdirs() }
             photo?.let { File(dir, "photo.jpg").writeBytes(it) }
             voice?.let { File(dir, "voice.m4a").writeBytes(it) }
+            circleFile?.let { src ->
+                val dest = File(dir, "circle.mp4")
+                dest.delete()
+                if (!src.renameTo(dest)) {
+                    src.copyTo(dest, overwrite = true)
+                    src.delete()
+                }
+            }
+            circlePoster?.let { File(dir, "circle_poster.jpg").writeBytes(it) }
             update(item)
         }
 
@@ -1438,6 +1553,10 @@ object SocialService {
 
         fun voice(id: String): ByteArray? = File(folder(id), "voice.m4a").takeIf { it.exists() }?.readBytes()
 
+        fun circleFile(id: String): File? = File(folder(id), "circle.mp4").takeIf { it.exists() }
+
+        fun circlePoster(id: String): ByteArray? = File(folder(id), "circle_poster.jpg").takeIf { it.exists() }?.readBytes()
+
         fun remove(id: String) {
             folder(id).deleteRecursively()
         }
@@ -1452,4 +1571,7 @@ object SocialService {
 
     /// Фото сообщения из очереди — показать в пузыре, пока оно не ушло.
     fun pendingPhoto(clientId: String): ByteArray? = runCatching { ChatOutboxStore.photo(clientId) }.getOrNull()
+
+    /// Превью кружка из очереди — показать в пузыре, пока он сжимается и грузится.
+    fun pendingCirclePoster(clientId: String): ByteArray? = runCatching { ChatOutboxStore.circlePoster(clientId) }.getOrNull()
 }

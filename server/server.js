@@ -36,13 +36,14 @@ app.get('/health', (req, res) => {
         social: !!process.env.DATABASE_URL,
         // Номер набора функций: проверка после выкладки ждёт именно его,
         // а не ответа ещё работающей старой версии.
-        api: 10,
+        api: 11,
         sharedAI: !!process.env.STRAIN_AI_API_KEY,
         postModeration: true,
         profileShowcase: true,
         showcaseBadgeDragging: true,
         cloudBackup: true,
-        coverPresets: true
+        coverPresets: true,
+        videoCircles: true
     });
 });
 
@@ -86,8 +87,9 @@ if (require.main === module) {
         (error) => console.error('Social: database init failed:', error.message)
     );
 
-    const httpServer = app.listen(PORT, '0.0.0.0', () => {
-        console.log(`STRAIN Backend running on port ${PORT}`);
+    const HOST = process.env.HOST || '0.0.0.0';
+    const httpServer = app.listen(PORT, HOST, () => {
+        console.log(`STRAIN Backend running on ${HOST}:${PORT}`);
         console.log(`Health check: http://localhost:${PORT}/health`);
     });
 

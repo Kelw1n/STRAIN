@@ -56,6 +56,7 @@ class VoiceRecorder(private val context: Context) {
     fun start(scope: CoroutineScope): Boolean {
         if (isRecording) return false
         VoicePlayer.stop()
+        CirclePlayer.stop()
         val target = File(context.cacheDir, "voice-${java.util.UUID.randomUUID()}.m4a")
         val recorder = try {
             if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
@@ -250,6 +251,7 @@ object VoicePlayer {
 
     /// С начала или с места на волне, от 0 до 1.
     fun play(context: Context, voice: SocialVoice, from: Float = 0f) {
+        CirclePlayer.stop()
         stop()
         failedId = null
         val app = context.applicationContext

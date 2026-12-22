@@ -231,10 +231,12 @@ data class SocialMessage(
     val invite: SocialInvite? = null,
     /// Голосовое сообщение.
     val voice: SocialVoice? = null,
+    /// Видеосообщение-кружок.
+    val circle: SocialCircle? = null,
     /// Свой clientId: по нему сообщение из очереди неотправленных узнаётся
     /// в ответе сервера, даже если ответ на саму отправку потерялся.
     val clientId: String? = null,
-    /// Голосовое прослушано получателем.
+    /// Голосовое или кружок прослушано/просмотрено получателем.
     val heard: Boolean = false,
     /// Текст поправили после отправки.
     val edited: Boolean = false,
@@ -257,19 +259,20 @@ data class SocialMessage(
     /// Свои подписи переведены, текст человека — как есть: показывать через `RawText`.
     val preview: String get() = when {
         voice != null -> L(SocialVoice.PREVIEW)
+        circle != null -> L(SocialCircle.PREVIEW)
         workout != null -> workout.previewText
         text.isEmpty() && image != null -> L("📷 Фото")
         else -> text
     }
 
-    /// Свой текст или подпись к фото можно поправить; голосовое, приглашение,
+    /// Свой текст или подпись к фото можно поправить; голосовое, кружок, приглашение,
     /// тренировку и пересланное — нет, как и на сервере.
-    val canEdit: Boolean get() = fromMe && !isLocal && voice == null && invite == null && workout == null && forwarded == null
+    val canEdit: Boolean get() = fromMe && !isLocal && voice == null && circle == null && invite == null && workout == null && forwarded == null
 
     /// Пересылают всё, кроме приглашения на совместную тренировку.
     val canForward: Boolean get() = !isLocal && invite == null
 
-    val quote: SocialMessageQuote get() = SocialMessageQuote(id, workout?.previewText ?: text, image, voice != null, fromMe)
+    val quote: SocialMessageQuote get() = SocialMessageQuote(id, workout?.previewText ?: text, image ?: circle?.poster, voice != null, fromMe, circle != null)
 
     companion object {
         /// Переписка после обновления с сервера: новое добавлено, изменённое
@@ -344,17 +347,22 @@ data class ChatPending(
     val image: String? = null,
     /// Своё голосовое ещё на телефоне — с id «local-…».
     val voice: SocialVoice? = null,
+    /// Свой кружок ещё на телефоне — с id «local-…».
+    val circle: SocialCircle? = null,
     val workout: SocialChatWorkout? = null,
     /// Пересылка: какое сообщение и от кого оно изначально.
     val forward: String? = null,
     val forwarded: SocialForward? = null,
-    /// Уже загруженные фото и звук: после обрыва связи второй раз их не грузим.
+    /// Уже загруженные фото, звук и кружок: после обрыва связи второй раз их не грузим.
     val uploadedImage: String? = null,
-    val uploadedVoice: String? = null
+    val uploadedVoice: String? = null,
+    val uploadedPoster: String? = null,
+    val uploadedCircle: String? = null
 ) {
-    /// Своё фото или голосовое, которое ещё надо загрузить на сервер.
+    /// Своё фото, голосовое или кружок, которые ещё надо загрузить на сервер.
     val hasPhotoFile: Boolean get() = forward == null && image == "local"
     val hasVoiceFile: Boolean get() = forward == null && voice?.id?.startsWith("local-") == true
+    val hasCircleFile: Boolean get() = forward == null && circle?.id?.startsWith("local-") == true
 
     /// Пузырь, пока сообщение в пути.
     val message: SocialMessage get() = SocialMessage(
@@ -366,6 +374,7 @@ data class ChatPending(
         image = image,
         replyTo = replyTo,
         voice = voice,
+        circle = circle,
         workout = workout,
         forwarded = forwarded
     )
@@ -400,9 +409,15 @@ data class SocialMessageQuote(
     val image: String? = null,
     /// Отвечают на голосовое.
     val voice: Boolean = false,
-    val fromMe: Boolean = false
+    val fromMe: Boolean = false,
+    /// Отвечают на кружок.
+    val circle: Boolean = false
 ) {
-    val preview: String get() = if (voice) L(SocialVoice.PREVIEW) else text.ifEmpty { L(if (image != null) "📷 Фото" else "Сообщение удалено") }
+    val preview: String get() = when {
+        voice -> L(SocialVoice.PREVIEW)
+        circle -> L(SocialCircle.PREVIEW)
+        else -> text.ifEmpty { L(if (image != null) "📷 Фото" else "Сообщение удалено") }
+    }
 }
 
 /// Голосовое сообщение: звук на сервере, длительность и «волна» — громкость
@@ -423,6 +438,15 @@ data class SocialVoice(val id: String, val durationMs: Int = 0, val waveform: St
             val total = (millis / 1000).coerceAtLeast(0)
             return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
         }
+    }
+}
+
+/// Видеосообщение-кружок: MP4 на сервере (потоково с диска), длительность и JPEG-превью.
+@Serializable
+data class SocialCircle(val id: String, val durationMs: Int = 0, val poster: String? = null) {
+    companion object {
+        /// Подпись в списке переписок и текст для старых версий приложения.
+        const val PREVIEW = "🎥 Видеосообщение"
     }
 }
 

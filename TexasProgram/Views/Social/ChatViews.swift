@@ -183,18 +183,29 @@ struct ChatView: View {
     @State private var lastSeen: Double?
     @State private var live: SocialLive?
     @FocusState private var typing: Bool
-    /// Голосовое: запись, сдвиг пальца влево (отмена) и подсказка над полем.
+    /// Голосовое / кружок: режим, запись, сдвиг влево (отмена), вверх (замок) и подсказка.
+    enum RecordMode { case voice, circle }
+    @State private var recordMode: RecordMode = .voice
     @State private var recorder = VoiceRecorder()
+    @State private var circleRecorder = CircleRecorder()
+    @State private var recordLocked = false
+    @State private var recordPressed = false
+    @State private var recordHoldTask: Task<Void, Never>?
+    @State private var recordStartedByHold = false
     @State private var micHeld = false
     @GestureState private var micGestureActive = false
     @State private var micCancelled = false
     @State private var micDrag: CGFloat = 0
+    @State private var micDragY: CGFloat = 0
+    @State private var localPosters: [String: UIImage] = [:]
     @State private var hint: String?
     @State private var followingLatest = true
     @State private var chromeToken = UUID()
 
     private var social: SocialService { .shared }
-    private static let cancelDistance: CGFloat = 110
+    private static let cancelDistance: CGFloat = 95
+    private static let lockDistance: CGFloat = 64
+    private var isAnyRecording: Bool { recorder.isRecording || circleRecorder.isRecording }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -245,6 +256,7 @@ struct ChatView: View {
                             message: message,
                             username: username,
                             localImage: localImages[message.key],
+                            localPoster: localPosters[message.key],
                             highlighted: highlighted == message.id,
                             failure: message.clientId.flatMap { message.isLocal ? social.pendingFailures[$0] : nil },
                             onOpenImage: { viewing = ViewedImage(id: $0) },
@@ -302,6 +314,19 @@ struct ChatView: View {
         }
         // The footer reserves space for messages and follows the keyboard as one surface.
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar.socialInputSurface() }
+        .overlay {
+            if circleRecorder.isRecording {
+                CircleRecordOverlay(
+                    recorder: circleRecorder,
+                    isLocked: recordLocked,
+                    dragX: micDrag,
+                    cancelDistance: Self.cancelDistance,
+                    onCancel: { cancelActiveRecording() },
+                    onSend: { finishCircleRecording() }
+                )
+                .transition(.opacity)
+            }
+        }
         .background(Color.canvas.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -376,21 +401,30 @@ struct ChatView: View {
         }
         .onAppear {
             AppChrome.shared.setTabBarHidden(true, token: chromeToken)
-            // Дошли до минуты — голосовое уходит само.
+            // Дошли до минуты — голосовое или кружок уходит сам.
             recorder.onLimit = { finishRecording() }
+            circleRecorder.onLimit = { finishCircleRecording() }
             // Ушло из очереди — пузырь с часиками становится обычным на том же месте.
             social.onMessageSent(in: username, token: chromeToken) { clientId, sent in confirm(clientId: clientId, with: sent) }
-            // Доиграло голосовое — следующее включается само.
+            // Доиграло голосовое или кружок — следующее включается само.
             VoicePlayer.shared.setOnFinish(token: chromeToken) { id in playNext(after: id) }
+            CirclePlayer.shared.setOnFinish(token: chromeToken) { id in playNextCircle(after: id) }
             restorePending()
         }
         .onDisappear {
             AppChrome.shared.setTabBarHidden(false, token: chromeToken)
             social.onMessageSent(in: username, token: chromeToken, nil)
             VoicePlayer.shared.setOnFinish(token: chromeToken, nil)
+            CirclePlayer.shared.setOnFinish(token: chromeToken, nil)
+            recordHoldTask?.cancel()
+            recordHoldTask = nil
+            recordLocked = false
             recorder.cancel()
             recorder.onLimit = nil
+            circleRecorder.cancel()
+            circleRecorder.onLimit = nil
             VoicePlayer.shared.stop()
+            CirclePlayer.shared.stop()
         }
         .task {
             // При возврате загружаем все изменения, сохраняя курсор ранней истории.
@@ -490,8 +524,19 @@ struct ChatView: View {
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
             HStack(alignment: .bottom, spacing: 8) {
+                if recorder.isRecording && recordLocked {
+                    VoiceLockedBar(
+                        recorder: recorder,
+                        onCancel: { cancelActiveRecording() },
+                        onSend: { finishRecording() }
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
                 if recorder.isRecording {
                     VoiceRecordingStrip(recorder: recorder, drag: micDrag, cancelDistance: Self.cancelDistance)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                } else if circleRecorder.isRecording && !recordLocked {
+                    CircleRecordingStrip(recorder: circleRecorder, drag: micDrag, cancelDistance: Self.cancelDistance)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                 } else {
                 Menu {
@@ -526,7 +571,14 @@ struct ChatView: View {
 
                 if showsMic {
                     micButton
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        .overlay(alignment: .top) {
+                            if isAnyRecording && !recordLocked {
+                                lockPill
+                                    .offset(y: -78 + max(-Self.lockDistance, min(0, micDragY)) * 0.45)
+                                    .allowsHitTesting(false)
+                                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+                            }
+                        }
                 } else {
                 Button(action: send) {
                     Image(systemName: editing == nil ? "arrow.up" : "checkmark")
@@ -543,6 +595,7 @@ struct ChatView: View {
                 .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: canSend)
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -551,8 +604,6 @@ struct ChatView: View {
         .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: attachment != nil)
         .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: replyingTo?.id)
         .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: editing?.id)
-        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: showsMic)
-        .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: recorder.isRecording)
         .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: hint)
         .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: waitingForNetwork)
     }
@@ -597,25 +648,50 @@ struct ChatView: View {
         return attachment != nil || !trimmedDraft.isEmpty
     }
 
-    /// Поле пустое и фото нет — вместо «Отправить» микрофон, как в Telegram.
+    /// Поле пустое и фото нет — вместо «Отправить» кнопка 🎤/🎥, как в Telegram.
     private var showsMic: Bool {
-        editing == nil && (recorder.isRecording || (attachment == nil && trimmedDraft.isEmpty))
+        editing == nil && (isAnyRecording || (attachment == nil && trimmedDraft.isEmpty))
     }
 
-    // MARK: Голосовое
+    // MARK: Голосовое и кружок (Telegram-style: тап — режим, удержание — запись, ↑ — замок, ← — отмена)
 
-    /// Зажал — пишет, отпустил — ушло, увёл влево — отменено. Пока пишет,
-    /// кнопка крупнее и едет за пальцем.
+    private var lockPill: some View {
+        let pulledUp = min(1, max(0, -micDragY / Self.lockDistance))
+        let armed = pulledUp >= 0.92
+        return VStack(spacing: 4) {
+            Image(systemName: armed ? "lock.fill" : "lock.open.fill")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(armed ? Color.white : Color.ink)
+            Image(systemName: "chevron.up")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle((armed ? Color.white : Color.ink).opacity(0.65))
+        }
+        .frame(width: 40, height: 58)
+        .background(armed ? Theme.accent : Color.tone(0.18), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.ink.opacity(0.12), lineWidth: 1))
+        .scaleEffect(armed ? 1.12 : 1)
+        .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+        .animation(Motion.bouncy, value: armed)
+    }
+
     private var micButton: some View {
-        Image(systemName: "mic.fill")
+        let recording = isAnyRecording
+        let icon = recordMode == .voice ? "mic.fill" : "video.fill"
+        return Image(systemName: icon)
             .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(.ink)
+            .contentTransition(.symbolEffect(.replace))
+            .foregroundStyle(recording ? .white : .ink)
             .frame(width: 44, height: 44)
-            .background(recorder.isRecording ? Theme.record : Color.clear, in: Circle())
-            .chatGlass(Circle(), enabled: !recorder.isRecording)
-            .scaleEffect(recorder.isRecording ? 1.3 : 1)
-            .offset(x: recorder.isRecording ? micDrag : 0)
-            .animation(Motion.bouncy, value: recorder.isRecording)
+            .background(recording ? Theme.record : Color.clear, in: Circle())
+            .chatGlass(Circle(), enabled: !recording)
+            .scaleEffect(recording ? 1.28 : (recordPressed ? 0.92 : 1))
+            .offset(
+                x: recording && !recordLocked ? micDrag : 0,
+                y: recording && !recordLocked ? max(-Self.lockDistance * 0.45, min(0, micDragY)) : 0
+            )
+            .animation(Motion.bouncy, value: recording)
+            .animation(.easeOut(duration: 0.12), value: recordPressed)
+            .frame(width: 48, height: 48)
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -626,36 +702,110 @@ struct ChatView: View {
                         if !micHeld {
                             micHeld = true
                             micCancelled = false
-                            beginRecording()
+                            recordStartedByHold = false
+                            recordPressed = true
+                            micDrag = 0
+                            micDragY = 0
+                            recordHoldTask?.cancel()
+                            recordHoldTask = Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 180_000_000)
+                                guard !Task.isCancelled, micHeld, !micCancelled, !recordStartedByHold else { return }
+                                recordStartedByHold = true
+                                beginActiveRecording()
+                            }
                         }
-                        guard recorder.isRecording, !micCancelled else { return }
-                        micDrag = min(0, value.translation.width)
-                        if micDrag < -Self.cancelDistance {
-                            micCancelled = true
-                            recorder.cancel()
-                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { micDrag = 0 }
+
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        if !recordStartedByHold && (abs(dx) > 12 || abs(dy) > 12) {
+                            recordHoldTask?.cancel()
+                            recordHoldTask = nil
+                            recordStartedByHold = true
+                            beginActiveRecording()
+                        }
+
+                        guard isAnyRecording, !micCancelled, !recordLocked else { return }
+                        if abs(dy) > abs(dx) && dy < 0 {
+                            micDragY = dy
+                            micDrag = 0
+                            if dy < -Self.lockDistance {
+                                recordLocked = true
+                                micDrag = 0
+                                micDragY = 0
+                                UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                                return
+                            }
+                        } else {
+                            micDrag = min(0, dx)
+                            micDragY = min(0, dy) * 0.2
+                            if micDrag < -Self.cancelDistance {
+                                micCancelled = true
+                                cancelActiveRecording()
+                                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                                    micDrag = 0
+                                    micDragY = 0
+                                }
+                            }
                         }
                     }
                     .onEnded { _ in
+                        recordHoldTask?.cancel()
+                        recordHoldTask = nil
+                        let wasHold = recordStartedByHold
                         micHeld = false
-                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { micDrag = 0 }
+                        recordPressed = false
+                        recordStartedByHold = false
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                            micDrag = 0
+                            micDragY = 0
+                        }
+                        if recordLocked {
+                            return
+                        }
                         if micCancelled {
                             micCancelled = false
                             return
                         }
-                        finishRecording()
+                        if !wasHold {
+                            // Короткое нажатие — переключаем режим 🎤 ↔ 🎥.
+                            recordMode = (recordMode == .voice) ? .circle : .voice
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            showHint(recordMode == .circle ? "Режим кружков — зажми для записи" : "Голосовые — зажми для записи")
+                            return
+                        }
+                        if recordMode == .circle {
+                            finishCircleRecording()
+                        } else {
+                            finishRecording()
+                        }
                     }
             )
             .onChange(of: micGestureActive) { _, active in
-                if !active && micHeld {
+                if !active && micHeld && !recordLocked {
+                    recordHoldTask?.cancel()
+                    recordHoldTask = nil
                     micHeld = false
+                    recordPressed = false
+                    recordStartedByHold = false
                     micCancelled = false
-                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { micDrag = 0 }
-                    if recorder.isRecording { recorder.cancel() }
+                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                        micDrag = 0
+                        micDragY = 0
+                    }
+                    if isAnyRecording { cancelActiveRecording() }
                 }
             }
-            .accessibilityLabel(L("Голосовое: удерживай и говори"))
+            .accessibilityLabel(recordMode == .voice ? L("Голосовое: удерживай и говори, нажми для кружков") : L("Кружок: удерживай для записи, нажми для голосовых"))
+    }
+
+    private func beginActiveRecording() {
+        recordLocked = false
+        if recordMode == .circle {
+            beginCircleRecording()
+        } else {
+            beginRecording()
+        }
     }
 
     private func beginRecording() {
@@ -677,13 +827,57 @@ struct ChatView: View {
         }
     }
 
+    private func beginCircleRecording() {
+        if CircleRecorder.permissionsGranted {
+            if circleRecorder.start() {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                error = nil
+                hint = nil
+            } else {
+                error = "Не удалось включить камеру"
+            }
+        } else if CircleRecorder.permissionsDenied {
+            error = "Включи камеру и микрофон: Настройки → STRAIN"
+        } else {
+            Task {
+                if await circleRecorder.requestPermissions() {
+                    showHint("Готово — зажми камеру для записи кружка")
+                } else {
+                    error = "Нужен доступ к камере и микрофону"
+                }
+            }
+        }
+    }
+
+    private func cancelActiveRecording() {
+        recordLocked = false
+        micDrag = 0
+        micDragY = 0
+        if recorder.isRecording { recorder.cancel() }
+        if circleRecorder.isRecording { circleRecorder.cancel() }
+    }
+
     private func finishRecording() {
+        recordLocked = false
         guard recorder.isRecording else { return }
         if let recording = recorder.stop() {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             sendVoice(recording)
         } else {
-            showHint("Удерживай микрофон, чтобы записать голосовое")
+            showHint("Удерживай микрофон или потяни вверх на замок")
+        }
+    }
+
+    private func finishCircleRecording() {
+        recordLocked = false
+        guard circleRecorder.isRecording else { return }
+        Task {
+            if let recording = await circleRecorder.stop() {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                sendCircle(recording)
+            } else {
+                showHint("Удерживай камеру дольше или потяни вверх на замок")
+            }
         }
     }
 
@@ -714,9 +908,30 @@ struct ChatView: View {
         error = nil
     }
 
-    // MARK: Голосовые: прослушано и следующее
+    private func sendCircle(_ recording: CircleRecording) {
+        let clientId = UUID().uuidString.lowercased()
+        let item = ChatPending(
+            clientId: clientId,
+            username: username,
+            text: SocialCircle.previewText,
+            replyTo: replyingTo.map { SocialMessageQuote($0) },
+            circle: SocialCircle(id: "local-" + clientId, durationMs: recording.durationMs)
+        )
+        let local = item.message
+        if let posterData = recording.poster, let img = UIImage(data: posterData) {
+            localPosters[local.key] = img
+        }
+        withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
+            replyingTo = nil
+            messages.append(local)
+        }
+        social.queue(item, circleURL: recording.fileURL, circlePoster: recording.poster)
+        error = nil
+    }
 
-    /// Чужое голосовое включили — точка гаснет у обоих.
+    // MARK: Голосовые и кружки: прослушано/просмотрено и следующее
+
+    /// Чужое голосовое или кружок включили — точка гаснет у обоих.
     private func listened(_ message: SocialMessage) {
         guard !message.fromMe, !message.heard, !message.isLocal,
               let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
@@ -731,6 +946,16 @@ struct ChatView: View {
               let voice = next.voice else { return }
         listened(next)
         VoicePlayer.shared.play(voice)
+    }
+
+    /// Следующий кружок сразу после текущего включается сам.
+    private func playNextCircle(after circleId: String) {
+        guard let index = messages.firstIndex(where: { $0.circle?.id == circleId }),
+              messages.indices.contains(index + 1) else { return }
+        let next = messages[index + 1]
+        guard let circle = next.circle, !next.isLocal else { return }
+        listened(next)
+        CirclePlayer.shared.play(circle)
     }
 
     private func dayTitle(_ date: Date) -> String {
@@ -766,6 +991,7 @@ struct ChatView: View {
     /// галочкой. Без анимации — пузырь не пересоздаётся и переписка не дёргается.
     private func confirm(clientId: String, with sent: SocialMessage) {
         localImages["local-" + clientId] = nil
+        localPosters["local-" + clientId] = nil
         if sent.deleted { deletedMessageIDs.insert(sent.id) }
         var confirmed = sent
         confirmed.rowKey = "local-" + clientId
@@ -784,6 +1010,11 @@ struct ChatView: View {
         for item in waiting where item.hasPhotoFile {
             if let data = ChatOutboxStore.photo(item.clientId), let image = UIImage(data: data) {
                 localImages[item.message.key] = image
+            }
+        }
+        for item in waiting where item.hasCircleFile {
+            if let data = ChatOutboxStore.circlePoster(item.clientId), let image = UIImage(data: data) {
+                localPosters[item.message.key] = image
             }
         }
         apply(waiting.map(\.message), animated: false)
@@ -995,6 +1226,7 @@ struct ChatView: View {
             text: message.text,
             image: message.image,
             voice: message.voice,
+            circle: message.circle,
             workout: message.workout,
             forward: message.id,
             forwarded: message.forwarded ?? SocialForward(username: message.fromMe ? social.me?.username : username)
@@ -1014,6 +1246,7 @@ struct ChatView: View {
             if let clientId = message.clientId { social.discardPending(clientId) }
             withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages.removeAll { $0.id == message.id } }
             localImages[message.key] = nil
+            localPosters[message.key] = nil
             return
         }
         Task {
@@ -1079,6 +1312,7 @@ struct MessageBubble: View {
     /// Собеседник — подпись над цитатой его сообщения.
     var username: String = ""
     var localImage: UIImage? = nil
+    var localPoster: UIImage? = nil
     var highlighted = false
     /// Почему своё сообщение не ушло: сервер отказал.
     var failure: String? = nil
@@ -1156,7 +1390,64 @@ struct MessageBubble: View {
         withAnimation(Motion.bouncy) { swipe = 0 }
     }
 
+    @ViewBuilder
     private var bubble: some View {
+        if let circle = message.circle {
+            circleBubble(circle)
+        } else {
+            standardBubble
+        }
+    }
+
+    private func circleBubble(_ circle: SocialCircle) -> some View {
+        VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 5) {
+            if let forwarded = message.forwarded {
+                Label(forwarded.title, systemImage: "arrowshape.turn.up.right.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.tone(0.16), in: Capsule())
+            }
+            if let quote = message.replyTo {
+                Button { onOpenQuote(quote.id) } label: { quoteView(quote) }
+                    .buttonStyle(.pressable)
+                    .frame(maxWidth: 216)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            CircleMessageContent(
+                circle: circle,
+                fromMe: message.fromMe,
+                localPoster: localPoster,
+                isLocal: message.isLocal,
+                heard: message.heard,
+                onListen: onListen
+            )
+            .overlay(
+                Circle()
+                    .fill(Color.ink.opacity(highlighted ? 0.22 : 0))
+                    .allowsHitTesting(false)
+            )
+            HStack(spacing: 4) {
+                Text(message.date, format: .dateTime.hour().minute())
+                if message.fromMe {
+                    Image(systemName: statusIcon)
+                        .foregroundStyle(failure != nil ? Theme.record : Color.ink.opacity(0.6))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .font(.caption2)
+            .foregroundStyle(Color.ink.opacity(0.6))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.tone(0.14), in: Capsule())
+        }
+        .onTapGesture(count: 2) { onReact("🔥") }
+        .contextMenu { bubbleContextMenu }
+    }
+
+    private var standardBubble: some View {
         BubbleStack(spacing: 4) {
             if let forwarded = message.forwarded {
                 Label(forwarded.title, systemImage: "arrowshape.turn.up.right.fill")
@@ -1225,7 +1516,11 @@ struct MessageBubble: View {
         )
         // Двойное нажатие — 🔥, как сердечко в Telegram.
         .onTapGesture(count: 2) { onReact("🔥") }
-        .contextMenu {
+        .contextMenu { bubbleContextMenu }
+    }
+
+    @ViewBuilder
+    private var bubbleContextMenu: some View {
             if !message.isLocal {
                 ControlGroup {
                     ForEach(SocialReaction.choices, id: \.self) { emoji in
@@ -1241,7 +1536,7 @@ struct MessageBubble: View {
             if message.canEdit {
                 Button(action: onEdit) { Label(L("Изменить"), systemImage: "pencil") }
             }
-            if !message.text.isEmpty && message.voice == nil && message.workout == nil {
+            if !message.text.isEmpty && message.voice == nil && message.circle == nil && message.workout == nil {
                 Button {
                     UIPasteboard.general.string = message.text
                 } label: { Label(L("Скопировать"), systemImage: "doc.on.doc") }
@@ -1254,7 +1549,6 @@ struct MessageBubble: View {
                     Label(message.isLocal ? L("Не отправлять") : L("Удалить"), systemImage: "trash")
                 }
             }
-        }
     }
 
     /// Часики — в пути или ждёт связи, «!» — не ушло, галочка — доставлено, две — прочитано.
@@ -1596,6 +1890,91 @@ struct VoiceRecordingStrip: View {
         .padding(.horizontal, 16)
         .frame(height: 44)
         .chatGlass(Capsule())
+    }
+}
+
+/// Полоска внизу во время удержания записи кружка.
+struct CircleRecordingStrip: View {
+    let recorder: CircleRecorder
+    let drag: CGFloat
+    let cancelDistance: CGFloat
+
+    var body: some View {
+        let pulled = min(1, -drag / cancelDistance)
+        HStack(spacing: 10) {
+            Circle()
+                .fill(Theme.record)
+                .frame(width: 10, height: 10)
+            Text(SocialVoice.format(recorder.elapsed))
+                .font(.system(size: 16, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.ink)
+            Text(L("Кружок"))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.ink.opacity(0.65))
+            Spacer(minLength: 4)
+            HStack(spacing: 3) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .bold))
+                Text(L("отмена"))
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(Color.ink.opacity(0.6))
+            .opacity(1 - pulled)
+            .offset(x: drag * 0.4)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
+        .chatGlass(Capsule())
+    }
+}
+
+/// Панель голосового в режиме замка: удалить, живая волна и отправить.
+struct VoiceLockedBar: View {
+    let recorder: VoiceRecorder
+    let onCancel: () -> Void
+    let onSend: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onCancel) {
+                Image(systemName: "trash.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.record)
+                    .frame(width: 44, height: 44)
+                    .background(Color.tone(0.14), in: Circle())
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel(L("Удалить запись"))
+
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Theme.record)
+                    .frame(width: 9, height: 9)
+                    .phaseAnimator([false, true]) { dot, dim in
+                        dot.opacity(dim ? 0.3 : 1)
+                    } animation: { _ in .easeInOut(duration: 0.55) }
+                Text(SocialVoice.format(recorder.elapsed))
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.ink)
+                VoiceWaveform(levels: recorder.recentLevels, progress: 1, fromMe: false)
+                    .frame(height: 22)
+                    .frame(maxWidth: .infinity)
+                    .animation(.linear(duration: 0.05), value: recorder.recentLevels)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .chatGlass(Capsule())
+
+            Button(action: onSend) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 18, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.accent, in: Circle())
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel(L("Отправить голосовое"))
+        }
     }
 }
 

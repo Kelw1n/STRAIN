@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const express = require('express');
 const postModeration = require('./post-moderation');
 const profileShowcase = require('./profile-showcase');
+const circles = require('./circles');
 
 const USERNAME = /^[a-z0-9_.]{3,24}$/;
 const RESERVED = new Set(['admin', 'strain', 'support', 'root', 'api', 'me', 'help', 'official']);
@@ -144,6 +145,7 @@ CREATE TABLE IF NOT EXISTS messages (
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS image TEXT;
 -- Голосовое в сообщении: id из voices, хозяин — отправитель.
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS voice TEXT;
+${circles.schema}
 -- Ответ на сообщение, реакции {userId: emoji} и время последней правки:
 -- открытая переписка подтягивает всё, что поменялось после прошлого запроса.
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to TEXT REFERENCES messages(id) ON DELETE SET NULL;
@@ -437,7 +439,8 @@ function chatWorkout(value) {
     return chatWorkoutOf(jsonLimited(value, 32_000, null));
 }
 
-function createSocial({ databaseUrl, pool: injectedPool } = {}) {
+function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCirclesDir } = {}) {
+    const circlesDir = circles.resolveDir(customCirclesDir);
     const router = express.Router();
     let pool = injectedPool || null;
     let ready = null;
@@ -487,6 +490,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     const messageLimit = limiter(400, 60 * 60 * 1000);
     const imageLimit = limiter(80, 60 * 60 * 1000);
     const voiceLimit = limiter(120, 60 * 60 * 1000);
+    const circleLimit = limiter(60, 60 * 60 * 1000);
     // Приложения шлют профиль не чаще раза в три секунды и только с изменениями,
     // а запрос — до сотни килобайт: предел ловит зациклившийся клиент.
     const profileLimit = limiter(600, 60 * 60 * 1000);
@@ -884,7 +888,20 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
              WHERE v.id = m.voice AND v.owner = $1`,
             [me.id]
         );
+        await q(
+            `UPDATE circles c SET owner = m.sender
+             FROM (
+                 SELECT DISTINCT ON (circle) circle, sender
+                 FROM messages
+                 WHERE circle IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
+                 ORDER BY circle, created_at ASC
+             ) m
+             WHERE c.id = m.circle AND c.owner = $1`,
+            [me.id]
+        );
+        const ownedCircles = await q('SELECT id FROM circles WHERE owner = $1', [me.id]);
         await q('DELETE FROM users WHERE id = $1', [me.id]);
+        for (const circle of ownedCircles) await circles.unlinkQuiet(circlesDir, circle.id);
         res.json({ success: true });
     }));
 
@@ -1087,7 +1104,8 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         await q(`DELETE FROM images i WHERE i.owner = $1 AND i.created_at < now() - interval '1 hour'
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.image = i.id)
             AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_id = i.id OR u.cover_id = i.id)
-            AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.photos ? i.id)`, [me.id]);
+            AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.photos ? i.id)
+            AND NOT EXISTS (SELECT 1 FROM circles c WHERE c.poster = i.id)`, [me.id]);
         res.status(201).json({ id });
     }));
 
@@ -1155,6 +1173,72 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         );
         if (!rows[0]) throw new HttpError(404, 'Нет такого голосового');
         sendMedia(res, rows[0]);
+    }));
+
+    // MARK: Видеосообщения-кружки
+
+    // Потоковая запись прямо на диск: сервер с 1 ГБ ОЗУ не держит многомегабайтный MP4 в памяти.
+    router.post('/circles', authBeforeRaw, wrap(async (req, res) => {
+        const me = req.viewer || await requireViewer(req);
+        circleLimit(me.id);
+        const circleMime = mediaType(req);
+        if (circleMime !== 'video/mp4') throw new HttpError(400, 'Неподдерживаемый формат кружка');
+        const durationMs = Math.round(Number(req.query.durationMs));
+        if (!Number.isFinite(durationMs) || durationMs < circles.MIN_CIRCLE_MS) throw new HttpError(400, 'Слишком короткий кружок');
+        if (durationMs > circles.MAX_CIRCLE_MS) throw new HttpError(400, 'Кружок — не длиннее минуты');
+        const poster = req.query.poster ? imageIds([req.query.poster])[0] || null : null;
+        if (req.query.poster && !poster) throw new HttpError(400, 'Превью не найдено');
+        if (poster && !(await q('SELECT 1 FROM images WHERE id = $1 AND owner = $2', [poster, me.id]))[0]) {
+            throw new HttpError(400, 'Превью не найдено');
+        }
+        const id = newId();
+        let sizeBytes = 0;
+        try {
+            ({ sizeBytes } = await circles.saveStream(req, circlesDir, id));
+        } catch (err) {
+            if (err && err.status) throw new HttpError(err.status, err.message);
+            throw err;
+        }
+        try {
+            await q(
+                'INSERT INTO circles (id, owner, mime, duration_ms, size_bytes, poster) VALUES ($1, $2, $3, $4, $5, $6)',
+                [id, me.id, circleMime, durationMs, sizeBytes, poster]
+            );
+        } catch (err) {
+            await circles.unlinkQuiet(circlesDir, id);
+            throw err;
+        }
+        const orphans = await q(
+            `DELETE FROM circles c WHERE c.owner = $1 AND c.created_at < now() - interval '1 hour'
+             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.circle = c.id) RETURNING id, poster`,
+            [me.id]
+        );
+        for (const orphan of orphans) {
+            await circles.unlinkQuiet(circlesDir, orphan.id);
+            if (orphan.poster) await dropImageIfUnused(orphan.poster);
+        }
+        res.status(201).json({ id, durationMs, poster });
+    }));
+
+    router.get('/circles/:id', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        if (!circles.ID_RE.test(req.params.id)) throw new HttpError(404, 'Нет такого кружка');
+        const rows = await q(
+            `SELECT c.id, c.mime FROM circles c
+             WHERE c.id = $1
+               AND (c.owner = $2 OR EXISTS (
+                   SELECT 1 FROM messages m
+                   WHERE m.circle = c.id AND (m.sender = $2 OR m.recipient = $2) AND m.deleted_at IS NULL
+               ))`,
+            [req.params.id, me.id]
+        );
+        if (!rows[0]) throw new HttpError(404, 'Нет такого кружка');
+        try {
+            await circles.sendStream(req, res, circlesDir, rows[0].id, rows[0].mime);
+        } catch (err) {
+            if (err && err.status) throw new HttpError(err.status, err.message);
+            throw err;
+        }
     }));
 
     // MARK: Посты
@@ -1348,6 +1432,9 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             voice: row.voice
                 ? { id: row.voice, durationMs: Number(row.v_duration) || 0, waveform: row.v_waveform || '' }
                 : null,
+            circle: row.circle
+                ? { id: row.circle, durationMs: Number(row.c_duration) || 0, poster: row.c_poster || null }
+                : null,
             workout: chatWorkoutOf(row.workout),
             fromMe: row.sender === me.id,
             createdAt: new Date(row.created_at).getTime(),
@@ -1373,6 +1460,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
                     text: row.reply_deleted ? '' : row.reply_text,
                     image: row.reply_deleted ? null : row.reply_image,
                     voice: !row.reply_deleted && !!row.reply_voice,
+                    circle: !row.reply_deleted && !!row.reply_circle,
                     fromMe: row.reply_sender === me.id
                 }
                 : null
@@ -1380,13 +1468,15 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
 
     const MESSAGE_SELECT = `
         SELECT m.*, ${cursorTime('m.created_at')} AS page_time, ${cursorTime('m.updated_at')} AS change_time,
-               r.id AS reply_id, r.text AS reply_text, r.image AS reply_image, r.voice AS reply_voice,
+               r.id AS reply_id, r.text AS reply_text, r.image AS reply_image, r.voice AS reply_voice, r.circle AS reply_circle,
                r.sender AS reply_sender, r.deleted_at IS NOT NULL AS reply_deleted,
                t.status AS t_status, t.created_at AS t_created, t.responded_at AS t_responded,
                t.inviter_done AS t_inviter_done, t.invitee_done AS t_invitee_done,
-               v.duration_ms AS v_duration, v.waveform AS v_waveform, f.username AS forward_username
+               v.duration_ms AS v_duration, v.waveform AS v_waveform,
+               c.duration_ms AS c_duration, c.poster AS c_poster,
+               f.username AS forward_username
         FROM messages m LEFT JOIN messages r ON r.id = m.reply_to LEFT JOIN together t ON t.id = m.together
-        LEFT JOIN voices v ON v.id = m.voice LEFT JOIN users f ON f.id = m.forward_from`;
+        LEFT JOIN voices v ON v.id = m.voice LEFT JOIN circles c ON c.id = m.circle LEFT JOIN users f ON f.id = m.forward_from`;
 
     // Фото и звук сообщения могли переслать дальше — удаляем их, только когда
     // на них больше не ссылается ни одно сообщение, профиль или пост.
@@ -1394,10 +1484,21 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         `DELETE FROM images WHERE id = $1
          AND NOT EXISTS (SELECT 1 FROM messages WHERE image = $1)
          AND NOT EXISTS (SELECT 1 FROM users WHERE avatar_id = $1 OR cover_id = $1)
-         AND NOT EXISTS (SELECT 1 FROM posts WHERE photos ? $1)`,
+         AND NOT EXISTS (SELECT 1 FROM posts WHERE photos ? $1)
+         AND NOT EXISTS (SELECT 1 FROM circles WHERE poster = $1)`,
         [id]
     );
     const dropVoiceIfUnused = (id) => q('DELETE FROM voices WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE voice = $1)', [id]);
+    async function dropCircleIfUnused(id) {
+        const removed = await q(
+            'DELETE FROM circles WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM messages WHERE circle = $1) RETURNING id, poster',
+            [id]
+        );
+        for (const row of removed) {
+            await circles.unlinkQuiet(circlesDir, row.id);
+            if (row.poster) await dropImageIfUnused(row.poster);
+        }
+    }
     // Ответы на изменённое или удалённое сообщение: их цитата обновится у обоих.
     const touchReplies = (id) => q('UPDATE messages SET updated_at = now() WHERE reply_to = $1', [id]);
 
@@ -1418,16 +1519,19 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const me = await requireViewer(req);
         const rows = await q(
             `SELECT DISTINCT ON (other) other, m.*,
-                    r.id AS reply_id, r.text AS reply_text, r.image AS reply_image, r.voice AS reply_voice,
+                    r.id AS reply_id, r.text AS reply_text, r.image AS reply_image, r.voice AS reply_voice, r.circle AS reply_circle,
                     r.sender AS reply_sender, r.deleted_at IS NOT NULL AS reply_deleted,
                     t.status AS t_status, t.created_at AS t_created, t.responded_at AS t_responded,
                     t.inviter_done AS t_inviter_done, t.invitee_done AS t_invitee_done,
-                    v.duration_ms AS v_duration, v.waveform AS v_waveform, f.username AS forward_username
+                    v.duration_ms AS v_duration, v.waveform AS v_waveform,
+                    c.duration_ms AS c_duration, c.poster AS c_poster,
+                    f.username AS forward_username
              FROM (SELECT *, CASE WHEN sender = $1 THEN recipient ELSE sender END AS other
                    FROM messages WHERE (sender = $1 OR recipient = $1) AND deleted_at IS NULL) m
              LEFT JOIN messages r ON r.id = m.reply_to
              LEFT JOIN together t ON t.id = m.together
              LEFT JOIN voices v ON v.id = m.voice
+             LEFT JOIN circles c ON c.id = m.circle
              LEFT JOIN users f ON f.id = m.forward_from
              ORDER BY other, m.created_at DESC, m.id DESC`,
             [me.id]
@@ -1552,9 +1656,10 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const other = await userByName(req.params.username, 'id');
         if (other.id === me.id) throw new HttpError(400, 'Нельзя написать самому себе');
         let body = text(req.body && req.body.text, 2000);
-        // Фото и голосовое — только свои, загруженные через /images и /voices.
+        // Фото, голосовое и кружок — только свои, загруженные через /images, /voices и /circles.
         let image = imageIds([req.body && req.body.image])[0] || null;
         let voice = imageIds([req.body && req.body.voice])[0] || null;
+        let circle = imageIds([req.body && req.body.circle])[0] || null;
         let workout = chatWorkout(req.body && req.body.workout);
         // Пересылка: содержимое берём из сообщения, которое видно отправителю,
         // а «от кого» — от автора самого первого сообщения цепочки.
@@ -1567,15 +1672,18 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
             ))[0];
             if (!source) throw new HttpError(404, 'Сообщение удалено');
             if (source.together) throw new HttpError(400, 'Приглашение нельзя переслать');
-            ({ text: body, image, voice, workout } = source);
+            ({ text: body, image, voice, circle, workout } = source);
             forwardFrom = source.forwarded ? source.forward_from : source.sender;
         }
-        if (!body && !image && !voice && !workout) throw new HttpError(400, 'Пустое сообщение');
+        if (!body && !image && !voice && !circle && !workout) throw new HttpError(400, 'Пустое сообщение');
         if (!forward && image && !(await q('SELECT 1 FROM images WHERE id = $1 AND owner = $2', [image, me.id]))[0]) {
             throw new HttpError(400, 'Фото не найдено');
         }
         if (!forward && voice && !(await q('SELECT 1 FROM voices WHERE id = $1 AND owner = $2', [voice, me.id]))[0]) {
             throw new HttpError(400, 'Голосовое не найдено');
+        }
+        if (!forward && circle && !(await q('SELECT 1 FROM circles WHERE id = $1 AND owner = $2', [circle, me.id]))[0]) {
+            throw new HttpError(400, 'Кружок не найден');
         }
         // Ответить можно только на сообщение из этой же переписки.
         let replyTo = null;
@@ -1590,11 +1698,11 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         }
         const clientId = text(req.body && req.body.clientId, 64) || null;
         const inserted = await q(
-            `INSERT INTO messages (id, sender, recipient, client_id, text, image, voice, reply_to, workout, forwarded, forward_from)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            `INSERT INTO messages (id, sender, recipient, client_id, text, image, voice, circle, reply_to, workout, forwarded, forward_from)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
              ON CONFLICT (sender, client_id) DO NOTHING RETURNING id`,
             [
-                newId(), me.id, other.id, clientId, body, image, voice, replyTo,
+                newId(), me.id, other.id, clientId, body, image, voice, circle, replyTo,
                 workout ? JSON.stringify(workout) : null, !!forward, forwardFrom
             ]
         );
@@ -1637,7 +1745,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         messageLimit(me.id);
         const own = (await q('SELECT * FROM messages WHERE id = $1 AND sender = $2 AND deleted_at IS NULL', [req.params.id, me.id]))[0];
         if (!own) throw new HttpError(404, 'Сообщение не найдено');
-        if (own.voice || own.together || own.workout || own.forwarded) throw new HttpError(400, 'Это сообщение нельзя изменить');
+        if (own.voice || own.circle || own.together || own.workout || own.forwarded) throw new HttpError(400, 'Это сообщение нельзя изменить');
         const body = text(req.body && req.body.text, 2000);
         if (!body && !own.image) throw new HttpError(400, 'Пустое сообщение — лучше удали его');
         if (body !== own.text) {
@@ -1658,7 +1766,7 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
         const me = await requireViewer(req);
         await q(
             `UPDATE messages SET heard_at = now(), updated_at = now()
-             WHERE id = $1 AND recipient = $2 AND voice IS NOT NULL AND heard_at IS NULL AND deleted_at IS NULL`,
+             WHERE id = $1 AND recipient = $2 AND (voice IS NOT NULL OR circle IS NOT NULL) AND heard_at IS NULL AND deleted_at IS NULL`,
             [req.params.id, me.id]
         );
         res.json({ success: true });
@@ -1667,16 +1775,17 @@ function createSocial({ databaseUrl, pool: injectedPool } = {}) {
     // Удаление своего сообщения: у собеседника оно тоже пропадёт при следующем обновлении.
     router.delete('/messages/:id', wrap(async (req, res) => {
         const me = await requireViewer(req);
-        const own = (await q('SELECT id, image, voice FROM messages WHERE id = $1 AND sender = $2 AND deleted_at IS NULL', [req.params.id, me.id]))[0];
+        const own = (await q('SELECT id, image, voice, circle FROM messages WHERE id = $1 AND sender = $2 AND deleted_at IS NULL', [req.params.id, me.id]))[0];
         if (!own) throw new HttpError(404, 'Сообщение не найдено');
         await q(
-            `UPDATE messages SET deleted_at = now(), updated_at = now(), text = '', image = NULL, voice = NULL,
+            `UPDATE messages SET deleted_at = now(), updated_at = now(), text = '', image = NULL, voice = NULL, circle = NULL,
              workout = NULL, reactions = '{}' WHERE id = $1`,
             [own.id]
         );
         await touchReplies(own.id);
         if (own.image) await dropImageIfUnused(own.image);
         if (own.voice) await dropVoiceIfUnused(own.voice);
+        if (own.circle) await dropCircleIfUnused(own.circle);
         res.json({ success: true });
     }));
 

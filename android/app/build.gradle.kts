@@ -104,6 +104,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraX")
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
+    implementation("androidx.camera:camera-video:$cameraX")
     // Готовые профили Compose компилируются при установке APK, а не во время
     // первых прокруток — иначе первые минуты интерфейс подтормаживает.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
