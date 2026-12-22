@@ -31,6 +31,9 @@ struct ActivityProgressView: View {
     @State private var showingResumeConfirm = false
     @State private var selectedVolumeBar: String?
     /// Путь разделов: повторное нажатие на вкладку возвращает к началу.
+    @State private var showingBetaGoal = false
+    @State private var showingBetaWeek = false
+    @State private var showingBetaBodyMap = false
     @State private var path = NavigationPath()
 
     private enum Route: Hashable { case history, notes }
@@ -59,8 +62,8 @@ struct ActivityProgressView: View {
                     switch section {
                     case .overview:
                         HStack(spacing: 10) {
-                            BetaLink(page: .goal, profile: profile)
-                            BetaLink(page: .week, profile: profile)
+                            BetaLink(page: .goal, namespace: progressZoom, opened: $showingBetaGoal)
+                            BetaLink(page: .week, namespace: progressZoom, opened: $showingBetaWeek)
                         }
                         volumeAndWorkoutsCard
                         StepsPreviewCard(onOpen: { showingSteps = true })
@@ -68,7 +71,7 @@ struct ActivityProgressView: View {
                         strengthRecordsCard
 
                     case .body:
-                        BetaLink(page: .bodyMap, profile: profile)
+                        BetaLink(page: .bodyMap, namespace: progressZoom, opened: $showingBetaBodyMap)
                         let _ = recoveryRefreshTick
                         BodyRecoveryPreviewCard(
                             snapshot: MuscleRecoveryEngine.snapshot(for: profile),
@@ -167,6 +170,15 @@ struct ActivityProgressView: View {
                 BodyRecoverySheet(profile: profile) {
                     recoveryRefreshTick += 1
                 }
+            }
+            .zoomScreen(isPresented: $showingBetaGoal, sourceID: BetaPage.goal, in: progressZoom) {
+                BetaDestination(page: .goal, profile: profile)
+            }
+            .zoomScreen(isPresented: $showingBetaWeek, sourceID: BetaPage.week, in: progressZoom) {
+                BetaDestination(page: .week, profile: profile)
+            }
+            .zoomScreen(isPresented: $showingBetaBodyMap, sourceID: BetaPage.bodyMap, in: progressZoom) {
+                BetaDestination(page: .bodyMap, profile: profile)
             }
             .zoomScreen(isPresented: $showingSteps, sourceID: "steps", in: progressZoom) {
                 StepsScreen()

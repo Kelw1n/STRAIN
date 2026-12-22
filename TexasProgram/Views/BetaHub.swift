@@ -32,9 +32,9 @@ extension BetaGoal {
 
 struct BetaLink: View {
     let page: BetaPage
-    @Bindable var profile: ProgramProfile
+    let namespace: Namespace.ID
+    @Binding var opened: Bool
     var iconOnly = false
-    @State private var opened = false
 
     private var symbol: String {
         switch page {
@@ -64,13 +64,11 @@ struct BetaLink: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: page.rawValue))
-        .edgeBackSheet(isPresented: $opened) {
-            BetaDestination(page: page, profile: profile)
-        }
+        .zoomSource(page, in: namespace, cornerRadius: iconOnly ? 22 : 18)
     }
 }
 
-private struct BetaDestination: View {
+struct BetaDestination: View {
     let page: BetaPage
     @Bindable var profile: ProgramProfile
     @Environment(\.dismiss) private var dismiss

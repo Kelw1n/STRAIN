@@ -3,6 +3,7 @@ import PhotosUI
 
 struct BetaBody: View {
     @Bindable var profile: ProgramProfile
+    @Namespace private var bodyZoom
     @State private var map = false
     @State private var measures = false
     @State private var before: UIImage?
@@ -58,8 +59,8 @@ struct BetaBody: View {
             photos
             history
         }
-        .edgeBackSheet(isPresented: $map) { BodyRecoverySheet(profile: profile) }
-        .edgeBackSheet(isPresented: $measures) { BodyWeightScreen(profile: profile) }
+        .zoomScreen(isPresented: $map, sourceID: "map", in: bodyZoom) { BodyRecoverySheet(profile: profile) }
+        .zoomScreen(isPresented: $measures, sourceID: "measures", in: bodyZoom) { BodyWeightScreen(profile: profile) }
         .task {
             before = UIImage(contentsOfFile: path(0).path)
             after = UIImage(contentsOfFile: path(1).path)
@@ -115,6 +116,7 @@ struct BetaBody: View {
             Button { map = true } label: {
                 Label("Вся карта мышц", systemImage: "figure.arms.open").font(.subheadline.bold()).padding().betaGlass()
             }
+            .zoomSource("map", in: bodyZoom)
         }.betaPanel()
     }
 
@@ -144,6 +146,7 @@ struct BetaBody: View {
             }
             if !values.isEmpty { BetaTrend(values: values, unit: "см") }
             Button { measures = true } label: { Label("Записать замеры", systemImage: "plus").betaAction() }
+                .zoomSource("measures", in: bodyZoom)
         }
     }
     private var photos: some View {
