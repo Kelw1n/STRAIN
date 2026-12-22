@@ -37,7 +37,7 @@ extension View {
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Color.primary.opacity(0.085)))
     }
     func betaAction() -> some View {
-        self.font(.headline).frame(maxWidth: .infinity, minHeight: 52)
+        self.font(.headline).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
             .background(Theme.accent, in: Capsule()).foregroundStyle(Color.black)
     }
     func betaField() -> some View {
@@ -46,7 +46,7 @@ extension View {
     }
     @ViewBuilder func betaGlass() -> some View {
         if #available(iOS 26, *) {
-            self.glassEffect(.regular.interactive(), in: Capsule())
+            self.glassEffect(.regular, in: Capsule())
         } else {
             self.background(.thinMaterial, in: Capsule())
         }

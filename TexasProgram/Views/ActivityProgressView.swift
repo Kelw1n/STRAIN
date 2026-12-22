@@ -58,12 +58,17 @@ struct ActivityProgressView: View {
 
                     switch section {
                     case .overview:
+                        HStack(spacing: 10) {
+                            BetaLink(page: .goal, profile: profile)
+                            BetaLink(page: .week, profile: profile)
+                        }
                         volumeAndWorkoutsCard
                         StepsPreviewCard(onOpen: { showingSteps = true })
                             .zoomSource("steps", in: progressZoom, cornerRadius: 20)
                         strengthRecordsCard
 
                     case .body:
+                        BetaLink(page: .bodyMap, profile: profile)
                         let _ = recoveryRefreshTick
                         BodyRecoveryPreviewCard(
                             snapshot: MuscleRecoveryEngine.snapshot(for: profile),

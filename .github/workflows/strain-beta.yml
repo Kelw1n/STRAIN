@@ -36,3 +36,39 @@ jobs:
           path: beta.cms
           if-no-files-found: error
           retention-days: 3
+  simulator:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Choose Xcode and simulator
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          rm -rf TexasProgram/Assets.xcassets
+          UDID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS-" in r for d in ds if d["name"].startswith("iPhone")))' )"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+      - name: Test beta
+        run: |
+          set -euo pipefail
+          xcodebuild test -project TexasProgram.xcodeproj -scheme TexasProgram -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath testbuild -parallel-testing-enabled NO -skip-testing:TexasProgramTests/SnapshotTests CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { grep -E 'error:|failed|Failing tests' test.log | tail -60; tail -12 test.log; exit 1; }
+          grep 'Executed .* tests' test.log | tail -3
+      - name: Render training screens
+        if: always() && env.UDID != ''
+        run: |
+          set -euo pipefail
+          mkdir snapshots
+          TEST_RUNNER_SNAPSHOTS=1 TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild test-without-building -project TexasProgram.xcodeproj -scheme TexasProgram -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath testbuild -parallel-testing-enabled NO -only-testing:TexasProgramTests/SnapshotTests/testBetaHome -only-testing:TexasProgramTests/SnapshotTests/testProgress CODE_SIGNING_ALLOWED=NO
+          ditto -c -k snapshots shots.zip
+          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes-256-cbc -in shots.zip -outform DER -out shots.cms .github/strain-beta.crt
+      - uses: actions/upload-artifact@v6
+        if: always() && hashFiles('shots.cms') != ''
+        with:
+          name: beta-screens
+          path: shots.cms
+          retention-days: 1

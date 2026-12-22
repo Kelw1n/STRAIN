@@ -228,7 +228,7 @@ struct HomeTelemetryStrip: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     triggerTap(for: slot)
                 } label: {
-                    pill
+                    pill.frame(minHeight: 46).contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
                 .contextMenu {

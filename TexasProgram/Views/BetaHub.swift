@@ -2,8 +2,8 @@ import SwiftUI
 import PhotosUI
 import UserNotifications
 
-private enum BetaPage: String, Identifiable {
-    case goal = "Моя цель", bodyMap = "Моё тело", league = "Лига", week = "Итоги недели", intro = "STRAIN 3.2"
+enum BetaPage: String, Identifiable {
+    case goal = "Моя цель", bodyMap = "Моё тело", league = "Лига", week = "Итоги недели"
     var id: String { rawValue }
 }
 
@@ -30,82 +30,79 @@ extension BetaGoal {
     }
 }
 
-struct BetaHub: View {
+struct BetaLink: View {
+    let page: BetaPage
     @Bindable var profile: ProgramProfile
-    @State private var page: BetaPage?
-    @AppStorage("betaIntro32") private var seen = false
+    var iconOnly = false
+    @State private var opened = false
+
+    private var symbol: String {
+        switch page {
+        case .bodyMap: return "figure.arms.open"
+        case .goal: return "scope"
+        case .league: return "trophy.fill"
+        case .week: return "chart.bar.fill"
+        }
+    }
+
+    var body: some View {
+        Button { opened = true } label: {
+            if iconOnly {
+                Image(systemName: symbol).foregroundStyle(Theme.accent)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).foregroundStyle(Theme.accent)
+                    Text(verbatim: page.rawValue).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 60)
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+                .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: page.rawValue))
+        .edgeBackSheet(isPresented: $opened) {
+            BetaDestination(page: page, profile: profile)
+        }
+    }
+}
+
+private struct BetaDestination: View {
+    let page: BetaPage
+    @Bindable var profile: ProgramProfile
+    @Environment(\.dismiss) private var dismiss
     @AppStorage private var saved: Data
-    init(profile: ProgramProfile) {
+
+    init(page: BetaPage, profile: ProgramProfile) {
+        self.page = page
         self.profile = profile
         _saved = AppStorage(wrappedValue: Data(), "goal32-" + profile.profileID.uuidString)
     }
-    private var goal: BetaGoal? { try? JSONDecoder().decode(BetaGoal.self, from: saved) }
+
     var body: some View {
-        VStack(spacing: 14) {
-            Button { page = .goal } label: {
-                HStack(spacing: 14) {
-                    let value = goal?.current(profile) ?? 0
-                    let fraction = goal?.progress(value) ?? 0
-                    ZStack {
-                        Circle().stroke(.white.opacity(0.13), lineWidth: 5)
-                        Circle().trim(from: 0, to: fraction).stroke(Theme.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-                        if goal == nil { Image(systemName: "scope").font(.title2) }
-                        else { Text("\(Int(fraction*100))%").font(.caption.bold()) }
-                    }.frame(width: 56, height: 56)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("STRAIN   /   3.2   BETA 2").font(.caption2.bold()).tracking(1).foregroundStyle(.white.opacity(0.8))
-                        if let goal {
-                            Text(verbatim: goal.kind.rawValue).font(.headline)
-                            Text("\(BetaFormat.number(value)) / \(BetaFormat.number(goal.target)) \(goal.kind.unit)").font(.subheadline.monospacedDigit())
-                        } else { Text("Выбрать цель").font(.title3.bold()) }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                }.foregroundStyle(.white)
-            }
-            HStack(spacing: 9) {
-                shortcut(.bodyMap, "figure.arms.open", "Тело")
-                shortcut(.league, "trophy", "Лига")
-                shortcut(.week, "chart.bar", "Неделя")
-            }
-        }
-        .padding(16)
-        .background(LinearGradient(colors: [Color(white: 0.085), Theme.accent.opacity(0.32)], startPoint: .leading, endPoint: .bottomTrailing).background(Color.black)).clipShape(RoundedRectangle(cornerRadius: 23))
-        .buttonStyle(.plain)
-        .onAppear { if !seen { page = .intro } }
-        .sheet(item: $page) { item in
-            NavigationStack {
-                Group {
-                    switch item {
-                    case .goal: BetaGoalEditor(profile: profile, saved: $saved)
-                    case .bodyMap: BetaBody(profile: profile)
-                    case .league: BetaLeague(profile: profile)
-                    case .week: BetaReport(profile: profile)
-                    case .intro:
-                        VStack(alignment: .leading, spacing: 24) {
-                            Text("Твой следующий рубеж").font(.largeTitle.bold())
-                            Label("Выбери цель и следи за прогрессом на главной.", systemImage: "scope")
-                            Label("Сравни фотографии и замеры в разделе «Тело».", systemImage: "figure.arms.open")
-                            Label("Начни тренировку и нажми STRAIN LIVE для управления голосом.", systemImage: "waveform")
-                            Label("Делись итогами недели и соревнуйся с друзьями в лиге.", systemImage: "trophy.fill")
-                            Button("Начать") { seen = true; page = nil }.buttonStyle(.borderedProminent)
-                        }.padding(24).interactiveDismissDisabled()
-                    }
+        NavigationStack {
+            Group {
+                switch page {
+                case .goal: BetaGoalEditor(profile: profile, saved: $saved)
+                case .bodyMap: BetaBody(profile: profile)
+                case .league: BetaLeague(profile: profile)
+                case .week: BetaReport(profile: profile)
                 }
-                .navigationTitle(Text(verbatim: item.rawValue))
-                .navigationBarTitleDisplayMode(.inline)
-                .environment(\.locale, Locale(identifier: "ru_RU"))
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button { seen = true; page = nil } label: { Image(systemName: "xmark").accessibilityLabel("Закрыть") } } }
-            }.tint(Theme.accent)
-        }
-    }
-    private func shortcut(_ item: BetaPage, _ icon: String, _ text: String) -> some View {
-        Button { page = item } label: {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.headline)
-                Text(text).font(.caption)
-            }.foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 58).betaGlass()
-        }
+            }
+            .navigationTitle(Text(verbatim: page.rawValue))
+            .navigationBarTitleDisplayMode(.inline)
+            .environment(\.locale, Locale(identifier: "ru_RU"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel("Назад")
+                }
+            }
+        }.tint(Theme.accent)
     }
 }
 

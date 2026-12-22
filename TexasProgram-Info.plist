@@ -8,8 +8,6 @@
         <key>CFBundleURLSchemes</key><array><string>strainbeta</string></array>
     </dict></array>
     <key>StrainBeta</key><true/>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Распознавание команд во время тренировки STRAIN LIVE.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>STRAIN сохраняет выбранные фото из ленты и профилей в приложение «Фото».</string>
 	<key>NSMotionUsageDescription</key>

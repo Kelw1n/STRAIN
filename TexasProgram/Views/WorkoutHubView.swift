@@ -26,6 +26,8 @@ struct WorkoutHubView: View {
     @State private var recoveryRefreshTick = 0
     @State private var showingProgramCatalog = false
     @State private var showingToday = false
+    @State private var choosingWorkout = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingTemplates = false
     @State private var showingLibrary = false
     @State private var showingCycleFinish = false
@@ -82,6 +84,7 @@ struct WorkoutHubView: View {
     }
 
     var body: some View {
+        let _ = recoveryRefreshTick
         let schedule = profile.schedule
         let cards = layout
         let compact = Set(compactCards.split(separator: ",").map(String.init))
@@ -91,7 +94,6 @@ struct WorkoutHubView: View {
                     if editing {
                         editorList(cards: cards, schedule: schedule, compact: compact)
                     } else {
-                        BetaHub(profile: profile).id(profile.profileID)
                         hubContentList(cards: cards, schedule: schedule)
                     }
 
@@ -103,6 +105,8 @@ struct WorkoutHubView: View {
             }
             .onDrop(of: [.text], delegate: HubDropFallbackDelegate(dragging: $draggingCard))
             .scrollIndicators(.hidden)
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in recoveryRefreshTick += 1 }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { recoveryRefreshTick += 1 } }
             .onChange(of: editing) { _, _ in
                 draggingCard = nil
             }
@@ -240,7 +244,7 @@ struct WorkoutHubView: View {
                     }
                 )
             }
-            .sheet(isPresented: $showingTelemetryPicker) {
+            .edgeBackSheet(isPresented: $showingTelemetryPicker) {
                 HomeTelemetryPickerSheet(
                     profile: profile,
                     snapshot: MuscleRecoveryEngine.snapshot(for: profile),
@@ -414,7 +418,7 @@ struct WorkoutHubView: View {
     @ViewBuilder
     private func fullHubBlock(card: WorkoutHubCard, schedule: WorkoutSchedule, recoverySnapshot: BodyRecoverySnapshot) -> some View {
         if card == .todayPlan {
-            heroPlanCard(schedule: schedule)
+            trainingDay(schedule, recoverySnapshot)
                 .zoomSource(card, in: hubZoom, cornerRadius: 22)
         } else if card == .bodyMap {
             BodyRecoveryPreviewCard(
@@ -486,6 +490,7 @@ struct WorkoutHubView: View {
             open(card)
         } label: {
             WorkoutHubBentoTile(card: card, profile: profile, schedule: schedule)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.985))
         .zoomSource(card, in: hubZoom)
@@ -584,6 +589,81 @@ struct WorkoutHubView: View {
     }
 
     @ViewBuilder
+    private func trainingDay(_ schedule: WorkoutSchedule, _ snapshot: BodyRecoverySnapshot) -> some View {
+        let today = profile.completionLog.filter {
+            Calendar.current.isDate($0.date, inSameDayAs: schedule.referenceDate)
+        }.sorted { $0.date < $1.date }
+        let phase = HomePhase.resolve(running: WorkoutSessionManager.shared.isRunning,
+                                      scheduled: schedule.today != nil, completedToday: !today.isEmpty, paused: profile.isPaused)
+        VStack(spacing: 12) {
+            switch phase {
+            case .ongoing:
+                RunningDay()
+            case .planned:
+                if let workout = schedule.today {
+                    todaysWorkoutPreview(workout: workout, subtitle: "Сегодня", readiness: snapshot.readinessScore)
+                }
+            case .finished:
+                FinishedDay(profile: profile, today: today, openBody: { showingBodyRecovery = true },
+                            start: { choosingWorkout = true })
+                if let next = schedule.today, !profile.isPaused {
+                    Button { onStartWorkout(next) } label: {
+                        Text(verbatim: "Ещё в плане · " + next.day.title).betaField().contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            case .rest:
+                restPreview(schedule, snapshot)
+            }
+            if phase != .ongoing && phase != .planned {
+                if profile.isPaused { pauseCard }
+                else if profile.isProgramFinished {
+                    ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
+                }
+            }
+        }
+        .confirmationDialog("Выбери тренировку", isPresented: $choosingWorkout, titleVisibility: .visible) {
+            if let next = schedule.focus, !profile.isPaused {
+                Button("По плану · \(next.day.title)") {
+                    guard !WorkoutSessionManager.shared.isRunning, !profile.isCompleted(week: next.week, day: next.day.number) else { return }
+                    onStartWorkout(next)
+                }
+            }
+            Button("Свободная тренировка") {
+                guard !WorkoutSessionManager.shared.isRunning else { return }
+                WorkoutSessionManager.shared.startEmpty(profile: profile)
+            }
+            Button("Мои шаблоны") { showingTemplates = true }
+            Button("Отмена", role: .cancel) {}
+        }
+    }
+
+    private func restPreview(_ schedule: WorkoutSchedule, _ snapshot: BodyRecoverySnapshot) -> some View {
+        let food = NutritionStore.shared.entries(on: schedule.referenceDate)
+        return VStack(alignment: .leading, spacing: 15) {
+            HStack {
+                Label(profile.isPaused ? "Пауза в программе" : "Сегодня отдых", systemImage: "moon.stars.fill").font(.title3.bold())
+                Spacer()
+                Text("\(snapshot.readinessScore)%").font(.title2.bold()).foregroundStyle(Theme.accent)
+            }
+            Text(verbatim: "Готовность · " + snapshot.readinessLabel).font(.subheadline)
+            if let next = schedule.focus, !profile.isPaused {
+                Text(verbatim: "Далее · \(BetaFormat.date(next.date)) · \(next.day.title)").font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button { showingSteps = true } label: {
+                    Label(StepsAnalytics.formatSteps(StepsService.shared.todaySteps) + " шаг.", systemImage: "figure.walk")
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                }
+                Button { onOpenNutrition?() } label: {
+                    Label(food.isEmpty ? "Питание" : "\(Int(LimarMethod.total(food).kcal)) ккал", systemImage: "fork.knife")
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                }
+            }.font(.subheadline.bold()).background(Color.secondary.opacity(0.1), in: Capsule())
+            Button { choosingWorkout = true } label: { Text("Тренироваться сегодня").betaAction() }
+        }.buttonStyle(.plain).betaPanel()
+    }
+
+    @ViewBuilder
     private func heroPlanCard(schedule: WorkoutSchedule) -> some View {
         if profile.isPaused {
             pauseCard
@@ -597,11 +677,12 @@ struct WorkoutHubView: View {
         }
     }
 
-    private func todaysWorkoutPreview(workout: ScheduledWorkout, subtitle: String) -> some View {
+    private func todaysWorkoutPreview(workout: ScheduledWorkout, subtitle: String, readiness: Int? = nil) -> some View {
         let exercises = profile.exercises(for: workout)
         let totalSets = exercises.reduce(0) { $0 + max($1.sets, 1) }
         let estMinutes = max(15, Int((Double(totalSets) * 3.5 / 5.0).rounded()) * 5)
         let previewExercises = Array(exercises.prefix(4))
+        let previous = profile.historyByName().points
         let hiddenCount = max(0, exercises.count - previewExercises.count)
 
         return VStack(alignment: .leading, spacing: 11) {
@@ -634,12 +715,22 @@ struct WorkoutHubView: View {
                 }
             }
 
+            if let readiness {
+                HStack {
+                    Label("Готовность · \(readiness)%", systemImage: "heart.circle.fill").foregroundStyle(Theme.accent)
+                    Spacer()
+                    Button { showingToday = true } label: {
+                        Text("Весь план").frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                }.font(.subheadline.bold())
+            }
             VStack(spacing: 8) {
                 ForEach(previewExercises) { ex in
                     let setsLabel = ex.sets > 0 ? "\(ex.sets) × \(ex.reps)" : ex.reps
                     let targetWeight: String? = {
                         if case .kilograms(let w) = ex.load { return WeightFormat.kilogramsPrecise(w) }
-                        if let hint = profile.accessoryHint(for: ex, week: workout.week, day: workout.day.number)?.weight {
+                        if let advice = profile.accessoryHint(for: ex, week: workout.week, day: workout.day.number), let suggested = advice.weight {
+                            let hint = advice.isStepUp ? suggested - profile.weightStep(for: ex.name) : suggested
                             return WeightFormat.kilogramsPrecise(hint)
                         }
                         return nil
@@ -650,10 +741,13 @@ struct WorkoutHubView: View {
                             .foregroundStyle(Theme.accent)
                             .frame(width: 24)
 
-                        Text(ex.name)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.ink)
-                            .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: ex.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.ink).lineLimit(2)
+                            if let last = previous[ex.name]?.last(where: { $0.week != workout.week || $0.day != workout.day.number }),
+                               let set = last.entries.filter({ $0.reps > 0 }).max(by: { $0.weight < $1.weight }) {
+                                Text(verbatim: "Было · \(BetaFormat.number(set.weight)) кг × \(set.reps)").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
 
                         Spacer(minLength: 8)
 
@@ -683,11 +777,12 @@ struct WorkoutHubView: View {
                         .tracking(1.1)
                         .foregroundStyle(.canvas)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(Color.ink, in: Capsule())
+                        .background(Theme.accent, in: Capsule()).contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.99))
                 .disabled(editing)
                 .padding(.top, 6)
+                Button { choosingWorkout = true } label: { Text("Другой вариант").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
 
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()

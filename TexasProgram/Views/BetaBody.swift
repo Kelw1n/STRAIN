@@ -58,8 +58,8 @@ struct BetaBody: View {
             photos
             history
         }
-        .sheet(isPresented: $map) { BodyRecoverySheet(profile: profile) }
-        .sheet(isPresented: $measures) { BodyWeightScreen(profile: profile) }
+        .edgeBackSheet(isPresented: $map) { BodyRecoverySheet(profile: profile) }
+        .edgeBackSheet(isPresented: $measures) { BodyWeightScreen(profile: profile) }
         .task {
             before = UIImage(contentsOfFile: path(0).path)
             after = UIImage(contentsOfFile: path(1).path)

@@ -26,6 +26,7 @@ struct ConditionalTabScrollAnchor: ViewModifier {
 
 /// Единая вкладка «Сообщество»: объединяет «Лента» и «Друзья».
 struct SocialHubView: View {
+    @Bindable var profile: ProgramProfile
     private enum Segment: Hashable { case feed, friends }
 
     @State private var segment: Segment = .feed
@@ -76,6 +77,9 @@ struct SocialHubView: View {
             .navigationTitle(segment == .feed ? L("Лента") : L("Друзья"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    BetaLink(page: .league, profile: profile, iconOnly: true)
+                }
                 if social.isSignedIn {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { path.append(FeedRoute.activity) } label: {
