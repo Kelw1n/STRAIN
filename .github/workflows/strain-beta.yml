@@ -9,10 +9,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   beta:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Build iOS 3.2 beta
@@ -30,7 +30,7 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/TexasProgram.app Payload/
           /usr/bin/ditto -c -k --keepParent Payload "$RUNNER_TEMP/strain.ipa"
           "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/strain.ipa" -outform DER -out beta.cms .github/strain-beta.crt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: strain-beta-encrypted
           path: beta.cms
