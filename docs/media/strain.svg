@@ -7,46 +7,72 @@
     <text x="79" y="217" font-size="32" fill="#505766">Дневник силовых тренировок</text>
   </g>
   <defs>
-    <pattern id="grip" width="6" height="6" patternUnits="userSpaceOnUse">
-      <path d="M0 0 6 6M0 6 6 0" fill="none" stroke="#525762" stroke-width=".8"/>
-    </pattern>
-    <g id="disc">
-      <path fill="#777e8b" d="M0-77H23a46 77 0 0 1 0 154H0Z"/>
-      <path fill="#aeb4bf" stroke="none" d="M0-76H23q20 1 32 23H24Z"/>
-      <path fill="#3c4250" stroke="none" d="M0 76H23q21 0 34-27H28Z"/>
-      <path stroke="#e3e7ed" d="M19-69H40M31-57H48"/>
-      <ellipse rx="46" ry="77" fill="#b9bec7"/>
-      <ellipse rx="42" ry="72" fill="#555d6c"/>
-      <ellipse rx="36" ry="64" fill="#373e4c"/>
-      <path d="M-31 31A36 64 0 0 1 11-61" stroke="#858e9d" fill="none"/>
-      <ellipse rx="17" ry="29" fill="#969daa"/>
-      <ellipse rx="13" ry="23" fill="#242935"/>
+    <g id="upright">
+      <path d="M-50 24 31-16 43-12-38 28Z" fill="#adb4bf"/>
+      <path d="M-38 28 43-12V-3L-38 37Z" fill="#535c69"/>
+      <path d="M-50 24-38 28V37L-50 33Z" fill="#262b36"/>
+      <path d="M-8 0V-144L3-140V4Z" fill="#68717e"/>
+      <path d="M3 4V-140L11-144V0Z" fill="#343a46"/>
+      <path d="M-8-144 0-148 11-144 3-140Z" fill="#bbc2cb"/>
+      <path d="M-6-139V-12" stroke="#9ea7b4" stroke-width="1"/>
+      <path d="M-2-132V-18" stroke="#171c26" stroke-width="3.6" stroke-dasharray=".1 10"/>
+      <path d="M-23 11 3-17V1Z" fill="#414957"/>
+      <path d="M3-17 26-9 3 2Z" fill="#7d8693"/>
+      <path d="M-8-100 3-96-16-87-27-91Z" fill="#b9c1ca"/>
+      <path d="M3-96V-87L-16-78V-87Z" fill="#494f5a"/>
+      <path d="M-27-91V-102L-16-98V-78L-27-82Z" fill="#394150"/>
+    </g>
+    <g id="bumper">
+      <path d="M-11-45 0-41A28 41 0 0 1 0 41L-11 37A28 41 0 0 1-11-45Z" fill="#bf4118"/>
+      <path d="M-33-29Q-24-47-10-44L0-41" fill="none" stroke="#ff9763"/>
+      <ellipse rx="28" ry="41" fill="#ff682b"/>
+      <ellipse rx="23" ry="35" fill="#eb501b" stroke="#ac3611" stroke-width="1.5"/>
+      <path d="M-21 10Q-18 33 0 35" fill="none" stroke="#ff9a61" stroke-width="2"/>
+      <ellipse rx="12" ry="18" fill="#ff7738" stroke="#ae3712"/>
+      <ellipse rx="7" ry="11" fill="#a2aab5"/>
+      <ellipse rx="4" ry="7" fill="#363d48"/>
+    </g>
+    <g id="floorDisc">
+      <path d="M-36 0V7A36 15 0 0 0 36 7V0" fill="#444d5c"/>
+      <ellipse rx="36" ry="15" fill="#87909e"/>
+      <ellipse rx="29" ry="11" fill="#535c6a"/>
+      <ellipse rx="11" ry="5" fill="#c6ccd4"/>
+      <ellipse rx="6" ry="2.7" fill="#262c36" stroke="none"/>
     </g>
   </defs>
-  <g transform="translate(955 152) rotate(-21) scale(.86)" stroke="#242935" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M-175 73Q-175 53-112 51L85 49Q212 53 198 79T-93 99Q-173 97-175 73" fill="#17254c" opacity=".12" stroke="none"/>
-    <use xlink:href="#disc" x="125"/>
-    <use xlink:href="#disc" x="99"/>
-    <use xlink:href="#disc" x="73"/>
-    <path fill="#ff642b" d="M73-22H58V22H73a13 22 0 0 0 0-44Z"/>
-    <ellipse cx="58" rx="13" ry="22" fill="#e94b15"/>
-    <path fill="#bbc1cb" d="M-96-14H58a8 14 0 0 1 0 28H-96Z"/>
-    <path fill="#fcfbf2" stroke="none" d="M-90-12H58l4 4H-90Z"/>
-    <path fill="#747c89" stroke="none" d="M-90 6H63l-5 7H-90Z"/>
-    <path d="M-65-13H38a8 13 0 0 1 0 26H-65Z" fill="url(#grip)" stroke-width="1"/>
-    <path d="M-76-22H-53a13 22 0 0 1 0 44H-76Z" fill="#ff642b"/>
-    <use xlink:href="#disc" x="-101"/>
-    <use xlink:href="#disc" x="-127"/>
-    <use xlink:href="#disc" x="-153"/>
-    <g transform="translate(-153 0)">
-      <ellipse rx="33" ry="59" stroke="#ff7137" fill="none" stroke-width="3"/>
-      <ellipse rx="14" ry="24" fill="#c7cdd5"/>
-      <ellipse cx="-3" rx="10" ry="18" fill="#777e8b"/>
-      <path d="M-9-5-3-10 3-5V5L-3 10-9 5Z" fill="#353c48"/>
-      <g transform="scale(.78 1)" font-family="Arial,sans-serif" font-weight="700" fill="#fff" stroke="none" text-anchor="middle">
-        <text y="-31" font-size="23">20</text>
-        <text y="46" font-size="18">KG</text>
-      </g>
-    </g>
+  <g transform="translate(82 16) scale(.9)" stroke="#242935" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M771 268 969 160 1144 220 1042 280 967 257 867 300Z" fill="#182642" opacity=".12" stroke="none"/>
+    <path d="M926 165 1091 218V229L926 176Z" fill="#505967"/>
+    <path d="M926 165 936 160 1101 213 1091 218Z" fill="#aab1be"/>
+    <use xlink:href="#upright" x="905" y="178"/>
+    <!-- Bench frame and feet -->
+    <path d="M979 190 993 183V143L979 150Z" fill="#3c444f"/>
+    <path d="M967 186 979 190V150L967 146Z" fill="#7a8291"/>
+    <path d="M828 252 993 170V156L828 238Z" fill="#4a5260"/>
+    <path d="M790 259 859 281V290L790 268Z" fill="#464f5c"/>
+    <path d="M790 259 802 253 871 275 859 281Z" fill="#abb3bf"/>
+    <path d="M859 281 871 275V284L859 290Z" fill="#303541"/>
+    <path d="M821 267V229L834 233V271Z" fill="#798392"/>
+    <path d="M834 271 845 265V227L834 233Z" fill="#404754"/>
+    <path d="M781 223 974 127 1023 143V155Q1023 159 1019 161L833 253Q829 255 824 253L785 241Q781 239 781 235Z" fill="#252a34"/>
+    <path d="M785 219 967 129Q973 126 981 128L1018 140Q1028 144 1018 149L833 240Q828 243 822 241L785 229Q774 225 785 219Z" fill="#424955"/>
+    <path d="M789 223 970 134Q975 131 982 133L1012 143" stroke="#788291" stroke-width="1.5" fill="none"/>
+    <path d="M826 243V251" stroke="#10151c"/>
+    <path d="M795 236 811 241" stroke="#ff6a2d" stroke-width="3"/>
+    <use xlink:href="#upright" x="1065" y="229"/>
+    <use xlink:href="#floorDisc" x="945" y="272"/>
+    <use xlink:href="#floorDisc" x="940" y="262"/>
+    <!-- Barbell -->
+    <path d="M770 35 840 57V69L770 47Q763 41 770 35Z" fill="#a2a9b5"/>
+    <use xlink:href="#bumper" x="822" y="55"/>
+    <use xlink:href="#bumper" x="836" y="59.5"/>
+    <path d="M836 55 1117 145V154L836 64Q831 59 836 55Z" fill="#949eae"/>
+    <path d="M837 57 1113 145" stroke="#f9fafc" stroke-width="2"/>
+    <path d="M866 66 874 69M1080 135 1088 138" stroke="#363e49" stroke-width="12" stroke-linecap="butt"/>
+    <use xlink:href="#bumper" x="1104" y="145"/>
+    <use xlink:href="#bumper" x="1118" y="149.5"/>
+    <path d="M1118 143 1159 156V169L1118 156Q1111 150 1118 143Z" fill="#909aa9"/>
+    <path d="M1119 146 1157 158" stroke="#fff"/>
+    <ellipse cx="1159" cy="162.5" rx="4.3" ry="6.5" fill="#c5ccd7"/>
   </g>
 </svg>
