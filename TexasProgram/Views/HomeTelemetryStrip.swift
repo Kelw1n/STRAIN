@@ -100,6 +100,7 @@ fileprivate struct TelemetryMetricData {
     let color: Color
 }
 
+@MainActor
 fileprivate func telemetryMetric(
     for slot: HomeTelemetrySlot,
     profile: ProgramProfile,
@@ -179,6 +180,7 @@ fileprivate func telemetryMetric(
     }
 }
 
+@MainActor
 fileprivate func hasProteinLoggedToday() -> Bool {
     let eaten = NutritionStore.shared.entries(on: Date()).reduce(0.0) { $0 + $1.nutrients.protein }
     if let target = NutritionStore.shared.data.plan?.target?.protein, target > 10 {

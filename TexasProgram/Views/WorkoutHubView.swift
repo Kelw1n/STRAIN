@@ -315,7 +315,7 @@ struct WorkoutHubView: View {
             telemetryPickerPosition = 0
             showingTelemetryPicker = true
         } label: {
-            let hasProtein = NutritionStore.shared.data.plan?.target?.protein.map { $0 > 10 } == true
+            let hasProtein = (NutritionStore.shared.data.plan?.target?.protein ?? 0) > 10
                 || NutritionStore.shared.entries(on: Date()).contains { $0.nutrients.protein > 0 }
             HStack(spacing: 12) {
                 Image(systemName: "slider.horizontal.3")
