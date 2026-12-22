@@ -130,7 +130,7 @@ struct CircleRecordOverlay: View {
                         .frame(width: 262, height: 262)
                         .background(Color.black)
                         .clipShape(Circle())
-                        .opacity(1 - cancelPull * 0.45)
+                        .opacity(1.0 - Double(cancelPull) * 0.45)
                         .scaleEffect(1 - cancelPull * 0.08)
                         .overlay {
                             if recorder.isPreparing {

@@ -947,6 +947,7 @@ test('лента, профили, подписки, фото и коммента
     });
 
     await t.test('кружки: загрузка, приватность, Range, пересылка, просмотрено и удаление', async () => {
+        const viewer = (await call('POST', '/register', { body: { username: 'circle.viewer' } })).data;
         const fakeMp4 = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypisom'), Buffer.alloc(64, 0x42)]);
         const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
         const posterId = (await call('POST', '/images', { token: me.token, raw: jpeg })).data.id;
@@ -962,7 +963,7 @@ test('лента, профили, подписки, фото и коммента
         assert.equal(uploaded.data.durationMs, 4200);
         assert.equal(uploaded.data.poster, posterId);
 
-        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: viewer.token })).status, 404);
         const ownerFull = await call('GET', `/circles/${circleId}`, { token: me.token });
         assert.equal(ownerFull.status, 200);
         assert.equal(ownerFull.headers.get('accept-ranges'), 'bytes');
@@ -985,7 +986,7 @@ test('лента, профили, подписки, фото и коммента
         assert.equal(sent.data.heard, false);
 
         assert.equal((await call('GET', `/circles/${circleId}`, { token: friend.token })).status, 200);
-        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: viewer.token })).status, 404);
         assert.equal((await call('PATCH', `/messages/${sent.data.id}`, { token: me.token, body: { text: 'правка' } })).status, 400);
 
         const chats = (await call('GET', '/chats', { token: friend.token })).data.chats;
@@ -995,16 +996,16 @@ test('лента, профили, подписки, фото и коммента
         const afterHeard = (await call('GET', '/chats/semobsessed/messages', { token: me.token })).data.messages.find((m) => m.id === sent.data.id);
         assert.equal(afterHeard.heard, true);
 
-        const forwarded = await call('POST', '/chats/kelw1n/messages', { token: friend.token, body: { forward: sent.data.id } });
+        const forwarded = await call('POST', '/chats/circle.viewer/messages', { token: friend.token, body: { forward: sent.data.id } });
         assert.equal(forwarded.status, 201);
         assert.equal(forwarded.data.circle.id, circleId);
-        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 200);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: viewer.token })).status, 200);
 
         assert.equal((await call('DELETE', `/messages/${sent.data.id}`, { token: me.token })).status, 200);
-        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 200);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: viewer.token })).status, 200);
 
         assert.equal((await call('DELETE', `/messages/${forwarded.data.id}`, { token: friend.token })).status, 200);
-        assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
+        assert.equal((await call('GET', `/circles/${circleId}`, { token: viewer.token })).status, 404);
         assert.equal(fs.existsSync(path.join(circlesDir, `${circleId}.mp4`)), false);
         assert.equal((await call('GET', `/images/${posterId}`)).status, 404);
     });
