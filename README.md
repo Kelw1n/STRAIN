@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/strain-gym.svg" width="100%" alt="STRAIN — дневник силовых тренировок">
+  <img src="docs/media/strain-gym-black.svg" width="100%" alt="STRAIN — дневник силовых тренировок">
 </p>
 
 <p align="center">

@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="310" viewBox="0 0 1200 310" role="img" aria-label="STRAIN — дневник силовых тренировок">
-  <rect width="1200" height="310" rx="14" fill="#eff1f5"/>
-  <rect x="78" y="82" width="72" height="72" rx="16" fill="#050506"/>
+  <rect width="1200" height="310" rx="14" fill="#080809"/>
+  <rect x="78" y="82" width="72" height="72" rx="16" fill="#151516" stroke="#39393c" stroke-width="1.5"/>
   <path fill="#fff" transform="translate(88 107) scale(.4)" d="M0 0 44 14 65 38 86 14 130 0 116 14 95 15 113 17 99 30 92 21 97 32 82 40 89 22 65 56 41 22 48 40 33 32 38 21 31 30 17 17 35 15 14 14ZM60 27 65 29 70 27 65 35Z"/>
   <g font-family="Segoe UI,Arial,sans-serif">
-    <text x="171" y="146" font-size="82" font-weight="700" letter-spacing="-4" fill="#181b24">STRAIN</text>
-    <text x="79" y="217" font-size="32" fill="#505766">Дневник силовых тренировок</text>
+    <text x="171" y="146" font-size="82" font-weight="700" letter-spacing="-4" fill="#fafafa">STRAIN</text>
+    <text x="79" y="217" font-size="32" fill="#babac0">Дневник силовых тренировок</text>
   </g>
   <defs>
     <g id="upright">
       <path d="M-50 24 31-16 43-12-38 28Z" fill="#adb4bf"/>
       <path d="M-38 28 43-12V-3L-38 37Z" fill="#535c69"/>
       <path d="M-50 24-38 28V37L-50 33Z" fill="#262b36"/>
-      <path d="M-8 0V-144L3-140V4Z" fill="#68717e"/>
-      <path d="M3 4V-140L11-144V0Z" fill="#343a46"/>
+      <path d="M-8 0V-144L3-140V4Z" fill="#91959f"/>
+      <path d="M3 4V-140L11-144V0Z" fill="#52565e"/>
       <path d="M-8-144 0-148 11-144 3-140Z" fill="#bbc2cb"/>
       <path d="M-6-139V-12" stroke="#9ea7b4" stroke-width="1"/>
       <path d="M-2-132V-18" stroke="#171c26" stroke-width="3.6" stroke-dasharray=".1 10"/>
@@ -25,7 +25,7 @@
     <g id="bumper">
       <path d="M-11-45 0-41A28 41 0 0 1 0 41L-11 37A28 41 0 0 1-11-45Z" fill="#bf4118"/>
       <path d="M-33-29Q-24-47-10-44L0-41" fill="none" stroke="#ff9763"/>
-      <ellipse rx="28" ry="41" fill="#ff682b"/>
+      <ellipse rx="28" ry="41" fill="#ff6429"/>
       <ellipse rx="23" ry="35" fill="#eb501b" stroke="#ac3611" stroke-width="1.5"/>
       <path d="M-21 10Q-18 33 0 35" fill="none" stroke="#ff9a61" stroke-width="2"/>
       <ellipse rx="12" ry="18" fill="#ff7738" stroke="#ae3712"/>
@@ -40,8 +40,8 @@
       <ellipse rx="6" ry="2.7" fill="#262c36" stroke="none"/>
     </g>
   </defs>
-  <g transform="translate(82 16) scale(.9)" stroke="#242935" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M771 268 969 160 1144 220 1042 280 967 257 867 300Z" fill="#182642" opacity=".12" stroke="none"/>
+  <g transform="translate(82 16) scale(.9)" stroke="#101014" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M771 268 969 160 1144 220 1042 280 967 257 867 300Z" fill="#212124" stroke="none"/>
     <path d="M926 165 1091 218V229L926 176Z" fill="#505967"/>
     <path d="M926 165 936 160 1101 213 1091 218Z" fill="#aab1be"/>
     <use xlink:href="#upright" x="905" y="178"/>
@@ -54,9 +54,9 @@
     <path d="M859 281 871 275V284L859 290Z" fill="#303541"/>
     <path d="M821 267V229L834 233V271Z" fill="#798392"/>
     <path d="M834 271 845 265V227L834 233Z" fill="#404754"/>
-    <path d="M781 223 974 127 1023 143V155Q1023 159 1019 161L833 253Q829 255 824 253L785 241Q781 239 781 235Z" fill="#252a34"/>
-    <path d="M785 219 967 129Q973 126 981 128L1018 140Q1028 144 1018 149L833 240Q828 243 822 241L785 229Q774 225 785 219Z" fill="#424955"/>
-    <path d="M789 223 970 134Q975 131 982 133L1012 143" stroke="#788291" stroke-width="1.5" fill="none"/>
+    <path d="M781 223 974 127 1023 143V155Q1023 159 1019 161L833 253Q829 255 824 253L785 241Q781 239 781 235Z" fill="#292a30"/>
+    <path d="M785 219 967 129Q973 126 981 128L1018 140Q1028 144 1018 149L833 240Q828 243 822 241L785 229Q774 225 785 219Z" fill="#494b52"/>
+    <path d="M789 223 970 134Q975 131 982 133L1012 143" stroke="#989ba4" stroke-width="1.5" fill="none"/>
     <path d="M826 243V251" stroke="#10151c"/>
     <path d="M795 236 811 241" stroke="#ff6a2d" stroke-width="3"/>
     <use xlink:href="#upright" x="1065" y="229"/>
