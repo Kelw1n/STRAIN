@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="310" viewBox="0 0 1200 310" role="img" aria-label="STRAIN — дневник силовых тренировок">
+  <rect width="1200" height="310" rx="14" fill="#eff1f5"/>
+  <rect x="78" y="82" width="72" height="72" rx="16" fill="#050506"/>
+  <path fill="#fff" transform="translate(88 107) scale(.4)" d="M0 0 44 14 65 38 86 14 130 0 116 14 95 15 113 17 99 30 92 21 97 32 82 40 89 22 65 56 41 22 48 40 33 32 38 21 31 30 17 17 35 15 14 14ZM60 27 65 29 70 27 65 35Z"/>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="171" y="146" font-size="82" font-weight="700" letter-spacing="-4" fill="#181b24">STRAIN</text>
+    <text x="79" y="217" font-size="32" fill="#505766">Дневник силовых тренировок</text>
+  </g>
+  <defs>
+    <pattern id="grip" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0 6 6M0 6 6 0" fill="none" stroke="#525762" stroke-width=".8"/>
+    </pattern>
+    <g id="disc">
+      <path fill="#777e8b" d="M0-77H23a46 77 0 0 1 0 154H0Z"/>
+      <path fill="#aeb4bf" stroke="none" d="M0-76H23q20 1 32 23H24Z"/>
+      <path fill="#3c4250" stroke="none" d="M0 76H23q21 0 34-27H28Z"/>
+      <path stroke="#e3e7ed" d="M19-69H40M31-57H48"/>
+      <ellipse rx="46" ry="77" fill="#b9bec7"/>
+      <ellipse rx="42" ry="72" fill="#555d6c"/>
+      <ellipse rx="36" ry="64" fill="#373e4c"/>
+      <path d="M-31 31A36 64 0 0 1 11-61" stroke="#858e9d" fill="none"/>
+      <ellipse rx="17" ry="29" fill="#969daa"/>
+      <ellipse rx="13" ry="23" fill="#242935"/>
+    </g>
+  </defs>
+  <g transform="translate(955 152) rotate(-21) scale(.86)" stroke="#242935" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-175 73Q-175 53-112 51L85 49Q212 53 198 79T-93 99Q-173 97-175 73" fill="#17254c" opacity=".12" stroke="none"/>
+    <use xlink:href="#disc" x="125"/>
+    <use xlink:href="#disc" x="99"/>
+    <use xlink:href="#disc" x="73"/>
+    <path fill="#ff642b" d="M73-22H58V22H73a13 22 0 0 0 0-44Z"/>
+    <ellipse cx="58" rx="13" ry="22" fill="#e94b15"/>
+    <path fill="#bbc1cb" d="M-96-14H58a8 14 0 0 1 0 28H-96Z"/>
+    <path fill="#fcfbf2" stroke="none" d="M-90-12H58l4 4H-90Z"/>
+    <path fill="#747c89" stroke="none" d="M-90 6H63l-5 7H-90Z"/>
+    <path d="M-65-13H38a8 13 0 0 1 0 26H-65Z" fill="url(#grip)" stroke-width="1"/>
+    <path d="M-76-22H-53a13 22 0 0 1 0 44H-76Z" fill="#ff642b"/>
+    <use xlink:href="#disc" x="-101"/>
+    <use xlink:href="#disc" x="-127"/>
+    <use xlink:href="#disc" x="-153"/>
+    <g transform="translate(-153 0)">
+      <ellipse rx="33" ry="59" stroke="#ff7137" fill="none" stroke-width="3"/>
+      <ellipse rx="14" ry="24" fill="#c7cdd5"/>
+      <ellipse cx="-3" rx="10" ry="18" fill="#777e8b"/>
+      <path d="M-9-5-3-10 3-5V5L-3 10-9 5Z" fill="#353c48"/>
+      <g transform="scale(.78 1)" font-family="Arial,sans-serif" font-weight="700" fill="#fff" stroke="none" text-anchor="middle">
+        <text y="-31" font-size="23">20</text>
+        <text y="46" font-size="18">KG</text>
+      </g>
+    </g>
+  </g>
+</svg>
