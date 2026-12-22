@@ -187,6 +187,7 @@ private fun WeekReport(p: ProgramProfile, prefs: SharedPreferences) {
     val range = start.toEpochDay()..end.toEpochDay()
     val logs = p.completionLog.filter { it.epochDay in range }
     val earlier = p.completionLog.filter { it.epochDay in (range.first - 7) until range.first }
+    val scope = rememberCoroutineScope()
     val store = NutritionStore.get(context)
     val zone = ZoneId.systemDefault()
     val report = remember(p, start, end, store.data, store.profileId) {
@@ -213,6 +214,15 @@ private fun WeekReport(p: ProgramProfile, prefs: SharedPreferences) {
                     add("В среднем за день · ${(food.sumOf { it.nutrients.kcal } / meals.size).toInt()} ккал · ${(food.sumOf { it.nutrients.protein } / meals.size).toInt()} г белка")
                 }
             }
+            val sets = TrainingRecap.setsByDay(p.setLog)
+            val names = PersonalRecords.names(p)
+            val groups = mutableMapOf<String, Int>()
+            for (record in logs) for ((key, entries) in sets[record.key].orEmpty()) {
+                for (muscle in MuscleRecoveryEngine.regions(names[key] ?: key, p.customExercises).primary) {
+                    groups[muscle.title] = (groups[muscle.title] ?: 0) + entries.size
+                }
+            }
+            groups.entries.sortedByDescending { it.value }.take(3).forEach { add("${it.key} · ${it.value} подх.") }
             val goal = p.weekGoal(end)
             add(if (goal.first >= goal.second) "Цель недели выполнена" else "Тренировочные дни · ${goal.first} из ${goal.second}")
         }
@@ -233,7 +243,15 @@ private fun WeekReport(p: ProgramProfile, prefs: SharedPreferences) {
             }
         }
         report.forEach { Line(it) }
-        NutritionButton("Поделиться") { share(context, report.joinToString("\n")) }
+        NutritionButton("Поделиться итогами") {
+            val counts = List(7) { i -> logs.count { it.epochDay == range.first + i } }
+            val prior = List(7) { i -> earlier.count { it.epochDay == range.first + i - 7 } }
+            scope.launch {
+                WorkoutShareCard.renderAndShare(context, "Итоги недели", "strain-week.png") {
+                    weekPoster(report, counts, prior)
+                }
+            }
+        }
     }
     var enabled by remember { mutableStateOf(prefs.getBoolean("weekly", false)) }
     fun set(value: Boolean) {
@@ -453,4 +471,38 @@ private fun BodyPhotos(id: String) {
         }) { Text("Удалить") } },
         dismissButton = { TextButton({ deleting = false }) { Text("Отмена") } }
     )
+}
+
+// Shared as an image so the weekly comparison also works in stories.
+private fun weekPoster(rows: List<String>, counts: List<Int>, prior: List<Int>): android.graphics.Bitmap {
+    val ink = android.graphics.Color.WHITE
+    val accent = android.graphics.Color.rgb(255, 108, 48)
+    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink
+        textSize = 38f
+    }
+    val lines = rows.map { text ->
+        android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 936)
+            .setMaxLines(4).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+    }
+    val bitmap = android.graphics.Bitmap.createBitmap(1080, 620 + lines.sumOf { it.height + 30 }, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.rgb(19,19,21))
+    val heading = android.graphics.Paint(paint).apply { textSize = 62f; isFakeBoldText = true }
+    canvas.drawText("Итоги недели", 72f, 115f, heading)
+    val bar = android.graphics.Paint(paint)
+    val scale = 200f / maxOf(1, counts.maxOrNull() ?: 0, prior.maxOrNull() ?: 0)
+    listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed { index, label ->
+        val x = 84f + index * 133f
+        bar.color = android.graphics.Color.GRAY
+        canvas.drawRoundRect(x, 370f - maxOf(5f, prior[index] * scale), x + 36f, 370f, 12f, 12f, bar)
+        bar.color = accent
+        canvas.drawRoundRect(x + 40f, 370f - maxOf(5f, counts[index] * scale), x + 76f, 370f, 12f, 12f, bar)
+        canvas.drawText(label, x + 10f, 427f, paint)
+    }
+    canvas.drawText("Выбранная неделя", 72f, 506f, bar)
+    canvas.drawText("Предыдущая неделя", 566f, 506f, paint)
+    canvas.translate(72f, 555f)
+    lines.forEach { it.draw(canvas); canvas.translate(0f, it.height + 30f) }
+    return bitmap
 }
