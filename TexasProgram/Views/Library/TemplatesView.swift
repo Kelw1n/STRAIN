@@ -187,6 +187,7 @@ struct TemplatesView: View {
 
     @ViewBuilder
     private var mineList: some View {
+        freshWorkoutCard
         if profile.workoutTemplates.isEmpty {
             VStack(spacing: 12) {
                 Image(systemName: "square.stack.3d.up")
@@ -244,6 +245,43 @@ struct TemplatesView: View {
             .buttonStyle(.pressable)
             .padding(.top, 4)
         }
+    }
+
+    private var freshWorkoutCard: some View {
+        let snapshot = MuscleRecoveryEngine.snapshot(for: profile)
+        let summary = MuscleRecoveryEngine.freshSummary(in: snapshot, limit: 3)
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            let template = MuscleRecoveryEngine.freshWorkoutTemplate(for: profile, snapshot: snapshot)
+            preview = PreviewTarget(template: template, author: nil, isOwn: false)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Собрать на свежие мышцы"))
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.ink)
+                        .lineLimit(1)
+                    Text(summary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.success)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.ink.opacity(0.35))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.pressable)
     }
 
     // MARK: Каталог

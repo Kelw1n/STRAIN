@@ -158,4 +158,56 @@ enum PlateCalculator {
         guard !plates.isEmpty else { return bar > 0 ? L("Только гриф") : L("Без блинов") }
         return plates.map { WeightFormat.plain($0) }.joined(separator: " + ") + " " + L("кг")
     }
+
+    /// Определяет, выполняется ли упражнение со штангой / EZ-грифом / в Смите.
+    static func isBarbellExercise(name: String, custom: [LibraryExercise] = []) -> Bool {
+        if let entry = ExerciseLibrary.find(named: name, custom: custom) {
+            switch entry.equipment.lowercased() {
+            case "barbell", "ez", "smith": return true
+            case "dumbbell", "cable", "machine", "body", "kettlebell", "band": return false
+            default: break
+            }
+        }
+        let norm = ExerciseLibrary.normalized(name)
+        let excluded = ["гантел", "блок", "кроссовер", "тренажер", "гир", "отжимани", "подтягиван", "планк", "махи", "dumbbell", "cable", "machine"]
+        if excluded.contains(where: { norm.contains($0) }) { return false }
+        let included = ["штанг", "гриф", "жим лежа", "присед", "становая", "румынск", "армейск", "французск", "смит", "barbell", "squat", "deadlift", "bench press"]
+        return included.contains(where: { norm.contains($0) })
+    }
+
+    /// Компактная подсказка раскладки блинов на одну сторону грифа для панели над клавиатурой.
+    static func compactPerSideHint(
+        weight: Double,
+        exerciseName: String,
+        bar: Double = savedBarWeight,
+        available: [Double] = Array(savedEnabledPlates),
+        custom: [LibraryExercise] = []
+    ) -> String? {
+        guard isBarbellExercise(name: exerciseName, custom: custom),
+              weight.isFinite,
+              weight > 0 else { return nil }
+        let b = calculate(target: weight, bar: bar, available: available)
+        guard weight + 0.001 >= b.bar else { return nil }
+        guard !b.perSide.isEmpty else {
+            return b.bar > 0 ? L("гриф") : nil
+        }
+        let core: String
+        if b.perSide.count <= 4 {
+            core = b.perSide.map { WeightFormat.plain($0) }.joined(separator: " + ")
+        } else {
+            var groups: [(Double, Int)] = []
+            for p in b.perSide {
+                if let last = groups.last, abs(last.0 - p) < 0.001 {
+                    groups[groups.count - 1] = (last.0, last.1 + 1)
+                } else {
+                    groups.append((p, 1))
+                }
+            }
+            core = groups.map { plate, count in
+                let label = WeightFormat.plain(plate)
+                return count > 1 ? "\(label)×\(count)" : label
+            }.joined(separator: " + ")
+        }
+        return abs(b.remainder) >= 0.05 ? "≈" + core : core
+    }
 }

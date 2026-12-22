@@ -87,6 +87,11 @@
             android:name=".service.SupplementReminderReceiver"
             android:exported="false" />
 
+        <!-- Тихое вечернее напоминание о шагах: молчит, если цель уже закрыта. -->
+        <receiver
+            android:name=".service.StepsReminderReceiver"
+            android:exported="false" />
+
         <!-- Будильники не переживают перезагрузку и обновление — ставим их заново. -->
         <receiver
             android:name=".service.ReminderBootReceiver"

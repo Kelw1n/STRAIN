@@ -640,6 +640,7 @@ fun ActiveWorkoutSessionScreen(
     val compact = reorder.isActive
     var focusedField by remember { mutableStateOf<FocusedWorkoutField?>(null) }
     var keyboardPlateTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var plateConfigTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(keyboardVisible) {
         if (!keyboardVisible) focusedField = null
@@ -798,9 +799,23 @@ fun ActiveWorkoutSessionScreen(
                 val targetExercise = target?.let { exercises.getOrNull(it.exIndex) }
                 val targetSet = target?.let { targetExercise?.sets?.getOrNull(it.setIndex) }
                 if (target != null && targetExercise != null && targetSet != null) {
+                    val context = LocalContext.current
+                    val customExercises = remember(currentProfile()?.customExercises) {
+                        currentProfile()?.customExercises.orEmpty()
+                    }
+                    val plateHint = remember(targetSet.weight, targetExercise.prescription.name, plateConfigTick, customExercises) {
+                        PlateCalculator.compactPerSideHint(
+                            weight = targetSet.weight,
+                            exerciseName = targetExercise.prescription.name,
+                            bar = PlateCalculator.savedBarWeight(context),
+                            available = PlateCalculator.savedEnabledPlates(context).toList(),
+                            custom = customExercises
+                        )
+                    }
                     WorkoutKeyboardBar(
                         target = target,
                         step = actions.step(targetExercise.prescription.name),
+                        plateHint = plateHint,
                         onAdjustWeight = { delta -> actions.adjustExactWeight(target.exIndex, target.setIndex, delta) },
                         onAdjustReps = { delta -> actions.adjustExactReps(target.exIndex, target.setIndex, delta) },
                         onOpenPlates = {
@@ -918,7 +933,10 @@ fun ActiveWorkoutSessionScreen(
                     initialWeight = maxOf(0.0, set.weight),
                     exerciseName = ex.prescription.name,
                     onApplyWeight = { newWeight -> actions.applyExactWeight(exIdx, sIdx, newWeight) },
-                    onDismiss = { keyboardPlateTarget = null }
+                    onDismiss = {
+                        plateConfigTick++
+                        keyboardPlateTarget = null
+                    }
                 )
             } else {
                 keyboardPlateTarget = null
@@ -937,6 +955,7 @@ private data class FocusedWorkoutField(
 private fun WorkoutKeyboardBar(
     target: FocusedWorkoutField,
     step: Double,
+    plateHint: String? = null,
     onAdjustWeight: (Double) -> Unit,
     onAdjustReps: (Int) -> Unit,
     onOpenPlates: () -> Unit,
@@ -957,6 +976,7 @@ private fun WorkoutKeyboardBar(
                 KeyboardChip("+${formatWeight(step)}", Theme.accent) { onAdjustWeight(step) }
                 Row(
                     Modifier
+                        .weight(1f, fill = false)
                         .height(34.dp)
                         .pressable(onClick = onOpenPlates)
                         .clip(RoundedCornerShape(10.dp))
@@ -966,7 +986,18 @@ private fun WorkoutKeyboardBar(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(Icons.Filled.Scale, null, tint = Theme.ink, modifier = Modifier.size(14.dp))
-                    Text(L("Блины"), color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (plateHint != null) {
+                        Text(
+                            plateHint,
+                            color = Theme.ink.copy(alpha = 0.85f),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Text(L("Блины"), color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
             } else {
                 KeyboardChip("−1", Theme.ink) { onAdjustReps(-1) }

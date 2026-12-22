@@ -708,6 +708,7 @@ struct BodyRecoverySheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var profile: ProgramProfile
     var onChanged: (() -> Void)? = nil
+    var onStartFreshWorkout: ((WorkoutTemplate) -> Void)? = nil
 
     @State private var selected: BodyRegion = .chest
     @State private var checkin: ReadinessMood? = ReadinessMood.today()
@@ -723,6 +724,9 @@ struct BodyRecoverySheet: View {
                 VStack(spacing: 14) {
                     readinessHero(snap)
                     bodyCard(snap)
+                    if let onStartFreshWorkout {
+                        freshWorkoutActionCard(snap, onStart: onStartFreshWorkout)
+                    }
                     inspectorCard(snap.state(for: selected))
                     allMusclesList(snap)
                 }
@@ -887,6 +891,42 @@ struct BodyRecoverySheet: View {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(label)
         }
+    }
+
+    private func freshWorkoutActionCard(_ snap: BodyRecoverySnapshot, onStart: @escaping (WorkoutTemplate) -> Void) -> some View {
+        let summary = MuscleRecoveryEngine.freshSummary(in: snap, limit: 3)
+        return Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            let template = MuscleRecoveryEngine.freshWorkoutTemplate(for: profile, snapshot: snap)
+            dismiss()
+            onStart(template)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Собрать тренировку на свежие"))
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.ink)
+                        .lineLimit(1)
+                    Text(summary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.success)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.ink.opacity(0.38))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.pressable)
     }
 
     private func inspectorCard(_ state: MuscleRecoveryState) -> some View {

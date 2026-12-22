@@ -143,6 +143,7 @@ class ReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         SocialNotifier.schedule(context)
+        StepsReminders.reschedule(context)
         val profile = com.texasprogram.app.data.AppStore.get(context).active ?: return
         ReminderScheduler.reschedule(context, profile)
         val nutrition = com.texasprogram.app.data.NutritionStore

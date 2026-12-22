@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -593,6 +594,44 @@ fun TemplatesSheet(
 
         when (tab) {
             0 -> {
+                val recoverySnapshot = remember(current) {
+                    com.texasprogram.app.model.MuscleRecoveryEngine.snapshot(
+                        current,
+                        java.time.LocalDate.now(),
+                        com.texasprogram.app.model.ReadinessMood.today(context)
+                    )
+                }
+                val freshSummary = remember(recoverySnapshot) {
+                    com.texasprogram.app.model.MuscleRecoveryEngine.freshSummary(recoverySnapshot, limit = 3)
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Theme.surface)
+                        .pressable {
+                            val fresh = com.texasprogram.app.model.MuscleRecoveryEngine.freshWorkoutTemplate(current, recoverySnapshot)
+                            preview = Triple(fresh, null, false)
+                        }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Theme.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Собрать на свежие мышцы", color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(freshSummary, color = Theme.success, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.35f), modifier = Modifier.size(16.dp))
+                }
                 val mine = current.workoutTemplates.sortedByDescending { it.createdAt }.filter { matches(it.name) }
                 if (current.workoutTemplates.isEmpty()) {
                     NutritionCard(spacing = 12.dp) {

@@ -2,9 +2,11 @@ package com.texasprogram.app.ui
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -39,6 +41,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +69,8 @@ import com.texasprogram.app.service.L10n
 import com.texasprogram.app.service.RuPlural
 import com.texasprogram.app.service.StepsDayPoint
 import com.texasprogram.app.service.StepsMath
+import com.texasprogram.app.service.StepsReminderLogic
+import com.texasprogram.app.service.StepsReminders
 import com.texasprogram.app.service.StepsStatus
 import com.texasprogram.app.service.StepsTracker
 import java.time.LocalDate
@@ -368,6 +374,13 @@ fun StepsSheet(
 
     LaunchedEffect(Unit) {
         StepsTracker.startIfAuthorized(context)
+        StepsReminders.init(context)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) StepsReminders.setEnabled(context, true)
     }
 
     var rangeDays by remember { mutableIntStateOf(7) }
@@ -732,6 +745,113 @@ fun StepsSheet(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
+                }
+            }
+
+            // Evening reminder card
+            val reminderEnabled = StepsReminders.enabled
+            val reminderHour = StepsReminders.hour
+            val reminderMinute = StepsReminders.minute
+            val remaining = StepsReminderLogic.remainingSteps(steps, goal)
+            val timeText = StepsReminderLogic.formatTime(reminderHour, reminderMinute)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Theme.surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(L("Вечернее напоминание"), color = Theme.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        Text(L("Тихо напомнит, если цель не закрыта"), color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = reminderEnabled,
+                        onCheckedChange = { checked ->
+                            if (!checked) {
+                                StepsReminders.setEnabled(context, false)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                StepsReminders.setEnabled(context, true)
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Theme.accent
+                        )
+                    )
+                }
+
+                if (reminderEnabled) {
+                    HorizontalDivider(color = Theme.ink.copy(alpha = 0.08f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StepsReminderLogic.PRESET_TIMES.forEach { (h, m) ->
+                            val active = reminderHour == h && reminderMinute == m
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) Theme.accent else Theme.ink.copy(alpha = 0.07f))
+                                    .pressable {
+                                        haptics.selection()
+                                        StepsReminders.setTime(context, h, m)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = StepsReminderLogic.formatTime(h, m),
+                                    color = if (active) Color.White else Theme.ink.copy(alpha = 0.75f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(L("Время: $timeText"), color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Theme.ink.copy(alpha = 0.08f))
+                                    .pressable { haptics.light(); StepsReminders.shiftMinutes(context, -30) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text("−30 м", color = Theme.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Theme.ink.copy(alpha = 0.08f))
+                                    .pressable { haptics.light(); StepsReminders.shiftMinutes(context, 30) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text("+30 м", color = Theme.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (remaining == 0) {
+                        Text(
+                            L("Цель на сегодня закрыта — вечером тишина"),
+                            color = Theme.success,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    } else {
+                        Text(
+                            L("Сегодня в $timeText: осталось ${StepsMath.formatSteps(remaining)} ${RuPlural.word(remaining, "шаг", "шага", "шагов")}"),
+                            color = Theme.ink.copy(alpha = 0.58f),
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }

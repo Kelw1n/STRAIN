@@ -411,4 +411,181 @@ enum MuscleRecoveryEngine {
         if raw.contains("легк") || raw.contains("лёгк") || raw.contains("разгруз") { return 0.78 }
         return 1.0
     }
+
+    // MARK: - Связка с заменой упражнений и подбором на свежие мышцы
+
+    struct ExerciseReadiness: Equatable, Sendable {
+        let region: BodyRegion
+        let recoveryPercent: Int
+    }
+
+    /// Порядок приоритета при подборе тренировки на свежие мышцы.
+    private static let freshCandidatesOrder: [BodyRegion] = [
+        .chest, .back, .quads, .shoulders, .hamstrings, .glutes, .biceps, .triceps, .abs, .calves
+    ]
+
+    /// Самая уставшая из задействованных упражнением мышц («узкое место»).
+    static func exerciseReadiness(
+        for name: String,
+        in snapshot: BodyRecoverySnapshot,
+        custom: [LibraryExercise] = []
+    ) -> ExerciseReadiness? {
+        let mapped = regions(for: name, custom: custom)
+        let target = mapped.primary.isEmpty ? mapped.secondary : mapped.primary
+        guard !target.isEmpty else { return nil }
+        return target
+            .map { ExerciseReadiness(region: $0, recoveryPercent: snapshot.state(for: $0).recoveryPercent) }
+            .min(by: { $0.recoveryPercent < $1.recoveryPercent })
+    }
+
+    /// Топ самых восстановленных групп мышц.
+    static func freshRegions(
+        in snapshot: BodyRecoverySnapshot,
+        limit: Int = 3
+    ) -> [MuscleRecoveryState] {
+        guard limit > 0 else { return [] }
+        return freshCandidatesOrder
+            .map { snapshot.state(for: $0) }
+            .sorted { a, b in
+                if a.recoveryPercent != b.recoveryPercent { return a.recoveryPercent > b.recoveryPercent }
+                if abs(a.weeklySets - b.weeklySets) > 0.01 { return a.weeklySets < b.weeklySets }
+                if a.region.isLarge != b.region.isLarge { return a.region.isLarge }
+                return a.region.title < b.region.title
+            }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    /// Короткая строка свежих мышц: «Спина 100% · Плечи 95% · Бицепс 92%».
+    static func freshSummary(in snapshot: BodyRecoverySnapshot, limit: Int = 3) -> String {
+        freshRegions(in: snapshot, limit: limit)
+            .map { "\(L($0.region.title)) \($0.recoveryPercent)%" }
+            .joined(separator: " · ")
+    }
+
+    /// Альтернативы для замены на свежие группы мышц (отличные от текущей).
+    static func freshSwapSuggestions(
+        excluding currentName: String,
+        in snapshot: BodyRecoverySnapshot,
+        profile: ProgramProfile,
+        week: Int,
+        day: Int,
+        limit: Int = 3
+    ) -> [ExerciseSwap.Suggestion] {
+        guard limit > 0 else { return [] }
+        let custom = profile.customExercises
+        let currentKey = ExerciseLibrary.normalized(currentName)
+        let excludedPrimary = Set(regions(for: currentName, custom: custom).primary)
+        let fresh = freshRegions(in: snapshot, limit: 6)
+            .filter { $0.recoveryPercent >= 80 && !excludedPrimary.contains($0.region) }
+        guard !fresh.isEmpty else { return [] }
+
+        let all = ExerciseLibrary.all(custom: custom)
+        let loggedSet = Set(profile.loggedExerciseNames.map { ExerciseLibrary.normalized($0) })
+        var picked: [ExerciseSwap.Suggestion] = []
+        var seenKeys = Set<String>([currentKey])
+
+        for state in fresh {
+            if picked.count >= limit { break }
+            let candidates = all.filter {
+                $0.group.lowercased() == state.region.rawValue && !seenKeys.contains(ExerciseLibrary.normalized($0.name))
+            }
+            let sorted = candidates.sorted { a, b in
+                let aHist = loggedSet.contains(ExerciseLibrary.normalized(a.name))
+                let bHist = loggedSet.contains(ExerciseLibrary.normalized(b.name))
+                if aHist != bHist { return aHist }
+                return a.name < b.name
+            }
+            guard let chosen = sorted.first else { continue }
+            seenKeys.insert(ExerciseLibrary.normalized(chosen.name))
+            picked.append(ExerciseSwap.suggestion(
+                named: chosen.name,
+                currentName: currentName,
+                currentWeight: 0,
+                profile: profile,
+                week: week,
+                day: day
+            ))
+        }
+        return picked
+    }
+
+    /// Автоподбор тренировки на 2–3 самые свежие группы мышц (5–6 упражнений).
+    static func freshWorkoutTemplate(
+        for profile: ProgramProfile,
+        snapshot: BodyRecoverySnapshot
+    ) -> WorkoutTemplate {
+        let custom = profile.customExercises
+        let all = ExerciseLibrary.all(custom: custom)
+        let loggedSet = Set(profile.loggedExerciseNames.map { ExerciseLibrary.normalized($0) })
+        let top = freshRegions(in: snapshot, limit: 3)
+        var usedKeys = Set<String>()
+        var exercises: [TemplateExercise] = []
+
+        for (idx, state) in top.enumerated() {
+            let quota = idx < 2 ? 2 : 1
+            let candidates = all
+                .filter { $0.group.lowercased() == state.region.rawValue }
+                .sorted { a, b in
+                    let aHist = loggedSet.contains(ExerciseLibrary.normalized(a.name))
+                    let bHist = loggedSet.contains(ExerciseLibrary.normalized(b.name))
+                    if aHist != bHist { return aHist }
+                    return a.name < b.name
+                }
+            var added = 0
+            for item in candidates {
+                if added >= quota { break }
+                let key = ExerciseLibrary.normalized(item.name)
+                if !usedKeys.insert(key).inserted { continue }
+                let reps = state.region.isLarge ? 10 : 12
+                let rest = state.region.isLarge ? 120 : 90
+                exercises.append(TemplateExercise(
+                    name: item.name,
+                    restSeconds: rest,
+                    sets: Array(repeating: TemplateSet(weight: 0, reps: reps), count: 3)
+                ))
+                added += 1
+            }
+        }
+
+        // Если библиотека в тестах или на устройстве не дала 5 упражнений — дополняем базовыми.
+        if exercises.isEmpty {
+            let fallbacks: [(BodyRegion, String)] = [
+                (.back, "Тяга верхнего блока"),
+                (.back, "Тяга горизонтального блока"),
+                (.chest, "Жим гантелей лёжа"),
+                (.chest, "Жим в тренажёре от груди"),
+                (.shoulders, "Махи в стороны"),
+                (.quads, "Жим ногами"),
+                (.hamstrings, "Румынская тяга"),
+                (.glutes, "Ягодичный мост со штангой"),
+                (.biceps, "Сгибание рук с гантелями"),
+                (.triceps, "Разгибание рук на блоке"),
+                (.abs, "Подъём ног в висе"),
+                (.calves, "Подъёмы на носки стоя")
+            ]
+            for state in top {
+                let matches = fallbacks.filter { $0.0 == state.region }.prefix(2)
+                for (_, name) in matches {
+                    let reps = state.region.isLarge ? 10 : 12
+                    let rest = state.region.isLarge ? 120 : 90
+                    exercises.append(TemplateExercise(
+                        name: name,
+                        restSeconds: rest,
+                        sets: Array(repeating: TemplateSet(weight: 0, reps: reps), count: 3)
+                    ))
+                }
+            }
+        }
+
+        let title: String
+        if top.count >= 2 {
+            title = "Свежие: \(top[0].region.title) и \(top[1].region.title.lowercased())"
+        } else if let first = top.first {
+            title = "Свежие: \(first.region.title)"
+        } else {
+            title = "Тренировка на свежие мышцы"
+        }
+        return WorkoutTemplate(name: title, exercises: exercises)
+    }
 }
