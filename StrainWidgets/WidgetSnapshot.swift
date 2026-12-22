@@ -58,7 +58,7 @@ struct WidgetSnapshot: Codable, Equatable {
 /// Приложение кладёт его в общую группу; подписи здесь короткие, словарь свой.
 enum WidgetText {
     static var isEnglish: Bool {
-        UserDefaults(suiteName: "group.com.texasprogram.app")?.string(forKey: "app_language") == "en"
+        UserDefaults(suiteName: "group.com.texasprogram.app.beta")?.string(forKey: "app_language") == "en"
     }
 
     private static let english: [String: String] = [
@@ -85,7 +85,7 @@ enum WidgetText {
 /// `UserDefaults(suiteName:)` вернёт `nil`, если App Group не выдана при подписи —
 /// тогда виджет просто покажет заглушку, а приложение продолжит работать как обычно.
 enum WidgetStore {
-    static let appGroup = "group.com.texasprogram.app"
+    static let appGroup = "group.com.texasprogram.app.beta"
     private static let key = "widget.snapshot"
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }

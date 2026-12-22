@@ -8,7 +8,7 @@
 	<array/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.texasprogram.app</string>
+		<string>group.com.texasprogram.app.beta</string>
 	</array>
 </dict>
 </plist>

@@ -1,0 +1,35 @@
+name: STRAIN iOS Beta
+on:
+  push:
+    branches: [feature/3.2-beta]
+permissions:
+  contents: read
+concurrency:
+  group: strain-beta
+  cancel-in-progress: true
+jobs:
+  beta:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and encrypt
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          rm -rf TexasProgram/Assets.xcassets
+          xcodebuild -quiet build -project TexasProgram.xcodeproj -scheme TexasProgram -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/TexasProgram.app Payload/
+          /usr/bin/ditto -c -k --keepParent Payload "$RUNNER_TEMP/strain.ipa"
+          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/strain.ipa" -outform DER -out beta.cms .github/strain-beta.crt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strain-beta-encrypted
+          path: beta.cms
+          if-no-files-found: error
+          retention-days: 3

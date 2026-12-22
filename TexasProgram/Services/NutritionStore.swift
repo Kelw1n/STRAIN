@@ -241,7 +241,7 @@ final class NutritionStore {
 /// Свой ключ Google AI у каждого — в связке ключей, как код входа в ленту.
 /// В коде приложения и в репозитории ключей нет.
 enum GeminiKeychain {
-    private static let service = "com.texasprogram.app.gemini"
+    private static let service = "com.texasprogram.app.beta.gemini"
     private static let account = "api-key"
 
     private static func raw(_ slot: String) -> String? {

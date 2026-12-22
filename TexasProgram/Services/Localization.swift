@@ -12,7 +12,7 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 
     static let storageKey = "app_language"
     /// Виджет и Live Activity читают язык из общей группы приложения.
-    static let appGroup = "group.com.texasprogram.app"
+    static let appGroup = "group.com.texasprogram.app.beta"
 
     var id: String { rawValue }
 

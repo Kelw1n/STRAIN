@@ -199,7 +199,7 @@ private struct ControlsLine: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Link(destination: URL(string: "strain://timer/minus30")!) {
+            Link(destination: URL(string: "strainbeta://timer/minus30")!) {
                 Image(systemName: "minus")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
@@ -220,7 +220,7 @@ private struct ControlsLine: View {
             .multilineTextAlignment(.center)
             .frame(width: timerSize * 2.7)
 
-            Link(destination: URL(string: "strain://timer/add30")!) {
+            Link(destination: URL(string: "strainbeta://timer/add30")!) {
                 Image(systemName: "plus")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
@@ -230,7 +230,7 @@ private struct ControlsLine: View {
 
             Spacer(minLength: 4)
 
-            Link(destination: URL(string: "strain://timer/stop")!) {
+            Link(destination: URL(string: "strainbeta://timer/stop")!) {
                 Text(WidgetText.t("Пропустить"))
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)

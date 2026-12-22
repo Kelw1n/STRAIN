@@ -36,7 +36,7 @@ extension Error {
 /// Код входа хранится в связке ключей: она переживает переустановку приложения
 /// с тем же Apple ID. На другой телефон его переносят копией или вручную.
 enum SocialKeychain {
-    private static let service = "com.texasprogram.app.social"
+    private static let service = "com.texasprogram.app.beta.social"
     private static let account = "token"
 
     static func load() -> String? {
@@ -121,7 +121,7 @@ final class SocialService {
 
     var isSignedIn: Bool { token != nil }
 
-    static let defaultServer = "https://strain-feed.onrender.com"
+    static let defaultServer = "https://strain-beta.invalid"
 
     var serverURL: String {
         // Свой ключ, а не «strain_backend_url» бро-трекера: там мог остаться старый адрес.
