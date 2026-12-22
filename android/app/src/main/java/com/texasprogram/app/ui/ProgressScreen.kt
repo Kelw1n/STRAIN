@@ -83,6 +83,12 @@ fun ProgressScreen(
     val ratio = if (total > 0) done.toFloat() / total else 0f
     var showMuscleDialog by remember { mutableStateOf(false) }
     var showBodyRecovery by remember { mutableStateOf(false) }
+    var detail by rememberSaveable(profile.id) { mutableStateOf<Detail?>(null) }
+    detail?.let { page ->
+        ProgressDetail(page, profile, close = { detail = null },
+            map = { detail = null; showBodyRecovery = true },
+            measures = { detail = null; onOpenBodyWeight() })
+    }
     var showSteps by remember { mutableStateOf(false) }
     var recoveryRefreshTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -157,6 +163,12 @@ fun ProgressScreen(
 
         when (activeTab) {
             ProgressTab.OVERVIEW -> {
+                item(key = "personal-goals") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NutritionButton("Моя цель", Modifier.weight(1f), primary = false) { detail = Detail.GOAL }
+                        NutritionButton("Итоги недели", Modifier.weight(1f), primary = false) { detail = Detail.WEEK }
+                    }
+                }
                 item(key = "hero") {
                     HighlightCard(Modifier.appearIn(0)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -227,6 +239,9 @@ fun ProgressScreen(
             }
 
             ProgressTab.BODY -> {
+                item(key = "body-detail") {
+                    NutritionButton("Моё тело", primary = false) { detail = Detail.BODY }
+                }
                 item(key = "body-map") {
                     val today = remember { LocalDate.now() }
                     val snapshot = remember(profile, today, recoveryRefreshTick) {

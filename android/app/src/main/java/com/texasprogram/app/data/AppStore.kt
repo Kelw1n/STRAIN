@@ -105,6 +105,7 @@ class AppStore private constructor(val context: Context) {
                 for (id in toDelete) {
                     if (snapshot.none { it.id == id }) {
                         NutritionStore.delete(NutritionStore.directory(context), id)
+                        com.texasprogram.app.service.WeeklyReminder.delete(context, id)
                         com.texasprogram.app.model.CoachHistory.delete(com.texasprogram.app.model.CoachHistory.directory(context.filesDir), id)
                     }
                 }
