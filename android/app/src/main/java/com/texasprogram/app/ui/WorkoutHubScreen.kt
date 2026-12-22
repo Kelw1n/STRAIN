@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ExerciseLibrary
+import com.texasprogram.app.model.HomeTelemetrySlot
 import com.texasprogram.app.model.LoadPrescription
 import com.texasprogram.app.model.MuscleRecoveryEngine
 import com.texasprogram.app.model.ReadinessMood
@@ -131,6 +132,8 @@ fun WorkoutHubScreen(
     var showingGoal by remember { mutableStateOf(false) }
     var showingBodyMap by remember { mutableStateOf(false) }
     var showingSteps by remember { mutableStateOf(false) }
+    var showingTelemetryPicker by remember { mutableStateOf(false) }
+    var telemetryPickerPosition by remember { mutableIntStateOf(0) }
     var recoveryRefreshTick by remember { mutableIntStateOf(0) }
     var showingTemplates by remember { mutableStateOf(false) }
     var showingLibrary by remember { mutableStateOf(false) }
@@ -181,6 +184,9 @@ fun WorkoutHubScreen(
     }
     var compactCards by remember(preferences) {
         mutableStateOf(preferences.getStringSet("compact_cards", emptySet()).orEmpty().toSet())
+    }
+    var rawTelemetrySlots by remember(preferences) {
+        mutableStateOf(HomeTelemetrySlot.loadRaw(context))
     }
     fun saveCards(cards: List<WorkoutHubCard>) {
         layout = cards
@@ -362,6 +368,46 @@ fun WorkoutHubScreen(
                     editing = false
                 })
             }
+            item(key = "telemetry-editor") {
+                val nutrition = com.texasprogram.app.data.NutritionStore.get(context)
+                val hasProtein = remember(nutrition.data, today) {
+                    val eaten = com.texasprogram.app.model.LimarMethod.entries(nutrition.data.entries, today).sumOf { it.nutrients.protein }
+                    val target = nutrition.data.plan?.target?.protein
+                    (target != null && target > 10.0) || eaten > 0.0
+                }
+                val summary = remember(rawTelemetrySlots, hasProtein) {
+                    HomeTelemetrySlot.resolve(rawTelemetrySlots, hasProtein).joinToString(" · ") { L(it.fullTitle) }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Theme.tone(0xFF161616))
+                        .pressable {
+                            telemetryPickerPosition = 0
+                            showingTelemetryPicker = true
+                        }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Theme.accent.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(L("Верхние показатели"), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(summary, color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(L("Изменить"), color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.35f), modifier = Modifier.size(15.dp))
+                }
+            }
             items(layout, key = { it.key }) { card ->
                 val compact = card.key in compactCards
                 val isDragging = draggingCard == card
@@ -474,11 +520,18 @@ fun WorkoutHubScreen(
                 HomeTelemetryStrip(
                     profile = profile,
                     snapshot = recoverySnapshot,
+                    rawSlots = rawTelemetrySlots,
                     today = today,
                     onTapPlan = { showingGoal = true },
                     onTapVolume = { showingStreak = true },
                     onTapProtein = onOpenNutrition,
-                    onTapBody = { showingBodyMap = true }
+                    onTapBody = { showingBodyMap = true },
+                    onTapSteps = { showingSteps = true },
+                    onTapStreak = { showingStreak = true },
+                    onCustomize = { pos ->
+                        telemetryPickerPosition = pos
+                        showingTelemetryPicker = true
+                    }
                 )
             }
 
@@ -597,7 +650,24 @@ fun WorkoutHubScreen(
             profile = profile,
             today = today,
             onChanged = { recoveryRefreshTick++ },
+            onStartFreshWorkout = { template ->
+                WorkoutSessionManager.startTemplate(template, profile, onUpdateProfile)
+            },
             onDismiss = { showingBodyMap = false }
+        )
+    }
+    if (showingTelemetryPicker) {
+        HomeTelemetryPickerSheet(
+            profile = profile,
+            snapshot = recoverySnapshot,
+            rawSlots = rawTelemetrySlots,
+            initialPosition = telemetryPickerPosition,
+            today = today,
+            onSave = { next ->
+                rawTelemetrySlots = next
+                HomeTelemetrySlot.saveRaw(context, next)
+            },
+            onDismiss = { showingTelemetryPicker = false }
         )
     }
     if (showingSteps) {

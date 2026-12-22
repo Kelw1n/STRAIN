@@ -251,6 +251,7 @@ struct StepsScreen: View {
                     heroCard
                     chartCard
                     goalCard
+                    reminderCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -668,6 +669,110 @@ struct StepsScreen: View {
         .buttonStyle(.pressable)
         .disabled(!enabled)
         .opacity(enabled ? 1.0 : 0.35)
+    }
+
+    // MARK: Вечернее напоминание
+
+    private var reminderTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(bySettingHour: service.reminderHour, minute: service.reminderMinute, second: 0, of: Date()) ?? Date()
+            },
+            set: { date in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+                service.setReminderTime(hour: comps.hour ?? StepsReminders.defaultHour, minute: comps.minute ?? StepsReminders.defaultMinute)
+            }
+        )
+    }
+
+    private var reminderCard: some View {
+        let remaining = max(0, service.dailyGoal - service.todaySteps)
+        let timeText = StepsReminders.formatTime(hour: service.reminderHour, minute: service.reminderMinute)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Вечернее напоминание"))
+                        .font(.system(size: 15.5, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
+                    Text(L("Тихо напомнит, если цель не закрыта"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.ink.opacity(0.55))
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(
+                    get: { service.reminderEnabled },
+                    set: { newValue in
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                            service.setReminderEnabled(newValue)
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .tint(Theme.accent)
+            }
+
+            if service.reminderPermissionDenied {
+                HStack(spacing: 8) {
+                    Text(L("Уведомления выключены в настройках iPhone"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.warning)
+                    Spacer()
+                    Button(L("Настройки")) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                }
+            }
+
+            if service.reminderEnabled {
+                Divider().overlay(Color.ink.opacity(0.08))
+
+                HStack(spacing: 6) {
+                    ForEach(StepsReminders.presetTimes, id: \.hour) { preset in
+                        let active = service.reminderHour == preset.hour && service.reminderMinute == preset.minute
+                        Button {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            service.setReminderTime(hour: preset.hour, minute: preset.minute)
+                        } label: {
+                            Text(StepsReminders.formatTime(hour: preset.hour, minute: preset.minute))
+                                .font(.system(size: 12, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(active ? .white : Color.ink.opacity(0.75))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 32)
+                                .background(active ? Theme.accent : Color.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.pressable)
+                    }
+                }
+
+                HStack {
+                    Text(L("Точное время"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.ink.opacity(0.65))
+                    Spacer()
+                    DatePicker("", selection: reminderTimeBinding, displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                }
+
+                if remaining == 0 {
+                    Label(L("Цель на сегодня закрыта — вечером тишина"), systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.success)
+                } else {
+                    Text(L("Сегодня в \(timeText): осталось \(StepsAnalytics.formatSteps(remaining)) \(RuPlural.word(remaining, "шаг", "шага", "шагов"))"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.ink.opacity(0.58))
+                        .monospacedDigit()
+                }
+            }
+        }
+        .padding(16)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     // MARK: Форматирование дат

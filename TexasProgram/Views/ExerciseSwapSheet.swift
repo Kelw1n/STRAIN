@@ -12,6 +12,8 @@ struct ExerciseSwapSheet: View {
     @State private var custom = ""
     @State private var done: [ExerciseSwap.Suggestion] = []
     @State private var similar: [ExerciseSwap.Suggestion] = []
+    @State private var freshItems: [ExerciseSwap.Suggestion] = []
+    @State private var recoverySnapshot: BodyRecoverySnapshot?
     @FocusState private var typing: Bool
 
     private var manager: WorkoutSessionManager { .shared }
@@ -34,6 +36,9 @@ struct ExerciseSwapSheet: View {
                         }
                         if !similar.isEmpty {
                             section(done.isEmpty ? "Похожие" : "Ещё похожие", similar)
+                        }
+                        if !freshItems.isEmpty {
+                            section("На свежие мышцы", freshItems)
                         }
                         customField
                         scopePicker(exercise)
@@ -74,6 +79,22 @@ struct ExerciseSwapSheet: View {
                 Text(L("\(RuPlural.sets(exercise.sets.count)) по \(exercise.prescription.reps) — схема остаётся"))
                     .font(.system(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.5))
+                if let snap = recoverySnapshot,
+                   let status = MuscleRecoveryEngine.exerciseReadiness(for: exercise.prescription.name, in: snap, custom: profile.customExercises),
+                   status.recoveryPercent < 70 {
+                    let color: Color = status.recoveryPercent < 55 ? Theme.accent : Theme.warning
+                    HStack(spacing: 5) {
+                        Circle().fill(color).frame(width: 6, height: 6)
+                        Text(L("\(status.region.title) · \(status.recoveryPercent)%"))
+                            .font(.system(size: 11, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(color)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(color.opacity(0.14), in: Capsule())
+                    .padding(.top, 2)
+                }
             }
         }
     }
@@ -100,6 +121,17 @@ struct ExerciseSwapSheet: View {
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 8)
+                            if let snap = recoverySnapshot,
+                               let status = MuscleRecoveryEngine.exerciseReadiness(for: item.name, in: snap, custom: profile.customExercises) {
+                                let color: Color = status.recoveryPercent >= 85 ? Theme.success : (status.recoveryPercent >= 55 ? Theme.warning : Theme.accent)
+                                HStack(spacing: 4) {
+                                    Circle().fill(color).frame(width: 6, height: 6)
+                                    Text("\(status.recoveryPercent)%")
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(color)
+                                }
+                            }
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(Color.ink.opacity(0.35))
@@ -180,6 +212,15 @@ struct ExerciseSwapSheet: View {
         )
         done = found.done
         similar = found.similar
+        let snapshot = MuscleRecoveryEngine.snapshot(for: profile)
+        recoverySnapshot = snapshot
+        freshItems = MuscleRecoveryEngine.freshSwapSuggestions(
+            excluding: exercise.prescription.name,
+            in: snapshot,
+            profile: profile,
+            week: workout.week,
+            day: workout.day.number
+        )
     }
 
     private func chooseCustom() {

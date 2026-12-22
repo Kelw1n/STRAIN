@@ -344,4 +344,154 @@ object MuscleRecoveryEngine {
         if (text.contains("легк") || text.contains("лёгк") || text.contains("разгруз")) return 0.78
         return 1.0
     }
+
+    // Связка с заменой упражнений и подбором тренировки на свежие мышцы
+
+    data class ExerciseReadiness(val region: BodyRegion, val recoveryPercent: Int)
+
+    private val freshCandidatesOrder = listOf(
+        BodyRegion.CHEST, BodyRegion.BACK, BodyRegion.QUADS, BodyRegion.SHOULDERS,
+        BodyRegion.HAMSTRINGS, BodyRegion.GLUTES, BodyRegion.BICEPS, BodyRegion.TRICEPS,
+        BodyRegion.ABS, BodyRegion.CALVES
+    )
+
+    fun exerciseReadiness(
+        name: String,
+        snapshot: BodyRecoverySnapshot,
+        custom: List<LibraryExercise> = emptyList()
+    ): ExerciseReadiness? {
+        val mapped = regions(name, custom)
+        val target = mapped.primary.ifEmpty { mapped.secondary }
+        if (target.isEmpty()) return null
+        return target
+            .map { ExerciseReadiness(it, snapshot.state(it).recoveryPercent) }
+            .minByOrNull { it.recoveryPercent }
+    }
+
+    fun freshRegions(
+        snapshot: BodyRecoverySnapshot,
+        limit: Int = 3
+    ): List<MuscleRecoveryState> {
+        if (limit <= 0) return emptyList()
+        return freshCandidatesOrder
+            .map { snapshot.state(it) }
+            .sortedWith(
+                compareByDescending<MuscleRecoveryState> { it.recoveryPercent }
+                    .thenBy { it.weeklySets }
+                    .thenByDescending { it.region.isLarge }
+                    .thenBy { it.region.title }
+            )
+            .take(limit)
+    }
+
+    fun freshSummary(snapshot: BodyRecoverySnapshot, limit: Int = 3): String =
+        freshRegions(snapshot, limit).joinToString(" · ") { "${it.region.title} ${it.recoveryPercent}%" }
+
+    fun freshSwapSuggestions(
+        excludingName: String,
+        snapshot: BodyRecoverySnapshot,
+        profile: ProgramProfile,
+        week: Int,
+        day: Int,
+        limit: Int = 3
+    ): List<ExerciseSwap.Suggestion> {
+        if (limit <= 0) return emptyList()
+        val custom = profile.customExercises
+        val currentKey = ExerciseLibrary.normalized(excludingName)
+        val excludedPrimary = regions(excludingName, custom).primary.toSet()
+        val fresh = freshRegions(snapshot, limit = 6)
+            .filter { it.recoveryPercent >= 80 && it.region !in excludedPrimary }
+        if (fresh.isEmpty()) return emptyList()
+
+        val all = ExerciseLibrary.all(custom)
+        val loggedSet = profile.loggedExerciseNames.map { ExerciseLibrary.normalized(it) }.toSet()
+        val picked = mutableListOf<ExerciseSwap.Suggestion>()
+        val seenKeys = mutableSetOf(currentKey)
+
+        for (state in fresh) {
+            if (picked.size >= limit) break
+            val chosen = all
+                .filter { it.group.lowercase() == state.region.id && ExerciseLibrary.normalized(it.name) !in seenKeys }
+                .sortedWith(
+                    compareByDescending<LibraryExercise> { ExerciseLibrary.normalized(it.name) in loggedSet }
+                        .thenBy { it.name }
+                )
+                .firstOrNull() ?: continue
+            seenKeys += ExerciseLibrary.normalized(chosen.name)
+            picked += ExerciseSwap.suggestion(chosen.name, excludingName, 0.0, profile, week, day)
+        }
+        return picked
+    }
+
+    fun freshWorkoutTemplate(
+        profile: ProgramProfile,
+        snapshot: BodyRecoverySnapshot
+    ): WorkoutTemplate {
+        val custom = profile.customExercises
+        val all = ExerciseLibrary.all(custom)
+        val loggedSet = profile.loggedExerciseNames.map { ExerciseLibrary.normalized(it) }.toSet()
+        val top = freshRegions(snapshot, limit = 3)
+        val usedKeys = mutableSetOf<String>()
+        val exercises = mutableListOf<TemplateExercise>()
+
+        top.forEachIndexed { idx, state ->
+            val quota = if (idx < 2) 2 else 1
+            val candidates = all
+                .filter { it.group.lowercase() == state.region.id }
+                .sortedWith(
+                    compareByDescending<LibraryExercise> { ExerciseLibrary.normalized(it.name) in loggedSet }
+                        .thenBy { it.name }
+                )
+            var added = 0
+            for (item in candidates) {
+                if (added >= quota) break
+                val key = ExerciseLibrary.normalized(item.name)
+                if (!usedKeys.add(key)) continue
+                val reps = if (state.region.isLarge) 10 else 12
+                val rest = if (state.region.isLarge) 120 else 90
+                exercises += TemplateExercise(
+                    name = item.name,
+                    restSeconds = rest,
+                    sets = List(3) { TemplateSet(0.0, reps) }
+                )
+                added++
+            }
+        }
+
+        if (exercises.isEmpty()) {
+            val fallbacks = listOf(
+                BodyRegion.BACK to "Тяга верхнего блока",
+                BodyRegion.BACK to "Тяга горизонтального блока",
+                BodyRegion.CHEST to "Жим гантелей лёжа",
+                BodyRegion.CHEST to "Жим в тренажёре от груди",
+                BodyRegion.SHOULDERS to "Махи в стороны",
+                BodyRegion.QUADS to "Жим ногами",
+                BodyRegion.HAMSTRINGS to "Румынская тяга",
+                BodyRegion.GLUTES to "Ягодичный мост со штангой",
+                BodyRegion.BICEPS to "Сгибание рук с гантелями",
+                BodyRegion.TRICEPS to "Разгибание рук на блоке",
+                BodyRegion.ABS to "Подъём ног в висе",
+                BodyRegion.CALVES to "Подъёмы на носки стоя"
+            )
+            for (state in top) {
+                val matches = fallbacks.filter { it.first == state.region }.take(2)
+                for ((_, name) in matches) {
+                    val reps = if (state.region.isLarge) 10 else 12
+                    val rest = if (state.region.isLarge) 120 else 90
+                    exercises += TemplateExercise(
+                        name = name,
+                        restSeconds = rest,
+                        sets = List(3) { TemplateSet(0.0, reps) }
+                    )
+                }
+            }
+        }
+
+        val title = when {
+            top.size >= 2 -> "Свежие: ${top[0].region.title} и ${top[1].region.title.lowercase()}"
+            top.isNotEmpty() -> "Свежие: ${top[0].region.title}"
+            else -> "Тренировка на свежие мышцы"
+        }
+        return WorkoutTemplate(name = title, exercises = exercises)
+    }
 }

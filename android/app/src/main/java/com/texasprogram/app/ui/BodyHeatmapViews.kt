@@ -4,7 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,14 +61,18 @@ import androidx.compose.ui.unit.sp
 import com.texasprogram.app.data.NutritionStore
 import com.texasprogram.app.model.BodyRecoverySnapshot
 import com.texasprogram.app.model.BodyRegion
+import com.texasprogram.app.model.HomeTelemetrySlot
 import com.texasprogram.app.model.LimarMethod
 import com.texasprogram.app.model.MuscleRecoveryEngine
 import com.texasprogram.app.model.MuscleRecoveryState
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ReadinessMood
 import com.texasprogram.app.model.WeeklyStatsBuilder
+import com.texasprogram.app.model.WorkoutTemplate
 import com.texasprogram.app.service.L
+import com.texasprogram.app.service.L10n
 import com.texasprogram.app.service.RuPlural
+import com.texasprogram.app.service.StepsTracker
 import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.min
@@ -380,99 +392,173 @@ fun AnatomicalBodyCanvas(
     }
 }
 
+private data class TelemetryMetricData(
+    val value: String,
+    val label: String,
+    val progress: Float,
+    val color: Color
+)
+
+private fun telemetrySlotIcon(slot: HomeTelemetrySlot) = when (slot) {
+    HomeTelemetrySlot.STEPS -> Icons.AutoMirrored.Filled.DirectionsWalk
+    HomeTelemetrySlot.PLAN -> Icons.Filled.TrackChanges
+    HomeTelemetrySlot.VOLUME -> Icons.Filled.FitnessCenter
+    HomeTelemetrySlot.PROTEIN -> Icons.Filled.Restaurant
+    HomeTelemetrySlot.READINESS -> Icons.Filled.AccessibilityNew
+    HomeTelemetrySlot.STREAK -> Icons.Filled.LocalFireDepartment
+}
+
+@Composable
+private fun rememberTelemetryMetric(
+    slot: HomeTelemetrySlot,
+    profile: ProgramProfile,
+    snapshot: BodyRecoverySnapshot,
+    today: LocalDate
+): TelemetryMetricData {
+    val context = LocalContext.current
+    val nutrition = NutritionStore.get(context)
+    return when (slot) {
+        HomeTelemetrySlot.PLAN -> {
+            val goal = remember(profile, today) { profile.weekGoal(today) }
+            TelemetryMetricData(
+                value = "${goal.first}/${goal.second}",
+                label = L(slot.shortLabel),
+                progress = (goal.first.toFloat() / max(goal.second, 1).toFloat()).coerceIn(0f, 1f),
+                color = Theme.accent
+            )
+        }
+        HomeTelemetrySlot.VOLUME -> {
+            val weekVol = remember(profile, today) { WeeklyStatsBuilder.stats(profile, today).volumeKg }
+            val prevVolTarget = remember(profile, today) {
+                max(8_000.0, WeeklyStatsBuilder.stats(profile, today.minusDays(7)).volumeKg)
+            }
+            val text = if (weekVol >= 1000.0) {
+                String.format(java.util.Locale.ROOT, "%.1fт", weekVol / 1000.0).replace('.', ',')
+            } else {
+                weekVol.roundToInt().toString()
+            }
+            TelemetryMetricData(
+                value = text,
+                label = L(slot.shortLabel),
+                progress = (weekVol / max(prevVolTarget, 1.0)).toFloat().coerceIn(0f, 1f),
+                color = Theme.accentDeep
+            )
+        }
+        HomeTelemetrySlot.PROTEIN -> {
+            val eaten = remember(nutrition.data, today) {
+                LimarMethod.entries(nutrition.data.entries, today).sumOf { it.nutrients.protein }
+            }
+            val target = nutrition.data.plan?.target?.protein?.takeIf { it > 10.0 } ?: 120.0
+            TelemetryMetricData(
+                value = "${eaten.roundToInt()}г",
+                label = L(slot.shortLabel),
+                progress = (eaten / max(target, 1.0)).toFloat().coerceIn(0f, 1f),
+                color = Theme.success
+            )
+        }
+        HomeTelemetrySlot.READINESS -> {
+            val readyColor = when {
+                snapshot.readinessScore >= 82 -> Theme.success
+                snapshot.readinessScore >= 60 -> Theme.warning
+                else -> Theme.accent
+            }
+            TelemetryMetricData(
+                value = "${snapshot.readinessScore}%",
+                label = L(slot.shortLabel),
+                progress = (snapshot.readinessScore / 100f).coerceIn(0f, 1f),
+                color = readyColor
+            )
+        }
+        HomeTelemetrySlot.STEPS -> {
+            val steps = StepsTracker.todaySteps
+            val goal = StepsTracker.dailyGoal.coerceAtLeast(1)
+            val text = if (steps >= 1000) {
+                val formatted = String.format(java.util.Locale.US, "%.1f", steps / 1000.0)
+                (if (L10n.isEnglish) formatted else formatted.replace('.', ',')) + (if (L10n.isEnglish) "k" else "к")
+            } else {
+                steps.toString()
+            }
+            TelemetryMetricData(
+                value = text,
+                label = L(slot.shortLabel),
+                progress = (steps.toFloat() / goal.toFloat()).coerceIn(0f, 1f),
+                color = if (steps >= goal) Theme.success else Theme.accent
+            )
+        }
+        HomeTelemetrySlot.STREAK -> {
+            val weeks = remember(profile.completionLog, profile.frozenWeeks, profile.pauseStartEpochDay, today) {
+                profile.calendarStreak(today).weeks
+            }
+            TelemetryMetricData(
+                value = "$weeks ${L("нед")}",
+                label = L(slot.shortLabel),
+                progress = if (weeks > 0) (weeks / 4f).coerceIn(0f, 1f) else 0.05f,
+                color = Theme.accent
+            )
+        }
+    }
+}
+
 @Composable
 fun HomeTelemetryStrip(
     profile: ProgramProfile,
     snapshot: BodyRecoverySnapshot,
+    rawSlots: String = "",
     today: LocalDate = LocalDate.now(),
     onTapPlan: () -> Unit = {},
     onTapVolume: () -> Unit = {},
     onTapProtein: (() -> Unit)? = null,
-    onTapBody: () -> Unit = {}
+    onTapBody: () -> Unit = {},
+    onTapSteps: () -> Unit = {},
+    onTapStreak: () -> Unit = {},
+    onCustomize: ((Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptics = rememberHapticEngine()
-    val goal = remember(profile, today) { profile.weekGoal(today) }
-    val planRatio = (goal.first.toFloat() / max(goal.second, 1).toFloat()).coerceIn(0f, 1f)
-
-    val weekVol = remember(profile, today) { WeeklyStatsBuilder.stats(profile, today).volumeKg }
-    val prevVolTarget = remember(profile, today) {
-        max(8_000.0, WeeklyStatsBuilder.stats(profile, today.minusDays(7)).volumeKg)
-    }
-    val volRatio = (weekVol / max(prevVolTarget, 1.0)).toFloat().coerceIn(0f, 1f)
-    val volText = if (weekVol >= 1000.0) {
-        String.format(java.util.Locale.ROOT, "%.1fт", weekVol / 1000.0).replace('.', ',')
-    } else {
-        weekVol.roundToInt().toString()
-    }
-
     val nutrition = NutritionStore.get(context)
-    val proteinStats = remember(nutrition.data, today) {
+    val hasProteinToday = remember(nutrition.data, today) {
         val eaten = LimarMethod.entries(nutrition.data.entries, today).sumOf { it.nutrients.protein }
         val target = nutrition.data.plan?.target?.protein
-        when {
-            target != null && target > 10.0 -> eaten to target
-            eaten > 0.0 -> eaten to 120.0
-            else -> null
-        }
+        (target != null && target > 10.0) || eaten > 0.0
+    }
+    val slots = remember(rawSlots, hasProteinToday) {
+        HomeTelemetrySlot.resolve(rawSlots, hasProteinToday)
     }
 
-    val readyColor = when {
-        snapshot.readinessScore >= 82 -> Theme.success
-        snapshot.readinessScore >= 60 -> Theme.warning
-        else -> Theme.accent
+    androidx.compose.runtime.LaunchedEffect(slots) {
+        if (HomeTelemetrySlot.STEPS in slots) {
+            StepsTracker.startIfAuthorized(context)
+        }
     }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        TelemetryPill(
-            value = "${goal.first}/${goal.second}",
-            label = "ПЛАН",
-            progress = planRatio,
-            color = Theme.accent,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                haptics.light()
-                onTapPlan()
-            }
-        )
-        TelemetryPill(
-            value = volText,
-            label = "ТОННАЖ",
-            progress = volRatio,
-            color = Theme.accentDeep,
-            modifier = Modifier.weight(1f),
-            onClick = {
-                haptics.light()
-                onTapVolume()
-            }
-        )
-        if (proteinStats != null) {
+        slots.forEachIndexed { idx, slot ->
+            val data = rememberTelemetryMetric(slot, profile, snapshot, today)
             TelemetryPill(
-                value = "${proteinStats.first.roundToInt()}г",
-                label = "БЕЛОК",
-                progress = (proteinStats.first / max(proteinStats.second, 1.0)).toFloat().coerceIn(0f, 1f),
-                color = Theme.success,
-                modifier = Modifier.weight(1f),
-                onClick = onTapProtein?.let { action ->
-                    {
-                        haptics.light()
-                        action()
-                    }
-                }
-            )
-        } else {
-            TelemetryPill(
-                value = "${snapshot.readinessScore}%",
-                label = "ГОТОВ",
-                progress = (snapshot.readinessScore / 100f).coerceIn(0f, 1f),
-                color = readyColor,
+                value = data.value,
+                label = data.label,
+                progress = data.progress,
+                color = data.color,
                 modifier = Modifier.weight(1f),
                 onClick = {
                     haptics.light()
-                    onTapBody()
+                    when (slot) {
+                        HomeTelemetrySlot.PLAN -> onTapPlan()
+                        HomeTelemetrySlot.VOLUME -> onTapVolume()
+                        HomeTelemetrySlot.PROTEIN -> onTapProtein?.invoke()
+                        HomeTelemetrySlot.READINESS -> onTapBody()
+                        HomeTelemetrySlot.STEPS -> onTapSteps()
+                        HomeTelemetrySlot.STREAK -> onTapStreak()
+                    }
+                },
+                onLongClick = onCustomize?.let { open ->
+                    {
+                        haptics.medium()
+                        open(idx)
+                    }
                 }
             )
         }
@@ -486,7 +572,9 @@ private fun TelemetryPill(
     progress: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
+    isSelected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = max(0.05f, progress),
@@ -494,12 +582,18 @@ private fun TelemetryPill(
         label = "telemetry"
     )
     val track = Theme.ink.copy(alpha = 0.10f)
-    val clickableMod = if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier
+    val clickableMod = when {
+        onClick != null && onLongClick != null -> Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        onClick != null -> Modifier.pressable(onClick = onClick)
+        else -> Modifier
+    }
+    val borderMod = if (isSelected) Modifier.border(1.8.dp, Theme.accent, RoundedCornerShape(16.dp)) else Modifier
 
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(Theme.surface)
+            .then(borderMod)
             .then(clickableMod)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -539,6 +633,174 @@ private fun TelemetryPill(
                 letterSpacing = 0.6.sp,
                 maxLines = 1
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeTelemetryPickerSheet(
+    profile: ProgramProfile,
+    snapshot: BodyRecoverySnapshot,
+    rawSlots: String,
+    initialPosition: Int = 0,
+    today: LocalDate = LocalDate.now(),
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptics = rememberHapticEngine()
+    val nutrition = NutritionStore.get(context)
+    val hasProteinToday = remember(nutrition.data, today) {
+        val eaten = LimarMethod.entries(nutrition.data.entries, today).sumOf { it.nutrients.protein }
+        val target = nutrition.data.plan?.target?.protein
+        (target != null && target > 10.0) || eaten > 0.0
+    }
+    var selectedPosition by remember(initialPosition) { mutableStateOf(initialPosition.coerceIn(0, 2)) }
+    val slots = remember(rawSlots, hasProteinToday) {
+        HomeTelemetrySlot.resolve(rawSlots, hasProteinToday)
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        StepsTracker.startIfAuthorized(context)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Theme.canvas
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(L("Верхние виджеты"), color = Theme.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(
+                    L("Готово"),
+                    color = Theme.accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.pressable(onClick = onDismiss).padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(L("ПРЕДПРОСМОТР"), color = Theme.ink.copy(alpha = 0.45f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.0.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    slots.forEachIndexed { idx, slot ->
+                        val data = rememberTelemetryMetric(slot, profile, snapshot, today)
+                        TelemetryPill(
+                            value = data.value,
+                            label = data.label,
+                            progress = data.progress,
+                            color = data.color,
+                            isSelected = selectedPosition == idx,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                haptics.selection()
+                                selectedPosition = idx
+                            }
+                        )
+                    }
+                }
+                Text(
+                    L("Выбрано место №${selectedPosition + 1} — нажми на показатель ниже, чтобы поставить его сюда."),
+                    color = Theme.ink.copy(alpha = 0.5f),
+                    fontSize = 12.sp
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(L("ПОКАЗАТЕЛИ"), color = Theme.ink.copy(alpha = 0.45f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.0.sp)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Theme.surface)
+                ) {
+                    HomeTelemetrySlot.entries.forEachIndexed { idx, option ->
+                        val assignedPos = slots.indexOf(option).takeIf { it >= 0 }
+                        val data = rememberTelemetryMetric(option, profile, snapshot, today)
+                        val isActivePos = assignedPos == selectedPosition
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    haptics.selection()
+                                    val updated = HomeTelemetrySlot.assign(slots, selectedPosition, option)
+                                    onSave(HomeTelemetrySlot.encode(updated))
+                                    if (option == HomeTelemetrySlot.STEPS) {
+                                        StepsTracker.startIfAuthorized(context)
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isActivePos) Theme.accent else data.color.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = telemetrySlotIcon(option),
+                                    contentDescription = null,
+                                    tint = if (isActivePos) Color.White else data.color,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(L(option.fullTitle), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(data.value, color = Theme.ink.copy(alpha = 0.52f), fontSize = 12.sp)
+                            }
+                            if (assignedPos != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isActivePos) Theme.accent else Theme.accent.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${assignedPos + 1}",
+                                        color = if (isActivePos) Color.White else Theme.accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < HomeTelemetrySlot.entries.lastIndex) {
+                            HorizontalDivider(Modifier.padding(start = 60.dp), color = Theme.ink.copy(alpha = 0.07f))
+                        }
+                    }
+                }
+            }
+
+            if (rawSlots.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Theme.ink.copy(alpha = 0.06f))
+                        .pressable {
+                            haptics.selection()
+                            onSave("")
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(L("Сбросить по умолчанию"), color = Theme.ink.copy(alpha = 0.65f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
@@ -706,6 +968,7 @@ fun BodyRecoverySheet(
     profile: ProgramProfile,
     today: LocalDate = LocalDate.now(),
     onChanged: () -> Unit = {},
+    onStartFreshWorkout: ((WorkoutTemplate) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -868,6 +1131,40 @@ fun BodyRecoverySheet(
                     LegendDot(Theme.accent, "Нагрузка")
                     LegendDot(Theme.warning, "Восстановление")
                     LegendDot(Theme.success.copy(alpha = 0.65f), "Готова")
+                }
+            }
+
+            if (onStartFreshWorkout != null) {
+                val freshSummary = remember(snapshot) { MuscleRecoveryEngine.freshSummary(snapshot, limit = 3) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Theme.surface)
+                        .pressable {
+                            haptics.medium()
+                            val template = MuscleRecoveryEngine.freshWorkoutTemplate(profile, snapshot)
+                            onDismiss()
+                            onStartFreshWorkout(template)
+                        }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Theme.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Собрать тренировку на свежие", color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(freshSummary, color = Theme.success, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.38f), modifier = Modifier.size(16.dp))
                 }
             }
 

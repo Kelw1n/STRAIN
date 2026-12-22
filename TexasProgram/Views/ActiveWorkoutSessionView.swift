@@ -47,6 +47,7 @@ struct ActiveWorkoutSessionView: View {
     @State private var editingNumbers = false
     @State private var numberNavigation = WorkoutNumberNavigation()
     @State private var plateTarget: FocusedPlateTarget?
+    @State private var plateConfigVersion = 0
     @State private var collapsedExerciseIDs: Set<String> = []
     @State private var cheerQueue: [SocialLiveCheer] = []
     @State private var currentCheer: SocialLiveCheer?
@@ -178,7 +179,7 @@ struct ActiveWorkoutSessionView: View {
                     sessionManager.addExercises(items, profile: profile)
                 }, pickTitle: "Добавить")
             }
-            .sheet(item: $plateTarget) { target in
+            .sheet(item: $plateTarget, onDismiss: { plateConfigVersion += 1 }) { target in
                 PlateCalculatorSheet(
                     initialWeight: target.initialWeight,
                     exerciseName: target.exerciseName
@@ -390,6 +391,14 @@ struct ActiveWorkoutSessionView: View {
                 let set = exercise.sets[target.setIndex]
                 if target.isWeight {
                     let step = profile.weightStep(for: exercise.prescription.name)
+                    let _ = plateConfigVersion
+                    let plateHint = PlateCalculator.compactPerSideHint(
+                        weight: set.weight,
+                        exerciseName: exercise.prescription.name,
+                        bar: PlateCalculator.savedBarWeight,
+                        available: Array(PlateCalculator.savedEnabledPlates),
+                        custom: profile.customExercises
+                    )
                     Button("−\(WeightFormat.plain(step))") {
                         adjustFocusedWeight(target, delta: -step)
                     }
@@ -411,8 +420,21 @@ struct ActiveWorkoutSessionView: View {
                             initialWeight: max(0, set.weight)
                         )
                     } label: {
-                        Label(L("Блины"), systemImage: "circle.grid.cross")
-                            .font(.system(size: 14, weight: .semibold))
+                        if let plateHint {
+                            HStack(spacing: 4) {
+                                Image(systemName: "circle.grid.cross")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                Text(plateHint)
+                                    .font(.system(size: 12.5, weight: .semibold, design: Theme.fontDesign))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.72)
+                            }
+                            .foregroundStyle(.ink)
+                        } else {
+                            Label(L("Блины"), systemImage: "circle.grid.cross")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
                     }
                 } else {
                     Button("−1") {

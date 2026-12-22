@@ -13,9 +13,12 @@ struct WorkoutHubView: View {
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
     @AppStorage("workout_hub_bodymap_seeded") private var bodyMapSeeded = false
     @AppStorage("workout_hub_steps_seeded") private var stepsSeeded = false
+    @AppStorage(HomeTelemetrySlot.storageKey) private var rawTelemetrySlots = ""
     @Namespace private var hubZoom
     @State private var path = NavigationPath()
     @State private var editing = false
+    @State private var showingTelemetryPicker = false
+    @State private var telemetryPickerPosition = 0
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
     @State private var showingBodyRecovery = false
@@ -228,9 +231,20 @@ struct WorkoutHubView: View {
                 WorkoutRecoverySheet(profile: profile, workout: target)
             }
             .zoomScreen(isPresented: $showingBodyRecovery, sourceID: WorkoutHubCard.bodyMap, in: hubZoom) {
-                BodyRecoverySheet(profile: profile) {
-                    recoveryRefreshTick += 1
-                }
+                BodyRecoverySheet(
+                    profile: profile,
+                    onChanged: { recoveryRefreshTick += 1 },
+                    onStartFreshWorkout: { template in
+                        WorkoutSessionManager.shared.startTemplate(template, profile: profile)
+                    }
+                )
+            }
+            .sheet(isPresented: $showingTelemetryPicker) {
+                HomeTelemetryPickerSheet(
+                    profile: profile,
+                    snapshot: MuscleRecoveryEngine.snapshot(for: profile),
+                    initialPosition: telemetryPickerPosition
+                )
             }
             .zoomScreen(isPresented: $showingSteps, sourceID: WorkoutHubCard.steps, in: hubZoom) {
                 StepsScreen()
@@ -296,6 +310,42 @@ struct WorkoutHubView: View {
 
     @ViewBuilder
     private func editorList(cards: [WorkoutHubCard], schedule: WorkoutSchedule, compact: Set<String>) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            telemetryPickerPosition = 0
+            showingTelemetryPicker = true
+        } label: {
+            let hasProtein = (NutritionStore.shared.data.plan?.target?.protein ?? 0) > 10
+                || NutritionStore.shared.entries(on: Date()).contains { $0.nutrients.protein > 0 }
+            HStack(spacing: 12) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Верхние показатели"))
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.ink)
+                    Text(HomeTelemetrySlot.summary(raw: rawTelemetrySlots, hasProteinToday: hasProtein))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.ink.opacity(0.55))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Text(L("Изменить"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.ink.opacity(0.35))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.pressable)
+
         ForEach(cards) { card in
             VStack(spacing: 0) {
                 editorControls(card, cards: cards, compact: compact)
@@ -341,7 +391,13 @@ struct WorkoutHubView: View {
             onTapPlan: { showingGoalSheet = true },
             onTapVolume: { showingStreak = true },
             onTapProtein: onOpenNutrition,
-            onTapBody: { showingBodyRecovery = true }
+            onTapBody: { showingBodyRecovery = true },
+            onTapSteps: { showingSteps = true },
+            onTapStreak: { showingStreak = true },
+            onCustomize: { pos in
+                telemetryPickerPosition = pos
+                showingTelemetryPicker = true
+            }
         )
 
         ForEach(blocks) { block in

@@ -152,6 +152,11 @@ final class StepsService {
     private(set) var isLoading = false
     private(set) var activeDayKey: String
 
+    private(set) var reminderEnabled: Bool
+    private(set) var reminderHour: Int
+    private(set) var reminderMinute: Int
+    private(set) var reminderPermissionDenied = false
+
     var dailyGoal: Int {
         didSet {
             let clamped = min(StepsAnalytics.maxGoal, max(StepsAnalytics.minGoal, dailyGoal))
@@ -160,12 +165,15 @@ final class StepsService {
                 return
             }
             UserDefaults.standard.set(clamped, forKey: Self.goalKey)
+            syncReminderIfNeeded(force: true)
         }
     }
 
     @ObservationIgnored private let pedometer = CMPedometer()
     @ObservationIgnored private var liveActive = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var lastSyncedReminderSteps: Int = -1
+    @ObservationIgnored private var lastSyncedReminderGoalMet: Bool? = nil
 
     var todayRecord: StepsDayRecord? {
         history[activeDayKey]
@@ -203,6 +211,17 @@ final class StepsService {
             dailyGoal = savedGoal
         } else {
             dailyGoal = StepsAnalytics.defaultGoal
+        }
+        reminderEnabled = UserDefaults.standard.bool(forKey: StepsReminders.enabledKey)
+        if UserDefaults.standard.object(forKey: StepsReminders.hourKey) != nil {
+            reminderHour = min(23, max(0, UserDefaults.standard.integer(forKey: StepsReminders.hourKey)))
+        } else {
+            reminderHour = StepsReminders.defaultHour
+        }
+        if UserDefaults.standard.object(forKey: StepsReminders.minuteKey) != nil {
+            reminderMinute = min(59, max(0, UserDefaults.standard.integer(forKey: StepsReminders.minuteKey)))
+        } else {
+            reminderMinute = StepsReminders.defaultMinute
         }
         activeDayKey = StepsAnalytics.dayKey(for: Date())
         if let data = UserDefaults.standard.data(forKey: Self.historyKey),
@@ -297,6 +316,7 @@ final class StepsService {
 
             self.history = StepsAnalytics.pruned(self.history, today: now, calendar: cal)
             self.persistHistory()
+            self.syncReminderIfNeeded(force: true)
             self.isLoading = false
             self.startLiveUpdates()
         }
@@ -337,15 +357,88 @@ final class StepsService {
                     distanceMeters: max(0, meters ?? existingMeters)
                 )
                 self.persistHistory()
+                self.syncReminderIfNeeded(force: false)
             }
         }
     }
 
     func stopLiveUpdates() {
+        syncReminderIfNeeded(force: true)
         refreshTask?.cancel()
         refreshTask = nil
         pedometer.stopUpdates()
         liveActive = false
+    }
+
+    // MARK: - Вечернее напоминание
+
+    func setReminderEnabled(_ enabled: Bool) {
+        reminderEnabled = enabled
+        reminderPermissionDenied = false
+        UserDefaults.standard.set(enabled, forKey: StepsReminders.enabledKey)
+        if enabled {
+            StepsReminders.reschedule(
+                enabled: true,
+                hour: reminderHour,
+                minute: reminderMinute,
+                todaySteps: todaySteps,
+                goal: dailyGoal,
+                requestAuthIfNeeded: true
+            ) { [weak self] in
+                guard let self else { return }
+                self.reminderPermissionDenied = true
+                self.reminderEnabled = false
+                UserDefaults.standard.set(false, forKey: StepsReminders.enabledKey)
+            }
+            lastSyncedReminderSteps = todaySteps
+            lastSyncedReminderGoalMet = todaySteps >= dailyGoal
+        } else {
+            StepsReminders.cancel()
+            lastSyncedReminderSteps = -1
+            lastSyncedReminderGoalMet = nil
+        }
+    }
+
+    func setReminderTime(hour: Int, minute: Int) {
+        let h = min(23, max(0, hour))
+        let m = min(59, max(0, minute))
+        reminderHour = h
+        reminderMinute = m
+        UserDefaults.standard.set(h, forKey: StepsReminders.hourKey)
+        UserDefaults.standard.set(m, forKey: StepsReminders.minuteKey)
+        if reminderEnabled {
+            StepsReminders.reschedule(
+                enabled: true,
+                hour: h,
+                minute: m,
+                todaySteps: todaySteps,
+                goal: dailyGoal,
+                requestAuthIfNeeded: false
+            )
+            lastSyncedReminderSteps = todaySteps
+            lastSyncedReminderGoalMet = todaySteps >= dailyGoal
+        }
+    }
+
+    private func syncReminderIfNeeded(force: Bool) {
+        guard reminderEnabled else { return }
+        let steps = todaySteps
+        let goalMet = steps >= dailyGoal
+        let shouldUpdate = force
+            || lastSyncedReminderGoalMet != goalMet
+            || lastSyncedReminderSteps < 0
+            || abs(steps - lastSyncedReminderSteps) >= 150
+        guard shouldUpdate else { return }
+        lastSyncedReminderSteps = steps
+        lastSyncedReminderGoalMet = goalMet
+        StepsReminders.reschedule(
+            enabled: true,
+            hour: reminderHour,
+            minute: reminderMinute,
+            todaySteps: steps,
+            goal: dailyGoal,
+            requestAuthIfNeeded: false
+        )
     }
 
     private func queryRange(from start: Date, to end: Date) async -> (steps: Int, meters: Double, denied: Bool) {

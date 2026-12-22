@@ -164,4 +164,49 @@ object PlateCalculator {
         if (plates.isEmpty()) return L(if (bar > 0.0) "Только гриф" else "Без блинов")
         return plates.joinToString(" + ") { formatWeight(it) } + " " + L("кг")
     }
+
+    fun isBarbellExercise(name: String, custom: List<com.texasprogram.app.model.LibraryExercise> = emptyList()): Boolean {
+        com.texasprogram.app.model.ExerciseLibrary.find(name, custom)?.let { entry ->
+            when (entry.equipment.lowercase()) {
+                "barbell", "ez", "smith" -> return true
+                "dumbbell", "cable", "machine", "body", "kettlebell", "band" -> return false
+            }
+        }
+        val norm = com.texasprogram.app.model.ExerciseLibrary.normalized(name)
+        val excluded = listOf("гантел", "блок", "кроссовер", "тренажер", "гир", "отжимани", "подтягиван", "планк", "махи", "dumbbell", "cable", "machine")
+        if (excluded.any { norm.contains(it) }) return false
+        val included = listOf("штанг", "гриф", "жим лежа", "присед", "становая", "румынск", "армейск", "французск", "смит", "barbell", "squat", "deadlift", "bench press")
+        return included.any { norm.contains(it) }
+    }
+
+    fun compactPerSideHint(
+        weight: Double,
+        exerciseName: String,
+        bar: Double = 20.0,
+        available: List<Double> = standardPlates,
+        custom: List<com.texasprogram.app.model.LibraryExercise> = emptyList()
+    ): String? {
+        if (!isBarbellExercise(exerciseName, custom) || !weight.isFinite() || weight <= 0.0) return null
+        val b = calculate(target = weight, bar = bar, available = available)
+        if (weight + 0.001 < b.bar) return null
+        if (b.perSide.isEmpty()) return if (b.bar > 0.0) L("гриф") else null
+        val core = if (b.perSide.size <= 4) {
+            b.perSide.joinToString(" + ") { formatWeight(it) }
+        } else {
+            val groups = mutableListOf<Pair<Double, Int>>()
+            for (p in b.perSide) {
+                val last = groups.lastOrNull()
+                if (last != null && kotlin.math.abs(last.first - p) < 0.001) {
+                    groups[groups.lastIndex] = last.first to (last.second + 1)
+                } else {
+                    groups.add(p to 1)
+                }
+            }
+            groups.joinToString(" + ") { (plate, count) ->
+                val label = formatWeight(plate)
+                if (count > 1) "$label×$count" else label
+            }
+        }
+        return if (kotlin.math.abs(b.remainder) >= 0.05) "≈$core" else core
+    }
 }

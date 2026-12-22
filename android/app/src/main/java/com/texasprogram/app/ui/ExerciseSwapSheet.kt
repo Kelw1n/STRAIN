@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -35,10 +36,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.texasprogram.app.model.BodyRecoverySnapshot
 import com.texasprogram.app.model.ExerciseSwap
+import com.texasprogram.app.model.MuscleRecoveryEngine
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.ReadinessMood
 import com.texasprogram.app.model.SwapScope
 import com.texasprogram.app.model.isProgramLift
+import androidx.compose.ui.platform.LocalContext
+import java.time.LocalDate
 import com.texasprogram.app.service.RuPlural
 import com.texasprogram.app.service.ScheduledWorkout
 import com.texasprogram.app.service.WorkoutSessionManager
@@ -58,8 +64,18 @@ fun ExerciseSwapSheet(
         return
     }
     val currentWeight = exercise.sets.firstOrNull { !it.isDone }?.weight ?: exercise.sets.firstOrNull()?.weight ?: 0.0
+    val context = LocalContext.current
     val found = remember(exercise.key) {
         ExerciseSwap.suggestions(exercise.prescription.name, currentWeight, profile, workout.week, workout.day.number)
+    }
+    val snapshot = remember(profile) {
+        MuscleRecoveryEngine.snapshot(profile, LocalDate.now(), ReadinessMood.today(context))
+    }
+    val freshItems = remember(exercise.key, snapshot) {
+        MuscleRecoveryEngine.freshSwapSuggestions(exercise.prescription.name, snapshot, profile, workout.week, workout.day.number)
+    }
+    val currentStatus = remember(exercise.key, snapshot) {
+        MuscleRecoveryEngine.exerciseReadiness(exercise.prescription.name, snapshot, profile.customExercises)
     }
     val programLift = profile.isProgramLift(exercise.prescription)
     var scope by remember { mutableStateOf(SwapScope.TODAY) }
@@ -88,11 +104,26 @@ fun ExerciseSwapSheet(
                     color = Theme.ink.copy(alpha = 0.5f),
                     fontSize = 13.sp
                 )
+                if (currentStatus != null && currentStatus.recoveryPercent < 70) {
+                    val color = if (currentStatus.recoveryPercent < 55) Theme.accent else Theme.warning
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(color.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+                        Text("${currentStatus.region.title} · ${currentStatus.recoveryPercent}%", color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 
-        if (found.done.isNotEmpty()) SwapSection("Уже делал", found.done) { onSwap(it, scope); close() }
-        if (found.similar.isNotEmpty()) SwapSection(if (found.done.isEmpty()) "Похожие" else "Ещё похожие", found.similar) { onSwap(it, scope); close() }
+        if (found.done.isNotEmpty()) SwapSection("Уже делал", found.done, snapshot, profile.customExercises) { onSwap(it, scope); close() }
+        if (found.similar.isNotEmpty()) SwapSection(if (found.done.isEmpty()) "Похожие" else "Ещё похожие", found.similar, snapshot, profile.customExercises) { onSwap(it, scope); close() }
+        if (freshItems.isNotEmpty()) SwapSection("На свежие мышцы", freshItems, snapshot, profile.customExercises) { onSwap(it, scope); close() }
 
         NutritionCaption("Своё упражнение")
         Box(
@@ -147,11 +178,20 @@ fun ExerciseSwapSheet(
 }
 
 @Composable
-private fun SwapSection(title: String, items: List<ExerciseSwap.Suggestion>, onChoose: (ExerciseSwap.Suggestion) -> Unit) {
+private fun SwapSection(
+    title: String,
+    items: List<ExerciseSwap.Suggestion>,
+    snapshot: BodyRecoverySnapshot,
+    custom: List<com.texasprogram.app.model.LibraryExercise>,
+    onChoose: (ExerciseSwap.Suggestion) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         NutritionCaption(title)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Theme.surface)) {
             items.forEachIndexed { position, item ->
+                val readiness = remember(item.name, snapshot) {
+                    MuscleRecoveryEngine.exerciseReadiness(item.name, snapshot, custom)
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -169,6 +209,18 @@ private fun SwapSection(title: String, items: List<ExerciseSwap.Suggestion>, onC
                             fontSize = 12.sp,
                             maxLines = 2
                         )
+                    }
+                    if (readiness != null) {
+                        Spacer(Modifier.width(6.dp))
+                        val color = when {
+                            readiness.recoveryPercent >= 85 -> Theme.success
+                            readiness.recoveryPercent >= 55 -> Theme.warning
+                            else -> Theme.accent
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+                            Text("${readiness.recoveryPercent}%", color = color, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                     Spacer(Modifier.width(8.dp))
                     Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = Theme.ink.copy(alpha = 0.35f), modifier = Modifier.size(18.dp))
