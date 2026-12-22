@@ -121,7 +121,7 @@ final class SocialService {
 
     var isSignedIn: Bool { token != nil }
 
-    static let defaultServer = "https://strain-feed.onrender.com"
+    static let defaultServer = "https://kelw1n-strain.duckdns.org"
 
     var serverURL: String {
         // Свой ключ, а не «strain_backend_url» бро-трекера: там мог остаться старый адрес.
