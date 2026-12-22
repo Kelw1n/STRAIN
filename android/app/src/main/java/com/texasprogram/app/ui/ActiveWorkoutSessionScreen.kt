@@ -10,6 +10,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import com.texasprogram.app.service.L
+import com.texasprogram.app.service.PlateCalculator
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -803,7 +804,7 @@ fun ActiveWorkoutSessionScreen(
                     val customExercises = remember(currentProfile()?.customExercises) {
                         currentProfile()?.customExercises.orEmpty()
                     }
-                    val plateHint = remember(targetSet.weight, targetExercise.prescription.name, plateConfigTick, customExercises) {
+                    val plateHint: String? = remember(targetSet.weight, targetExercise.prescription.name, plateConfigTick, customExercises) {
                         PlateCalculator.compactPerSideHint(
                             weight = targetSet.weight,
                             exerciseName = targetExercise.prescription.name,
