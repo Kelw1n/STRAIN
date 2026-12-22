@@ -82,8 +82,12 @@ class StepsAndFeaturesTest {
         assertFalse(PlateCalculator.isBarbellExercise("Тяга верхнего блока"))
 
         assertEquals(
-            "20 + 15 + 5",
+            "20 + 20",
             PlateCalculator.compactPerSideHint(100.0, "Жим лёжа", bar = 20.0)
+        )
+        assertEquals(
+            "20 + 15",
+            PlateCalculator.compactPerSideHint(90.0, "Жим лёжа", bar = 20.0, available = listOf(20.0, 15.0, 5.0))
         )
         assertEquals(
             "гриф",
@@ -92,8 +96,8 @@ class StepsAndFeaturesTest {
         assertNull(PlateCalculator.compactPerSideHint(15.0, "Жим лёжа", bar = 20.0))
         assertNull(PlateCalculator.compactPerSideHint(30.0, "Жим гантелей лёжа", bar = 20.0))
 
-        // Grouping when >4 plates per side (e.g. 180 kg on 20 kg bar = 80 kg/side -> 25+25+25+5 is 4 plates; 192.5 -> 25+25+25+10+1.25 is 5 plates)
-        val grouped = PlateCalculator.compactPerSideHint(192.5, "Становая тяга", bar = 20.0)
+        // Grouping when >4 plates per side (192.5 kg on 20 kg bar = 86.25 kg/side -> 25+25+25+10+1.25)
+        val grouped = PlateCalculator.compactPerSideHint(192.5, "Становая тяга", bar = 20.0, available = listOf(25.0, 10.0, 1.25))
         assertEquals("25×3 + 10 + 1.25", grouped)
 
         // Approximate marker when exact weight cannot be loaded with available plates
