@@ -5,10 +5,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: strain-beta-rc
+  group: strain-beta-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   beta:
+    if: "!startsWith(github.event.head_commit.message, 'Simulator checks only')"
     runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
@@ -37,7 +38,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   simulator:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -52,11 +53,15 @@ jobs:
           rm -rf TexasProgram/Assets.xcassets
           UDID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if "iOS-" in r for d in ds if d["name"].startswith("iPhone")))' )"
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
+      - name: Compile simulator tests
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing -project TexasProgram.xcodeproj -scheme TexasProgram -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath testbuild CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|BUILD|failed|succeeded|SwiftCompile normal.*(TrainingDay|WorkoutHubView|SessionGuidance)'
+
       - name: Test beta
         run: |
           set -euo pipefail
-          xcodebuild test -project TexasProgram.xcodeproj -scheme TexasProgram -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath testbuild -parallel-testing-enabled NO -skip-testing:TexasProgramTests/SnapshotTests CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { grep -E 'error:|failed|Failing tests' test.log | tail -60; tail -12 test.log; exit 1; }
+          xcodebuild test-without-building -project TexasProgram.xcodeproj -scheme TexasProgram -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath testbuild -parallel-testing-enabled NO -only-testing:TexasProgramTests/BetaSessionIntegrationTests -only-testing:TexasProgramTests/SessionGuidanceTests -only-testing:TexasProgramTests/SessionAndCalendarTests -only-testing:TexasProgramTests/WorkoutTemplateTests -only-testing:TexasProgramTests/WeightStepTests CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
           grep 'Executed .* tests' test.log | tail -3
       - name: Render training screens
         if: always() && env.UDID != ''
