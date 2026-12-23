@@ -218,9 +218,34 @@ object SocialService {
     private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     val serverUrl: String
-        get() = if (::appContext.isInitialized) prefs().getString("server", null) ?: DEFAULT_SERVER else DEFAULT_SERVER
+        get() {
+            val saved = if (::appContext.isInitialized) prefs().getString("server", null) else null
+            if (saved != null && (saved.startsWith("https://") || saved.startsWith("http://127.0.0.1") || saved.startsWith("http://localhost"))) {
+                return saved.trimEnd('/')
+            }
+            return DEFAULT_SERVER
+        }
 
-    fun imageUrl(id: String?): String? = id?.takeIf { it.isNotBlank() }?.let { "$serverUrl/v2/images/$it" }
+    fun imageUrl(id: String?): String? = id?.takeIf { it.isNotBlank() }?.let { "$serverUrl/v2/images/${q(it)}" }
+
+    private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+    private fun readBoundedText(stream: java.io.InputStream?): String {
+        if (stream == null) return ""
+        return stream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > MAX_RESPONSE_BYTES) throw IOException("Ответ сервера слишком большой")
+                out.write(buf, 0, read)
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+    }
 
     // MARK: Запросы
 
@@ -267,7 +292,7 @@ object SocialService {
                     }
                     val status = connection.responseCode
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                    val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    val text = readBoundedText(stream)
                     if (status in setOf(502, 503, 504) && attempt < attempts) continue
                     if (status !in 200..299) {
                         val message = runCatching {
@@ -362,6 +387,19 @@ object SocialService {
             syncJob?.cancel()
             liveJob?.cancel()
             autoBackupJob?.cancel()
+            badgePositionSave?.cancel()
+            badgePositionSave = null
+            VoicePlayer.stop()
+            CirclePlayer.stop()
+            if (initialized) {
+                val app = appContext
+                runCatching { coil.Coil.imageLoader(app).memoryCache?.clear() }
+                scope.launch(Dispatchers.IO) {
+                    VoicePlayer.clearCache(app)
+                    CirclePlayer.clearCache(app)
+                    clearDiskImageCache(app)
+                }
+            }
             me = null
             unreadMessages = 0
             unseenActivity = 0
@@ -535,10 +573,10 @@ object SocialService {
         return decode(call("GET", "/users/${q(username)}/posts$tail"))
     }
 
-    suspend fun post(id: String): SocialPost = decode(call("GET", "/posts/$id"))
+    suspend fun post(id: String): SocialPost = decode(call("GET", "/posts/${q(id)}"))
 
     suspend fun setLiked(postId: String, liked: Boolean): SocialPost =
-        decode<SocialPost>(call(if (liked) "POST" else "DELETE", "/posts/$postId/like", requiresAuth = true))
+        decode<SocialPost>(call(if (liked) "POST" else "DELETE", "/posts/${q(postId)}/like", requiresAuth = true))
             .also { updateCachedPost(postId, it) }
 
     fun updateCachedPost(id: String, value: SocialPost?) {
@@ -556,13 +594,13 @@ object SocialService {
     }
 
     suspend fun deletePost(postId: String) {
-        call("DELETE", "/posts/$postId", requiresAuth = true)
+        call("DELETE", "/posts/${q(postId)}", requiresAuth = true)
         updateCachedPost(postId, null)
         feedVersion++
         refreshMe()
     }
 
-    suspend fun comments(postId: String): List<SocialComment> = decode(call("GET", "/posts/$postId/comments"))
+    suspend fun comments(postId: String): List<SocialComment> = decode(call("GET", "/posts/${q(postId)}/comments"))
 
     /// `replyTo` — комментарий, на который отвечаем: ответ встанет в его ветку.
     suspend fun addComment(postId: String, text: String, replyTo: String? = null): SocialComment {
@@ -570,7 +608,7 @@ object SocialService {
             put("text", text)
             if (replyTo != null) put("replyTo", replyTo)
         }.toString()
-        return decode(call("POST", "/posts/$postId/comments", body = body, requiresAuth = true))
+        return decode(call("POST", "/posts/${q(postId)}/comments", body = body, requiresAuth = true))
     }
 
     // MARK: Личные сообщения
@@ -752,13 +790,13 @@ object SocialService {
     }
 
     suspend fun acceptTogether(id: String) {
-        call("POST", "/together/$id/accept", requiresAuth = true)
+        call("POST", "/together/${q(id)}/accept", requiresAuth = true)
         refreshTogether()
     }
 
     /// `decline`, `cancel`, `leave` или `done`.
     suspend fun respondTogether(id: String, action: String) {
-        call("POST", "/together/$id/$action", requiresAuth = true)
+        call("POST", "/together/${q(id)}/${q(action)}", requiresAuth = true)
         refreshTogether()
     }
 
@@ -797,13 +835,13 @@ object SocialService {
     /// Новый текст своего сообщения или подписи к фото.
     suspend fun editMessage(id: String, text: String): SocialMessage {
         val body = buildJsonObject { put("text", text) }.toString()
-        return decode(call("PATCH", "/messages/$id", body = body, requiresAuth = true))
+        return decode(call("PATCH", "/messages/${q(id)}", body = body, requiresAuth = true))
     }
 
     /// Голосовое прослушано — точка гаснет и у отправителя.
     fun markHeard(id: String) {
         if (token == null) return
-        scope.launch { runCatching { call("POST", "/messages/$id/heard", requiresAuth = true) } }
+        scope.launch { runCatching { call("POST", "/messages/${q(id)}/heard", requiresAuth = true) } }
     }
 
     // MARK: Очередь сообщений
@@ -937,7 +975,7 @@ object SocialService {
                         chatOffline = false
                         // Пока сообщение летело, его отменили — убираем и с сервера.
                         if (discardedWhileSending.remove(item.clientId)) {
-                            runCatching { deleteMessage(sent.id) }
+                            runCatching { call("DELETE", "/messages/${q(sent.id)}", requiresAuth = true, useToken = accountToken) }
                             continue
                         }
                         pendingMessages = pendingMessages.filter { it.clientId != item.clientId }
@@ -969,7 +1007,7 @@ object SocialService {
                 }
             } finally {
                 flushingMessages = false
-                val again = flushRequested && !stalled
+                val again = flushRequested && (!stalled || token != accountToken)
                 flushRequested = false
                 if (again) flushMessages()
             }
@@ -1059,7 +1097,7 @@ object SocialService {
     /// Реакция на сообщение; та же ещё раз — снимает её.
     suspend fun react(messageId: String, emoji: String): SocialMessage {
         val body = buildJsonObject { put("emoji", emoji) }.toString()
-        return decode(call("POST", "/messages/$messageId/react", body = body, requiresAuth = true))
+        return decode(call("POST", "/messages/${q(messageId)}/react", body = body, requiresAuth = true))
     }
 
     private val typingSentAt = mutableMapOf<String, Long>()
@@ -1178,7 +1216,7 @@ object SocialService {
     }
 
     suspend fun challenge(id: String, action: String): SocialChallenge =
-        decode(call("POST", "/challenges/${q(id)}/$action", requiresAuth = true))
+        decode(call("POST", "/challenges/${q(id)}/${q(action)}", requiresAuth = true))
 
     suspend fun postChallengeScores(scores: List<ChallengeScoreUpdate>) {
         val body = buildJsonObject { put("scores", json.encodeToJsonElement(scores)) }
@@ -1186,11 +1224,11 @@ object SocialService {
     }
 
     suspend fun deleteMessage(id: String) {
-        call("DELETE", "/messages/$id", requiresAuth = true)
+        call("DELETE", "/messages/${q(id)}", requiresAuth = true)
     }
 
     suspend fun deleteComment(id: String) {
-        call("DELETE", "/comments/$id", requiresAuth = true)
+        call("DELETE", "/comments/${q(id)}", requiresAuth = true)
     }
 
     // MARK: Фото
@@ -1201,10 +1239,10 @@ object SocialService {
     /// Звук голосового (AAC в m4a); длительность и волна — в адресе.
     suspend fun uploadVoice(m4a: ByteArray, durationMs: Int, waveform: String, useToken: String? = token): SocialVoice =
         decode<SocialVoice>(
-            call("POST", "/voices?durationMs=$durationMs&waveform=$waveform", bytes = m4a, contentType = "audio/mp4", requiresAuth = true, useToken = useToken)
+            call("POST", "/voices?durationMs=$durationMs&waveform=${q(waveform)}", bytes = m4a, contentType = "audio/mp4", requiresAuth = true, useToken = useToken)
         )
 
-    fun voiceUrl(id: String): String = "$serverUrl/v2/voices/$id"
+    fun voiceUrl(id: String): String = "$serverUrl/v2/voices/${q(id)}"
 
     private val streamClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -1243,7 +1281,7 @@ object SocialService {
             }
         }
 
-    fun circleUrl(id: String): String = "$serverUrl/v2/circles/$id"
+    fun circleUrl(id: String): String = "$serverUrl/v2/circles/${q(id)}"
 
     suspend fun uploadImage(jpeg: ByteArray, useToken: String? = token): String =
         decode<ImageResponse>(call("POST", "/images", bytes = jpeg, contentType = "image/jpeg", requiresAuth = true, useToken = useToken)).id
@@ -1262,7 +1300,12 @@ object SocialService {
         }
     }
 
-    fun profileMediaUrl(id: String): String = "$serverUrl/v2/profile-media/$id"
+    fun profileMediaUrl(id: String): String = "$serverUrl/v2/profile-media/${q(id)}"
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    private fun clearDiskImageCache(context: Context) {
+        runCatching { coil.Coil.imageLoader(context).diskCache?.clear() }
+    }
 
     suspend fun uploadProfileMotion(data: ByteArray, mime: String, durationMs: Long): String =
         decode<ImageResponse>(call("POST", "/profile-media?durationMs=$durationMs", bytes = data, contentType = mime, requiresAuth = true)).id

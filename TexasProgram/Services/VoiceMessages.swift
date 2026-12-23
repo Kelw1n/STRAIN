@@ -242,6 +242,10 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
         player?.rate = next
     }
 
+    func clearCache() {
+        cache.removeAllObjects()
+    }
+
     func stop() {
         let hadActiveSession = player != nil
         playbackGeneration += 1

@@ -168,16 +168,18 @@ test('лента, профили, подписки, фото и коммента
     });
 
     let photoId;
-    await t.test('фото загружается только с токеном и отдаётся с кэшем', async () => {
+    await t.test('фото загружается только с токеном, приватное до публикации и отдаётся с кэшем', async () => {
         const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
         assert.equal((await call('POST', '/images', { raw: jpeg })).status, 401);
         const uploaded = await call('POST', '/images', { token: me.token, raw: jpeg });
         assert.equal(uploaded.status, 201);
         photoId = uploaded.data.id;
-        const fetched = await call('GET', `/images/${photoId}`);
+        assert.equal((await call('GET', `/images/${photoId}`)).status, 404, 'непривязанное фото скрыто без токена');
+        const fetched = await call('GET', `/images/${photoId}`, { token: me.token });
         assert.equal(fetched.status, 200);
         assert.deepEqual(fetched.data, jpeg);
         assert.match(fetched.headers.get('cache-control'), /immutable/);
+        assert.equal(fetched.headers.get('vary'), 'Authorization');
     });
 
     let postId;
@@ -393,6 +395,9 @@ test('лента, профили, подписки, фото и коммента
         const third = (await call('POST', '/register', { body: { username: 'thirdguy' } })).data;
         const photo = (await call('POST', '/images', { token: me.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
         const original = (await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { text: 'Форма', image: photo } })).data;
+        assert.equal((await call('GET', `/images/${photo}`)).status, 404, 'приватное фото чата недоступно без токена');
+        assert.equal((await call('GET', `/images/${photo}`, { token: third.token })).status, 404, 'посторонний не видит чужое фото чата');
+        assert.equal((await call('GET', `/images/${photo}`, { token: friend.token })).status, 200, 'собеседник видит фото чата');
         assert.equal((await call('POST', '/chats/semobsessed/messages', { token: third.token, body: { forward: original.id } })).status, 404, 'чужую переписку не переслать');
         const forwarded = await call('POST', '/chats/thirdguy/messages', { token: friend.token, body: { forward: original.id, clientId: 'f1' } });
         assert.equal(forwarded.status, 201);
@@ -403,10 +408,10 @@ test('лента, профили, подписки, фото и коммента
         assert.deepEqual(again.data.forwarded, { username: 'tim' }, 'пересланное дальше — всё ещё от автора');
         assert.equal((await call('PATCH', `/messages/${forwarded.data.id}`, { token: friend.token, body: { text: 'y' } })).status, 400, 'пересланное не правится');
         await call('DELETE', `/messages/${original.id}`, { token: me.token });
-        assert.equal((await call('GET', `/images/${photo}`)).status, 200, 'фото живо, пока его пересланная копия на месте');
+        assert.equal((await call('GET', `/images/${photo}`, { token: third.token })).status, 200, 'фото живо, пока его пересланная копия на месте');
         await call('DELETE', `/messages/${forwarded.data.id}`, { token: friend.token });
         await call('DELETE', `/messages/${again.data.id}`, { token: third.token });
-        assert.equal((await call('GET', `/images/${photo}`)).status, 404, 'последняя копия ушла — и фото удалено');
+        assert.equal((await call('GET', `/images/${photo}`, { token: me.token })).status, 404, 'последняя копия ушла — и фото удалено');
 
         // Голосовое прослушано: отмечает только получатель.
         const sound = Buffer.from('....ftypM4A heard', 'latin1');
@@ -940,6 +945,9 @@ test('лента, профили, подписки, фото и коммента
 
         assert.equal((await call('GET', `/circles/${circleId}`, { token: friend.token })).status, 200);
         assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
+        assert.equal((await call('GET', `/images/${posterId}`)).status, 404, 'превью кружка скрыто без токена');
+        assert.equal((await call('GET', `/images/${posterId}`, { token: outsider.token })).status, 404, 'посторонний не видит превью кружка');
+        assert.equal((await call('GET', `/images/${posterId}`, { token: friend.token })).status, 200, 'собеседник видит превью кружка');
         assert.equal((await call('PATCH', `/messages/${sent.data.id}`, { token: me.token, body: { text: 'правка' } })).status, 400);
 
         const chats = (await call('GET', '/chats', { token: friend.token })).data.chats;
@@ -953,9 +961,11 @@ test('лента, профили, подписки, фото и коммента
         assert.equal(forwarded.status, 201);
         assert.equal(forwarded.data.circle.id, circleId);
         assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 200);
+        assert.equal((await call('GET', `/images/${posterId}`, { token: outsider.token })).status, 200);
 
         assert.equal((await call('DELETE', `/messages/${sent.data.id}`, { token: me.token })).status, 200);
         assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 200);
+        assert.equal((await call('GET', `/images/${posterId}`, { token: outsider.token })).status, 200);
 
         assert.equal((await call('DELETE', `/messages/${forwarded.data.id}`, { token: friend.token })).status, 200);
         assert.equal((await call('GET', `/circles/${circleId}`, { token: outsider.token })).status, 404);
@@ -1001,12 +1011,21 @@ test('лента, профили, подписки, фото и коммента
         );
         assert.equal(afterFinish.rows[0].count, initialRead + 2);
 
-        // 3. Пересланное фото остаётся доступным другим пользователям после DELETE /me исходного автора.
+        // 3. Пересланные фото и кружок с превью остаются доступными другим пользователям после DELETE /me исходного автора.
         const imgId = (await call('POST', '/images', { token: outsider.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
         const sentImg = (await call('POST', '/chats/tim/messages', { token: outsider.token, body: { image: imgId } })).data;
         assert.equal((await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { forward: sentImg.id } })).status, 201);
+        const circlePoster = (await call('POST', '/images', { token: outsider.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
+        const circleMp4 = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypisom'), Buffer.alloc(32, 0x33)]);
+        const circleUpload = (await call('POST', `/circles?durationMs=2500&poster=${circlePoster}`, { token: outsider.token, raw: circleMp4, type: 'video/mp4' })).data;
+        const sentCircle = (await call('POST', '/chats/tim/messages', { token: outsider.token, body: { text: '🎥 Видеосообщение', circle: circleUpload.id } })).data;
+        assert.equal((await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { forward: sentCircle.id } })).status, 201);
         assert.equal((await call('DELETE', '/me', { token: outsider.token })).status, 200);
-        assert.equal((await call('GET', `/images/${imgId}`)).status, 200);
+        assert.equal((await call('GET', `/images/${imgId}`)).status, 404);
+        assert.equal((await call('GET', `/images/${imgId}`, { token: me.token })).status, 200);
+        assert.equal((await call('GET', `/circles/${circleUpload.id}`, { token: friend.token })).status, 200);
+        assert.equal((await call('GET', `/images/${circlePoster}`, { token: friend.token })).status, 200);
+        assert.equal((await call('GET', `/images/${circlePoster}`)).status, 404);
     });
 
     await t.test('удаление профиля', async () => {

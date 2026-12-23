@@ -31,15 +31,29 @@ final class ImagePipeline: @unchecked Sendable {
     /// Уже готовая картинка — сразу, без ожидания и без мигания.
     func cached(_ url: URL, maxPixel: Int) -> UIImage? { cache.object(forKey: key(url, maxPixel)) }
 
+    /// Сбрасывает кэш фото при выходе или смене профиля, чтобы приватные фото
+    /// переписок предыдущего аккаунта не оставались в памяти и на диске.
+    func clearCache() {
+        cache.removeAllObjects()
+        session.configuration.urlCache?.removeAllCachedResponses()
+    }
+
     func image(_ url: URL, maxPixel: Int) async -> UIImage? {
         let cacheKey = key(url, maxPixel)
         if let hit = cache.object(forKey: cacheKey) { return hit }
+        let auth = await MainActor.run { (SocialService.shared.token, SocialService.shared.serverURL) }
         // Проверка «уже грузится?» и запись новой загрузки — одним шагом под замком:
         // два одинаковых фото в ленте качаются один раз.
         let (task, created): (Task<UIImage?, Never>, Bool) = lock.withLock {
             if let running = tasks[cacheKey as String] { return (running, false) }
             let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [session] in
-                guard let (data, _) = try? await session.data(from: url) else { return nil }
+                var request = URLRequest(url: url)
+                if let token = auth.0, url.absoluteString.hasPrefix(auth.1 + "/v2/") {
+                    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                }
+                guard let (data, response) = try? await session.data(for: request),
+                      let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode) else { return nil }
                 return Self.decode(data, maxPixel: maxPixel)
             }
             tasks[cacheKey as String] = task
@@ -56,8 +70,12 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     func originalPhoto(_ url: URL) async throws -> Data {
+        let auth = await MainActor.run { (SocialService.shared.token, SocialService.shared.serverURL) }
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
+        if let token = auth.0, url.absoluteString.hasPrefix(auth.1 + "/v2/") {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),

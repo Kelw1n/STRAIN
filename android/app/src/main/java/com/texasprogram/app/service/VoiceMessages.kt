@@ -302,6 +302,10 @@ object VoicePlayer {
         }
     }
 
+    fun clearCache(context: Context) {
+        runCatching { File(context.cacheDir, "voices").deleteRecursively() }
+    }
+
     fun stop() {
         job?.cancel()
         job = null

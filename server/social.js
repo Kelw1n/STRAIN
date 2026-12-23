@@ -863,44 +863,64 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
     }));
 
     // Удаление профиля целиком: посты, фото, лайки и комментарии уходят каскадом.
-    // Пересланные другим людям медиа не удаляем, пока живы их переписки.
+    // Пересланные другим людям медиа (включая превью пересланных кружков) не удаляем,
+    // пока живы их переписки. Всё идёт в одной транзакции.
     router.delete('/me', wrap(async (req, res) => {
         const me = await requireViewer(req);
-        await q(
-            `UPDATE images i SET owner = m.sender
-             FROM (
-                 SELECT DISTINCT ON (image) image, sender
-                 FROM messages
-                 WHERE image IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
-                 ORDER BY image, created_at ASC
-             ) m
-             WHERE i.id = m.image AND i.owner = $1`,
-            [me.id]
-        );
-        await q(
-            `UPDATE voices v SET owner = m.sender
-             FROM (
-                 SELECT DISTINCT ON (voice) voice, sender
-                 FROM messages
-                 WHERE voice IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
-                 ORDER BY voice, created_at ASC
-             ) m
-             WHERE v.id = m.voice AND v.owner = $1`,
-            [me.id]
-        );
-        await q(
-            `UPDATE circles c SET owner = m.sender
-             FROM (
-                 SELECT DISTINCT ON (circle) circle, sender
-                 FROM messages
-                 WHERE circle IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
-                 ORDER BY circle, created_at ASC
-             ) m
-             WHERE c.id = m.circle AND c.owner = $1`,
-            [me.id]
-        );
-        const ownedCircles = await q('SELECT id FROM circles WHERE owner = $1', [me.id]);
-        await q('DELETE FROM users WHERE id = $1', [me.id]);
+        const client = await pool.connect();
+        let ownedCircles = [];
+        try {
+            await client.query('BEGIN');
+            await client.query(
+                `UPDATE images i SET owner = m.sender
+                 FROM (
+                     SELECT DISTINCT ON (image) image, sender
+                     FROM messages
+                     WHERE image IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
+                     ORDER BY image, created_at ASC
+                 ) m
+                 WHERE i.id = m.image AND i.owner = $1`,
+                [me.id]
+            );
+            await client.query(
+                `UPDATE voices v SET owner = m.sender
+                 FROM (
+                     SELECT DISTINCT ON (voice) voice, sender
+                     FROM messages
+                     WHERE voice IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
+                     ORDER BY voice, created_at ASC
+                 ) m
+                 WHERE v.id = m.voice AND v.owner = $1`,
+                [me.id]
+            );
+            await client.query(
+                `UPDATE circles c SET owner = m.sender
+                 FROM (
+                     SELECT DISTINCT ON (circle) circle, sender
+                     FROM messages
+                     WHERE circle IS NOT NULL AND deleted_at IS NULL AND sender <> $1 AND recipient <> $1
+                     ORDER BY circle, created_at ASC
+                 ) m
+                 WHERE c.id = m.circle AND c.owner = $1`,
+                [me.id]
+            );
+            // Превью пересланных кружков тоже передаём новому владельцу кружка,
+            // иначе каскад удалит постер у живого кружка.
+            await client.query(
+                `UPDATE images i SET owner = c.owner
+                 FROM circles c
+                 WHERE c.poster = i.id AND i.owner = $1 AND c.owner <> $1`,
+                [me.id]
+            );
+            ownedCircles = (await client.query('SELECT id FROM circles WHERE owner = $1', [me.id])).rows;
+            await client.query('DELETE FROM users WHERE id = $1', [me.id]);
+            await client.query('COMMIT');
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
         for (const circle of ownedCircles) await circles.unlinkQuiet(circlesDir, circle.id);
         res.json({ success: true });
     }));
@@ -959,6 +979,7 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
 
     router.delete('/me/backup', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         await q('DELETE FROM user_backups WHERE user_id = $1', [me.id]);
         res.json({ success: true });
     }));
@@ -1109,10 +1130,28 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
         res.status(201).json({ id });
     }));
 
+    // Публичные фото (аватар, обложка, пост) доступны всем; приватные фото из
+    // переписок и превью кружков — только владельцу и участникам переписки.
     router.get('/images/:id', wrap(async (req, res) => {
         if (!/^[a-f0-9]{24}$/.test(req.params.id)) throw new HttpError(404, 'Нет такого фото');
-        const rows = await q('SELECT mime, data FROM images WHERE id = $1', [req.params.id]);
-        if (!rows[0]) throw new HttpError(404, 'Нет такого фото');
+        const me = await viewer(req);
+        const rows = await q(
+            `SELECT i.mime, i.data,
+                    (EXISTS (SELECT 1 FROM users u WHERE u.avatar_id = i.id OR u.cover_id = i.id)
+                     OR EXISTS (SELECT 1 FROM posts p WHERE p.photos ? i.id)) AS is_public,
+                    (i.owner = $2
+                     OR EXISTS (SELECT 1 FROM messages m WHERE m.image = i.id AND (m.sender = $2 OR m.recipient = $2) AND m.deleted_at IS NULL)
+                     OR EXISTS (SELECT 1 FROM circles c WHERE c.poster = i.id AND c.owner = $2)
+                     OR EXISTS (SELECT 1 FROM circles c JOIN messages m ON m.circle = c.id
+                                WHERE c.poster = i.id AND (m.sender = $2 OR m.recipient = $2) AND m.deleted_at IS NULL)) AS is_allowed
+             FROM images i
+             WHERE i.id = $1`,
+            [req.params.id, me ? me.id : '']
+        );
+        if (!rows[0] || (!rows[0].is_public && !rows[0].is_allowed)) {
+            throw new HttpError(404, 'Нет такого фото');
+        }
+        if (!rows[0].is_public) res.set('Vary', 'Authorization');
         sendMedia(res, rows[0]);
     }));
 
@@ -1177,6 +1216,32 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
 
     // MARK: Видеосообщения-кружки
 
+    async function cleanupOrphanCircles() {
+        const orphans = await q(
+            `DELETE FROM circles WHERE id IN (
+                 SELECT c.id FROM circles c
+                 WHERE c.created_at < now() - interval '1 hour'
+                   AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.circle = c.id)
+                 LIMIT 50
+             ) RETURNING id, poster`
+        );
+        for (const orphan of orphans) {
+            await circles.unlinkQuiet(circlesDir, orphan.id);
+            if (orphan.poster) await dropImageIfUnused(orphan.poster);
+        }
+        await circles.cleanupTempFiles(circlesDir);
+    }
+
+    // Периодическая уборка осиротевших кружков, .tmp-файлов и протухших подбадриваний.
+    if (pool) {
+        const sweepTimer = setInterval(() => {
+            if (!ready) return;
+            cleanupOrphanCircles().catch(() => {});
+            q("DELETE FROM live_cheers WHERE created_at < now() - interval '10 minutes'").catch(() => {});
+        }, 30 * 60 * 1000);
+        if (typeof sweepTimer.unref === 'function') sweepTimer.unref();
+    }
+
     // Потоковая запись прямо на диск: сервер с 1 ГБ ОЗУ не держит многомегабайтный MP4 в памяти.
     router.post('/circles', authBeforeRaw, wrap(async (req, res) => {
         const me = req.viewer || await requireViewer(req);
@@ -1190,6 +1255,14 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
         if (req.query.poster && !poster) throw new HttpError(400, 'Превью не найдено');
         if (poster && !(await q('SELECT 1 FROM images WHERE id = $1 AND owner = $2', [poster, me.id]))[0]) {
             throw new HttpError(400, 'Превью не найдено');
+        }
+        const [{ total_bytes: usedBytes }] = await q('SELECT COALESCE(SUM(size_bytes), 0)::bigint AS total_bytes FROM circles');
+        if (Number(usedBytes) >= circles.MAX_TOTAL_BYTES) {
+            await cleanupOrphanCircles().catch(() => {});
+            const [{ total_bytes: afterBytes }] = await q('SELECT COALESCE(SUM(size_bytes), 0)::bigint AS total_bytes FROM circles');
+            if (Number(afterBytes) >= circles.MAX_TOTAL_BYTES) {
+                throw new HttpError(507, 'Хранилище видеосообщений заполнено');
+            }
         }
         const id = newId();
         let sizeBytes = 0;
@@ -1208,15 +1281,7 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
             await circles.unlinkQuiet(circlesDir, id);
             throw err;
         }
-        const orphans = await q(
-            `DELETE FROM circles c WHERE c.owner = $1 AND c.created_at < now() - interval '1 hour'
-             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.circle = c.id) RETURNING id, poster`,
-            [me.id]
-        );
-        for (const orphan of orphans) {
-            await circles.unlinkQuiet(circlesDir, orphan.id);
-            if (orphan.poster) await dropImageIfUnused(orphan.poster);
-        }
+        await cleanupOrphanCircles().catch(() => {});
         res.status(201).json({ id, durationMs, poster });
     }));
 
@@ -1305,6 +1370,7 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
 
     router.delete('/posts/:id', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const deleted = await postModeration.deletePost(pool, req.params.id, me.id);
         if (!deleted) throw new HttpError(404, 'Пост не найден');
         // Фото поста могло стоять и на аватарке или уйти в переписку — такое остаётся.
@@ -1397,6 +1463,7 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
     // Комментарий удаляет его автор или хозяин поста.
     router.delete('/comments/:id', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const rows = await q(
             `DELETE FROM comments c USING posts p WHERE c.id = $1 AND p.id = c.post_id
              AND (c.user_id = $2 OR p.user_id = $2) RETURNING c.id`,
@@ -1764,6 +1831,7 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
     // Голосовое прослушано получателем — гаснет точка у обоих.
     router.post('/messages/:id/heard', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         await q(
             `UPDATE messages SET heard_at = now(), updated_at = now()
              WHERE id = $1 AND recipient = $2 AND (voice IS NOT NULL OR circle IS NOT NULL) AND heard_at IS NULL AND deleted_at IS NULL`,
@@ -1775,6 +1843,7 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
     // Удаление своего сообщения: у собеседника оно тоже пропадёт при следующем обновлении.
     router.delete('/messages/:id', wrap(async (req, res) => {
         const me = await requireViewer(req);
+        actionLimit(me.id);
         const own = (await q('SELECT id, image, voice, circle FROM messages WHERE id = $1 AND sender = $2 AND deleted_at IS NULL', [req.params.id, me.id]))[0];
         if (!own) throw new HttpError(404, 'Сообщение не найдено');
         await q(

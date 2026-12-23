@@ -7,6 +7,8 @@ const path = require('path');
 const MAX_CIRCLE_BYTES = 10 * 1024 * 1024;
 const MAX_CIRCLE_MS = 62 * 1000;
 const MIN_CIRCLE_MS = 300;
+const UPLOAD_TIMEOUT_MS = 60 * 1000;
+const MAX_TOTAL_BYTES = Number(process.env.STRAIN_CIRCLES_MAX_BYTES) || 4 * 1024 * 1024 * 1024;
 const ID_RE = /^[a-f0-9]{24}$/;
 
 const schema = `
@@ -36,6 +38,24 @@ function unlinkQuiet(dir, id) {
     return fs.promises.unlink(filePath(dir, id)).catch(() => {});
 }
 
+async function cleanupTempFiles(dir, maxAgeMs = 5 * 60 * 1000) {
+    let names;
+    try {
+        names = await fs.promises.readdir(dir);
+    } catch {
+        return;
+    }
+    const cutoff = Date.now() - maxAgeMs;
+    for (const name of names) {
+        if (!name.startsWith('.tmp-') || !name.endsWith('.mp4')) continue;
+        const fp = path.join(dir, name);
+        try {
+            const st = await fs.promises.stat(fp);
+            if (st.mtimeMs < cutoff) await fs.promises.unlink(fp).catch(() => {});
+        } catch {}
+    }
+}
+
 function fail(status, message) {
     const err = new Error(message);
     err.status = status;
@@ -51,24 +71,33 @@ async function saveStream(req, dir, id) {
 
     let totalBytes = 0;
     let head = Buffer.alloc(0);
+    let headVerified = false;
     let settled = false;
 
     const cleanup = () => fs.promises.unlink(tmpPath).catch(() => {});
 
     try {
         await new Promise((resolve, reject) => {
+            let timer;
             const abort = (err) => {
                 if (settled) return;
                 settled = true;
+                clearTimeout(timer);
                 req.unpipe(out);
                 out.destroy();
                 reject(err);
             };
+            timer = setTimeout(() => {
+                abort(fail(408, 'Превышено время загрузки кружка'));
+                req.resume();
+            }, UPLOAD_TIMEOUT_MS);
+            if (typeof timer.unref === 'function') timer.unref();
 
             out.on('error', (err) => abort(err));
             out.on('finish', () => {
                 if (settled) return;
                 settled = true;
+                clearTimeout(timer);
                 resolve();
             });
 
@@ -85,6 +114,14 @@ async function saveStream(req, dir, id) {
                 if (head.length < 12) {
                     const need = 12 - head.length;
                     head = Buffer.concat([head, chunk.subarray(0, need)]);
+                }
+                if (!headVerified && head.length >= 8) {
+                    if (head.toString('ascii', 4, 8) !== 'ftyp') {
+                        abort(fail(400, 'Неподдерживаемый формат кружка'));
+                        req.resume();
+                        return;
+                    }
+                    headVerified = true;
                 }
                 if (!out.write(chunk)) {
                     req.pause();
@@ -178,11 +215,13 @@ module.exports = {
     MAX_CIRCLE_BYTES,
     MAX_CIRCLE_MS,
     MIN_CIRCLE_MS,
+    MAX_TOTAL_BYTES,
     ID_RE,
     schema,
     resolveDir,
     filePath,
     unlinkQuiet,
+    cleanupTempFiles,
     saveStream,
     sendStream
 };

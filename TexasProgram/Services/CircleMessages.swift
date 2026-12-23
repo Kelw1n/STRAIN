@@ -678,6 +678,12 @@ final class CirclePlayer {
         return cacheDir.appendingPathComponent("\(safe).mp4")
     }
 
+    nonisolated static func clearCache() {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("circles", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
     func progress(of id: String) -> Double {
         playingId == id ? cachedProgress : 0
     }
@@ -762,9 +768,18 @@ final class CirclePlayer {
                 }
                 let (tmpURL, response) = try await URLSession.shared.download(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                    try? FileManager.default.removeItem(at: tmpURL)
                     throw URLError(.badServerResponse)
                 }
-                guard gen == generation, !Task.isCancelled else { return }
+                let fileSize = (try? tmpURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                guard fileSize > 0 && fileSize <= 12 * 1024 * 1024 else {
+                    try? FileManager.default.removeItem(at: tmpURL)
+                    throw URLError(.dataLengthExceedsMaximum)
+                }
+                guard gen == generation, !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: tmpURL)
+                    return
+                }
                 try? FileManager.default.removeItem(at: fileURL)
                 try FileManager.default.moveItem(at: tmpURL, to: fileURL)
                 Task.detached(priority: .utility) { Self.pruneCache() }

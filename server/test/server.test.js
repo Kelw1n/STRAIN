@@ -20,6 +20,9 @@ test('кривое тело запроса и неизвестный адрес 
     assert.equal(missing.status, 404);
     assert.deepEqual(await missing.json(), { error: 'Нет такого адреса' });
     assert.equal(missing.headers.get('x-powered-by'), null);
+    assert.equal(missing.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(missing.headers.get('x-frame-options'), 'DENY');
+    assert.equal(missing.headers.get('referrer-policy'), 'no-referrer');
 
     const health = await (await fetch(`${base}/health`)).json();
     assert.equal(health.api, 11, 'номер набора функций ждёт проверка после выкладки');

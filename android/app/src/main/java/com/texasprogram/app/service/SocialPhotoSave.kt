@@ -29,6 +29,10 @@ internal object SocialPhotoSave {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 20_000
         connection.readTimeout = 20_000
+        val token = SocialService.token
+        if (token != null && url.startsWith(SocialService.serverUrl + "/v2/")) {
+            connection.setRequestProperty("Authorization", "Bearer $token")
+        }
         val (mime, extension, data) = try {
             check(connection.responseCode in 200..299)
             val mime = connection.contentType?.substringBefore(';')?.trim()?.lowercase()

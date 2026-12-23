@@ -6,10 +6,16 @@ const { createSocial } = require('./social');
 const app = express();
 const PORT = process.env.PORT || 10000;
 
-// Render стоит за прокси: без этого у всех запросов один и тот же IP,
-// и ограничение частоты регистраций срабатывало бы на всех сразу.
-app.set('trust proxy', 1);
+// Прокси (Caddy) работает на loopback: доверяем X-Forwarded-For только с 127.0.0.1/::1,
+// чтобы никто не мог подделать IP-адрес для обхода rate-limit при прямом подключении.
+app.set('trust proxy', 'loopback');
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+});
 
 // Enable CORS for mobile apps and web
 app.use(cors());
@@ -92,6 +98,9 @@ if (require.main === module) {
         console.log(`STRAIN Backend running on ${HOST}:${PORT}`);
         console.log(`Health check: http://localhost:${PORT}/health`);
     });
+    httpServer.requestTimeout = 90_000;
+    httpServer.headersTimeout = 20_000;
+    httpServer.keepAliveTimeout = 65_000;
 
     const shutdown = () => {
         httpServer.close(() => {
