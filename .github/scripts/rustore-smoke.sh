@@ -15,8 +15,10 @@ launch() {
 }
 adb install STRAIN.apk
 launch previous
+python3 .github/scripts/rustore-onboarding.py
 adb install -r STRAIN-RuStore-*.apk
 launch updated
+if grep -Ei "Выбери программу|Choose a program" phone/updated.xml; then exit 1; fi
 adb shell am force-stop "$app"
 launch cold
 adb shell input keyevent KEYCODE_HOME

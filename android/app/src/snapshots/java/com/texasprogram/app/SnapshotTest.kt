@@ -417,6 +417,10 @@ class SnapshotTest {
         val tab: @Composable (NutritionData) -> Unit = { data ->
             NutritionContent(weighed, data, padding, NutritionActions(null), hasKey = { true }, onUpdate = {})
         }
+        if (BuildConfig.RUSTORE) {
+            tall(1920)
+            paparazzi.snapshot("store-nutrition") { Screen { tab(goal) } }
+        }
         tall(2600)
         paparazzi.snapshot("22-nutrition-observe") { Screen { tab(observe) } }
         tall(3400)
@@ -676,6 +680,23 @@ class SnapshotTest {
 
     /// Главные вкладки без сети: «Тренировка», «Активность» и настройки.
     @Test
+    fun storeScreens() {
+        if (!BuildConfig.RUSTORE) return
+        tall(1920)
+        paparazzi.snapshot("store-info") { Screen { com.texasprogram.app.ui.StoreInfoCard(Modifier.padding(16.dp)) } }
+        paparazzi.snapshot("store-library") {
+            com.texasprogram.app.model.ExerciseLibrary.load(java.io.File("src/main/assets/exercise-library.json").readText())
+            Screen { CompositionLocalProvider(LocalNutritionSheetInline provides true) {
+                com.texasprogram.app.ui.ExerciseLibrarySheet(profile, {}, onDismiss = {})
+            } }
+        }
+        paparazzi.snapshot("store-hub") {
+            Screen { com.texasprogram.app.ui.WorkoutHubScreen(profile, padding, onStartWorkout = {}, onOpenPlan = {}) }
+        }
+        paparazzi.snapshot("store-progress") { Screen { com.texasprogram.app.ui.ProgressScreen(profile, padding) } }
+    }
+
+    @Test
     fun mainTabs() {
         tall(2800)
         paparazzi.snapshot("40-workout-hub") {
@@ -715,7 +736,7 @@ class SnapshotTest {
     /// Экран идущей тренировки: подходы, разминка, отдых.
     @Test
     fun activeWorkout() {
-        tall(2400)
+        tall(if (BuildConfig.RUSTORE) 1920 else 2400)
         val workout = profile.schedule(LocalDate.now()).focus ?: return
         com.texasprogram.app.service.WorkoutSessionManager.startWorkout(workout, profile)
         paparazzi.snapshot("44-active-workout") {

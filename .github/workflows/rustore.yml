@@ -33,7 +33,8 @@ jobs:
         working-directory: android
         run: |
           gradle -Prustore=true testDebugUnitTest lintDebug --continue --console=plain
-          grep -E "^(0 errors|No issues found)" app/build/reports/lint.txt
+          tail -4 app/build/reports/lint.txt
+          if grep -F "Error:" app/build/reports/lint.txt; then exit 1; fi
       - if: matrix.task == 'screens'
         working-directory: android
         run: gradle -Prustore=true -Psnapshots recordPaparazziDebug --continue --console=plain

@@ -235,21 +235,18 @@ object SocialService {
     fun blockedUsers() = blocked
 
     fun setBlocked(id: String, name: String, block: Boolean) {
-        if (block && me?.id == id) return
-        blocked = if (block) blocked + (id to name) else blocked - id
+        blocked = CommunitySafety.update(blocked, me?.id, id, name, block)
         prefs().edit().putStringSet(blockKey(), blocked.map { "${it.key}:${it.value}" }.toSet()).apply()
     }
 
     suspend fun reportContent(target: String, reason: String, clientId: String) {
         val account = token ?: throw SocialException("Сначала войди в профиль")
-        if (serverUrl != DEFAULT_SERVER || user("kelw1n").id != "66f35907cf39ad21fe170eb1") {
+        val moderator = CommunitySafety.moderator
+        if (serverUrl != DEFAULT_SERVER || !CommunitySafety.trustedRecipient(serverUrl, user(moderator).id)) {
             throw SocialException("Профиль модератора недоступен")
         }
-        val body = buildJsonObject {
-            put("text", "Жалоба · $target\n${reason.take(500)}")
-            put("clientId", clientId)
-        }
-        call("POST", "/chats/kelw1n/messages", body = body.toString(), requiresAuth = true, useToken = account)
+        val body = CommunitySafety.reportBody(target, reason, clientId)
+        call("POST", "/chats/$moderator/messages", body = body, requiresAuth = true, useToken = account)
     }
 
     fun imageUrl(id: String?): String? = id?.takeIf { it.isNotBlank() }?.let { "$serverUrl/v2/images/$it" }
