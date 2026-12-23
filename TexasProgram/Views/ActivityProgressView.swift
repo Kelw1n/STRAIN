@@ -167,9 +167,13 @@ struct ActivityProgressView: View {
                 MuscleGroupsDetailSheet(profile: profile)
             }
             .zoomScreen(isPresented: $showingBodyRecovery, sourceID: "bodyMap", in: progressZoom) {
-                BodyRecoverySheet(profile: profile) {
-                    recoveryRefreshTick += 1
-                }
+                BodyRecoverySheet(
+                    profile: profile,
+                    onChanged: { recoveryRefreshTick += 1 },
+                    onStartFreshWorkout: { template in
+                        WorkoutSessionManager.shared.startTemplate(template, profile: profile)
+                    }
+                )
             }
             .zoomScreen(isPresented: $showingBetaGoal, sourceID: BetaPage.goal, in: progressZoom) {
                 BetaDestination(page: .goal, profile: profile)

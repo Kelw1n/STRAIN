@@ -466,24 +466,63 @@ data class ProgramProfile(
         return copy(exerciseNotes = if (trimmed.isEmpty()) exerciseNotes - key else exerciseNotes + (key to trimmed))
     }
 
-    /// Неделя, на которой человек сейчас: первая, где остались незакрытые дни.
+    /// Неделя, на которой человек сейчас: первая незакрытая неделя начиная с самой
+    /// поздней недели, где уже есть выполненные тренировки.
     ///
-    /// Считаем по отметкам, а не по календарю. Пропущенная пятница не должна
-    /// перекидывать на следующую неделю только потому, что её день прошёл, —
-    /// незакрытая неделя остаётся текущей, пока в ней есть что делать.
-    /// Отмеченные пропуски в счёт не идут: их закрыли сознательно.
+    /// Если человек болел и пропустил дни в прошлой неделе без явной отметки пропуска,
+    /// но уже тренируется на более поздней неделе (или полностью её закрыл) —
+    /// старые дыры больше не держат текущую неделю.
     val currentWeek: Int
         get() {
-            val plan = workoutPlan
-            val maxCompletedWeek = plan.weeks
+            val weeks = workoutPlan.weeks
+            if (weeks.isEmpty()) return 1
+            val highestCompleted = weeks
                 .filter { week -> week.days.any { isCompleted(week.number, it.number) } }
-                .maxOfOrNull { it.number } ?: 1
-            val open = plan.weeks.firstOrNull { week ->
-                week.days.any { !isCompleted(week.number, it.number) && !isSkipped(week.number, it.number) }
+                .maxOfOrNull { it.number }
+            val startWeek = highestCompleted ?: weeks.first().number
+            val open = weeks.firstOrNull { week ->
+                week.number >= startWeek &&
+                    week.days.any { !isCompleted(week.number, it.number) && !isSkipped(week.number, it.number) }
             }
-            val openWeek = open?.number ?: plan.weeks.lastOrNull()?.number ?: 1
-            return maxOf(openWeek, maxCompletedWeek)
+            return open?.number ?: weeks.last().number
         }
+
+    /// Первая неделя, начиная с которой расписание подбирает невыполненные тренировки.
+    ///
+    /// Пропущенные без отметки дни в прошлых неделях (например, во время болезни) не
+    /// перебивают текущую неделю. Если в самой текущей неделе уже выполнен финальный
+    /// день (после него нет открытых дней) и это было в прошлой календарной неделе,
+    /// расписание автоматически переходит к следующей неделе.
+    fun schedulingFloorWeek(today: LocalDate = LocalDate.now()): Int {
+        val weeks = workoutPlan.weeks
+        if (weeks.isEmpty()) return 1
+        val baseWeek = currentWeek
+        val weekPlan = weeks.firstOrNull { it.number == baseWeek } ?: return baseWeek
+
+        val hasOpenInBase = weekPlan.days.any { !isCompleted(baseWeek, it.number) && !isSkipped(baseWeek, it.number) }
+        if (!hasOpenInBase) return baseWeek + 1
+
+        val maxCompletedDay = weekPlan.days
+            .filter { isCompleted(baseWeek, it.number) }
+            .maxOfOrNull { it.number } ?: return baseWeek
+
+        val hasOpenAfterLastDone = weekPlan.days.any {
+            it.number > maxCompletedDay && !isCompleted(baseWeek, it.number) && !isSkipped(baseWeek, it.number)
+        }
+        if (hasOpenAfterLastDone) return baseWeek
+
+        val currentWeekStart = RuDate.mondayOf(today)
+        val lastDoneEpochDay = completionLog
+            .filter { isOwnKey(it.key) && it.week == baseWeek }
+            .maxOfOrNull { it.epochDay } ?: return baseWeek
+        val lastDoneWeekStart = RuDate.mondayOf(LocalDate.ofEpochDay(lastDoneEpochDay))
+        if (!lastDoneWeekStart.isBefore(currentWeekStart)) return baseWeek
+
+        return weeks.firstOrNull { week ->
+            week.number > baseWeek &&
+                week.days.any { !isCompleted(week.number, it.number) && !isSkipped(week.number, it.number) }
+        }?.number ?: (baseWeek + 1)
+    }
 
     // MARK: - Пропущенные тренировки
 
@@ -1794,6 +1833,9 @@ data class ProgramProfile(
         // от сегодняшнего дня и от того, что осталось невыполненным.
         return copy(
             completedDayKeys = completedDayKeys.filterNot(::isOwnKey) + keys,
+            skipped = skipped.filterNot { skip ->
+                isCurrentSkip(skip) && (skip.week > week || (skip.week == week && skip.day >= day))
+            },
             completedBenchSessions = benches,
             deferredEpochDay = null,
             scheduleAnchorWeek = 0,

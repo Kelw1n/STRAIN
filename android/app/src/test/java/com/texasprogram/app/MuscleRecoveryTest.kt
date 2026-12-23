@@ -118,4 +118,23 @@ class MuscleRecoveryTest {
 
         WorkoutSessionManager.discardWorkout(profile) { profile = it }
     }
+
+    @Test
+    fun effortRatioParsesLeadingScoreInsteadOfAllDigits() {
+        val today = LocalDate.of(2026, 12, 18)
+        fun withEffort(effort: String): ProgramProfile {
+            var profile = ProgramProfile.texas(ProgramInput.demo)
+            val workout = profile.schedule(today).allPending.first()
+            val squat = profile.exercises(workout).first()
+            repeat(5) { idx ->
+                profile = profile.recordSet(workout.week, workout.day.number, squat, idx, reps = 5, weight = 100.0)
+            }
+            return profile.toggleCompleted(workout.week, workout.day.number, today = today, effort = effort)
+        }
+
+        val easy = MuscleRecoveryEngine.snapshot(withEffort("3/10"), today = today, checkin = null)
+        val hard = MuscleRecoveryEngine.snapshot(withEffort("9/10"), today = today, checkin = null)
+
+        assertTrue(easy.state(BodyRegion.QUADS).recoveryPercent > hard.state(BodyRegion.QUADS).recoveryPercent)
+    }
 }

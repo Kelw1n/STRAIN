@@ -74,13 +74,16 @@ fun PlanScreen(
         return
     }
     val plan = profile.workoutPlan
-    // Открываемся на текущей неделе, а не на первой. Дальше выбор за
-    // пользователем, поэтому пересчёта на каждую перерисовку нет.
-    var selectedWeek by remember(profile.id, profile.programKind, plan.weeks.size) { mutableIntStateOf(profile.currentWeek) }
-    val weekListState = rememberLazyListState()
     // Даты берём из расписания: в очереди день недели определяется местом в очереди,
     // а не номером дня в программе.
-    val scheduled = remember(profile) { profile.schedule().allPending.associateBy { it.id } }
+    val schedule = remember(profile) { profile.schedule() }
+    val scheduled = remember(schedule) { schedule.allPending.associateBy { it.id } }
+    // Открываемся на текущей неделе расписания, а не на первой. Дальше выбор за
+    // пользователем, поэтому пересчёта на каждую перерисовку нет.
+    var selectedWeek by remember(profile.id, profile.programKind, plan.weeks.size) {
+        mutableIntStateOf(schedule.focus?.week ?: profile.currentWeek)
+    }
+    val weekListState = rememberLazyListState()
 
     LaunchedEffect(selectedWeek) {
         weekListState.animateScrollToItem((selectedWeek - 1).coerceAtLeast(0))
@@ -179,6 +182,7 @@ fun DaySummaryCard(
     onSetCurrent: () -> Unit
 ) {
     val isDone = profile.isCompleted(week, day.number)
+    val isMissed = !isDone && scheduled == null && (profile.isSkipped(week, day.number) || week < profile.schedulingFloorWeek())
     // У запланированной тренировки номер жима приходит из волны.
     val benchSession = scheduled?.benchSession ?: day.exercises.firstNotNullOfOrNull { it.benchSession }
     // Выполненный день показываем без дня недели, невыполненный — с реальной датой.
@@ -212,6 +216,8 @@ fun DaySummaryCard(
                     Text("${day.exercises.size} упражнений", color = Theme.textSecondary, fontSize = 12.sp)
                     if (scheduled != null) {
                         Text("· ${RuDate.dayMonth(scheduled.date)}", color = Theme.textSecondary, fontSize = 12.sp)
+                    } else if (isMissed) {
+                        Text("· Пропущено", color = Theme.textSecondary, fontSize = 12.sp)
                     }
                     if (benchSession != null) OutlineBadge("Жим №$benchSession")
                 }

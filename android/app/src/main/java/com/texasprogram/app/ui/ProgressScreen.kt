@@ -370,6 +370,9 @@ fun ProgressScreen(
         BodyRecoverySheet(
             profile = profile,
             onChanged = { recoveryRefreshTick++ },
+            onStartFreshWorkout = { template ->
+                com.texasprogram.app.service.WorkoutSessionManager.startTemplate(template, profile, onUpdate)
+            },
             onDismiss = { showBodyRecovery = false }
         )
     }

@@ -168,7 +168,8 @@ struct BetaLeague: View {
                 }
             }
             ForEach(awards.keys.sorted().reversed(), id: \.self) { k in
-                Text(verbatim: k + " · " + names[awards[k] ?? 0]).font(.caption).foregroundStyle(.secondary)
+                let tierIndex = min(names.count - 1, max(0, awards[k] ?? 0))
+                Text(verbatim: k + " · " + names[tierIndex]).font(.caption).foregroundStyle(.secondary)
             }
         }.betaPanel(.secondary)
     }
@@ -247,7 +248,7 @@ struct BetaReport: View {
         guard let start = cal.dateInterval(of: .weekOfYear, for: date)?.start else { return Array(repeating: 0, count: 7) }
         var counts = Array(repeating: 0, count: 7)
         for log in profile.completionLog where log.date >= start && log.date <= Date.now {
-            let index = cal.dateComponents([.day], from: start, to: log.date).day ?? -1
+            let index = cal.dateComponents([.day], from: start, to: cal.startOfDay(for: log.date)).day ?? -1
             if counts.indices.contains(index) { counts[index] += 1 }
         }
         return counts

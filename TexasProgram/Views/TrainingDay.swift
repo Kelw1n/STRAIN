@@ -1,30 +1,57 @@
 import SwiftUI
 
 struct RunningDay: View {
+    @Environment(\.colorScheme) private var scheme
     private var manager: WorkoutSessionManager { .shared }
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("В зале", systemImage: "waveform.path.ecg").font(.headline).foregroundStyle(Theme.accent)
+                Text(L("В ЗАЛЕ"))
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundStyle(Theme.accent)
                 Spacer()
-                SessionClock(size: 24)
+                SessionClock(size: 20)
             }
-            Text(verbatim: manager.activeWorkout?.day.title ?? "Тренировка").font(.title2.bold())
+            Text(verbatim: manager.activeWorkout?.fullTitle ?? L("Тренировка"))
+                .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                .foregroundStyle(.ink)
             let finished = manager.exercises.filter { !$0.sets.isEmpty && $0.sets.allSatisfy(\.isDone) }.count
             HStack {
-                Text("Упражнения  \(finished)/\(manager.exercises.count)")
+                Text(L("Упражнения \(finished)/\(manager.exercises.count)"))
                 Spacer()
-                Text("Подходы  \(manager.totalCompletedSets)/\(manager.totalSetsCount)")
-            }.font(.subheadline.monospacedDigit())
-            ProgressView(value: Double(manager.totalCompletedSets), total: Double(max(1, manager.totalSetsCount))).tint(Theme.accent)
-            Text(verbatim: "Тоннаж  " + BetaFormat.number(manager.totalTonnage) + " кг").font(.headline)
+                Text(L("Подходы \(manager.totalCompletedSets)/\(manager.totalSetsCount)"))
+            }
+            .font(.system(size: 13, weight: .semibold, design: Theme.fontDesign))
+            .monospacedDigit()
+            .foregroundStyle(Color.ink.opacity(0.65))
+            ProgressView(value: Double(manager.totalCompletedSets), total: Double(max(1, manager.totalSetsCount)))
+                .tint(Theme.accent)
+            if manager.totalTonnage > 0 {
+                Text(verbatim: L("Тоннаж") + " · " + WeightFormat.kilograms(manager.totalTonnage))
+                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(.ink)
+            }
             if let next = manager.exercises.first(where: { $0.sets.contains { !$0.isDone } }) {
-                Text(verbatim: "Дальше · " + next.prescription.name).font(.subheadline).foregroundStyle(.secondary)
+                Text(verbatim: L("Дальше") + " · " + next.prescription.name)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ink.opacity(0.55))
             }
             Button { manager.expand() } label: {
-                Label("Продолжить тренировку", systemImage: "play.fill").betaAction()
-            }.buttonStyle(.plain)
-        }.betaPanel()
+                Text(L("ПРОДОЛЖИТЬ ТРЕНИРОВКУ"))
+                    .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                    .tracking(1.1)
+                    .foregroundStyle(.canvas)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Color.ink, in: Capsule())
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle(scale: 0.99))
+            .padding(.top, 4)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 

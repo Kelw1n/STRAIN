@@ -254,9 +254,10 @@ final class WorkoutSessionManager {
     }
 
     /// Новую тренировку не начали — «Закрыть» или «Вернуться к текущей».
-    func dismissReplace() {
+    func dismissReplace(fallback: ProgramProfile? = nil) {
         // Свободная тренировка уже заведена в профиле — раз её не начали, убираем.
-        if let pending = pendingWorkout, pending.week == ProgramProfile.freeWeek, let profile = pendingProfile {
+        if let pending = pendingWorkout, pending.week == ProgramProfile.freeWeek,
+           let profile = pendingProfile ?? fallback {
             profile.discardFreeWorkout(pending.day.number)
         }
         pendingWorkout = nil
@@ -557,10 +558,9 @@ final class WorkoutSessionManager {
         artTarget = nil
         swapTarget = nil
         lastRecord = nil
-        pendingWorkout = nil
+        dismissReplace()
         noteText = ""
         swapUndo = ProgramProfile.SwapUndo()
-        templateRows = [:]
     }
 
     func minimize() {
@@ -613,6 +613,7 @@ final class WorkoutSessionManager {
             )
         }
 
+        dismissReplace(fallback: profile)
         reset()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         ProgressionEvents.shared.celebrate(before: xpBefore, after: Progression.xp(for: profile))
@@ -633,6 +634,7 @@ final class WorkoutSessionManager {
         if workout.week == ProgramProfile.freeWeek {
             profile.discardFreeWorkout(workout.day.number)
         }
+        dismissReplace(fallback: profile)
         reset()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
@@ -861,7 +863,8 @@ final class WorkoutSessionManager {
         guard let workout = activeWorkout, workout.week != ProgramProfile.freeWeek,
               !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
         let selected = exercises.filter { ids.contains($0.id) && $0.prescription.supersetID == nil && $0.prescription.splitNames.isEmpty }
-        guard selected.count >= 2, let first = exercises.firstIndex(where: { ids.contains($0.id) }) else { return }
+        let memberSet = Set(selected.map(\.id))
+        guard selected.count >= 2, let first = exercises.firstIndex(where: { memberSet.contains($0.id) }) else { return }
         let before = profile.planEdits
         let groupID = "superset-" + UUID().uuidString
         let memberIDs = selected.map(\.id)

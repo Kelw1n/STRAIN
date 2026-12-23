@@ -163,13 +163,11 @@ enum CycleFinish {
 }
 
 extension ProgramProfile {
-    /// Все тренировки плана закрыты: выполнены или сознательно пропущены.
+    /// Все актуальные тренировки плана закрыты: выполнены или пропущены.
     var isProgramFinished: Bool {
         let weeks = workoutPlan.weeks
-        guard !weeks.isEmpty else { return false }
-        return weeks.allSatisfy { week in
-            week.days.allSatisfy { isCompleted(week: week.number, day: $0.number) || isSkipped(week: week.number, day: $0.number) }
-        }
+        guard let lastWeek = weeks.last?.number else { return false }
+        return schedulingFloorWeek() > lastWeek
     }
 
     /// Записи о выполненных днях текущего цикла.

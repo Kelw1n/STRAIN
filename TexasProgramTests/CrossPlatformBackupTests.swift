@@ -41,6 +41,18 @@ final class CrossPlatformBackupTests: XCTestCase {
         XCTAssertEqual(restored[profile.name]?.setProgress, profile.setProgress)
     }
 
+    func testBackupPreservesShouldersMeasurement() throws {
+        let profile = ProgramProfile(input: .demo)
+        profile.bodyMeasurements = [
+            BodyMeasurementEntry(date: Date(), waist: 80, chest: 105, biceps: 40, thigh: 60, shoulders: 122.5)
+        ]
+        let data = try BackupService.export([profile], socialToken: nil)
+        let restored = try restore(String(decoding: data, as: UTF8.self))
+        let measurement = try XCTUnwrap(restored[profile.name]?.bodyMeasurements?.first)
+        XCTAssertEqual(measurement.waist, 80)
+        XCTAssertEqual(measurement.shoulders, 122.5)
+    }
+
     func testReimportOfAndroidBackupUpdatesTheSameProfiles() throws {
         var archive = try BackupService.archive(from: Data(Self.fromAndroid.utf8))
         for index in archive.profiles.indices { archive.profiles[index].id = archive.profiles[index].id.lowercased() }

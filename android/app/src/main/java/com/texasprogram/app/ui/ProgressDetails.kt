@@ -346,7 +346,9 @@ private fun League(p: ProgramProfile, prefs: SharedPreferences) {
     Heading("Мои награды")
     val awards = prefs.all.filterKeys { it.startsWith("award-") }.mapValues { it.value as? Int ?: 0 } + (award to best)
     Line(tiers.take((awards.values.maxOrNull() ?: 0) + 1).joinToString(" · "))
-    awards.toSortedMap(reverseOrder()).forEach { (key, rank) -> Line("${key.removePrefix("award-")} · ${tiers[rank]}") }
+    awards.toSortedMap(reverseOrder()).forEach { (key, rank) ->
+        Line("${key.removePrefix("award-")} · ${tiers[rank.coerceIn(0, tiers.lastIndex)]}")
+    }
 }
 @Composable
 private fun BodyDetails(p: ProgramProfile, map: () -> Unit, measures: () -> Unit) {

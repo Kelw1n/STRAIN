@@ -115,6 +115,7 @@ struct BodyMeasurementSnapshot: Codable, Equatable, Sendable {
     var chest: Double?
     var biceps: Double?
     var thigh: Double?
+    var shoulders: Double? = nil
 }
 
 /// Значения перечислений в копии: iOS пишет русскую подпись («Средний»),
@@ -315,7 +316,7 @@ enum BackupService {
                                  local.component(.year, from: $0.date),
                                  local.component(.month, from: $0.date),
                                  local.component(.day, from: $0.date)),
-                    waist: $0.waist, chest: $0.chest, biceps: $0.biceps, thigh: $0.thigh
+                    waist: $0.waist, chest: $0.chest, biceps: $0.biceps, thigh: $0.thigh, shoulders: $0.shoulders
                 )
             },
             weightSteps: profile.weightSteps,
@@ -480,7 +481,7 @@ enum BackupService {
                 return comps.date
             }()
             guard let parsed else { return nil }
-            return BodyMeasurementEntry(date: parsed, waist: item.waist, chest: item.chest, biceps: item.biceps, thigh: item.thigh)
+            return BodyMeasurementEntry(date: parsed, waist: item.waist, chest: item.chest, biceps: item.biceps, thigh: item.thigh, shoulders: item.shoulders)
         }
         result.bodyMeasurements = restoredMeasurements.isEmpty ? nil : restoredMeasurements
         result.weightSteps = snapshot.weightSteps ?? [:]

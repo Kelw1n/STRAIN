@@ -145,8 +145,9 @@ enum WorkoutScheduler {
         let startOfToday = calendar.startOfDay(for: now)
         let weekdays = Set(profile.weekdays)
 
+        let floorWeek = profile.schedulingFloorWeek(now: now, calendar: base)
         var pending: [(week: Int, day: WorkoutDayPlan)] = []
-        for week in plan.weeks {
+        for week in plan.weeks where week.number >= floorWeek {
             for day in week.days where !profile.isCompleted(week: week.number, day: day.number) && !profile.isSkipped(week: week.number, day: day.number) {
                 pending.append((week.number, day))
             }
@@ -229,6 +230,7 @@ enum WorkoutScheduler {
         let trainedToday = profile.lastCompletionDate.map { calendar.isDate($0, inSameDayAs: startOfToday) } ?? false
         let deferredToday = profile.isDeferredToday(now, calendar: calendar)
 
+        let floorWeek = profile.schedulingFloorWeek(now: now, calendar: base)
         // Номера тренировочных дней программы: 1...3 для «Техаса», 1...4 для «Верх / Низ».
         let dayNumbers = plan.weeks.first?.days.map(\.number) ?? []
 
@@ -243,7 +245,7 @@ enum WorkoutScheduler {
                 cursor = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor) ?? cursor
             }
 
-            for week in plan.weeks {
+            for week in plan.weeks where week.number >= floorWeek {
                 guard let day = week.days.first(where: { $0.number == dayNumber }) else { continue }
                 guard !profile.isCompleted(week: week.number, day: dayNumber),
                       !profile.isSkipped(week: week.number, day: dayNumber) else { continue }

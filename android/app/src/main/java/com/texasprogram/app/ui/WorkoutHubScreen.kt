@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CalendarToday
@@ -98,10 +97,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ExerciseLibrary
-import com.texasprogram.app.model.HomeTelemetrySlot
 import com.texasprogram.app.model.LoadPrescription
-import com.texasprogram.app.model.MuscleRecoveryEngine
-import com.texasprogram.app.model.ReadinessMood
 import com.texasprogram.app.model.SkipReason
 import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.model.goalWeek
@@ -131,11 +127,7 @@ fun WorkoutHubScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     var showingStreak by remember { mutableStateOf(false) }
     var showingGoal by remember { mutableStateOf(false) }
-    var showingBodyMap by remember { mutableStateOf(false) }
     var showingSteps by remember { mutableStateOf(false) }
-    var showingTelemetryPicker by remember { mutableStateOf(false) }
-    var telemetryPickerPosition by remember { mutableIntStateOf(0) }
-    var recoveryRefreshTick by remember { mutableIntStateOf(0) }
     var showingTemplates by remember { mutableStateOf(false) }
     var showingLibrary by remember { mutableStateOf(false) }
     var showingCycleFinish by remember { mutableStateOf(false) }
@@ -147,47 +139,24 @@ fun WorkoutHubScreen(
     var layout by remember(preferences) {
         val entries = WorkoutHubCard.entries.associateBy { it.key }
         val raw = preferences.getString("cards_v2", null)
-        val seeded = preferences.getBoolean("bodymap_seeded", false)
-        val stepsSeeded = preferences.getBoolean("steps_seeded", false)
         val initial = if (raw == null) {
-            preferences.edit().putBoolean("bodymap_seeded", true).putBoolean("steps_seeded", true).apply()
-            WorkoutHubCard.entries.toList()
+            listOf(
+                WorkoutHubCard.TODAY_PLAN,
+                WorkoutHubCard.STREAK,
+                WorkoutHubCard.PROGRAM,
+                WorkoutHubCard.GOAL,
+                WorkoutHubCard.TEMPLATES,
+                WorkoutHubCard.EXERCISES
+            )
         } else {
             val saved = raw.split(",").mapNotNull(entries::get).distinct().toMutableList()
             if (WorkoutHubCard.TODAY_PLAN !in saved) saved.add(0, WorkoutHubCard.TODAY_PLAN)
-            var changed = false
-            if (!seeded) {
-                if (WorkoutHubCard.BODY_MAP !in saved) {
-                    val idx = (saved.indexOf(WorkoutHubCard.TODAY_PLAN) + 1).coerceAtLeast(0)
-                    saved.add(idx, WorkoutHubCard.BODY_MAP)
-                    changed = true
-                }
-            }
-            if (!stepsSeeded) {
-                if (WorkoutHubCard.STEPS !in saved) {
-                    val anchor = saved.indexOf(WorkoutHubCard.BODY_MAP).takeIf { it >= 0 }
-                        ?: saved.indexOf(WorkoutHubCard.TODAY_PLAN)
-                    val idx = (anchor + 1).coerceAtLeast(0)
-                    saved.add(idx, WorkoutHubCard.STEPS)
-                    changed = true
-                }
-            }
-            if (!seeded || !stepsSeeded) {
-                val editor = preferences.edit()
-                    .putBoolean("bodymap_seeded", true)
-                    .putBoolean("steps_seeded", true)
-                if (changed) editor.putString("cards_v2", saved.joinToString(",") { it.key })
-                editor.apply()
-            }
             saved
         }
         mutableStateOf(initial)
     }
     var compactCards by remember(preferences) {
         mutableStateOf(preferences.getStringSet("compact_cards", emptySet()).orEmpty().toSet())
-    }
-    var rawTelemetrySlots by remember(preferences) {
-        mutableStateOf(HomeTelemetrySlot.loadRaw(context))
     }
     fun saveCards(cards: List<WorkoutHubCard>) {
         layout = cards
@@ -200,7 +169,6 @@ fun WorkoutHubScreen(
     fun openCard(card: WorkoutHubCard) {
         when (card) {
             WorkoutHubCard.TODAY_PLAN -> onOpenToday()
-            WorkoutHubCard.BODY_MAP -> showingBodyMap = true
             WorkoutHubCard.STEPS -> showingSteps = true
             WorkoutHubCard.STREAK -> showingStreak = true
             WorkoutHubCard.GOAL -> showingGoal = true
@@ -223,9 +191,6 @@ fun WorkoutHubScreen(
         }
     }
     val schedule = remember(profile, today) { profile.schedule(today) }
-    val recoverySnapshot = remember(profile, today, recoveryRefreshTick) {
-        MuscleRecoveryEngine.snapshot(profile, today, ReadinessMood.today(context, today))
-    }
     val focus = schedule.focus
     val isRunning = WorkoutSessionManager.isRunning
     val listState = rememberLazyListState()
@@ -369,46 +334,6 @@ fun WorkoutHubScreen(
                     editing = false
                 })
             }
-            item(key = "telemetry-editor") {
-                val nutrition = com.texasprogram.app.data.NutritionStore.get(context)
-                val hasProtein = remember(nutrition.data, today) {
-                    val eaten = com.texasprogram.app.model.LimarMethod.entries(nutrition.data.entries, today).sumOf { it.nutrients.protein }
-                    val target = nutrition.data.plan?.target?.protein
-                    (target != null && target > 10.0) || eaten > 0.0
-                }
-                val summary = remember(rawTelemetrySlots, hasProtein) {
-                    HomeTelemetrySlot.resolve(rawTelemetrySlots, hasProtein).joinToString(" · ") { L(it.fullTitle) }
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Theme.tone(0xFF161616))
-                        .pressable {
-                            telemetryPickerPosition = 0
-                            showingTelemetryPicker = true
-                        }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Theme.accent.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Filled.Tune, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(18.dp))
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(L("Верхние показатели"), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(summary, color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(L("Изменить"), color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.35f), modifier = Modifier.size(15.dp))
-                }
-            }
             items(layout, key = { it.key }) { card ->
                 val compact = card.key in compactCards
                 val isDragging = draggingCard == card
@@ -467,12 +392,6 @@ fun WorkoutHubScreen(
                             profile.isProgramFinished -> ProgramFinishedCard(profile) {}
                             else -> RestDayCard()
                         }
-                    } else if (card == WorkoutHubCard.BODY_MAP) {
-                        BodyRecoveryPreviewCard(
-                            snapshot = recoverySnapshot,
-                            onOpen = {},
-                            onMoodChanged = {}
-                        )
                     } else if (card == WorkoutHubCard.STEPS) {
                         StepsPreviewCard(onOpen = {}, interactive = false)
                     } else {
@@ -495,6 +414,13 @@ fun WorkoutHubScreen(
                                 val items = listOf(
                                     "План" to onOpenPlan,
                                     "План на сегодня" to onOpenToday,
+                                    "Свободная тренировка" to {
+                                        WorkoutSessionManager.startTemplate(
+                                            com.texasprogram.app.model.WorkoutTemplate(name = "Тренировка"),
+                                            profile,
+                                            onUpdateProfile
+                                        )
+                                    },
                                     "Калькулятор блинов" to { showingPlateCalc = true }
                                 ) +
                                     WorkoutHubCard.entries
@@ -517,25 +443,6 @@ fun WorkoutHubScreen(
                 }
             }
 
-            item(key = "telemetry") {
-                HomeTelemetryStrip(
-                    profile = profile,
-                    snapshot = recoverySnapshot,
-                    rawSlots = rawTelemetrySlots,
-                    today = today,
-                    onTapPlan = { showingGoal = true },
-                    onTapVolume = { showingStreak = true },
-                    onTapProtein = onOpenNutrition,
-                    onTapBody = { showingBodyMap = true },
-                    onTapSteps = { showingSteps = true },
-                    onTapStreak = { showingStreak = true },
-                    onCustomize = { pos ->
-                        telemetryPickerPosition = pos
-                        showingTelemetryPicker = true
-                    }
-                )
-            }
-
             val blocks = hubBlocks(layout)
             items(blocks, key = { it.id }) { block ->
                 when (block) {
@@ -544,99 +451,24 @@ fun WorkoutHubScreen(
                             WorkoutHubCard.TODAY_PLAN -> Box(
                                 Modifier.animateItem()
                             ) {
-                                val finished = profile.completionLog.filter { it.epochDay == today.toEpochDay() }
-                                val plan = schedule.today
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (isRunning) {
-                                        LiveSessionCard()
-                                    } else {
-                                        val scheduled = plan != null && !plan.isCompleted && !profile.isPaused && finished.isEmpty()
-                                        if (scheduled && plan != null) {
-                                            TodaysWorkoutPreviewCard(profile = profile, workout = plan, readiness = recoverySnapshot.readinessScore,
-                                                subtitle = schedule.relativeTitle(plan), canStart = true,
-                                                onStart = { haptics.light(); onStartWorkout(plan) },
-                                                onRecovery = { recoveryWorkout = plan })
-                                        } else {
-                                            HighlightCard {
-                                                if (finished.isNotEmpty()) {
-                                                    val kg = finished.sumOf { profile.tonnage(it.key) }
-                                                    Text("Сегодня выполнено · ${finished.size}", color = Theme.success)
-                                                    Text("${formatWeight(kg)} кг · ${finished.sumOf { it.durationSeconds ?: 0 } / 60} мин",
-                                                        fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Theme.ink)
-                                                    val previous = profile.completionLog.filter { it.epochDay < today.toEpochDay() }.maxByOrNull { it.epochDay }
-                                                    if (previous != null && finished.size == 1 && profile.tonnage(previous.key) > 0) {
-                                                        val delta = kg - profile.tonnage(previous.key)
-                                                        Text("К прошлой тренировке  ${if (delta > 0) "+" else ""}${formatWeight(delta)} кг", color = Theme.ink)
-                                                    }
-                                                    val dayKeys = finished.map { it.key }.toSet()
-                                                    val highlights = remember(profile, dayKeys, today) {
-                                                        val names = com.texasprogram.app.model.PersonalRecords.names(profile)
-                                                        val logged = com.texasprogram.app.model.TrainingRecap.setsByDay(profile.setLog)
-                                                        val before = mutableMapOf<String, Double>()
-                                                        val now = mutableMapOf<String, Double>()
-                                                        for (record in profile.completionLog) {
-                                                            if (record.epochDay > today.toEpochDay()) continue
-                                                            val table = if (record.key in dayKeys) now else before
-                                                            for ((key, sets) in logged[record.key].orEmpty()) {
-                                                                val name = names[key] ?: key
-                                                                val best = sets.filter { it.reps > 0 }.maxOfOrNull { it.weight } ?: 0.0
-                                                                table[name] = maxOf(table[name] ?: 0.0, best)
-                                                            }
-                                                        }
-                                                        val muscles = MuscleRecoveryEngine.workedRegions(now.keys.toList(), profile.customExercises)
-                                                        val records = now.filter { (name, value) -> (before[name] ?: 0.0) > 0 && value > before.getValue(name) }
-                                                        muscles.first.joinToString { it.title } to records
-                                                    }
-                                                    if (highlights.first.isNotBlank()) Text(highlights.first, color = Theme.ink)
-                                                    highlights.second.entries.take(3).forEach { (name, kg) ->
-                                                        Text("Рекорд · $name  ${formatWeight(kg)} кг", color = Theme.success)
-                                                    }
-                                                    NutritionButton("Нагрузка на мышцы", primary = false) { showingBodyMap = true }
-                                                } else {
-                                                    Text(if (profile.isPaused) "Программа на паузе" else "Сегодня отдых",
-                                                        color = Theme.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                                                    Text("Готовность · ${recoverySnapshot.readinessScore}%", color = Theme.accent)
-                                                    if (focus != null && !profile.isPaused) Text(schedule.relativeTitle(focus), color = Theme.ink)
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        NutritionButton("Шаги", Modifier.weight(1f), primary = false) { showingSteps = true }
-                                                        NutritionButton("Питание", Modifier.weight(1f), primary = false) { onOpenNutrition() }
-                                                    }
-                                                }
-                                                var choosing by remember { mutableStateOf(false) }
-                                                NutritionButton(if (finished.isEmpty()) "Тренироваться сегодня" else "Начать ещё одну тренировку") { choosing = true }
-                                                if (choosing) TrainingChoice(
-                                                    plan = focus?.takeIf { !profile.isPaused && !it.isCompleted },
-                                                    start = onStartWorkout,
-                                                    free = { WorkoutSessionManager.startTemplate(com.texasprogram.app.model.WorkoutTemplate(name = "Тренировка"), profile, onUpdateProfile) },
-                                                    templates = { showingTemplates = true },
-                                                    close = { choosing = false })
-                                            }
-                                            if (profile.isPaused) PausedWorkoutCard(profile = profile, enabled = true, onResume = { showingResumeDialog = true })
-                                            else if (profile.isProgramFinished) ProgramFinishedCard(profile) { showingCycleFinish = true }
-                                        }
-                                        if (scheduled) {
-                                            var options by remember { mutableStateOf(false) }
-                                            NutritionButton("Другой вариант", primary = false) { options = true }
-                                            if (options) TrainingChoice(null, onStartWorkout,
-                                                { WorkoutSessionManager.startTemplate(com.texasprogram.app.model.WorkoutTemplate(name = "Тренировка"), profile, onUpdateProfile) },
-                                                { showingTemplates = true }, { options = false })
-                                        }
-                                    }
+                                when {
+                                    isRunning -> LiveSessionCard()
+                                    profile.isPaused -> PausedWorkoutCard(
+                                        profile = profile,
+                                        enabled = true,
+                                        onResume = { showingResumeDialog = true }
+                                    )
+                                    focus != null -> TodaysWorkoutPreviewCard(
+                                        profile = profile,
+                                        workout = focus,
+                                        subtitle = schedule.relativeTitle(focus),
+                                        canStart = true,
+                                        onStart = { haptics.light(); onStartWorkout(focus) },
+                                        onRecovery = { recoveryWorkout = focus }
+                                    )
+                                    profile.isProgramFinished -> ProgramFinishedCard(profile) { showingCycleFinish = true }
+                                    else -> RestDayCard()
                                 }
-                            }
-                            WorkoutHubCard.BODY_MAP -> Box(
-                                Modifier
-                                    .animateItem()
-                                    .then(dragCardModifier(WorkoutHubCard.BODY_MAP, corner = 20f))
-                            ) {
-                                BodyRecoveryPreviewCard(
-                                    snapshot = recoverySnapshot,
-                                    onOpen = { if (draggingCard == null) showingBodyMap = true },
-                                    onMoodChanged = { mood ->
-                                        ReadinessMood.saveToday(context, mood, today)
-                                        recoveryRefreshTick++
-                                    }
-                                )
                             }
                             WorkoutHubCard.STEPS -> Box(
                                 Modifier
@@ -695,31 +527,6 @@ fun WorkoutHubScreen(
 
     if (showingStreak) {
         StreakCalendarSheet(profile, today) { showingStreak = false }
-    }
-    if (showingBodyMap) {
-        BodyRecoverySheet(
-            profile = profile,
-            today = today,
-            onChanged = { recoveryRefreshTick++ },
-            onStartFreshWorkout = { template ->
-                WorkoutSessionManager.startTemplate(template, profile, onUpdateProfile)
-            },
-            onDismiss = { showingBodyMap = false }
-        )
-    }
-    if (showingTelemetryPicker) {
-        HomeTelemetryPickerSheet(
-            profile = profile,
-            snapshot = recoverySnapshot,
-            rawSlots = rawTelemetrySlots,
-            initialPosition = telemetryPickerPosition,
-            today = today,
-            onSave = { next ->
-                rawTelemetrySlots = next
-                HomeTelemetrySlot.saveRaw(context, next)
-            },
-            onDismiss = { showingTelemetryPicker = false }
-        )
     }
     if (showingSteps) {
         StepsSheet(onDismiss = { showingSteps = false })
@@ -812,7 +619,7 @@ private fun hubBlocks(cards: List<WorkoutHubCard>): List<HubBlock> {
     val pending = mutableListOf<WorkoutHubCard>()
     var rowIndex = 0
     for (card in cards) {
-        if (card == WorkoutHubCard.TODAY_PLAN || card == WorkoutHubCard.BODY_MAP || card == WorkoutHubCard.STEPS || card == WorkoutHubCard.STREAK) {
+        if (card == WorkoutHubCard.TODAY_PLAN || card == WorkoutHubCard.STEPS || card == WorkoutHubCard.STREAK) {
             if (pending.isNotEmpty()) {
                 pending.chunked(2).forEach { result.add(HubBlock.BentoRow(rowIndex++, it)) }
                 pending.clear()
@@ -830,7 +637,6 @@ private fun hubBlocks(cards: List<WorkoutHubCard>): List<HubBlock> {
 
 private enum class WorkoutHubCard(val key: String, val title: String, val icon: ImageVector) {
     TODAY_PLAN("todayPlan", "План на сегодня", Icons.Filled.ViewAgenda),
-    BODY_MAP("bodyMap", "Карта тела", Icons.Filled.AccessibilityNew),
     STEPS("steps", "Шаги", Icons.AutoMirrored.Filled.DirectionsWalk),
     STREAK("streak", "Серия активностей", Icons.Filled.LocalFireDepartment),
     GOAL("goal", "Цель", Icons.Filled.TrackChanges),
@@ -936,7 +742,7 @@ private fun WorkoutHubWidget(
         }
 
         when (card) {
-            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STEPS -> Unit
+            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.STEPS -> Unit
             WorkoutHubCard.STREAK -> {
                 val weeks = remember(profile.completionLog, profile.frozenWeeks, profile.pauseStartEpochDay, today) {
                     profile.calendarStreak(today).weeks
@@ -1037,8 +843,7 @@ private fun TodaysWorkoutPreviewCard(
     subtitle: String,
     canStart: Boolean,
     onStart: (() -> Unit)?,
-    onRecovery: (() -> Unit)? = null,
-    readiness: Int? = null
+    onRecovery: (() -> Unit)? = null
 ) {
     val exercises = remember(profile, workout) { profile.exercises(workout) }
     val totalSets = remember(exercises) { exercises.sumOf { maxOf(it.sets, 1) } }
@@ -1100,12 +905,6 @@ private fun TodaysWorkoutPreviewCard(
             }
         }
 
-        if (readiness != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Готовность · $readiness%", color = Theme.accent)
-                Text("Подходы · $totalSets", color = Theme.ink)
-            }
-        }
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             previewExercises.forEach { ex ->
                 val setsLabel = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps
@@ -1411,7 +1210,7 @@ private fun WorkoutHubBentoTile(
             WorkoutHubCard.PROGRAM -> TileNeutralBadge(Icons.Filled.Layers)
             WorkoutHubCard.TEMPLATES -> TileNeutralBadge(Icons.Filled.ViewAgenda)
             WorkoutHubCard.EXERCISES -> TileNeutralBadge(Icons.Filled.FitnessCenter)
-            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STEPS, WorkoutHubCard.STREAK -> Unit
+            WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.STEPS, WorkoutHubCard.STREAK -> Unit
         }
 
         Spacer(Modifier.weight(1f))
@@ -1455,7 +1254,7 @@ private fun WorkoutHubBentoTile(
                     )
                     Text("Техника и мышцы", color = Theme.ink.copy(alpha = 0.55f), fontSize = 12.5.sp, maxLines = 1)
                 }
-                WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.BODY_MAP, WorkoutHubCard.STEPS, WorkoutHubCard.STREAK -> Unit
+                WorkoutHubCard.TODAY_PLAN, WorkoutHubCard.STEPS, WorkoutHubCard.STREAK -> Unit
             }
         }
     }
@@ -1484,35 +1283,46 @@ private fun LiveSessionCard() {
             kotlinx.coroutines.delay(1000)
         }
     }
-    HighlightCard {
-        Text("В зале · ${formatClock(seconds)}", color = Theme.accent, fontWeight = FontWeight.Bold)
-        Text(session.activeWorkout?.day?.title.orEmpty(), color = Theme.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Theme.tone(0xFF161616))
+            .padding(15.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("В ЗАЛЕ", color = Theme.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Spacer(Modifier.weight(1f))
+            Text(formatClock(seconds), color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Black)
+        }
+        Text(session.activeWorkout?.fullTitle.orEmpty(), color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
         val completed = session.exercises.count { it.sets.isNotEmpty() && it.doneCount == it.sets.size }
-        Text("Упражнения  $completed/${session.exercises.size}", color = Theme.ink)
-        Box(Modifier.fillMaxWidth().height(6.dp).background(Theme.ink.copy(alpha = .14f))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(session.totalCompletedSets.toFloat() / maxOf(1, session.totalSetsCount)).background(Theme.accent))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Упражнения $completed/${session.exercises.size}", color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Подходы ${session.totalCompletedSets}/${session.totalSetsCount}", color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text("Подходы  ${session.totalCompletedSets}/${session.totalSetsCount}   ·   ${formatWeight(session.totalTonnage)} кг", color = Theme.ink)
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Theme.ink.copy(alpha = .12f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(session.totalCompletedSets.toFloat() / maxOf(1, session.totalSetsCount)).clip(CircleShape).background(Theme.accent))
+        }
+        if (session.totalTonnage > 0) {
+            Text("Тоннаж · ${formatWeight(session.totalTonnage)} кг", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
         session.exercises.firstOrNull { it.doneCount < it.sets.size }?.let {
-            Text("Дальше · ${it.prescription.name}", color = Theme.ink)
+            Text("Дальше · ${it.prescription.name}", color = Theme.ink.copy(alpha = 0.55f), fontSize = 13.sp)
         }
-        NutritionButton("Продолжить тренировку") { session.expand() }
+        Spacer(Modifier.height(2.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 46.dp)
+                .clip(CircleShape)
+                .background(Theme.ink)
+                .clickable { session.expand() }
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("ПРОДОЛЖИТЬ ТРЕНИРОВКУ", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        }
     }
-}
-
-@Composable
-private fun TrainingChoice(plan: ScheduledWorkout?, start: (ScheduledWorkout) -> Unit, free: () -> Unit,
-                           templates: () -> Unit, close: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = close, containerColor = Theme.canvas,
-        title = { Text("Выбери тренировку", color = Theme.ink) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (plan != null) NutritionButton("Ближайшая по плану") { close(); start(plan) }
-                NutritionButton("Свободная тренировка") { close(); free() }
-                NutritionButton("Из шаблона", primary = false) { close(); templates() }
-            }
-        },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = close) { Text("Отмена", color = Theme.accent) } }
-    )
 }

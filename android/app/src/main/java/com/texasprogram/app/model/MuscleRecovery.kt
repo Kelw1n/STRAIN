@@ -334,10 +334,12 @@ object MuscleRecoveryEngine {
     private fun effortFactor(raw: String?): Double {
         val text = raw?.lowercase().orEmpty()
         if (text.isEmpty()) return 1.0
-        val digits = text.filter { it.isDigit() }.toIntOrNull()
-        if (digits != null) {
-            if (digits >= 8) return 1.22
-            if (digits <= 4) return 0.78
+        // Запись вида «3/10» хранит оценку до слеша; собирать все цифры подряд
+        // нельзя — «3/10» превращалось в 310 и всегда давало максимальную усталость.
+        val score = CycleFinish.minimumReps(text)
+        if (score != null) {
+            if (score >= 8) return 1.22
+            if (score <= 4) return 0.78
             return 1.0
         }
         if (text.contains("тяжел") || text.contains("отказ") || text.contains("макс")) return 1.22

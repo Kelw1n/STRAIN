@@ -641,4 +641,36 @@ final class SessionAndCalendarTests: XCTestCase {
         XCTAssertTrue(manager.isStale(at: afterTwoHours))
         XCTAssertEqual(manager.suggestedDurationSeconds(at: afterTwoHours), 40 * 60 + WorkoutSessionManager.staleTailSeconds)
     }
+
+    func testMuscleRecoveryEffortParsesLeadingScore() throws {
+        let now = Date()
+        func makeProfile(effort: String) throws -> ProgramProfile {
+            let profile = texas()
+            let workout = try XCTUnwrap(profile.schedule.allPending.first)
+            let squat = try XCTUnwrap(profile.exercises(for: workout).first)
+            for idx in 0..<5 {
+                profile.recordSet(week: workout.week, day: workout.day.number, exercise: squat, index: idx, reps: 5, weight: 100)
+            }
+            profile.toggleCompleted(week: workout.week, day: workout.day.number, now: now, effort: effort)
+            return profile
+        }
+
+        let easy = MuscleRecoveryEngine.snapshot(for: try makeProfile(effort: "3/10"), now: now, checkinOverride: .some(nil))
+        let hard = MuscleRecoveryEngine.snapshot(for: try makeProfile(effort: "9/10"), now: now, checkinOverride: .some(nil))
+
+        XCTAssertGreaterThan(easy.state(for: .quads).recoveryPercent, hard.state(for: .quads).recoveryPercent)
+    }
+
+    func testRemovingRestoredSameDayCompletionClearsLastCompletionDate() {
+        let profile = texas()
+        let cal = Calendar.current
+        let noon = cal.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        let evening = cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date())!
+        profile.toggleCompleted(week: 1, day: 1, now: noon)
+        // Имитируем расхождение времени внутри того же дня (как после бэкапа или правки даты).
+        profile.lastCompletionDate = evening
+
+        profile.toggleCompleted(week: 1, day: 1, now: evening)
+        XCTAssertNil(profile.lastCompletionDate)
+    }
 }
