@@ -1,4 +1,5 @@
 """Drive the signed APK with UI Automator on the disposable emulator only."""
+import os
 import re
 import subprocess
 import time
@@ -11,6 +12,7 @@ def shell(*args):
 
 
 def screen(name):
+    name = os.getenv("PHASE", "") + name
     time.sleep(2)
     shell("uiautomator", "dump", "/sdcard/window.xml")
     data = shell("cat", "/sdcard/window.xml")
@@ -35,7 +37,7 @@ def choose(step, *texts):
                 if right <= x or bottom - y < 16:
                     continue
                 tap(node)
-                return
+                return node.get("text").strip().casefold()
         shell("input", "swipe", 500, 1400, 500, 540, 450)
     raise RuntimeError("Missing onboarding step " + step)
 
@@ -52,3 +54,11 @@ nodes = screen("home")
 assert any(n.get("package") == "com.texasprogram.app" for n in nodes)
 assert not any("начать тренировки" in n.get("text", "").lower() for n in nodes)
 print("Onboarding completed")
+
+if os.getenv("PHASE") == "offline-":
+    action = choose("start", "начать тренировку", "start workout", "тренироваться сегодня", "train today")
+    if action in ("тренироваться сегодня", "train today"):
+        choose("next", "ближайшая по плану", "next scheduled workout", "next planned workout")
+    nodes = screen("active")
+    assert any(n.get("text", "").strip().casefold() in ("finish", "завершить") for n in nodes)
+    print("Workout opened offline")

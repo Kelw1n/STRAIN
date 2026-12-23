@@ -27,6 +27,9 @@ adb shell input keyevent KEYCODE_HOME
 launch resume
 adb uninstall "$app"
 adb install STRAIN-RuStore-*.apk
+adb shell svc wifi disable
+adb shell svc data disable
 launch fresh
+PHASE=offline- python3 .github/scripts/rustore-onboarding.py
 adb logcat -d -b crash > phone/crash.log
 if grep -Fq "Process: $app" phone/crash.log; then exit 1; fi
