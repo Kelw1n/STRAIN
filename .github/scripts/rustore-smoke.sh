@@ -19,6 +19,7 @@ launch previous
 python3 .github/scripts/rustore-onboarding.py
 adb install -r STRAIN-RuStore-*.apk
 launch updated
+grep -Eq 'text="(Workout|Тренировка)"' phone/updated.xml
 if grep -Ei "Выбери программу|Choose a program" phone/updated.xml; then exit 1; fi
 adb shell am force-stop "$app"
 launch cold

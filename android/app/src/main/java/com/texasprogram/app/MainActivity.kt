@@ -458,18 +458,31 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+    val requestNotificationsOnce: () -> Unit = remember(context, notificationPermission) {
+        val prefs = context.getSharedPreferences("permission_prompts", android.content.Context.MODE_PRIVATE)
+        val activity = generateSequence<android.content.Context>(context) {
+            (it as? android.content.ContextWrapper)?.baseContext
+        }.filterIsInstance<android.app.Activity>().firstOrNull()
+        fun requestIfNeeded() {
+            if (android.os.Build.VERSION.SDK_INT < 33 || activity == null) return
+            val permission = android.Manifest.permission.POST_NOTIFICATIONS
+            if (prefs.getBoolean("asked_notifications", false)) return
+            // Учитываем также отказ в предыдущей версии до появления флага.
+            if (context.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                !activity.shouldShowRequestPermissionRationale(permission)
+            ) {
+                if (runCatching { notificationPermission.launch(permission) }.isFailure) return
+            }
+            prefs.edit().putBoolean("asked_notifications", true).apply()
+        }
+        ::requestIfNeeded
+    }
     // Одна и та же функция между перерисовками: иначе вкладка «Тренировка»,
     // которой она передаётся, пересобиралась бы на каждое изменение экрана.
     val currentProfile by rememberUpdatedState(profile)
-    val startWorkout = remember(store, notificationPermission) {
+    val startWorkout = remember(store, requestNotificationsOnce) {
         { workout: com.texasprogram.app.service.ScheduledWorkout ->
-            if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                androidx.core.content.ContextCompat.checkSelfPermission(
-                    context, android.Manifest.permission.POST_NOTIFICATIONS
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                runCatching { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-            }
+            requestNotificationsOnce()
             WorkoutSessionManager.requestStart(workout, store.active ?: currentProfile)
         }
     }
@@ -1054,13 +1067,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         NutritionStore.get(context).rescheduleReminders()
         // Будильник без разрешения на уведомления срабатывает молча: на Android 13+
         // просим его, как только напоминания включены, а не только при старте тренировки.
-        if (profile.reminderEnabled && android.os.Build.VERSION.SDK_INT >= 33 &&
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context, android.Manifest.permission.POST_NOTIFICATIONS
-            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            runCatching { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-        }
+        if (profile.reminderEnabled) requestNotificationsOnce()
     }
 }
 

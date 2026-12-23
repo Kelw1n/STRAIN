@@ -31,6 +31,9 @@ def choose(step, *texts):
         nodes = screen(step + str(attempt))
         for node in nodes:
             if node.get("text", "").strip().casefold() in texts:
+                x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                if right <= x or bottom - y < 16:
+                    continue
                 tap(node)
                 return
         shell("input", "swipe", 500, 1400, 500, 540, 450)
