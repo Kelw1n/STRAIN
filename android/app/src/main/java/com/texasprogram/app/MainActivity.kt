@@ -181,6 +181,12 @@ class MainActivity : ComponentActivity() {
             if (!view.isInEditMode) {
                 SideEffect {
                     val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+                    // На Android 8–9 стандартная подложка зависит от темы ОС,
+                    // которая может отличаться от выбранной темы STRAIN.
+                    if (android.os.Build.VERSION.SDK_INT < 29) {
+                        @Suppress("DEPRECATION")
+                        window.navigationBarColor = if (light) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+                    }
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = light
                         isAppearanceLightNavigationBars = light
