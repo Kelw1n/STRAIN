@@ -137,8 +137,10 @@ object WorkoutScheduler {
     private fun buildQueue(profile: ProgramProfile, plan: WorkoutPlan, today: LocalDate): WorkoutSchedule {
         val weekdays = profile.weekdays.toSet()
 
+        val floorWeek = profile.schedulingFloorWeek(today)
         val pending = ArrayList<Pair<Int, com.texasprogram.app.model.WorkoutDayPlan>>()
         for (week in plan.weeks) {
+            if (week.number < floorWeek) continue
             for (day in week.days) {
                 if (!profile.isCompleted(week.number, day.number) && !profile.isSkipped(week.number, day.number)) {
                     pending.add(week.number to day)
@@ -209,6 +211,7 @@ object WorkoutScheduler {
         val todayWeekday = RuDate.weekdayOf(today)
         val trainedToday = profile.lastCompletionDate() == today
 
+        val floorWeek = profile.schedulingFloorWeek(today)
         // Номера тренировочных дней программы: 1..3 для «Техаса», 1..4 для «Верх / Низ».
         val dayNumbers = plan.weeks.firstOrNull()?.days?.map { it.number } ?: emptyList()
 
@@ -222,6 +225,7 @@ object WorkoutScheduler {
             if (occupiedToday && weekday == todayWeekday) cursor = cursor.plusWeeks(1)
 
             for (week in plan.weeks) {
+                if (week.number < floorWeek) continue
                 val day = week.days.firstOrNull { it.number == dayNumber } ?: continue
                 if (profile.isCompleted(week.number, dayNumber) || profile.isSkipped(week.number, dayNumber)) continue
                 entries.add(ScheduledWorkout(week.number, day, cursor, weekday, isCompleted = false))

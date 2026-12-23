@@ -402,9 +402,11 @@ enum MuscleRecoveryEngine {
 
     private static func effortFactor(_ raw: String?) -> Double {
         guard let raw = raw?.lowercased(), !raw.isEmpty else { return 1.0 }
-        if let digits = Int(raw.filter(\.isNumber)) {
-            if digits >= 8 { return 1.22 }
-            if digits <= 4 { return 0.78 }
+        // Запись вида «3/10» хранит оценку до слеша; собирать все цифры подряд
+        // нельзя — «3/10» превращалось в 310 и всегда давало максимальную усталость.
+        if let score = CycleFinish.minimumReps(raw) {
+            if score >= 8 { return 1.22 }
+            if score <= 4 { return 0.78 }
             return 1.0
         }
         if raw.contains("тяжел") || raw.contains("отказ") || raw.contains("макс") { return 1.22 }

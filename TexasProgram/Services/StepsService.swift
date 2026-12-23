@@ -323,7 +323,8 @@ final class StepsService {
     }
 
     func startLiveUpdates() {
-        stopLiveUpdates()
+        pedometer.stopUpdates()
+        liveActive = false
         guard authorization == .authorized, CMPedometer.isStepCountingAvailable() else { return }
 
         let cal = Calendar.current

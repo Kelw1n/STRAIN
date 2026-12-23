@@ -922,24 +922,75 @@ final class ProgramProfile {
         workoutNotes[key] = trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Неделя, на которой человек сейчас: первая, где остались незакрытые дни.
+    /// Неделя, на которой человек сейчас: первая незакрытая неделя начиная с самой
+    /// поздней недели, где уже есть выполненные тренировки.
     ///
-    /// Считаем по отметкам, а не по календарю. Пропущенная пятница не должна
-    /// перекидывать на следующую неделю только потому, что её день прошёл, —
-    /// незакрытая неделя остаётся текущей, пока в ней есть что делать.
-    /// Отмеченные пропуски в счёт не идут: их закрыли сознательно.
+    /// Если человек болел и пропустил дни в прошлой неделе без явной отметки пропуска,
+    /// но уже тренируется на более поздней неделе (или полностью её закрыл) —
+    /// старые дыры больше не держат текущую неделю.
     var currentWeek: Int {
-        let maxCompleted = workoutPlan.weeks
+        let weeks = workoutPlan.weeks
+        guard !weeks.isEmpty else { return 1 }
+        let highestCompleted = weeks
             .filter { week in week.days.contains { isCompleted(week: week.number, day: $0.number) } }
             .map(\.number)
-            .max() ?? 1
-        let open = workoutPlan.weeks.first { week in
-            week.days.contains { day in
+            .max()
+        let startWeek = highestCompleted ?? weeks.first?.number ?? 1
+        if let open = weeks.first(where: { week in
+            week.number >= startWeek && week.days.contains { day in
                 !isCompleted(week: week.number, day: day.number) && !isSkipped(week: week.number, day: day.number)
             }
+        }) {
+            return open.number
         }
-        let openWeek = open?.number ?? workoutPlan.weeks.last?.number ?? 1
-        return max(openWeek, maxCompleted)
+        return weeks.last?.number ?? 1
+    }
+
+    /// Первая неделя, начиная с которой расписание подбирает невыполненные тренировки.
+    ///
+    /// Пропущенные без отметки дни в прошлых неделях (например, во время болезни) не
+    /// перебивают текущую неделю. Если в самой текущей неделе уже выполнен финальный
+    /// день (после него нет открытых дней) и это было в прошлой календарной неделе,
+    /// расписание автоматически переходит к следующей неделе.
+    func schedulingFloorWeek(now: Date = Date(), calendar base: Calendar = .current) -> Int {
+        let weeks = workoutPlan.weeks
+        guard !weeks.isEmpty else { return 1 }
+        let baseWeek = currentWeek
+        guard let weekPlan = weeks.first(where: { $0.number == baseWeek }) else { return baseWeek }
+
+        let hasOpenInBase = weekPlan.days.contains {
+            !isCompleted(week: baseWeek, day: $0.number) && !isSkipped(week: baseWeek, day: $0.number)
+        }
+        guard hasOpenInBase else { return baseWeek + 1 }
+
+        guard let maxCompletedDay = weekPlan.days
+            .filter({ isCompleted(week: baseWeek, day: $0.number) })
+            .map(\.number)
+            .max() else { return baseWeek }
+
+        let hasOpenAfterLastDone = weekPlan.days.contains {
+            $0.number > maxCompletedDay && !isCompleted(week: baseWeek, day: $0.number) && !isSkipped(week: baseWeek, day: $0.number)
+        }
+        guard !hasOpenAfterLastDone else { return baseWeek }
+
+        let cal = WorkoutScheduler.trainingCalendar(base)
+        guard let currentWeekStart = cal.dateInterval(of: .weekOfYear, for: cal.startOfDay(for: now))?.start else {
+            return baseWeek
+        }
+        let lastDoneDate = completionLog
+            .filter { isOwnKey($0.key) && $0.week == baseWeek }
+            .map(\.date)
+            .max()
+        guard let lastDoneDate,
+              let lastDoneWeekStart = cal.dateInterval(of: .weekOfYear, for: cal.startOfDay(for: lastDoneDate))?.start,
+              lastDoneWeekStart < currentWeekStart else {
+            return baseWeek
+        }
+        return weeks.first(where: { week in
+            week.number > baseWeek && week.days.contains { day in
+                !isCompleted(week: week.number, day: day.number) && !isSkipped(week: week.number, day: day.number)
+            }
+        })?.number ?? (baseWeek + 1)
     }
 
     // MARK: - Пропущенные тренировки
@@ -2003,7 +2054,10 @@ final class ProgramProfile {
     }
 
     private func removeProgramCompletion(_ key: String) {
-        let removedLatest = completionLog.contains { $0.key == key && $0.date == lastCompletionDate }
+        let removedLatest = completionLog.contains { record in
+            guard record.key == key, let last = lastCompletionDate else { return false }
+            return Calendar.current.isDate(record.date, inSameDayAs: last) || record.date >= last
+        }
         completionLog.removeAll { $0.key == key }
         if removedLatest { lastCompletionDate = latestProgramCompletion }
     }
@@ -2356,6 +2410,9 @@ final class ProgramProfile {
         // Чужое пространство имён не трогаем: сброс внутри пикирования
         // не должен стирать историю основного цикла и наоборот.
         completedDayKeys = completedDayKeys.filter { !isOwnKey($0) }
+        skipped.removeAll { skip in
+            isCurrentSkip(skip) && (skip.week > week || (skip.week == week && skip.day >= day))
+        }
         deferredUntil = nil
         completedBenchSessions = []
         // Волна остаётся непрерывной: сколько верхних дней закрыли, столько жимов и сделано.

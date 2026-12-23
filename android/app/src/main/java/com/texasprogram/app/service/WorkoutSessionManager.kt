@@ -454,6 +454,7 @@ object WorkoutSessionManager {
         val completed = profile.completionLog.associateBy { it.key }
         val history = profile.history(ex.name).mapNotNull { point ->
             if (point.archiveKey != null || (!free && point.week == ProgramProfile.FREE_WEEK)) return@mapNotNull null
+            if (point.week == workout.week && point.day == workout.day.number) return@mapNotNull null
             val record = completed[profile.dayKey(point.week, point.day)] ?: return@mapNotNull null
             LoadAdvice.Sample(record.epochDay, point.entries, record.effort?.substringBefore("/")?.toIntOrNull())
         }
@@ -564,6 +565,7 @@ object WorkoutSessionManager {
                 countOverride = old.sets.size,
                 rest = old.restSeconds
             )
+            exercises[exIdx] = exercises[exIdx].copy(prescription = exercises[exIdx].prescription.copy(supersetID = old.prescription.supersetID))
             swapTarget = null
             if (totalCompletedSets == 0) {
                 lastActivityMillis = 0L
@@ -715,6 +717,12 @@ object WorkoutSessionManager {
                 effort = effort
             )
         }
+        val pending = pendingWorkout
+        if (pending != null && pending.week == ProgramProfile.FREE_WEEK &&
+            (workout.week != ProgramProfile.FREE_WEEK || pending.day.number != workout.day.number)
+        ) {
+            next = next.discardFreeWorkout(pending.day.number)
+        }
         onUpdateProfile(next)
         reset()
         ProgressionEvents.celebrate(xpBefore, Progression.xp(next))
@@ -730,6 +738,12 @@ object WorkoutSessionManager {
         var restored = base.restoreDay(snapshot, workout.week, workout.day.number)
         // Незаконченная свободная тренировка исчезает целиком.
         if (workout.week == ProgramProfile.FREE_WEEK) restored = restored.discardFreeWorkout(workout.day.number)
+        val pending = pendingWorkout
+        if (pending != null && pending.week == ProgramProfile.FREE_WEEK &&
+            (workout.week != ProgramProfile.FREE_WEEK || pending.day.number != workout.day.number)
+        ) {
+            restored = restored.discardFreeWorkout(pending.day.number)
+        }
         onUpdateProfile(restored)
         reset()
         return restored
@@ -939,8 +953,9 @@ object WorkoutSessionManager {
         if (workout.week == ProgramProfile.FREE_WEEK || profile.isCompleted(workout.week, workout.day.number)) return
         val selected = exercises.filter { it.key in keys && it.prescription.supersetID == null && it.prescription.splitNames.isEmpty() }
         if (selected.size < 2) return
-        val first = exercises.indexOfFirst { it.key in keys }
         val members = selected.map { it.key }
+        val memberSet = members.toSet()
+        val first = exercises.indexOfFirst { it.key in memberSet }
         val group = "superset-" + java.util.UUID.randomUUID()
         exercises.removeAll { it.key in members }
         exercises.addAll(first.coerceAtMost(exercises.size), selected.map { it.copy(prescription = it.prescription.copy(supersetID = group)) })
@@ -1167,13 +1182,20 @@ object WorkoutSessionManager {
 
     /// Поднимает сохранённую тренировку этого профиля — свёрнутой, с плашкой
     /// «продолжить». Начатую больше суток назад не поднимаем: её забыли.
-    fun restoreIfNeeded(profile: ProgramProfile, now: Long = System.currentTimeMillis()) {
+    fun restoreIfNeeded(
+        profile: ProgramProfile,
+        now: Long = System.currentTimeMillis(),
+        onUpdateProfile: ((ProgramProfile) -> Unit)? = null
+    ) {
         if (activeWorkout != null) return
         val session = synchronized(storageLock) {
             readSession(sessionFile(profile.id)) ?: readSession(legacyFile())
         } ?: return
         if (session.profileId != profile.id) return
         if (now - session.startMillis > 24 * 3600 * 1000L) {
+            if (session.week == ProgramProfile.FREE_WEEK && !profile.isCompleted(session.week, session.day)) {
+                onUpdateProfile?.invoke(profile.discardFreeWorkout(session.day))
+            }
             cancelForgottenAlarm()
             clearSavedFor(profile.id)
             return

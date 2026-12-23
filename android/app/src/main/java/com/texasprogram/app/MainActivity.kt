@@ -416,7 +416,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     LaunchedEffect(profile.id) {
         // Тренировка другого профиля в этот не пишет.
         WorkoutSessionManager.detachIfOtherProfile(profile)
-        WorkoutSessionManager.restoreIfNeeded(profile)
+        WorkoutSessionManager.restoreIfNeeded(profile) { updated -> store.update(updated.id) { updated } }
     }
 
     // Лента: неотправленные посты — в путь, программа, медали и вес — в профиль.

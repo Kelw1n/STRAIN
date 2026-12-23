@@ -11,23 +11,14 @@ struct WorkoutHubView: View {
 
     @AppStorage("workout_hub_cards_v2") private var storedCards = ""
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
-    @AppStorage("workout_hub_bodymap_seeded") private var bodyMapSeeded = false
-    @AppStorage("workout_hub_steps_seeded") private var stepsSeeded = false
-    @AppStorage(HomeTelemetrySlot.storageKey) private var rawTelemetrySlots = ""
     @Namespace private var hubZoom
     @State private var path = NavigationPath()
     @State private var editing = false
-    @State private var showingTelemetryPicker = false
-    @State private var telemetryPickerPosition = 0
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
-    @State private var showingBodyRecovery = false
     @State private var showingSteps = false
-    @State private var recoveryRefreshTick = 0
     @State private var showingProgramCatalog = false
     @State private var showingToday = false
-    @State private var choosingWorkout = false
-    @Environment(\.scenePhase) private var scenePhase
     @State private var showingTemplates = false
     @State private var showingLibrary = false
     @State private var showingCycleFinish = false
@@ -55,7 +46,7 @@ struct WorkoutHubView: View {
         var pendingBento: [WorkoutHubCard] = []
         var bentoIndex = 0
         for card in cards {
-            if card == .todayPlan || card == .bodyMap || card == .steps || card == .streak {
+            if card == .todayPlan || card == .steps || card == .streak {
                 if !pendingBento.isEmpty {
                     result.append(.bento(bentoIndex, pendingBento))
                     bentoIndex += 1
@@ -78,13 +69,12 @@ struct WorkoutHubView: View {
             .compactMap { WorkoutHubCard(rawValue: String($0)) }
             .filter { seen.insert($0).inserted }
         if storedCards.isEmpty {
-            return [.todayPlan, .bodyMap, .steps, .streak, .goal, .program, .templates, .exercises]
+            return [.todayPlan, .streak, .program, .goal, .templates, .exercises]
         }
         return seen.contains(.todayPlan) ? saved : [.todayPlan] + saved
     }
 
     var body: some View {
-        let _ = recoveryRefreshTick
         let schedule = profile.schedule
         let cards = layout
         let compact = Set(compactCards.split(separator: ",").map(String.init))
@@ -105,8 +95,6 @@ struct WorkoutHubView: View {
             }
             .onDrop(of: [.text], delegate: HubDropFallbackDelegate(dragging: $draggingCard))
             .scrollIndicators(.hidden)
-            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in recoveryRefreshTick += 1 }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { recoveryRefreshTick += 1 } }
             .onChange(of: editing) { _, _ in
                 draggingCard = nil
             }
@@ -158,6 +146,11 @@ struct WorkoutHubView: View {
                             }
                             Button { showingToday = true } label: {
                                 Label(L("План на сегодня"), systemImage: "list.bullet.rectangle")
+                            }
+                            Button {
+                                WorkoutSessionManager.shared.startEmpty(profile: profile)
+                            } label: {
+                                Label(L("Свободная тренировка"), systemImage: "plus.circle")
                             }
                             Button { showingPlateCalculator = true } label: {
                                 Label(L("Калькулятор блинов"), systemImage: "circle.grid.cross")
@@ -235,45 +228,8 @@ struct WorkoutHubView: View {
             .sheet(item: $recoveryWorkout) { target in
                 WorkoutRecoverySheet(profile: profile, workout: target)
             }
-            .zoomScreen(isPresented: $showingBodyRecovery, sourceID: WorkoutHubCard.bodyMap, in: hubZoom) {
-                BodyRecoverySheet(
-                    profile: profile,
-                    onChanged: { recoveryRefreshTick += 1 },
-                    onStartFreshWorkout: { template in
-                        WorkoutSessionManager.shared.startTemplate(template, profile: profile)
-                    }
-                )
-            }
-            .edgeBackSheet(isPresented: $showingTelemetryPicker) {
-                HomeTelemetryPickerSheet(
-                    profile: profile,
-                    snapshot: MuscleRecoveryEngine.snapshot(for: profile),
-                    initialPosition: telemetryPickerPosition
-                )
-            }
             .zoomScreen(isPresented: $showingSteps, sourceID: WorkoutHubCard.steps, in: hubZoom) {
                 StepsScreen()
-            }
-            .onAppear {
-                if !bodyMapSeeded {
-                    if !storedCards.isEmpty && !layout.contains(.bodyMap) {
-                        var next = layout
-                        let idx = next.firstIndex(of: .todayPlan).map { $0 + 1 } ?? 0
-                        next.insert(.bodyMap, at: idx)
-                        storedCards = next.map(\.rawValue).joined(separator: ",")
-                    }
-                    bodyMapSeeded = true
-                }
-                if !stepsSeeded {
-                    if !storedCards.isEmpty && !layout.contains(.steps) {
-                        var next = layout
-                        let anchorIdx = next.firstIndex(of: .bodyMap) ?? next.firstIndex(of: .todayPlan)
-                        let idx = anchorIdx.map { $0 + 1 } ?? 0
-                        next.insert(.steps, at: idx)
-                        storedCards = next.map(\.rawValue).joined(separator: ",")
-                    }
-                    stepsSeeded = true
-                }
             }
             .confirmationDialog(
                 L("Возвращение к тренировкам"),
@@ -315,42 +271,6 @@ struct WorkoutHubView: View {
 
     @ViewBuilder
     private func editorList(cards: [WorkoutHubCard], schedule: WorkoutSchedule, compact: Set<String>) -> some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            telemetryPickerPosition = 0
-            showingTelemetryPicker = true
-        } label: {
-            let hasProtein = (NutritionStore.shared.data.plan?.target?.protein ?? 0) > 10
-                || NutritionStore.shared.entries(on: Date()).contains { $0.nutrients.protein > 0 }
-            HStack(spacing: 12) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("Верхние показатели"))
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.ink)
-                    Text(HomeTelemetrySlot.summary(raw: rawTelemetrySlots, hasProteinToday: hasProtein))
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.ink.opacity(0.55))
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                Text(L("Изменить"))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.ink.opacity(0.35))
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .buttonStyle(.pressable)
-
         ForEach(cards) { card in
             VStack(spacing: 0) {
                 editorControls(card, cards: cards, compact: compact)
@@ -358,9 +278,6 @@ struct WorkoutHubView: View {
                 Divider().padding(.horizontal, 16)
                 if card == .todayPlan {
                     heroPlanCard(schedule: schedule)
-                        .allowsHitTesting(false)
-                } else if card == .bodyMap {
-                    BodyRecoveryPreviewCard(snapshot: MuscleRecoveryEngine.snapshot(for: profile), onOpen: {})
                         .allowsHitTesting(false)
                 } else if card == .steps {
                     StepsPreviewCard(onOpen: {}, interactive: false)
@@ -386,29 +303,12 @@ struct WorkoutHubView: View {
 
     @ViewBuilder
     private func hubContentList(cards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
-        let _ = recoveryRefreshTick
-        let recoverySnapshot = MuscleRecoveryEngine.snapshot(for: profile)
         let blocks = hubBlocks(from: cards)
-
-        HomeTelemetryStrip(
-            profile: profile,
-            snapshot: recoverySnapshot,
-            onTapPlan: { showingGoalSheet = true },
-            onTapVolume: { showingStreak = true },
-            onTapProtein: onOpenNutrition,
-            onTapBody: { showingBodyRecovery = true },
-            onTapSteps: { showingSteps = true },
-            onTapStreak: { showingStreak = true },
-            onCustomize: { pos in
-                telemetryPickerPosition = pos
-                showingTelemetryPicker = true
-            }
-        )
 
         ForEach(blocks) { block in
             switch block {
             case .full(let card):
-                fullHubBlock(card: card, schedule: schedule, recoverySnapshot: recoverySnapshot)
+                fullHubBlock(card: card, schedule: schedule)
             case .bento(_, let bentoCards):
                 bentoGrid(bentoCards, schedule: schedule)
             }
@@ -416,24 +316,10 @@ struct WorkoutHubView: View {
     }
 
     @ViewBuilder
-    private func fullHubBlock(card: WorkoutHubCard, schedule: WorkoutSchedule, recoverySnapshot: BodyRecoverySnapshot) -> some View {
+    private func fullHubBlock(card: WorkoutHubCard, schedule: WorkoutSchedule) -> some View {
         if card == .todayPlan {
-            trainingDay(schedule, recoverySnapshot)
-                .zoomSource(card, in: hubZoom, cornerRadius: 22)
-        } else if card == .bodyMap {
-            BodyRecoveryPreviewCard(
-                snapshot: recoverySnapshot,
-                onOpen: { showingBodyRecovery = true },
-                onMoodChanged: { recoveryRefreshTick += 1 }
-            )
-            .zoomSource(card, in: hubZoom, cornerRadius: 20)
-            .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .onDrag {
-                draggingCard = card
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                return NSItemProvider(object: card.rawValue as NSString)
-            }
-            .onDrop(of: [.text], delegate: HubCardDropDelegate(item: card, dragging: $draggingCard, move: moveCard))
+            heroPlanCard(schedule: schedule)
+                .zoomSource(card, in: hubZoom, cornerRadius: 20)
         } else if card == .steps {
             StepsPreviewCard(onOpen: {
                 draggingCard = nil
@@ -506,7 +392,6 @@ struct WorkoutHubView: View {
     private func open(_ card: WorkoutHubCard) {
         switch card {
         case .todayPlan: showingToday = true
-        case .bodyMap: showingBodyRecovery = true
         case .steps: showingSteps = true
         case .streak: showingStreak = true
         case .goal: showingGoalSheet = true
@@ -589,83 +474,10 @@ struct WorkoutHubView: View {
     }
 
     @ViewBuilder
-    private func trainingDay(_ schedule: WorkoutSchedule, _ snapshot: BodyRecoverySnapshot) -> some View {
-        let today = profile.completionLog.filter {
-            Calendar.current.isDate($0.date, inSameDayAs: schedule.referenceDate)
-        }.sorted { $0.date < $1.date }
-        let phase = HomePhase.resolve(running: WorkoutSessionManager.shared.isRunning,
-                                      scheduled: schedule.today != nil, completedToday: !today.isEmpty, paused: profile.isPaused)
-        VStack(spacing: 12) {
-            switch phase {
-            case .ongoing:
-                RunningDay()
-            case .planned:
-                if let workout = schedule.today {
-                    todaysWorkoutPreview(workout: workout, subtitle: "Сегодня", readiness: snapshot.readinessScore)
-                }
-            case .finished:
-                FinishedDay(profile: profile, today: today, openBody: { showingBodyRecovery = true },
-                            start: { choosingWorkout = true })
-                if let next = schedule.today, !profile.isPaused {
-                    Button { onStartWorkout(next) } label: {
-                        Text(verbatim: "Ещё в плане · " + next.day.title).betaField().contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-            case .rest:
-                restPreview(schedule, snapshot)
-            }
-            if phase != .ongoing && phase != .planned {
-                if profile.isPaused { pauseCard }
-                else if profile.isProgramFinished {
-                    ProgramFinishedCard(profile: profile) { showingCycleFinish = true }
-                }
-            }
-        }
-        .confirmationDialog("Выбери тренировку", isPresented: $choosingWorkout, titleVisibility: .visible) {
-            if let next = schedule.focus, !profile.isPaused {
-                Button("По плану · \(next.day.title)") {
-                    guard !WorkoutSessionManager.shared.isRunning, !profile.isCompleted(week: next.week, day: next.day.number) else { return }
-                    onStartWorkout(next)
-                }
-            }
-            Button("Свободная тренировка") {
-                guard !WorkoutSessionManager.shared.isRunning else { return }
-                WorkoutSessionManager.shared.startEmpty(profile: profile)
-            }
-            Button("Мои шаблоны") { showingTemplates = true }
-            Button("Отмена", role: .cancel) {}
-        }
-    }
-
-    private func restPreview(_ schedule: WorkoutSchedule, _ snapshot: BodyRecoverySnapshot) -> some View {
-        let food = NutritionStore.shared.entries(on: schedule.referenceDate)
-        return VStack(alignment: .leading, spacing: 15) {
-            HStack {
-                Label(profile.isPaused ? "Пауза в программе" : "Сегодня отдых", systemImage: "moon.stars.fill").font(.title3.bold())
-                Spacer()
-                Text("\(snapshot.readinessScore)%").font(.title2.bold()).foregroundStyle(Theme.accent)
-            }
-            Text(verbatim: "Готовность · " + snapshot.readinessLabel).font(.subheadline)
-            if let next = schedule.focus, !profile.isPaused {
-                Text(verbatim: "Далее · \(BetaFormat.date(next.date)) · \(next.day.title)").font(.subheadline).foregroundStyle(.secondary)
-            }
-            HStack {
-                Button { showingSteps = true } label: {
-                    Label(StepsAnalytics.formatSteps(StepsService.shared.todaySteps) + " шаг.", systemImage: "figure.walk")
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                }
-                Button { onOpenNutrition?() } label: {
-                    Label(food.isEmpty ? "Питание" : "\(Int(LimarMethod.total(food).kcal)) ккал", systemImage: "fork.knife")
-                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                }
-            }.font(.subheadline.bold()).background(Color.secondary.opacity(0.1), in: Capsule())
-            Button { choosingWorkout = true } label: { Text("Тренироваться сегодня").betaAction() }
-        }.buttonStyle(.plain).betaPanel()
-    }
-
-    @ViewBuilder
     private func heroPlanCard(schedule: WorkoutSchedule) -> some View {
-        if profile.isPaused {
+        if WorkoutSessionManager.shared.isRunning {
+            RunningDay()
+        } else if profile.isPaused {
             pauseCard
         } else if let focus = schedule.focus {
             todaysWorkoutPreview(workout: focus, subtitle: schedule.relativeTitle(for: focus))
@@ -677,12 +489,11 @@ struct WorkoutHubView: View {
         }
     }
 
-    private func todaysWorkoutPreview(workout: ScheduledWorkout, subtitle: String, readiness: Int? = nil) -> some View {
+    private func todaysWorkoutPreview(workout: ScheduledWorkout, subtitle: String) -> some View {
         let exercises = profile.exercises(for: workout)
         let totalSets = exercises.reduce(0) { $0 + max($1.sets, 1) }
         let estMinutes = max(15, Int((Double(totalSets) * 3.5 / 5.0).rounded()) * 5)
         let previewExercises = Array(exercises.prefix(4))
-        let previous = profile.historyByName().points
         let hiddenCount = max(0, exercises.count - previewExercises.count)
 
         return VStack(alignment: .leading, spacing: 11) {
@@ -715,15 +526,6 @@ struct WorkoutHubView: View {
                 }
             }
 
-            if let readiness {
-                HStack {
-                    Label("Готовность · \(readiness)%", systemImage: "heart.circle.fill").foregroundStyle(Theme.accent)
-                    Spacer()
-                    Button { showingToday = true } label: {
-                        Text("Весь план").frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                }.font(.subheadline.bold())
-            }
             VStack(spacing: 8) {
                 ForEach(previewExercises) { ex in
                     let setsLabel = ex.sets > 0 ? "\(ex.sets) × \(ex.reps)" : ex.reps
@@ -741,13 +543,10 @@ struct WorkoutHubView: View {
                             .foregroundStyle(Theme.accent)
                             .frame(width: 24)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: ex.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.ink).lineLimit(2)
-                            if let last = previous[ex.name]?.last(where: { $0.week != workout.week || $0.day != workout.day.number }),
-                               let set = last.entries.filter({ $0.reps > 0 }).max(by: { $0.weight < $1.weight }) {
-                                Text(verbatim: "Было · \(BetaFormat.number(set.weight)) кг × \(set.reps)").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        Text(verbatim: ex.name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.ink)
+                            .lineLimit(1)
 
                         Spacer(minLength: 8)
 
@@ -777,12 +576,12 @@ struct WorkoutHubView: View {
                         .tracking(1.1)
                         .foregroundStyle(.canvas)
                         .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(Theme.accent, in: Capsule()).contentShape(Rectangle())
+                        .background(Color.ink, in: Capsule())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle(scale: 0.99))
                 .disabled(editing)
                 .padding(.top, 6)
-                Button { choosingWorkout = true } label: { Text("Другой вариант").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
 
                 Button {
                     UISelectionFeedbackGenerator().selectionChanged()
@@ -866,14 +665,13 @@ struct WorkoutHubView: View {
 }
 
 private enum WorkoutHubCard: String, CaseIterable, Identifiable {
-    case todayPlan, bodyMap, steps, streak, goal, program, templates, exercises
+    case todayPlan, steps, streak, goal, program, templates, exercises
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .todayPlan: return "План на сегодня"
-        case .bodyMap: return "Карта тела"
         case .steps: return "Шаги"
         case .streak: return "Серия активностей"
         case .goal: return "Цель"
@@ -886,7 +684,6 @@ private enum WorkoutHubCard: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .todayPlan: return "list.bullet"
-        case .bodyMap: return "figure.stand"
         case .steps: return "figure.walk"
         case .streak: return "flame.fill"
         case .goal: return "target"
@@ -931,7 +728,7 @@ private struct WorkoutHubWidget: View {
             }
 
             switch card {
-            case .todayPlan, .bodyMap, .steps:
+            case .todayPlan, .steps:
                 EmptyView()
             case .streak:
                 streakContent
@@ -1280,7 +1077,7 @@ private struct WorkoutHubBentoTile: View {
             tileBadge("list.bullet.rectangle")
         case .exercises:
             tileBadge("dumbbell")
-        case .todayPlan, .bodyMap, .steps, .streak:
+        case .todayPlan, .steps, .streak:
             EmptyView()
         }
     }
@@ -1355,7 +1152,7 @@ private struct WorkoutHubBentoTile: View {
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
-        case .todayPlan, .bodyMap, .steps, .streak:
+        case .todayPlan, .steps, .streak:
             EmptyView()
         }
     }

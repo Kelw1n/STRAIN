@@ -969,7 +969,7 @@ struct PlanView: View {
             .onAppear {
                 guard !focusedOnOpen else { return }
                 focusedOnOpen = true
-                selectedWeek = profile.currentWeek
+                selectedWeek = profile.schedule.focus?.week ?? profile.currentWeek
             }
             .onChange(of: plan.weeks.map(\.number)) { _, numbers in
                 if !numbers.contains(selectedWeek) {
@@ -1041,6 +1041,9 @@ struct DaySummaryCard: View {
     var scheduled: ScheduledWorkout?
 
     private var isDone: Bool { profile.isCompleted(week: week, day: day.number) }
+    private var isMissed: Bool {
+        !isDone && scheduled == nil && (profile.isSkipped(week: week, day: day.number) || week < profile.schedulingFloorWeek())
+    }
 
     /// У запланированной тренировки номер жима приходит из волны.
     private var benchSession: Int? {
@@ -1075,6 +1078,8 @@ struct DaySummaryCard: View {
                         Text(L("\(day.exercises.count) упражнений")).font(.caption).foregroundStyle(.secondary)
                         if let scheduled {
                             Text("· \(RuDate.dayMonth(scheduled.date))").font(.caption).foregroundStyle(.secondary)
+                        } else if isMissed {
+                            Text(L("· Пропущено")).font(.caption).foregroundStyle(.secondary)
                         }
                         if let benchSession {
                             OutlineBadge(text: "Жим №\(benchSession)")
@@ -1115,12 +1120,12 @@ struct DayDetailView: View {
         // `workoutPlan` из каждого вычисляемого свойства значило бы пересобирать
         // все двенадцать недель по нескольку раз на кадр.
         let currentDay = self.currentDay
-        let exercises = profile.exercises(day: currentDay, benchSession: scheduled?.benchSession)
+        let exercises = profile.exercises(day: currentDay, benchSession: scheduled?.benchSession, week: week)
         let targetWorkout = scheduled ?? ScheduledWorkout(
             week: week,
             day: currentDay,
             date: Date(),
-            weekday: 2,
+            weekday: profile.weekday(forDay: day.number),
             isCompleted: profile.isCompleted(week: week, day: day.number),
             benchSession: currentDay.exercises.compactMap(\.benchSession).first
         )
@@ -1156,23 +1161,28 @@ struct DayDetailView: View {
                             onTap: { dot in
                                 let added = profile.toggleSet(week: week, day: day.number, exercise: exercise, index: dot)
                                 if added {
-                                    let completedCount = profile.completedSets(week: week, day: day.number, exercise: exercise)
-                                    let details: String = {
-                                        if let item = profile.entries(week: week, day: day.number, exercise: exercise).first(where: { $0.index == dot }) {
-                                            return "\(WeightFormat.kilogramsPrecise(item.entry.weight)) × \(item.entry.reps)"
-                                        }
-                                        if case .kilograms(let kg) = exercise.load {
-                                            return "\(WeightFormat.kilogramsPrecise(kg)) × \(exercise.reps)"
-                                        }
-                                        return "\(exercise.reps) повт."
-                                    }()
-                                    restTimer.start(
-                                        TimeInterval(profile.defaultRestSeconds),
-                                        exerciseName: exercise.name,
-                                        setDetails: details,
-                                        completedSets: completedCount,
-                                        totalSets: exercise.sets
-                                    )
+                                    if !profile.isCompleted(week: week, day: day.number) && profile.allSetsDone(for: targetWorkout) {
+                                        restTimer.stop()
+                                        profile.toggleCompleted(week: week, day: day.number, scheduledBench: scheduled?.benchSession)
+                                    } else {
+                                        let completedCount = profile.completedSets(week: week, day: day.number, exercise: exercise)
+                                        let details: String = {
+                                            if let item = profile.entries(week: week, day: day.number, exercise: exercise).first(where: { $0.index == dot }) {
+                                                return "\(WeightFormat.kilogramsPrecise(item.entry.weight)) × \(item.entry.reps)"
+                                            }
+                                            if case .kilograms(let kg) = exercise.load {
+                                                return "\(WeightFormat.kilogramsPrecise(kg)) × \(exercise.reps)"
+                                            }
+                                            return "\(exercise.reps) повт."
+                                        }()
+                                        restTimer.start(
+                                            TimeInterval(profile.defaultRestSeconds),
+                                            exerciseName: exercise.name,
+                                            setDetails: details,
+                                            completedSets: completedCount,
+                                            totalSets: exercise.sets
+                                        )
+                                    }
                                 }
                             },
                             onHold: { dot in

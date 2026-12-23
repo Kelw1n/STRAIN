@@ -115,12 +115,11 @@ object CycleFinish {
     }
 }
 
-/// Все тренировки плана закрыты: выполнены или сознательно пропущены.
+/// Все актуальные тренировки плана закрыты: выполнены или пропущены.
 val ProgramProfile.isProgramFinished: Boolean
     get() {
-        val weeks = workoutPlan.weeks
-        if (weeks.isEmpty()) return false
-        return weeks.all { week -> week.days.all { isCompleted(week.number, it.number) || isSkipped(week.number, it.number) } }
+        val lastWeek = workoutPlan.weeks.lastOrNull()?.number ?: return false
+        return schedulingFloorWeek() > lastWeek
     }
 
 private val ProgramProfile.cycleRecords: List<CompletionRecord>
