@@ -193,6 +193,7 @@ object SocialService {
             if (initialized) return
             appContext = context.applicationContext
             token = prefs().getString("token", null)
+            loadBlocked()
             sharesLive = prefs().getBoolean("share_live", true)
             autoCloudBackupEnabled = prefs().getBoolean("social_auto_cloud_backup", true)
             lastCloudBackupAt = prefs().getLong("social_last_cloud_backup_at", 0L)
@@ -219,6 +220,37 @@ object SocialService {
 
     val serverUrl: String
         get() = if (::appContext.isInitialized) prefs().getString("server", null) ?: DEFAULT_SERVER else DEFAULT_SERVER
+
+    // Per server and account. Only IDs and handles are persisted in the private social preferences.
+    private var blocked by mutableStateOf<Map<String, String>>(emptyMap())
+    private fun blockKey() = "blocked:${postQueueOwner ?: "guest:$serverUrl"}"
+
+    private fun loadBlocked() {
+        if (!com.texasprogram.app.BuildConfig.RUSTORE) return
+        blocked = prefs().getStringSet(blockKey(), emptySet()).orEmpty().associate {
+            it.substringBefore(':') to it.substringAfter(':')
+        }
+    }
+
+    fun blockedUsers() = blocked
+
+    fun setBlocked(id: String, name: String, block: Boolean) {
+        if (block && me?.id == id) return
+        blocked = if (block) blocked + (id to name) else blocked - id
+        prefs().edit().putStringSet(blockKey(), blocked.map { "${it.key}:${it.value}" }.toSet()).apply()
+    }
+
+    suspend fun reportContent(target: String, reason: String, clientId: String) {
+        val account = token ?: throw SocialException("Сначала войди в профиль")
+        if (serverUrl != DEFAULT_SERVER || user("kelw1n").id != "66f35907cf39ad21fe170eb1") {
+            throw SocialException("Профиль модератора недоступен")
+        }
+        val body = buildJsonObject {
+            put("text", "Жалоба · $target\n${reason.take(500)}")
+            put("clientId", clientId)
+        }
+        call("POST", "/chats/kelw1n/messages", body = body.toString(), requiresAuth = true, useToken = account)
+    }
 
     fun imageUrl(id: String?): String? = id?.takeIf { it.isNotBlank() }?.let { "$serverUrl/v2/images/$it" }
 
@@ -351,6 +383,7 @@ object SocialService {
         withContext(Dispatchers.IO) { drafts.forEach { OutboxStore.remove(it.clientId) } }
         if (token != account) return
         outbox = emptyList()
+        prefs().edit().remove(blockKey()).apply()
         signOut()
     }
 
@@ -383,6 +416,7 @@ object SocialService {
             if (initialized) SocialNotifier.resetCounts(appContext)
         }
         token = value
+        loadBlocked()
         outboxError = null
         reloadPostQueue()
         prefs().edit().apply { if (value == null) remove("token") else putString("token", value) }.apply()

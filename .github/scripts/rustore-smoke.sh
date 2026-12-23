@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+app=com.texasprogram.app
+mkdir -p phone
+trap 'adb logcat -d -b crash > phone/crash.log || true' EXIT
+adb logcat -c
+launch() {
+  adb shell am start -W -n "$app/.MainActivity" | tee "phone/$1.txt"
+  sleep 6
+  adb shell pidof "$app"
+  adb exec-out screencap -p > "phone/$1.png"
+  adb shell uiautomator dump /sdcard/window.xml
+  adb pull /sdcard/window.xml "phone/$1.xml"
+  grep -q "package=\"$app\"" "phone/$1.xml"
+}
+adb install STRAIN.apk
+launch previous
+adb install -r STRAIN-RuStore-*.apk
+launch updated
+adb shell am force-stop "$app"
+launch cold
+adb shell input keyevent KEYCODE_HOME
+launch resume
+adb uninstall "$app"
+adb install STRAIN-RuStore-*.apk
+launch fresh
+adb logcat -d -b crash > phone/crash.log
+if grep -Fq "Process: $app" phone/crash.log; then exit 1; fi

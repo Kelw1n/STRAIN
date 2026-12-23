@@ -323,8 +323,9 @@ fun WorkoutCompletionSummaryScreen(
                                     androidx.compose.runtime.key(uri) {
                                         // Миниатюра 80 dp: 12 Мп целиком в память не тянем — на слабых
                                         // телефонах пять таких фото роняли экран итогов.
-                                        val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uri) {
-                                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        var bitmap by remember(uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                                        LaunchedEffect(uri) {
+                                            bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                 decodeThumbnail(context, uri, 240)
                                             }
                                         }

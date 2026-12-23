@@ -447,7 +447,7 @@ object CirclePlayer {
         .build()
 
     private var player: ExoPlayer? = null
-    private var attachedView: TextureView? = null
+    private var attachedView: java.lang.ref.WeakReference<TextureView>? = null
     private var loadJob: Job? = null
     private var generation = 0
 
@@ -473,12 +473,12 @@ object CirclePlayer {
 
     fun attachTextureView(id: String, view: TextureView) {
         if (playingId != id) return
-        attachedView = view
+        attachedView = java.lang.ref.WeakReference(view)
         player?.setVideoTextureView(view)
     }
 
     fun detachTextureView(id: String, view: TextureView) {
-        if (attachedView === view) {
+        if (attachedView?.get() === view) {
             if (playingId == id) player?.clearVideoTextureView(view)
             attachedView = null
         }
@@ -503,6 +503,7 @@ object CirclePlayer {
         play(context, circle)
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     fun play(context: Context, circle: SocialCircle) {
         VoicePlayer.stop()
         stop()
@@ -555,7 +556,7 @@ object CirclePlayer {
             player = exo
             playingId = circle.id
             isPaused = false
-            attachedView?.let { exo.setVideoTextureView(it) }
+            attachedView?.get()?.let { exo.setVideoTextureView(it) }
         }
     }
 
@@ -564,7 +565,7 @@ object CirclePlayer {
         loadJob?.cancel()
         loadJob = null
         loadingId = null
-        attachedView?.let { player?.clearVideoTextureView(it) }
+        attachedView?.get()?.let { player?.clearVideoTextureView(it) }
         attachedView = null
         player?.release()
         player = null

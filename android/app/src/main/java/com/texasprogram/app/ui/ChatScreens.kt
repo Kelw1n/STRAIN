@@ -195,7 +195,8 @@ import java.util.Locale
 /// Переписки во вкладке «Друзья»: с кем, последнее сообщение и непрочитанные.
 @Composable
 fun ChatList(onOpen: (String) -> Unit) {
-    val chats = remember { mutableStateListOf<SocialChat>() }
+    val loadedChats = remember { mutableStateListOf<SocialChat>() }
+    val chats = loadedChats.filterNot { it.user.id in SocialService.blockedUsers() }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -204,8 +205,8 @@ fun ChatList(onOpen: (String) -> Unit) {
         loading = true
         try {
             val list = SocialService.chats().chats
-            chats.clear()
-            chats.addAll(list)
+            loadedChats.clear()
+            loadedChats.addAll(list)
             error = null
         } catch (e: SocialException) {
             error = e.message
@@ -335,6 +336,11 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     val density = LocalDensity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var user by remember { mutableStateOf<SocialUserShort?>(null) }
+    val blocked = SocialService.blockedUsers()
+    if (user?.id?.let { it in blocked } ?: blocked.values.any { it.equals(username, true) }) {
+        BlockedNotice(contentPadding) { navigator.pop() }
+        return
+    }
     val messages = remember { mutableStateListOf<SocialMessage>() }
     val deletedMessageIDs = remember { mutableSetOf<String>() }
     val reactingMessageIDs = remember { mutableSetOf<String>() }
@@ -1427,6 +1433,8 @@ internal fun MessageBubble(
     onFailedTap: () -> Unit = {},
     onDelete: () -> Unit
 ) {
+    var reporting by remember(message.id) { mutableStateOf(false) }
+    if (reporting) ReportDialog("Сообщение ${message.id} · @$username") { reporting = false }
     // На моём оранжевом пузыре текст и значки белые в любой теме.
     val bubbleInk = if (message.fromMe) Color.White else Theme.ink
     val scope = rememberCoroutineScope()
@@ -1721,6 +1729,9 @@ internal fun MessageBubble(
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (!message.isLocal) {
+                    if (com.texasprogram.app.BuildConfig.RUSTORE && !message.fromMe) {
+                        DropdownMenuItem(text = { Text("Пожаловаться") }, onClick = { menu = false; reporting = true })
+                    }
                     // Реакции — строкой сверху, как в Telegram.
                     FlowRow(Modifier.widthIn(max = 180.dp).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         SocialReaction.choices.forEach { emoji ->

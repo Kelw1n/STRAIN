@@ -150,7 +150,6 @@ fun WorkoutHubScreen(
         val seeded = preferences.getBoolean("bodymap_seeded", false)
         val stepsSeeded = preferences.getBoolean("steps_seeded", false)
         val initial = if (raw == null) {
-            preferences.edit().putBoolean("bodymap_seeded", true).putBoolean("steps_seeded", true).apply()
             WorkoutHubCard.entries.toList()
         } else {
             val saved = raw.split(",").mapNotNull(entries::get).distinct().toMutableList()
@@ -191,7 +190,8 @@ fun WorkoutHubScreen(
     }
     fun saveCards(cards: List<WorkoutHubCard>) {
         layout = cards
-        preferences.edit().putString("cards_v2", cards.joinToString(",") { it.key }).apply()
+        preferences.edit().putBoolean("bodymap_seeded", true).putBoolean("steps_seeded", true)
+            .putString("cards_v2", cards.joinToString(",") { it.key }).apply()
     }
     fun toggleSize(card: WorkoutHubCard) {
         compactCards = if (card.key in compactCards) compactCards - card.key else compactCards + card.key

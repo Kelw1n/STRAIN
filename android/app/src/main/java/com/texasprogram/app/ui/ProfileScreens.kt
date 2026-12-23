@@ -325,6 +325,7 @@ fun UserProfileScreen(username: String, navigator: SocialNavigator, contentPaddi
     Box(Modifier.fillMaxSize().background(Theme.canvas)) {
         val current = user
         when {
+            current != null && current.id in SocialService.blockedUsers() -> BlockedNotice(contentPadding) { navigator.pop() }
             current != null -> ProfileContent(
                 user = current,
                 badges = current.achievements,
@@ -515,6 +516,7 @@ fun ProfileContent(
             }
         }
         item(key = "action") { primaryAction() }
+        if (com.texasprogram.app.BuildConfig.RUSTORE && !user.isMe) item(key = "safety") { ProfileSafety(user.id, user.username) }
         val shownHeatmap = heatmap ?: user.heatmap
         if (shownHeatmap != null) {
             item(key = "heatmap") {
@@ -785,7 +787,8 @@ fun SignUpScreen(contentPadding: PaddingValues) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val normalized = SocialFormat.normalizedUsername(username)
-    val valid = SocialFormat.isValidUsername(normalized)
+    var consent by rememberSaveable { mutableStateOf(!com.texasprogram.app.BuildConfig.RUSTORE) }
+    val valid = consent && SocialFormat.isValidUsername(normalized)
 
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
@@ -837,6 +840,7 @@ fun SignUpScreen(contentPadding: PaddingValues) {
                 Text("Латиница, цифры, точка и подчёркивание, от 3 до 24 символов. Поменять можно потом.", color = Theme.ink.copy(alpha = 0.45f), fontSize = 12.sp)
             }
         }
+        if (com.texasprogram.app.BuildConfig.RUSTORE) item { CommunityConsent(consent) { consent = it } }
         item {
             Box(
                 Modifier
@@ -900,7 +904,7 @@ fun SignUpScreen(contentPadding: PaddingValues) {
                         color = Theme.accent,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.pressable(enabled = code.isNotBlank() && !busy) {
+                        modifier = Modifier.pressable(enabled = consent && code.isNotBlank() && !busy) {
                             busy = true
                             error = null
                             scope.launch {

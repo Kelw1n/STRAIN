@@ -38,7 +38,8 @@ class WeeklyReminder : BroadcastReceiver() {
         val id = intent.getStringExtra("id") ?: return
         if (!prefs(context, id).getBoolean("weekly", false)) return
         schedule(context, id)
-        if (context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0 && android.os.Build.VERSION.SDK_INT >= 33) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val nm = context.getSystemService(NotificationManager::class.java)
         val channel = "weekly-review"
         nm.createNotificationChannel(NotificationChannel(channel, "Итоги недели", NotificationManager.IMPORTANCE_LOW))

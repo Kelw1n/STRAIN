@@ -371,7 +371,7 @@ private fun BodyDetails(p: ProgramProfile, map: () -> Unit, measures: () -> Unit
     val latest = rows.lastOrNull { it.shoulders != null && it.waist != null && it.waist > 0 }
     Heading("Плечи / талия")
     if (latest != null) {
-        Line("${formatWeight(latest.shoulders!!)} / ${formatWeight(latest.waist!!)} см · ${String.format("%.2f", latest.shoulders / latest.waist)}")
+        Line("${formatWeight(latest.shoulders!!)} / ${formatWeight(latest.waist!!)} см · ${String.format(java.util.Locale.getDefault(), "%.2f", latest.shoulders / latest.waist)}")
     } else Line("Запиши обхват плеч и талии в один день, чтобы сравнить пропорции.")
     NutritionButton("Записать замеры", onClick = measures)
     BodyPhotos(p.id)

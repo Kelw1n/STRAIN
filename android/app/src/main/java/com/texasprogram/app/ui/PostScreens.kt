@@ -192,6 +192,8 @@ private fun PostHeader(
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    if (reporting) ReportDialog("Публикация ${post.id} · @${post.author.username}") { reporting = false }
     val canDeletePost = SocialService.me?.let { it.id == post.author.id || it.canModeratePosts } == true
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -232,6 +234,9 @@ private fun PostHeader(
                 Icon(Icons.Filled.MoreHoriz, contentDescription = "Действия с постом", tint = Theme.ink.copy(alpha = 0.55f))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (com.texasprogram.app.BuildConfig.RUSTORE && post.author.id != SocialService.me?.id) {
+                    DropdownMenuItem(text = { Text("Пожаловаться") }, onClick = { menu = false; reporting = true })
+                }
                 if (showSendInMenu && SocialService.isSignedIn) {
                     DropdownMenuItem(
                         text = { Text("Отправить другу") },
@@ -516,6 +521,10 @@ fun PostDetailScreen(
     onChange: (SocialPost?) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    if (initial.author.id in SocialService.blockedUsers()) {
+        BlockedNotice(contentPadding) { navigator.pop() }
+        return
+    }
     var post by remember(initial.id) { mutableStateOf(initial) }
     val comments = remember(initial.id) { mutableStateListOf<SocialComment>().apply { SocialService.commentCache[initial.id]?.let { addAll(it) } } }
     val removedCommentIDs = remember(initial.id) { mutableSetOf<String>() }
@@ -754,6 +763,10 @@ private fun CommentRow(
     modifier: Modifier = Modifier
 ) {
     var menu by remember { mutableStateOf(false) }
+    if (comment.author.id in SocialService.blockedUsers()) return
+    val canReport = com.texasprogram.app.BuildConfig.RUSTORE && comment.author.id != SocialService.me?.id
+    var reporting by remember { mutableStateOf(false) }
+    if (reporting) ReportDialog("Комментарий ${comment.id} · @${comment.author.username}") { reporting = false }
     // Ответы — со сдвигом под своим комментарием, как в Instagram.
     Row(modifier.padding(start = if (comment.isReply) 44.dp else 0.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.pressable(onClick = onOpenAuthor)) { Avatar(comment.author.avatar, comment.author.username, if (comment.isReply) 28.dp else 34.dp) }
@@ -781,13 +794,14 @@ private fun CommentRow(
                 )
             }
         }
-        if (canDelete) {
+        if (canDelete || canReport) {
             Box {
                 Box(Modifier.size(30.dp).pressable { menu = true }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.MoreHoriz, contentDescription = "Действия с комментарием", tint = Theme.ink.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
+                    if (canReport) DropdownMenuItem(text = { Text("Пожаловаться") }, onClick = { menu = false; reporting = true })
+                    if (canDelete) DropdownMenuItem(
                         text = { Text("Удалить комментарий", color = Theme.record) },
                         onClick = {
                             menu = false

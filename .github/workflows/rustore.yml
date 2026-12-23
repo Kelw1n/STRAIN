@@ -31,7 +31,9 @@ jobs:
           echo "STRAIN_VERSION_NAME=3.2.$((n-406))" >> "$GITHUB_ENV"
       - if: matrix.task == 'tests'
         working-directory: android
-        run: gradle -Prustore=true testDebugUnitTest lintDebug --continue --console=plain
+        run: |
+          gradle -Prustore=true testDebugUnitTest lintDebug --continue --console=plain
+          grep -E "^(0 errors|No issues found)" app/build/reports/lint.txt
       - if: matrix.task == 'screens'
         working-directory: android
         run: gradle -Prustore=true -Psnapshots recordPaparazziDebug --continue --console=plain
@@ -83,3 +85,39 @@ jobs:
             android/app/build/reports/lint.txt
             android/app/build/test-results/**/*.xml
             android/app/src/test/snapshots/images/*.png
+  emulator:
+    needs: check
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: rustore-release
+      - name: Fetch previous signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download android-latest -p STRAIN.apk
+          sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: bash .github/scripts/rustore-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-${{ matrix.api }}
+          path: phone/
+          retention-days: 7
