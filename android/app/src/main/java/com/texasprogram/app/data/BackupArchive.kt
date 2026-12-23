@@ -312,6 +312,8 @@ object BackupService {
         deferredEpochDay = profile.deferredEpochDay
     )
 
+    private fun safeWeight(value: Double): Double = if (value.isFinite()) value.coerceIn(0.0, 1000.0) else 0.0
+
     fun profile(snapshot: ProfileSnapshot) = ProgramProfile(
         id = snapshot.id,
         name = snapshot.name,
@@ -320,9 +322,9 @@ object BackupService {
         // такие всегда были техасом.
         programKind = TrainingProgramKind.entries.firstOrNull { it.name == snapshot.programKind }
             ?: TrainingProgramKind.TEXAS,
-        squat5RM = snapshot.squat5RM,
-        bench5RM = snapshot.bench5RM,
-        deadlift5RM = snapshot.deadlift5RM,
+        squat5RM = safeWeight(snapshot.squat5RM),
+        bench5RM = safeWeight(snapshot.bench5RM),
+        deadlift5RM = safeWeight(snapshot.deadlift5RM),
         level = if (snapshot.level == "INTERMEDIATE") TrainingLevel.INTERMEDIATE else TrainingLevel.BEGINNER,
         pull = snapshot.pull,
         arms = snapshot.arms,
@@ -347,7 +349,7 @@ object BackupService {
             SkippedWorkout(entry.id ?: java.util.UUID.randomUUID().toString(), entry.week, entry.day, entry.isPeaking, day, entry.holdsProgression, entry.cycleNumber, com.texasprogram.app.model.SkipReason.fromAny(entry.reason))
         },
         keepScreenOn = snapshot.keepScreenOn,
-        cycleNumber = snapshot.cycleNumber,
+        cycleNumber = snapshot.cycleNumber.coerceAtLeast(1),
         customProgram = snapshot.customProgram,
         // С iPhone стаж приходит подписью («Меньше года»), а не именем константы.
         fullBodyLevel = snapshot.fullBodyLevel
@@ -371,16 +373,16 @@ object BackupService {
             }
         },
         weightSteps = snapshot.weightSteps,
-        defaultWeightStep = snapshot.defaultWeightStep,
+        defaultWeightStep = if (snapshot.defaultWeightStep.isFinite()) snapshot.defaultWeightStep.coerceIn(0.25, 25.0) else 2.5,
         stallDismissed = snapshot.stallDismissed,
         challengeAwards = snapshot.challengeAwards,
         customExercises = snapshot.customExercises,
         workoutTemplates = snapshot.workoutTemplates,
         freeWorkouts = snapshot.freeWorkouts,
-        defaultRestSeconds = snapshot.defaultRestSeconds ?: 180,
+        defaultRestSeconds = (snapshot.defaultRestSeconds ?: 180).coerceIn(15, 600),
         accessoryProgressionEnabled = snapshot.accessoryProgressionEnabled ?: true,
-        reminderHour = snapshot.reminderHour ?: 18,
-        reminderMinute = snapshot.reminderMinute ?: 0,
+        reminderHour = (snapshot.reminderHour ?: 18).coerceIn(0, 23),
+        reminderMinute = (snapshot.reminderMinute ?: 0).coerceIn(0, 59),
         reminderOffsets = snapshot.reminderOffsets ?: listOf(0),
         reminderEnabled = snapshot.reminderEnabled ?: false,
         trainingTimes = snapshot.trainingTimes,

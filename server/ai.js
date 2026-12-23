@@ -5,8 +5,31 @@ const express = require('express');
 // Общий ключ остаётся на сервере. Клиенты присылают только запрос модели.
 function registerAI(router, { wrap, requireViewer, q, limiter }) {
     const statusLimit = limiter ? limiter(30, 60 * 1000) : () => {};
+    const aiParseLimit = limiter ? limiter(20, 60 * 1000) : () => {};
+    const inFlightUsers = new Set();
+    let inFlightGlobal = 0;
+    const MAX_CONCURRENT_PARSES = 4;
+    // Проверяем аккаунт, лимит частоты и конкурентность ДО разбора 16 МБ JSON,
+    // чтобы серия параллельных запросов не переполнила ОЗУ VPS.
     const authBeforeJson = (req, res, next) => requireViewer(req)
-        .then((me) => { req.viewer = me; next(); })
+        .then((me) => {
+            aiParseLimit(me.id);
+            if (inFlightUsers.has(me.id)) throw failure(429, 'Предыдущий запрос к ИИ ещё выполняется.');
+            if (inFlightGlobal >= MAX_CONCURRENT_PARSES) throw failure(429, 'ИИ сейчас занят. Попробуй через пару секунд.');
+            inFlightUsers.add(me.id);
+            inFlightGlobal++;
+            let released = false;
+            const release = () => {
+                if (released) return;
+                released = true;
+                inFlightUsers.delete(me.id);
+                inFlightGlobal = Math.max(0, inFlightGlobal - 1);
+            };
+            res.once('close', release);
+            res.once('finish', release);
+            req.viewer = me;
+            next();
+        })
         .catch((error) => {
             if (Number.isInteger(error?.status)) return res.status(error.status).json({ error: error.message || 'Нужно войти в профиль STRAIN' });
             console.error(req.method, req.originalUrl, error);

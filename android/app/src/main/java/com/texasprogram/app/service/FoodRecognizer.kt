@@ -219,12 +219,12 @@ object FoodRecognizer {
         val messages = buildJsonArray {
             val instruction = original["systemInstruction"]?.jsonObject?.get("parts")?.jsonArray?.joinToString("\n") { it.jsonObject["text"]?.jsonPrimitive?.content.orEmpty() }.orEmpty()
             addJsonObject { put("role", "system"); put("content", instruction + "\nВерни только корректный JSON без Markdown по запрошенной схеме.") }
-            for (turn in original.getValue("contents").jsonArray) {
+            for (turn in original["contents"]?.jsonArray.orEmpty()) {
                 val item = turn.jsonObject
                 addJsonObject {
                     put("role", if (item["role"]?.jsonPrimitive?.content == "model") "assistant" else "user")
                     putJsonArray("content") {
-                        for (part in item.getValue("parts").jsonArray) {
+                        for (part in item["parts"]?.jsonArray.orEmpty()) {
                             val value = part.jsonObject
                             value["text"]?.let { text -> addJsonObject { put("type", "text"); put("text", text) } }
                             value["inline_data"]?.jsonObject?.get("data")?.jsonPrimitive?.content?.let { data ->

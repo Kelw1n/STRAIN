@@ -63,7 +63,7 @@ enum SocialKeychain {
         guard let token, let data = token.data(using: .utf8) else { return }
         var add = base
         add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(add as CFDictionary, nil)
     }
 }
@@ -125,7 +125,22 @@ final class SocialService {
 
     var serverURL: String {
         // Свой ключ, а не «strain_backend_url» бро-трекера: там мог остаться старый адрес.
-        UserDefaults.standard.string(forKey: "social_server_url") ?? Self.defaultServer
+        // Разрешаем только HTTPS (или localhost для отладки).
+        guard let saved = UserDefaults.standard.string(forKey: "social_server_url"),
+              saved.hasPrefix("https://") || saved.hasPrefix("http://127.0.0.1") || saved.hasPrefix("http://localhost") else {
+            return Self.defaultServer
+        }
+        return saved.hasSuffix("/") ? String(saved.dropLast()) : saved
+    }
+
+    private static let pathSegmentAllowed: CharacterSet = {
+        var set = CharacterSet.urlPathAllowed
+        set.remove(charactersIn: "/?#%")
+        return set
+    }()
+
+    private func seg(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? value
     }
 
     private let session: URLSession
@@ -160,7 +175,7 @@ final class SocialService {
 
     func imageURL(_ id: String?) -> URL? {
         guard let id, !id.isEmpty else { return nil }
-        return URL(string: "\(serverURL)/v2/images/\(id)")
+        return URL(string: "\(serverURL)/v2/images/\(seg(id))")
     }
 
     // MARK: Запросы
@@ -316,6 +331,15 @@ final class SocialService {
             accountGeneration += 1
             syncTask?.cancel()
             liveTask?.cancel()
+            autoBackupTask?.cancel()
+            autoBackupTask = nil
+            badgePositionSave?.cancel()
+            badgePositionSave = nil
+            VoicePlayer.shared.stop()
+            VoicePlayer.shared.clearCache()
+            CirclePlayer.shared.stop()
+            CirclePlayer.clearCache()
+            ImagePipeline.shared.clearCache()
             me = nil
             unreadMessages = 0
             unseenActivity = 0
@@ -470,7 +494,7 @@ final class SocialService {
     // MARK: Люди
 
     func user(_ username: String) async throws -> SocialUser {
-        try await request("GET", "/users/\(username)")
+        try await request("GET", "/users/\(seg(username))")
     }
 
     func searchUsers(_ query: String) async throws -> [SocialUserShort] {
@@ -478,15 +502,15 @@ final class SocialService {
     }
 
     func followers(of username: String) async throws -> [SocialUserShort] {
-        try await request("GET", "/users/\(username)/followers")
+        try await request("GET", "/users/\(seg(username))/followers")
     }
 
     func following(of username: String) async throws -> [SocialUserShort] {
-        try await request("GET", "/users/\(username)/following")
+        try await request("GET", "/users/\(seg(username))/following")
     }
 
     func setFollowing(_ username: String, _ follow: Bool) async throws -> SocialUser {
-        let user: SocialUser = try await request(follow ? "POST" : "DELETE", "/users/\(username)/follow", requiresAuth: true)
+        let user: SocialUser = try await request(follow ? "POST" : "DELETE", "/users/\(seg(username))/follow", requiresAuth: true)
         feedCache[.following] = nil
         feedVersion += 1
         await refreshMe()
@@ -509,15 +533,15 @@ final class SocialService {
 
     func posts(of username: String, before: String? = nil) async throws -> SocialFeedPage {
         let query = before.map { [URLQueryItem(name: "before", value: $0)] } ?? []
-        return try await request("GET", "/users/\(username)/posts", query: query)
+        return try await request("GET", "/users/\(seg(username))/posts", query: query)
     }
 
     func post(_ id: String) async throws -> SocialPost {
-        try await request("GET", "/posts/\(id)")
+        try await request("GET", "/posts/\(seg(id))")
     }
 
     func setLiked(_ postId: String, _ liked: Bool) async throws -> SocialPost {
-        let post: SocialPost = try await request(liked ? "POST" : "DELETE", "/posts/\(postId)/like", requiresAuth: true)
+        let post: SocialPost = try await request(liked ? "POST" : "DELETE", "/posts/\(seg(postId))/like", requiresAuth: true)
         updateCachedPost(postId, with: post)
         return post
     }
@@ -533,14 +557,14 @@ final class SocialService {
     }
 
     func deletePost(_ postId: String) async throws {
-        let _: Empty = try await request("DELETE", "/posts/\(postId)", requiresAuth: true)
+        let _: Empty = try await request("DELETE", "/posts/\(seg(postId))", requiresAuth: true)
         updateCachedPost(postId, with: nil)
         feedVersion += 1
         await refreshMe()
     }
 
     func comments(_ postId: String) async throws -> [SocialComment] {
-        try await request("GET", "/posts/\(postId)/comments")
+        try await request("GET", "/posts/\(seg(postId))/comments")
     }
 
     private struct CommentBody: Encodable {
@@ -550,11 +574,11 @@ final class SocialService {
 
     /// `replyTo` — комментарий, на который отвечаем: ответ встанет в его ветку.
     func addComment(_ postId: String, text: String, replyTo: String? = nil) async throws -> SocialComment {
-        try await request("POST", "/posts/\(postId)/comments", json: CommentBody(text: text, replyTo: replyTo), requiresAuth: true)
+        try await request("POST", "/posts/\(seg(postId))/comments", json: CommentBody(text: text, replyTo: replyTo), requiresAuth: true)
     }
 
     func deleteComment(_ id: String) async throws {
-        let _: Empty = try await request("DELETE", "/comments/\(id)", requiresAuth: true)
+        let _: Empty = try await request("DELETE", "/comments/\(seg(id))", requiresAuth: true)
     }
 
     // MARK: Личные сообщения
@@ -712,19 +736,19 @@ final class SocialService {
     /// Позвать друга: приглашение придёт ему и появится карточкой в переписке.
     @discardableResult
     func invite(_ username: String) async throws -> SocialTogether {
-        let invite: SocialTogether = try await request("POST", "/users/\(username)/together", requiresAuth: true)
+        let invite: SocialTogether = try await request("POST", "/users/\(seg(username))/together", requiresAuth: true)
         await refreshTogether()
         return invite
     }
 
     func acceptTogether(_ id: String) async throws {
-        let _: SocialTogether = try await request("POST", "/together/\(id)/accept", requiresAuth: true)
+        let _: SocialTogether = try await request("POST", "/together/\(seg(id))/accept", requiresAuth: true)
         await refreshTogether()
     }
 
     /// `decline`, `cancel`, `leave` или `done`.
     func respondTogether(_ id: String, _ action: String) async throws {
-        let _: Empty = try await request("POST", "/together/\(id)/\(action)", requiresAuth: true)
+        let _: Empty = try await request("POST", "/together/\(seg(id))/\(seg(action))", requiresAuth: true)
         await refreshTogether()
     }
 
@@ -747,7 +771,7 @@ final class SocialService {
             query.append(URLQueryItem(name: "changes", value: "1"))
         }
         if let changeCursor { query.append(URLQueryItem(name: "changeCursor", value: changeCursor)) }
-        let page: SocialChatPage = try await request("GET", "/chats/\(username)/messages", query: query, requiresAuth: true)
+        let page: SocialChatPage = try await request("GET", "/chats/\(seg(username))/messages", query: query, requiresAuth: true)
         // Ответ POST мог потеряться. Копия с сервера тоже подтверждает доставку.
         if !pendingMessages.isEmpty {
             let ids = Set(page.messages.filter(\.fromMe).compactMap(\.clientId))
@@ -776,13 +800,13 @@ final class SocialService {
 
     /// Новый текст своего сообщения или подписи к фото.
     func editMessage(_ id: String, text: String) async throws -> SocialMessage {
-        try await request("PATCH", "/messages/\(id)", json: EditBody(text: text), requiresAuth: true)
+        try await request("PATCH", "/messages/\(seg(id))", json: EditBody(text: text), requiresAuth: true)
     }
 
     /// Голосовое прослушано — точка гаснет и у отправителя.
     func markHeard(_ id: String) {
         guard token != nil else { return }
-        Task { let _: Empty? = try? await request("POST", "/messages/\(id)/heard", requiresAuth: true) }
+        Task { let _: Empty? = try? await request("POST", "/messages/\(seg(id))/heard", requiresAuth: true) }
     }
 
     // MARK: Очередь сообщений
@@ -852,7 +876,7 @@ final class SocialService {
                     chatOffline = false
                     // Пока сообщение летело, его отменили — убираем и с сервера.
                     if discardedWhileSending.remove(item.clientId) != nil {
-                        try? await deleteMessage(sent.id)
+                        let _: Empty? = try? await request("DELETE", "/messages/\(seg(sent.id))", requiresAuth: true, token: accountToken)
                         continue
                     }
                     ChatOutboxStore.remove(item.clientId)
@@ -934,7 +958,7 @@ final class SocialService {
             body.circle = item.hasCircleFile ? item.uploadedCircle : nil
         }
         do {
-            return try await request("POST", "/chats/\(item.username)/messages", json: body, requiresAuth: true, token: accountToken)
+            return try await request("POST", "/chats/\(seg(item.username))/messages", json: body, requiresAuth: true, token: accountToken)
         } catch let error as SocialError where error.status == 404 && item.replyTo != nil && error.message == "Сообщение удалено" {
             // Сообщение, на которое отвечали, удалили, пока ждали связи, — уходим без цитаты.
             guard shouldSend() else { return nil }
@@ -956,7 +980,7 @@ final class SocialService {
     }
 
     func voiceURL(_ id: String) -> URL? {
-        URL(string: "\(serverURL)/v2/voices/\(id)")
+        URL(string: "\(serverURL)/v2/voices/\(seg(id))")
     }
 
     /// Видеосообщение-кружок (MP4 H.264/AAC): длительность и опциональный постер — в адресе.
@@ -974,14 +998,14 @@ final class SocialService {
     }
 
     func circleURL(_ id: String) -> URL? {
-        URL(string: "\(serverURL)/v2/circles/\(id)")
+        URL(string: "\(serverURL)/v2/circles/\(seg(id))")
     }
 
     private struct ReactBody: Encodable { let emoji: String }
 
     /// Реакция на сообщение; та же ещё раз — снимает её.
     func react(_ messageId: String, emoji: String) async throws -> SocialMessage {
-        try await request("POST", "/messages/\(messageId)/react", json: ReactBody(emoji: emoji), requiresAuth: true)
+        try await request("POST", "/messages/\(seg(messageId))/react", json: ReactBody(emoji: emoji), requiresAuth: true)
     }
 
     @ObservationIgnored private var typingSentAt: [String: Date] = [:]
@@ -992,11 +1016,11 @@ final class SocialService {
         let now = Date()
         if let last = typingSentAt[username], now.timeIntervalSince(last) < 3 { return }
         typingSentAt[username] = now
-        Task { let _: Empty? = try? await request("POST", "/chats/\(username)/typing", requiresAuth: true) }
+        Task { let _: Empty? = try? await request("POST", "/chats/\(seg(username))/typing", requiresAuth: true) }
     }
 
     func deleteMessage(_ id: String) async throws {
-        let _: Empty = try await request("DELETE", "/messages/\(id)", requiresAuth: true)
+        let _: Empty = try await request("DELETE", "/messages/\(seg(id))", requiresAuth: true)
     }
 
     // MARK: Активность
@@ -1063,10 +1087,9 @@ final class SocialService {
     @discardableResult
     func sendCheer(to username: String, preset: LiveCheerPreset) async -> Bool {
         guard !Self.isPreviewBuild, token != nil else { return false }
-        let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
         struct Body: Encodable { let preset: String }
         struct Ack: Decodable { let id: String }
-        return (try? await request("POST", "/users/\(encoded)/cheer", json: Body(preset: preset.rawValue), requiresAuth: true) as Ack) != nil
+        return (try? await request("POST", "/users/\(seg(username))/cheer", json: Body(preset: preset.rawValue), requiresAuth: true) as Ack) != nil
     }
 
     func pollCheers() async -> [SocialLiveCheer] {
@@ -1113,7 +1136,7 @@ final class SocialService {
     }
 
     func challenge(_ id: String, action: String) async throws -> SocialChallenge {
-        try await request("POST", "/challenges/\(id)/\(action)", requiresAuth: true)
+        try await request("POST", "/challenges/\(seg(id))/\(seg(action))", requiresAuth: true)
     }
 
     func postChallengeScores(_ scores: [ChallengeScoreUpdate]) async throws {
@@ -1148,7 +1171,7 @@ final class SocialService {
         }
     }
 
-    func profileMediaURL(_ id: String) -> URL? { URL(string: "\(serverURL)/v2/profile-media/\(id)") }
+    func profileMediaURL(_ id: String) -> URL? { URL(string: "\(serverURL)/v2/profile-media/\(seg(id))") }
 
     func uploadProfileMotion(_ data: Data, mime: String, durationMs: Int) async throws -> String {
         let response: ImageResponse = try await request("POST", "/profile-media", query: [URLQueryItem(name: "durationMs", value: String(durationMs))], data: data, contentType: mime, requiresAuth: true)
@@ -1313,7 +1336,7 @@ final class SocialService {
                     SocialOutboxStore.remove(draft.clientId)
                     reloadPostQueue()
                     if discardedDrafts.remove(draft.clientId) != nil {
-                        try? await deletePost(sent.id)
+                        let _: Empty? = try? await request("DELETE", "/posts/\(seg(sent.id))", requiresAuth: true, token: token)
                     } else {
                         feedVersion += 1
                     }

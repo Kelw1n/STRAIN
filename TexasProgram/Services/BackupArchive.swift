@@ -405,9 +405,10 @@ enum BackupService {
         result.profileID = UUID(uuidString: snapshot.id) ?? result.profileID
         result.createdAt = date(snapshot.createdAtEpochDay)
         result.programKind = TrainingProgramKind(backupCode: snapshot.programKind)
-        result.squat5RM = snapshot.squat5RM
-        result.bench5RM = snapshot.bench5RM
-        result.deadlift5RM = snapshot.deadlift5RM
+        func safeWeight(_ value: Double) -> Double { value.isFinite ? min(1000, max(0, value)) : 0 }
+        result.squat5RM = safeWeight(snapshot.squat5RM)
+        result.bench5RM = safeWeight(snapshot.bench5RM)
+        result.deadlift5RM = safeWeight(snapshot.deadlift5RM)
         result.level = snapshot.level == "INTERMEDIATE" ? .intermediate : .beginner
         result.pull = snapshot.pull
         result.arms = snapshot.arms
@@ -455,7 +456,7 @@ enum BackupService {
                            cycleNumber: $0.cycleNumber, reason: SkipReason.fromAny($0.reason))
         }
         result.keepScreenOn = snapshot.keepScreenOn ?? true
-        result.cycleNumber = snapshot.cycleNumber ?? 1
+        result.cycleNumber = max(1, snapshot.cycleNumber ?? 1)
         result.customProgram = snapshot.customProgram
         // С Android стаж приходит именем константы («UNDER_YEAR»).
         result.fullBodyLevelRaw = snapshot.fullBodyLevel.flatMap { BackupEnum.value(FullBodyLevel.self, $0) }?.rawValue
@@ -472,8 +473,10 @@ enum BackupService {
         }
         result.bodyWeightLog = snapshot.bodyWeightLog ?? []
         let isoFormatter = ISO8601DateFormatter()
+        let isoFractional = ISO8601DateFormatter()
+        isoFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let restoredMeasurements: [BodyMeasurementEntry] = (snapshot.bodyMeasurements ?? []).compactMap { item in
-            let parsed: Date? = isoFormatter.date(from: item.date) ?? {
+            let parsed: Date? = isoFormatter.date(from: item.date) ?? isoFractional.date(from: item.date) ?? {
                 let parts = item.date.prefix(10).split(separator: "-").compactMap { Int($0) }
                 guard parts.count == 3 else { return nil }
                 var comps = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)
@@ -485,16 +488,17 @@ enum BackupService {
         }
         result.bodyMeasurements = restoredMeasurements.isEmpty ? nil : restoredMeasurements
         result.weightSteps = snapshot.weightSteps ?? [:]
-        result.defaultWeightStep = snapshot.defaultWeightStep ?? AccessoryHint.step
+        let step = snapshot.defaultWeightStep ?? AccessoryHint.step
+        result.defaultWeightStep = step.isFinite ? min(25, max(0.25, step)) : AccessoryHint.step
         result.stallDismissed = snapshot.stallDismissed ?? [:]
         result.challengeAwards = snapshot.challengeAwards ?? []
         result.customExercises = snapshot.customExercises ?? []
         result.workoutTemplates = snapshot.workoutTemplates ?? []
         result.freeWorkouts = snapshot.freeWorkouts ?? []
-        if let value = snapshot.defaultRestSeconds { result.defaultRestSeconds = value }
+        if let value = snapshot.defaultRestSeconds { result.defaultRestSeconds = min(600, max(15, value)) }
         if let value = snapshot.accessoryProgressionEnabled { result.accessoryProgressionEnabled = value }
-        if let value = snapshot.reminderHour { result.reminderHour = value }
-        if let value = snapshot.reminderMinute { result.reminderMinute = value }
+        if let value = snapshot.reminderHour { result.reminderHour = min(23, max(0, value)) }
+        if let value = snapshot.reminderMinute { result.reminderMinute = min(59, max(0, value)) }
         if let value = snapshot.reminderOffsets { result.reminderOffsets = value }
         if let value = snapshot.reminderEnabled { result.reminderEnabled = value }
         result.trainingTimes = snapshot.trainingTimes ?? [:]

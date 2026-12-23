@@ -428,6 +428,7 @@ class CircleRecorder(private val context: Context) {
 /// MP4 кэшируется в `cacheDir/circles/<id>.mp4`.
 object CirclePlayer {
     private const val MAX_CACHE_BYTES = 120L * 1024L * 1024L
+    private const val MAX_DOWNLOAD_BYTES = 12L * 1024L * 1024L
 
     var playingId by mutableStateOf<String?>(null)
         private set
@@ -452,9 +453,13 @@ object CirclePlayer {
     private var generation = 0
 
     fun cacheFile(context: Context, id: String): File {
-        val safe = id.replace(Regex("[^A-Za-z0-9._-]"), "")
+        val safe = id.replace(Regex("[^A-Za-z0-9_-]"), "").ifEmpty { "circle" }
         val dir = File(context.cacheDir, "circles").apply { mkdirs() }
         return File(dir, "$safe.mp4")
+    }
+
+    fun clearCache(context: Context) {
+        runCatching { File(context.cacheDir, "circles").deleteRecursively() }
     }
 
     fun progress(id: String): Float {
@@ -581,9 +586,18 @@ object CirclePlayer {
             http.newCall(reqBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                 val body = response.body ?: throw IOException("Empty body")
+                if (body.contentLength() > MAX_DOWNLOAD_BYTES) throw IOException("Circle too large")
                 body.byteStream().use { input ->
                     part.outputStream().use { output ->
-                        input.copyTo(output, bufferSize = 32 * 1024)
+                        val buffer = ByteArray(32 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > MAX_DOWNLOAD_BYTES) throw IOException("Circle too large")
+                            output.write(buffer, 0, read)
+                        }
                     }
                 }
             }

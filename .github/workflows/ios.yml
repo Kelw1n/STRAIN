@@ -25,8 +25,8 @@ jobs:
       contents: read
     # Упавшие тесты должны краснить проверку: раньше сборка с ошибкой
     # компиляции выглядела зелёной.
-    # Тот же Intel-пул, что у сборки IPA: ARM-пул может надолго задержать тесты PR.
-    runs-on: macos-15-intel
+    # Apple Silicon раннер: быстрее собирает и стабильно выдаётся в отличие от macos-15-intel.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,9 +75,8 @@ jobs:
 
   unsigned-ipa:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    # Отдельный Intel-пул: macos-15 (arm64) подвержен длительным очередям.
-    # Образ содержит Xcode 26; IPA по-прежнему собирается для arm64 iPhone.
-    runs-on: macos-15-intel
+    # Apple Silicon раннер с Xcode 26: IPA собирается для arm64 iPhone.
+    runs-on: macos-15
     # Запись — чтобы выложить IPA в релиз с прямой ссылкой.
     permissions:
       contents: write

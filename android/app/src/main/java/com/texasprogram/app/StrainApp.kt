@@ -6,6 +6,8 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.texasprogram.app.service.L10n
+import com.texasprogram.app.service.SocialService
+import okhttp3.OkHttpClient
 
 /// Один загрузчик фото на всё приложение: плавное проявление, кэш в памяти
 /// и на диске, экономный формат пикселей — меньше памяти, меньше пауз сборщика
@@ -20,6 +22,20 @@ class StrainApp : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .okHttpClient {
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    val url = request.url.toString()
+                    val token = SocialService.token
+                    // Токен отправляем строго на свой сервер STRAIN (для приватных фото переписок и превью кружков).
+                    val authed = if (token != null && url.startsWith(SocialService.serverUrl + "/v2/")) {
+                        request.newBuilder().header("Authorization", "Bearer $token").build()
+                    } else request
+                    chain.proceed(authed)
+                }
+                .build()
+        }
         .crossfade(160)
         // Фото — JPEG без прозрачности: 2 байта на пиксель вместо 4.
         .allowRgb565(true)
