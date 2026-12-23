@@ -1,0 +1,85 @@
+name: RuStore candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [android/rustore-ready]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [tests, release, screens]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: |
+          n=$(git rev-list --count HEAD)
+          echo "STRAIN_VERSION_CODE=$((1020+n))" >> "$GITHUB_ENV"
+          echo "STRAIN_VERSION_NAME=3.2.$((n-406))" >> "$GITHUB_ENV"
+      - if: matrix.task == 'tests'
+        working-directory: android
+        run: gradle -Prustore=true testDebugUnitTest lintDebug --continue --console=plain
+      - if: matrix.task == 'screens'
+        working-directory: android
+        run: gradle -Prustore=true -Psnapshots recordPaparazziDebug --continue --console=plain
+      - if: matrix.task == 'release'
+        working-directory: android
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STRAIN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          test -n "$KEY" && test -n "$STRAIN_KEYSTORE_PASSWORD" || exit 1
+          export STRAIN_KEYSTORE_PATH="$RUNNER_TEMP/strain.jks"
+          trap 'rm -f "$STRAIN_KEYSTORE_PATH"' EXIT
+          echo "$KEY" | base64 -d > "$STRAIN_KEYSTORE_PATH"
+          unset KEY
+          gradle -Prustore=true assembleRelease --console=plain
+      - name: Verify release
+        if: matrix.task == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=STRAIN-RuStore-$STRAIN_VERSION_NAME.apk
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          gh release download android-latest -p STRAIN.apk -p version.json -D "$RUNNER_TEMP"
+          cert() { "$tools/apksigner" verify --print-certs "$1" | grep 'certificate SHA-256 digest:'; }
+          current=$(cert "$apk")
+          prior=$(cert "$RUNNER_TEMP/STRAIN.apk")
+          test "$current" = "$prior"
+          echo "$current"
+          test "$STRAIN_VERSION_CODE" -gt "$(jq .versionCode "$RUNNER_TEMP/version.json")"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          head -30 badging.txt
+          grep -F "package: name='com.texasprogram.app' versionCode='$STRAIN_VERSION_CODE' versionName='$STRAIN_VERSION_NAME'" badging.txt
+          if grep -Eq 'REQUEST_INSTALL_PACKAGES|application-debuggable' badging.txt; then exit 1; fi
+          unzip -p "$apk" assets/privacy-ru.txt | grep 'STRAIN'
+          unzip -p "$apk" 'classes*.dex' > "$RUNNER_TEMP/dex"
+          if grep -aFq 'releases/download/android-latest' "$RUNNER_TEMP/dex"; then exit 1; fi
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rustore-${{ matrix.task }}
+          retention-days: 7
+          path: |
+            STRAIN-RuStore-*.apk
+            badging.txt
+            android/app/build/reports/lint.txt
+            android/app/build/test-results/**/*.xml
+            android/app/src/test/snapshots/images/*.png

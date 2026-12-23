@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
             runCatching { com.texasprogram.app.service.SocialNotifier.checkAndNotify(applicationContext, background = false) }
         }
         // Вышла ли новая версия; вернулись из настроек с разрешением — ставим дальше.
-        com.texasprogram.app.service.AppUpdater.onResume(this)
+        if (!BuildConfig.RUSTORE) com.texasprogram.app.service.AppUpdater.onResume(this)
         runCatching { com.texasprogram.app.service.StepsTracker.startIfAuthorized(applicationContext) }
     }
 
@@ -579,7 +579,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
             ) {
                 invite?.let { TogetherInviteBanner(it) }
             }
-            com.texasprogram.app.ui.AppUpdateBanner()
+            if (!BuildConfig.RUSTORE) com.texasprogram.app.ui.AppUpdateBanner()
         }
 
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {

@@ -336,6 +336,10 @@ private fun summary(changes: List<AppUpdater.Change>, fallback: String): String 
 /// Карточка в настройках: какая версия стоит, есть ли новее и что нового.
 @Composable
 fun AppVersionCard(modifier: Modifier = Modifier) {
+    if (com.texasprogram.app.BuildConfig.RUSTORE) {
+        StoreInfoCard(modifier)
+        return
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }

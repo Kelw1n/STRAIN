@@ -5,7 +5,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val rustore = providers.gradleProperty("rustore").orNull == "true"
+
 android {
+    if (rustore) {
+        for (variant in listOf("debug", "release")) {
+            sourceSets.getByName(variant) {
+                manifest.srcFile("src/rustore/AndroidManifest.xml")
+                res.srcDir("src/rustore/res")
+                assets.srcDir("src/rustore/assets")
+            }
+        }
+    }
     // Анализ кода: отчёт текстом в лог CI, сборку он не останавливает.
     lint {
         abortOnError = false
@@ -18,6 +29,8 @@ android {
 
     defaultConfig {
         val preview = providers.gradleProperty("strainPreview").orNull == "true"
+        require(!rustore || !preview) { "RuStore requires the production package" }
+        buildConfigField("boolean", "RUSTORE", rustore.toString())
         applicationId = if (preview) "com.texasprogram.app.preview" else "com.texasprogram.app"
         manifestPlaceholders["strainAppLabel"] = if (preview) "STRAIN Preview" else "@string/app_name"
         manifestPlaceholders["strainScheme"] = if (preview) "strain-preview" else "strain"
@@ -53,7 +66,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "strain" else "debug")
+            signingConfig = when {
+                hasReleaseKey -> signingConfigs.getByName("strain")
+                rustore -> null
+                else -> signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -70,6 +87,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 
