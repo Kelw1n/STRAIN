@@ -3,11 +3,12 @@ set -euo pipefail
 app=com.texasprogram.app
 mkdir -p phone
 trap 'adb logcat -d -b crash > phone/crash.log || true' EXIT
-adb logcat -c
+# Only read the crash buffer. Clearing all buffers fails on some Oreo images.
+adb wait-for-device
 launch() {
   adb shell am start -W -n "$app/.MainActivity" | tee "phone/$1.txt"
   sleep 6
-  adb shell pidof "$app"
+  adb shell pidof "$app" || adb shell ps -A | grep -F "$app"
   adb exec-out screencap -p > "phone/$1.png"
   adb shell uiautomator dump /sdcard/window.xml
   adb pull /sdcard/window.xml "phone/$1.xml"
