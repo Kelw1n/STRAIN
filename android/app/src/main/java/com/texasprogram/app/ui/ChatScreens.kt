@@ -106,6 +106,7 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -360,6 +361,8 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     /// Не ушедшее сообщение, по которому нажали: повторить или удалить.
     var failed by remember { mutableStateOf<SocialMessage?>(null) }
     var openedWorkout by remember { mutableStateOf<Pair<SocialChatWorkout, String?>?>(null) }
+    var showingSearch by remember { mutableStateOf(false) }
+    var showingMedia by remember { mutableStateOf(false) }
     /// Сообщение, к которому прокрутили по цитате, — коротко подсвечено.
     var highlighted by remember { mutableStateOf<String?>(null) }
     /// С этого времени сервера спрашиваем изменения.
@@ -659,6 +662,32 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         }
     }
 
+    fun jumpToMessage(target: SocialMessage) {
+        if (messages.any { it.id == target.id }) {
+            openQuote(target.id)
+            return
+        }
+        scope.launch {
+            var attempts = 0
+            while (older != null && attempts < 10 && messages.none { it.id == target.id }) {
+                attempts++
+                val cursor = older ?: break
+                try {
+                    val page = SocialService.messages(username, before = cursor)
+                    older = page.nextCursor ?: page.next?.toString()
+                    applyChanges(page.messages)
+                } catch (_: SocialException) {
+                    break
+                }
+            }
+            if (messages.any { it.id == target.id }) {
+                openQuote(target.id)
+            } else {
+                error = "Сообщение слишком далеко в истории — открой ранние сообщения"
+            }
+        }
+    }
+
     fun cancelEditing() {
         editing = null
         draft = ""
@@ -892,8 +921,16 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
             .imePadding()
     ) {
         Column(Modifier.fillMaxSize()) {
-            ChatTopBar(username, user?.avatar, chatStatus(otherTyping, live, lastSeen), online = live != null || isOnline(lastSeen),
-                onBack = { navigator.pop() }, onOpenProfile = { navigator.push(SocialRoute.User(username)) })
+            ChatTopBar(
+                username,
+                user?.avatar,
+                chatStatus(otherTyping, live, lastSeen),
+                online = live != null || isOnline(lastSeen),
+                onBack = { navigator.pop() },
+                onOpenProfile = { navigator.push(SocialRoute.User(username)) },
+                onSearch = { showingSearch = true },
+                onMedia = { showingMedia = true }
+            )
             // The list and composer share layout space; no measured overlay padding.
             LazyColumn(
                 state = listState,
@@ -1222,6 +1259,20 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     openedWorkout?.let { (workout, author) ->
         ChatWorkoutSheet(workout, author, navigator) { openedWorkout = null }
     }
+    if (showingSearch) {
+        ChatSearchDialog(
+            username = username,
+            onSelect = { jumpToMessage(it) },
+            onDismiss = { showingSearch = false }
+        )
+    }
+    if (showingMedia) {
+        ChatMediaDialog(
+            username = username,
+            onJumpToMessage = { jumpToMessage(it) },
+            onDismiss = { showingMedia = false }
+        )
+    }
     failed?.let { message ->
         AlertDialog(
             modifier = Modifier.popIn(),
@@ -1287,7 +1338,9 @@ internal fun ChatTopBar(
     status: Pair<String, Color>?,
     online: Boolean,
     onBack: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    onSearch: () -> Unit = {},
+    onMedia: () -> Unit = {}
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -1319,6 +1372,20 @@ internal fun ChatTopBar(
                 status?.let { (text, color) ->
                     Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).pressable(onClick = onSearch).clip(CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = "Поиск в чате", tint = Theme.ink, modifier = Modifier.size(20.dp))
+            }
+            Box(
+                Modifier.size(40.dp).pressable(onClick = onMedia).clip(CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.PhotoLibrary, contentDescription = "Медиа в чате", tint = Theme.ink, modifier = Modifier.size(20.dp))
             }
         }
     }

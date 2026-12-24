@@ -137,11 +137,15 @@ fun ProfileTabScreen(
 ) {
     var editingWorkoutDate by remember { mutableStateOf<CompletionRecord?>(null) }
     editingWorkoutDate?.let { record ->
-        WorkoutDatePickerDialog(initial = LocalDate.ofEpochDay(record.epochDay), onSelect = { date ->
-            val updated = profile.correctWorkoutDate(record, date)
-            onUpdateProfile(updated)
-            SocialService.scheduleSync(updated)
-        }, onDismiss = { editingWorkoutDate = null })
+        WorkoutEditDialog(
+            profile = profile,
+            record = record,
+            onSave = { updated ->
+                onUpdateProfile(updated)
+                SocialService.scheduleSync(updated)
+            },
+            onDismiss = { editingWorkoutDate = null }
+        )
     }
     val navigator = rememberSocialNavigator()
     val context = LocalContext.current

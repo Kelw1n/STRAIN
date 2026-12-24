@@ -1058,6 +1058,176 @@ data class ProgramProfile(
         return restored
     }
 
+    /// Редактируемое упражнение завершённой тренировки.
+    data class EditableWorkoutExercise(
+        val id: String,
+        val name: String,
+        val sets: List<SetEntry>
+    )
+
+    /// Упражнения и записанные подходы завершённой тренировки для редактирования.
+    fun editableExercises(record: CompletionRecord): List<EditableWorkoutExercise> {
+        val prefix = "${record.key}|"
+        val setsByExercise = linkedMapOf<String, MutableList<Pair<Int, SetEntry>>>()
+        for ((key, entry) in setLog) {
+            if (!key.startsWith(prefix)) continue
+            val rest = key.removePrefix(prefix)
+            val split = rest.lastIndexOf('|')
+            if (split <= 0) continue
+            val suffix = rest.substring(split + 1)
+            val idx = suffix.toIntOrNull() ?: continue
+            if (idx < 0 || idx.toString() != suffix) continue
+            val exId = rest.substring(0, split)
+            setsByExercise.getOrPut(exId) { mutableListOf() }.add(idx to entry)
+        }
+
+        val resolvedNames = PersonalRecords.names(this)
+        val result = mutableListOf<EditableWorkoutExercise>()
+        val seen = hashSetOf<String>()
+
+        if (record.week == FREE_WEEK) {
+            freeDay(record.day)?.exercises?.forEach { ex ->
+                val ordered = setsByExercise[ex.id].orEmpty().sortedBy { it.first }.map { it.second }
+                result += EditableWorkoutExercise(ex.id, ex.name, ordered)
+                seen += ex.id
+            }
+        } else if (isOwnKey(record.key)) {
+            plannedExercises(record.week, record.day).forEach { ex ->
+                val ordered = setsByExercise[ex.id].orEmpty().sortedBy { it.first }.map { it.second }
+                result += EditableWorkoutExercise(ex.id, ex.name, ordered)
+                seen += ex.id
+            }
+        }
+
+        for (exId in setsByExercise.keys.sorted()) {
+            if (exId in seen) continue
+            val ordered = setsByExercise[exId].orEmpty().sortedBy { it.first }.map { it.second }
+            val displayName = resolvedNames[exId] ?: pastExerciseNames[exId] ?: exId
+            result += EditableWorkoutExercise(exId, displayName, ordered)
+            seen += exId
+        }
+        return result
+    }
+
+    /// Сохраняет изменения завершённой тренировки: дату, длительность, заметку и подходы.
+    fun updateCompletedWorkout(
+        record: CompletionRecord,
+        date: LocalDate,
+        durationMinutes: Int?,
+        note: String,
+        exercises: List<EditableWorkoutExercise>,
+        today: LocalDate = LocalDate.now()
+    ): ProgramProfile {
+        val clampedDay = if (date.isAfter(today)) today else date
+        val newEpochDay = clampedDay.toEpochDay()
+        val updatedLog = completionLog.toMutableList()
+        val index = updatedLog.indexOfFirst { it.key == record.key && it.epochDay == record.epochDay }
+        if (index >= 0) {
+            val dur = if (durationMinutes != null) {
+                if (durationMinutes > 0) durationMinutes * 60 else null
+            } else {
+                updatedLog[index].durationSeconds
+            }
+            updatedLog[index] = updatedLog[index].copy(epochDay = newEpochDay, durationSeconds = dur)
+        }
+
+        val trimmedNote = note.trim()
+        val updatedNotes = if (trimmedNote.isEmpty()) workoutNotes - record.key else workoutNotes + (record.key to trimmedNote)
+
+        val prefix = "${record.key}|"
+        val updatedSetLog = setLog.filterKeys { !it.startsWith(prefix) }.toMutableMap()
+        val updatedProgress = setProgress.filterKeys { !it.startsWith(prefix) }.toMutableMap()
+        var updatedFree = freeWorkouts
+        val updatedPastNames = pastExerciseNames.toMutableMap()
+
+        if (record.week == FREE_WEEK) {
+            updatedFree = updatedFree.map { fw ->
+                if (fw.number == record.day) {
+                    val instant = clampedDay.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant()
+                    fw.copy(date = instant)
+                } else fw
+            }
+        }
+
+        for (ex in exercises) {
+            val cleanedId = ex.id.trim()
+            val cleanedName = ex.name.trim()
+            val finalId = cleanedId.ifEmpty { cleanedName }
+            if (finalId.isEmpty()) continue
+            val validSets = ex.sets.filter { it.weight.isFinite() && it.weight >= 0.0 && it.reps > 0 }
+            validSets.forEachIndexed { idx, entry ->
+                updatedSetLog["${record.key}|$finalId|$idx"] = entry
+            }
+            if (validSets.isNotEmpty()) {
+                updatedProgress["${record.key}|$finalId"] = validSets.size
+                if (record.week == FREE_WEEK) {
+                    updatedFree = updatedFree.map { fw ->
+                        if (fw.number == record.day && fw.exercises.none { it.id == finalId }) {
+                            val topWeight = validSets.maxOfOrNull { it.weight } ?: 0.0
+                            val targetReps = validSets.firstOrNull()?.reps ?: 8
+                            fw.copy(
+                                exercises = fw.exercises + FreeExercise(
+                                    id = finalId,
+                                    name = cleanedName.ifEmpty { finalId },
+                                    sets = validSets.size,
+                                    reps = "$targetReps",
+                                    kilograms = topWeight.takeIf { it > 0.0 }
+                                )
+                            )
+                        } else fw
+                    }
+                } else if (!isOwnKey(record.key) && cleanedName.isNotEmpty()) {
+                    updatedPastNames[finalId] = cleanedName
+                }
+            }
+        }
+
+        val nextLast = if (isOwnKey(record.key)) latestProgramCompletion(updatedLog) else lastCompletionEpochDay
+        return copy(
+            completionLog = updatedLog,
+            lastCompletionEpochDay = nextLast,
+            workoutNotes = updatedNotes,
+            setLog = updatedSetLog,
+            setProgress = updatedProgress,
+            freeWorkouts = updatedFree,
+            pastExerciseNames = updatedPastNames
+        )
+    }
+
+    /// Удаляет завершённую тренировку из истории, очищая её подходы и заметку.
+    fun deleteCompletedWorkout(record: CompletionRecord): ProgramProfile {
+        val prefix = "${record.key}|"
+        val cleanedSetLog = setLog.filterKeys { !it.startsWith(prefix) }
+        val cleanedProgress = setProgress.filterKeys { !it.startsWith(prefix) }
+        val cleanedNotes = workoutNotes - record.key
+
+        if (record.week == FREE_WEEK) {
+            return copy(
+                completionLog = completionLog.filterNot { it.key == record.key && it.epochDay == record.epochDay },
+                freeWorkouts = freeWorkouts.filterNot { it.number == record.day },
+                setLog = cleanedSetLog,
+                setProgress = cleanedProgress,
+                workoutNotes = cleanedNotes
+            )
+        }
+
+        var next = copy(
+            setLog = cleanedSetLog,
+            setProgress = cleanedProgress,
+            workoutNotes = cleanedNotes
+        )
+        if (isOwnKey(record.key)) {
+            next = next.setDayCompleted(record.week, record.day, false)
+            record.benchSession?.let { next = next.setBenchCompleted(it, false) }
+            next = next.removeProgramCompletion(record.key)
+        } else {
+            next = next.copy(
+                completionLog = next.completionLog.filterNot { it.key == record.key && it.epochDay == record.epochDay }
+            )
+        }
+        return next
+    }
+
     /// Исправляет дату записи, сохраняя её привязку к дню плана и подходам.
     fun correctWorkoutDate(record: CompletionRecord, date: LocalDate, today: LocalDate = LocalDate.now()): ProgramProfile {
         val corrected = date.toEpochDay()

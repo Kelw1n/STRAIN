@@ -601,5 +601,25 @@ final class SocialTests: XCTestCase {
         XCTAssertEqual(now.workouts, 5)
         XCTAssertEqual(now.next, .bronze)
     }
+
+    func testPostDecodesSavedAndEditedFlagsWithSafeDefaults() throws {
+        let legacy = try JSONDecoder().decode(SocialPost.self, from: Data(#"""
+        {"id":"p1","author":{"id":"u1","username":"tim"},"title":"Жим"}
+        """#.utf8))
+        XCTAssertFalse(legacy.saved)
+        XCTAssertFalse(legacy.edited)
+
+        let modern = try JSONDecoder().decode(SocialPost.self, from: Data(#"""
+        {"id":"p2","author":{"id":"u1","username":"tim"},"title":"Тяжёлый жим","saved":true,"edited":true}
+        """#.utf8))
+        XCTAssertTrue(modern.saved)
+        XCTAssertTrue(modern.edited)
+
+        let search = try JSONDecoder().decode(SocialChatSearchPage.self, from: Data(#"""
+        {"messages":[{"id":"m1","text":"Присед 140","fromMe":true,"createdAt":1000}],"next":1000,"nextCursor":"cur1"}
+        """#.utf8))
+        XCTAssertEqual(search.messages.map(\.id), ["m1"])
+        XCTAssertEqual(search.olderCursor, "cur1")
+    }
 }
 

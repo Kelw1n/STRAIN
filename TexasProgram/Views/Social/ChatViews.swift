@@ -201,6 +201,9 @@ struct ChatView: View {
     @State private var hint: String?
     @State private var followingLatest = true
     @State private var chromeToken = UUID()
+    @State private var showingSearch = false
+    @State private var showingMedia = false
+    @State private var pendingJumpMessageID: String?
 
     private var social: SocialService { .shared }
     private static let cancelDistance: CGFloat = 95
@@ -311,6 +314,14 @@ struct ChatView: View {
             .onChange(of: otherTyping) { _, value in
                 if value && followingLatest { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo("typing", anchor: .bottom) } }
             }
+            .onChange(of: pendingJumpMessageID) { _, id in
+                guard let id, let target = messages.first(where: { $0.id == id }) else { return }
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                    proxy.scrollTo(target.key, anchor: .center)
+                }
+                flash(id)
+                pendingJumpMessageID = nil
+            }
         }
         // Панель ввода из системного жидкого стекла Apple iOS 26 — парит над перепиской, как в iMessage.
         .safeAreaInset(edge: .bottom, spacing: 0) { GlassGroup(spacing: 8) { inputBar } }
@@ -361,6 +372,22 @@ struct ChatView: View {
                 }
                 .buttonStyle(.pressable)
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 14) {
+                    Button { showingSearch = true } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.ink)
+                    }
+                    .accessibilityLabel(L("Поиск в чате"))
+                    Button { showingMedia = true } label: {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.ink)
+                    }
+                    .accessibilityLabel(L("Медиа в чате"))
+                }
+            }
         }
         .photosPicker(isPresented: $showingGallery, selection: $galleryItem, matching: .images)
         .onChange(of: galleryItem) { _, item in
@@ -386,6 +413,17 @@ struct ChatView: View {
         }
         .edgeBackSheet(item: $openedWorkout) { opened in
             ChatWorkoutDetail(workout: opened.workout, author: opened.author)
+        }
+        .sheet(isPresented: $showingSearch) {
+            ChatSearchSheet(username: username) { target in
+                Task { await jumpToMessage(target) }
+            }
+        }
+        .sheet(isPresented: $showingMedia) {
+            ChatMediaSheet(
+                username: username,
+                onJumpToMessage: { target in Task { await jumpToMessage(target) } }
+            )
         }
         .confirmationDialog(
             failed.flatMap { $0.clientId }.flatMap { social.pendingFailures[$0] } ?? L("Сообщение не отправлено"),
@@ -956,6 +994,23 @@ struct ChatView: View {
         if calendar.isDateInToday(date) { return L("Сегодня") }
         if calendar.isDateInYesterday(date) { return L("Вчера") }
         return RuDate.shortDayMonth(date, calendar: calendar)
+    }
+
+    private func jumpToMessage(_ target: SocialMessage) async {
+        if messages.contains(where: { $0.id == target.id }) {
+            pendingJumpMessageID = target.id
+            return
+        }
+        var attempts = 0
+        while older != nil, attempts < 10, !messages.contains(where: { $0.id == target.id }) {
+            attempts += 1
+            await loadOlder()
+        }
+        if messages.contains(where: { $0.id == target.id }) {
+            pendingJumpMessageID = target.id
+        } else {
+            error = L("Сообщение слишком далеко в истории — открой ранние сообщения")
+        }
     }
 
     /// Новое добавляется, изменённое заменяется, удалённое пропадает.

@@ -467,4 +467,46 @@ final class HistoryAndExtrasTests: XCTestCase {
         )))
         XCTAssertFalse(HealthKitService.provisionGrantsHealth(Data("не профиль".utf8)))
     }
+
+    func testEditAndDeleteCompletedWorkoutUpdatesLogSetsAndNotes() throws {
+        let profile = texas()
+        let exercise = try squat(profile)
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        let earlier = now.addingTimeInterval(-2 * 86_400)
+        profile.recordSet(week: 1, day: 1, exercise: exercise, index: 0, reps: 5, weight: 100, now: now)
+        profile.toggleCompleted(week: 1, day: 1, now: now, durationSeconds: 3600)
+
+        let record = try XCTUnwrap(profile.completionLog.first)
+        var editable = profile.editableExercises(for: record)
+        let squatIdx = try XCTUnwrap(editable.firstIndex(where: { $0.id == exercise.id }))
+        XCTAssertEqual(editable[squatIdx].sets, [SetEntry(reps: 5, weight: 100)])
+
+        editable[squatIdx].sets = [
+            SetEntry(reps: 5, weight: 105),
+            SetEntry(reps: 5, weight: 107.5)
+        ]
+        profile.updateCompletedWorkout(
+            record,
+            date: earlier,
+            durationMinutes: 55,
+            note: "Хорошо пошло",
+            exercises: editable,
+            now: now
+        )
+
+        let updatedRecord = try XCTUnwrap(profile.completionLog.first)
+        XCTAssertEqual(updatedRecord.durationSeconds, 3300)
+        XCTAssertTrue(Calendar.current.isDate(updatedRecord.date, inSameDayAs: earlier))
+        XCTAssertEqual(profile.workoutNotes[record.key], "Хорошо пошло")
+        XCTAssertEqual(profile.entries(week: 1, day: 1, exercise: exercise).map(\.entry), [
+            SetEntry(reps: 5, weight: 105),
+            SetEntry(reps: 5, weight: 107.5)
+        ])
+
+        profile.deleteCompletedWorkout(updatedRecord)
+        XCTAssertTrue(profile.completionLog.isEmpty)
+        XCTAssertFalse(profile.isCompleted(week: 1, day: 1))
+        XCTAssertTrue(profile.entries(week: 1, day: 1, exercise: exercise).isEmpty)
+        XCTAssertNil(profile.workoutNotes[record.key])
+    }
 }

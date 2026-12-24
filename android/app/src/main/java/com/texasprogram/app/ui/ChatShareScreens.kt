@@ -2,6 +2,7 @@ package com.texasprogram.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,14 +10,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,20 +33,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SubdirectoryArrowRight
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +66,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.texasprogram.app.model.SocialChatWorkout
 import com.texasprogram.app.model.SocialFormat
+import com.texasprogram.app.model.SocialMessage
 import com.texasprogram.app.model.SocialUserShort
+import com.texasprogram.app.service.CirclePlayer
+import com.texasprogram.app.service.RuDate
 import com.texasprogram.app.service.RuPlural
+import com.texasprogram.app.service.SocialException
 import com.texasprogram.app.service.SocialService
+import com.texasprogram.app.service.VoicePlayer
+import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 
 // MARK: - Кому отправить
@@ -386,4 +410,410 @@ private fun SheetStat(value: String, unit: String?, title: String) {
         }
         Text(title, color = Theme.ink.copy(alpha = 0.5f), fontSize = 13.sp)
     }
+}
+
+// MARK: - Поиск по переписке
+
+@Composable
+internal fun ChatSearchDialog(
+    username: String,
+    onSelect: (SocialMessage) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    val results = remember { mutableStateListOf<SocialMessage>() }
+    var older by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val trimmed = query.trim()
+
+    LaunchedEffect(trimmed) {
+        if (trimmed.isEmpty()) {
+            results.clear()
+            older = null
+            error = null
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        error = null
+        delay(250)
+        try {
+            val page = SocialService.searchMessages(username, trimmed)
+            results.clear()
+            results.addAll(page.messages)
+            older = page.olderCursor
+        } catch (e: SocialException) {
+            error = e.message
+        } finally {
+            loading = false
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Theme.canvas)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Theme.surfaceSoft).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = Theme.ink, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    "Поиск в чате",
+                    color = Theme.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                )
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Theme.surfaceSoft)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = Theme.ink.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it.take(120) },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Theme.ink, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Theme.accent),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("Поиск сообщений", color = Theme.ink.copy(alpha = 0.45f), fontSize = 15.sp)
+                        inner()
+                    }
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (trimmed.isEmpty()) {
+                    item {
+                        Text(
+                            "Введи слово или фразу — найду по всей переписке с @$username.",
+                            color = Theme.ink.copy(alpha = 0.5f),
+                            fontSize = 14.sp
+                        )
+                    }
+                } else if (loading && results.isEmpty()) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Theme.ink, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                } else if (error != null && results.isEmpty()) {
+                    item { Text(error.orEmpty(), color = Theme.warning, fontSize = 14.sp) }
+                } else if (results.isEmpty()) {
+                    item { Text("Ничего не нашлось", color = Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp) }
+                } else {
+                    items(results, key = { it.id }) { message ->
+                        val day = message.instant.atZone(ZoneId.systemDefault()).toLocalDate()
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Theme.tone(0xFF161617))
+                                .clickable {
+                                    onSelect(message)
+                                    onDismiss()
+                                }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (message.fromMe) "Ты" else "@$username",
+                                    color = if (message.fromMe) Theme.accent else Theme.ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(RuDate.shortDayMonth(day), color = Theme.ink.copy(alpha = 0.45f), fontSize = 11.sp)
+                            }
+                            RawText(
+                                message.text,
+                                color = Theme.ink,
+                                fontSize = 14.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    older?.let { cursor ->
+                        item(key = "more") {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                if (loadingMore) {
+                                    CircularProgressIndicator(color = Theme.ink, modifier = Modifier.size(22.dp))
+                                } else {
+                                    TextButton(onClick = {
+                                        loadingMore = true
+                                        scope.launch {
+                                            try {
+                                                val page = SocialService.searchMessages(username, trimmed, before = cursor)
+                                                val known = results.map { it.id }.toSet()
+                                                results.addAll(page.messages.filterNot { it.id in known })
+                                                older = page.olderCursor?.takeUnless { it == cursor }
+                                            } catch (_: SocialException) {
+                                            } finally {
+                                                loadingMore = false
+                                            }
+                                        }
+                                    }) { Text("Загрузить ещё", color = Theme.accent, fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Медиа в переписке (Фото / Кружки / Голосовые)
+
+@Composable
+internal fun ChatMediaDialog(
+    username: String,
+    onJumpToMessage: (SocialMessage) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var kind by remember { mutableStateOf(SocialService.ChatMediaKind.PHOTO) }
+    val items = remember { mutableStateListOf<SocialMessage>() }
+    var older by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var viewingImage by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            VoicePlayer.stop()
+            CirclePlayer.stop()
+        }
+    }
+
+    LaunchedEffect(kind) {
+        loading = true
+        error = null
+        items.clear()
+        older = null
+        try {
+            val page = SocialService.chatMedia(username, kind)
+            items.addAll(page.messages)
+            older = page.olderCursor
+        } catch (e: SocialException) {
+            error = e.message
+        } finally {
+            loading = false
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Theme.canvas)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Theme.surfaceSoft).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = Theme.ink, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    "Медиа · @$username",
+                    color = Theme.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                )
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Theme.tone(0xFF1A1A1D))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                SocialService.ChatMediaKind.entries.forEach { tab ->
+                    val selected = kind == tab
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) Theme.ink else Color.Transparent)
+                            .clickable { kind = tab }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            tab.title,
+                            color = if (selected) Theme.canvas else Theme.ink.copy(alpha = 0.65f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (loading && items.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Theme.ink, modifier = Modifier.size(26.dp))
+                }
+            } else if (error != null && items.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text(error.orEmpty(), color = Theme.warning, fontSize = 14.sp)
+                }
+            } else if (items.isEmpty()) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    val icon = when (kind) {
+                        SocialService.ChatMediaKind.PHOTO -> Icons.Filled.PhotoLibrary
+                        SocialService.ChatMediaKind.CIRCLE -> Icons.Filled.Videocam
+                        SocialService.ChatMediaKind.VOICE -> Icons.Filled.GraphicEq
+                    }
+                    Icon(icon, contentDescription = null, tint = Theme.ink.copy(alpha = 0.35f), modifier = Modifier.size(34.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Пока пусто", color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            } else if (kind == SocialService.ChatMediaKind.PHOTO) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(items.filter { it.image != null }, key = { it.id }) { message ->
+                        val imageId = message.image ?: return@items
+                        RemoteImage(
+                            imageId,
+                            Modifier
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { viewingImage = imageId }
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(items, key = { it.id }) { message ->
+                        val day = message.instant.atZone(ZoneId.systemDefault()).toLocalDate()
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Theme.tone(0xFF161617))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = if (kind == SocialService.ChatMediaKind.CIRCLE) Alignment.CenterHorizontally else Alignment.Start
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (message.fromMe) "Ты" else "@$username",
+                                    color = if (message.fromMe) Theme.accent else Theme.ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(RuDate.shortDayMonth(day), color = Theme.ink.copy(alpha = 0.45f), fontSize = 12.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    Modifier.size(30.dp).clip(CircleShape).clickable {
+                                        onJumpToMessage(message)
+                                        onDismiss()
+                                    },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.SubdirectoryArrowRight, contentDescription = "Перейти к сообщению", tint = Theme.ink.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            if (kind == SocialService.ChatMediaKind.CIRCLE) {
+                                message.circle?.let { circle ->
+                                    CircleMessageContent(circle = circle, fromMe = message.fromMe, heard = true)
+                                }
+                            } else {
+                                message.voice?.let { voice ->
+                                    VoiceMessageContent(voice = voice, fromMe = false, isLocal = false, heard = true)
+                                }
+                            }
+                        }
+                    }
+                    older?.let { cursor ->
+                        item(key = "more") {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                if (loadingMore) {
+                                    CircularProgressIndicator(color = Theme.ink, modifier = Modifier.size(22.dp))
+                                } else {
+                                    TextButton(onClick = {
+                                        loadingMore = true
+                                        scope.launch {
+                                            try {
+                                                val page = SocialService.chatMedia(username, kind, before = cursor)
+                                                val known = items.map { it.id }.toSet()
+                                                items.addAll(page.messages.filterNot { it.id in known })
+                                                older = page.olderCursor?.takeUnless { it == cursor }
+                                            } catch (_: SocialException) {
+                                            } finally {
+                                                loadingMore = false
+                                            }
+                                        }
+                                    }) { Text("Загрузить ещё", color = Theme.accent, fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    viewingImage?.let { id -> ImageViewer(id) { viewingImage = null } }
 }

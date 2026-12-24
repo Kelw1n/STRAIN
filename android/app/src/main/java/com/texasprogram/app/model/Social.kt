@@ -159,6 +159,8 @@ data class SocialPost(
     val likes: Int = 0,
     val comments: Int = 0,
     val liked: Boolean = false,
+    val saved: Boolean = false,
+    val edited: Boolean = false,
     /// С кем тренировались вместе.
     val partner: SocialAuthor? = null
 ) {
@@ -171,6 +173,15 @@ data class SocialPost(
 @Serializable
 data class SocialFeedPage(
     val posts: List<SocialPost> = emptyList(),
+    val next: Double? = null,
+    val nextCursor: String? = null
+) {
+    val olderCursor: String? get() = nextCursor ?: next?.toString()
+}
+
+@Serializable
+data class SocialChatSearchPage(
+    val messages: List<SocialMessage> = emptyList(),
     val next: Double? = null,
     val nextCursor: String? = null
 ) {

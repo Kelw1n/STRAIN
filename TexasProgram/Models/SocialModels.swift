@@ -267,6 +267,8 @@ struct SocialPost: Codable, Hashable, Identifiable, Sendable {
     var likes: Int
     var comments: Int
     var liked: Bool
+    var saved: Bool = false
+    var edited: Bool = false
     /// С кем тренировались вместе.
     var partner: SocialAuthor?
 
@@ -287,6 +289,8 @@ struct SocialPost: Codable, Hashable, Identifiable, Sendable {
         likes = try c.decodeIfPresent(Int.self, forKey: .likes) ?? 0
         comments = try c.decodeIfPresent(Int.self, forKey: .comments) ?? 0
         liked = try c.decodeIfPresent(Bool.self, forKey: .liked) ?? false
+        saved = (try? c.decodeIfPresent(Bool.self, forKey: .saved)) ?? false
+        edited = (try? c.decodeIfPresent(Bool.self, forKey: .edited)) ?? false
     }
 
     var date: Date { Date(timeIntervalSince1970: createdAt / 1000) }
@@ -300,6 +304,14 @@ struct SocialPost: Codable, Hashable, Identifiable, Sendable {
 
 struct SocialFeedPage: Codable, Sendable {
     let posts: [SocialPost]
+    let next: Double?
+    var nextCursor: String?
+
+    var olderCursor: String? { nextCursor ?? next.map { String($0) } }
+}
+
+struct SocialChatSearchPage: Codable, Sendable {
+    let messages: [SocialMessage]
     let next: Double?
     var nextCursor: String?
 

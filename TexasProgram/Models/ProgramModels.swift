@@ -1737,6 +1737,155 @@ final class ProgramProfile {
         return restored
     }
 
+    /// Редактируемое упражнение завершённой тренировки.
+    struct EditableWorkoutExercise: Identifiable, Hashable, Sendable {
+        var id: String
+        var name: String
+        var sets: [SetEntry]
+    }
+
+    /// Упражнения и записанные подходы завершённой тренировки для редактирования.
+    func editableExercises(for record: CompletionRecord) -> [EditableWorkoutExercise] {
+        let prefix = record.key + "|"
+        var setsByExercise: [String: [(index: Int, entry: SetEntry)]] = [:]
+        for (key, entry) in setLog where key.hasPrefix(prefix) {
+            let rest = String(key.dropFirst(prefix.count))
+            guard let split = rest.lastIndex(of: "|") else { continue }
+            let suffix = rest[rest.index(after: split)...]
+            guard let idx = Int(suffix), idx >= 0, String(idx) == suffix else { continue }
+            let exID = String(rest[..<split])
+            setsByExercise[exID, default: []].append((idx, entry))
+        }
+
+        let resolvedNames = PersonalRecords.names(for: self)
+        var result: [EditableWorkoutExercise] = []
+        var seen = Set<String>()
+
+        if record.week == Self.freeWeek, let free = freeDay(record.day) {
+            for ex in free.exercises {
+                let ordered = (setsByExercise[ex.id] ?? []).sorted { $0.index < $1.index }.map(\.entry)
+                result.append(EditableWorkoutExercise(id: ex.id, name: ex.name, sets: ordered))
+                seen.insert(ex.id)
+            }
+        } else if isOwnKey(record.key) {
+            for ex in plannedExercises(week: record.week, day: record.day) {
+                let ordered = (setsByExercise[ex.id] ?? []).sorted { $0.index < $1.index }.map(\.entry)
+                result.append(EditableWorkoutExercise(id: ex.id, name: ex.name, sets: ordered))
+                seen.insert(ex.id)
+            }
+        }
+
+        for exID in setsByExercise.keys.sorted() where !seen.contains(exID) {
+            let ordered = (setsByExercise[exID] ?? []).sorted { $0.index < $1.index }.map(\.entry)
+            let displayName = resolvedNames[exID] ?? pastExerciseNames?[exID] ?? exID
+            result.append(EditableWorkoutExercise(id: exID, name: displayName, sets: ordered))
+            seen.insert(exID)
+        }
+        return result
+    }
+
+    /// Сохраняет изменения завершённой тренировки: дату, длительность, заметку и подходы.
+    func updateCompletedWorkout(
+        _ record: CompletionRecord,
+        date: Date,
+        durationMinutes: Int?,
+        note: String,
+        exercises: [EditableWorkoutExercise],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) {
+        let clampedDay = min(calendar.startOfDay(for: date), calendar.startOfDay(for: now))
+        if let index = completionLog.firstIndex(where: { $0.key == record.key && $0.date == record.date }) {
+            let newDate = calendar.isDate(record.date, inSameDayAs: clampedDay) ? record.date : clampedDay
+            completionLog[index].date = newDate
+            if let minutes = durationMinutes {
+                completionLog[index].durationSeconds = minutes > 0 ? minutes * 60 : nil
+            }
+            if record.week == Self.freeWeek, let freeIndex = freeWorkouts.firstIndex(where: { $0.number == record.day }) {
+                freeWorkouts[freeIndex].date = newDate
+            }
+            if isOwnKey(record.key) {
+                lastCompletionDate = latestProgramCompletion
+            }
+        }
+
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedNote.isEmpty {
+            workoutNotes.removeValue(forKey: record.key)
+        } else {
+            workoutNotes[record.key] = trimmedNote
+        }
+
+        let prefix = record.key + "|"
+        for key in Array(setLog.keys) where key.hasPrefix(prefix) {
+            setLog.removeValue(forKey: key)
+        }
+        for key in Array(setProgress.keys) where key.hasPrefix(prefix) {
+            setProgress.removeValue(forKey: key)
+        }
+
+        for ex in exercises {
+            let cleanedID = ex.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanedName = ex.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let finalID = cleanedID.isEmpty ? cleanedName : cleanedID
+            guard !finalID.isEmpty else { continue }
+            let validSets = ex.sets.filter { $0.weight.isFinite && $0.weight >= 0 && $0.reps > 0 }
+            for (idx, entry) in validSets.enumerated() {
+                setLog["\(record.key)|\(finalID)|\(idx)"] = entry
+            }
+            if !validSets.isEmpty {
+                setProgress["\(record.key)|\(finalID)"] = validSets.count
+                if record.week == Self.freeWeek,
+                   let freeIndex = freeWorkouts.firstIndex(where: { $0.number == record.day }),
+                   !freeWorkouts[freeIndex].exercises.contains(where: { $0.id == finalID }) {
+                    let topWeight = validSets.map(\.weight).max() ?? 0
+                    let targetReps = validSets.first?.reps ?? 8
+                    freeWorkouts[freeIndex].exercises.append(
+                        FreeExercise(
+                            id: finalID,
+                            name: cleanedName.isEmpty ? finalID : cleanedName,
+                            sets: validSets.count,
+                            reps: "\(targetReps)",
+                            weightKg: topWeight > 0 ? topWeight : nil
+                        )
+                    )
+                } else if !isOwnKey(record.key), record.week != Self.freeWeek, !cleanedName.isEmpty {
+                    var names = pastExerciseNames ?? [:]
+                    names[finalID] = cleanedName
+                    pastExerciseNames = names
+                }
+            }
+        }
+    }
+
+    /// Удаляет завершённую тренировку из истории, очищая её подходы и заметку.
+    func deleteCompletedWorkout(_ record: CompletionRecord) {
+        let prefix = record.key + "|"
+        for key in Array(setLog.keys) where key.hasPrefix(prefix) {
+            setLog.removeValue(forKey: key)
+        }
+        for key in Array(setProgress.keys) where key.hasPrefix(prefix) {
+            setProgress.removeValue(forKey: key)
+        }
+        workoutNotes.removeValue(forKey: record.key)
+
+        if record.week == Self.freeWeek {
+            completionLog.removeAll { $0.key == record.key && $0.date == record.date }
+            freeWorkouts.removeAll { $0.number == record.day }
+            return
+        }
+
+        if isOwnKey(record.key) {
+            setDayCompleted(week: record.week, day: record.day, false)
+            if let wave = record.benchSession {
+                setBenchCompleted(wave, false)
+            }
+            removeProgramCompletion(record.key)
+        } else {
+            completionLog.removeAll { $0.key == record.key && $0.date == record.date }
+        }
+    }
+
     /// Исправляет дату записи, сохраняя её привязку к дню плана и подходам.
     func correctWorkoutDate(_ record: CompletionRecord, to date: Date, now: Date = Date(), calendar: Calendar = .current) {
         let corrected = calendar.startOfDay(for: date)

@@ -33,6 +33,7 @@ import com.texasprogram.app.model.TrainingHeatmap
 import com.texasprogram.app.model.SocialHeatmap
 import com.texasprogram.app.model.SocialChatList
 import com.texasprogram.app.model.SocialChatPage
+import com.texasprogram.app.model.SocialChatSearchPage
 import com.texasprogram.app.model.SocialComment
 import com.texasprogram.app.model.SocialFeedPage
 import com.texasprogram.app.model.SocialFormat
@@ -561,9 +562,17 @@ object SocialService {
 
     // MARK: Посты
 
-    enum class FeedScope(val title: String, val query: String) { ALL("Все", "all"), FOLLOWING("Подписки", "following") }
+    enum class FeedScope(val title: String, val query: String) {
+        ALL("Все", "all"),
+        FOLLOWING("Подписки", "following"),
+        SAVED("Сохранённое", "saved")
+    }
 
     suspend fun feed(scope: FeedScope, before: String? = null): SocialFeedPage {
+        if (scope == FeedScope.SAVED) {
+            val tail = before?.let { "?before=${q(it)}" }.orEmpty()
+            return decode(call("GET", "/posts/saved$tail", requiresAuth = true))
+        }
         val tail = before?.let { "&before=${q(it)}" }.orEmpty()
         return decode(call("GET", "/feed?scope=${scope.query}$tail"))
     }
@@ -579,15 +588,51 @@ object SocialService {
         decode<SocialPost>(call(if (liked) "POST" else "DELETE", "/posts/${q(postId)}/like", requiresAuth = true))
             .also { updateCachedPost(postId, it) }
 
+    suspend fun setSaved(postId: String, saved: Boolean): SocialPost =
+        decode<SocialPost>(call(if (saved) "POST" else "DELETE", "/posts/${q(postId)}/save", requiresAuth = true))
+            .also { updateCachedPost(postId, it) }
+
+    suspend fun editPost(
+        postId: String,
+        title: String,
+        description: String,
+        effort: Int?,
+        photos: List<String>
+    ): SocialPost {
+        val body = buildJsonObject {
+            put("title", title)
+            put("description", description)
+            if (effort != null) put("effort", effort) else put("effort", JsonNull)
+            put("photos", JsonArray(photos.map(::JsonPrimitive)))
+        }.toString()
+        return decode<SocialPost>(call("PATCH", "/posts/${q(postId)}", body = body, requiresAuth = true))
+            .also { updateCachedPost(postId, it) }
+    }
+
     fun updateCachedPost(id: String, value: SocialPost?) {
-        fun updated(page: SocialFeedPage): SocialFeedPage {
+        fun updated(page: SocialFeedPage, isSavedScope: Boolean): SocialFeedPage {
             if (page.posts.none { it.id == id }) return page
-            return page.copy(posts = page.posts.mapNotNull { if (it.id == id) value else it })
+            return page.copy(
+                posts = page.posts.mapNotNull { post ->
+                    if (post.id != id) post
+                    else if (value != null && (!isSavedScope || value.saved)) value
+                    else null
+                }
+            )
         }
-        feedCache.entries.forEach { it.setValue(updated(it.value)) }
+        var clearSaved = false
+        feedCache.entries.forEach { entry ->
+            val isSaved = entry.key == FeedScope.SAVED
+            if (isSaved && value?.saved == true && entry.value.posts.none { it.id == id }) {
+                clearSaved = true
+            } else {
+                entry.setValue(updated(entry.value, isSaved))
+            }
+        }
+        if (clearSaved) feedCache.remove(FeedScope.SAVED)
         userCache.entries.forEach { entry ->
             val (user, page) = entry.value
-            val next = updated(page)
+            val next = updated(page, false)
             if (next !== page) entry.setValue(user to next)
         }
         if (value == null) commentCache.remove(id)
@@ -830,6 +875,24 @@ object SocialService {
             }
         }
         return page
+    }
+
+    enum class ChatMediaKind(val query: String, val title: String) {
+        PHOTO("photo", "Фото"),
+        CIRCLE("circle", "Кружки"),
+        VOICE("voice", "Голосовые")
+    }
+
+    /// Поиск сообщений в конкретной переписке по всей истории.
+    suspend fun searchMessages(username: String, queryText: String, before: String? = null): SocialChatSearchPage {
+        val tail = before?.let { "&before=${q(it)}" }.orEmpty()
+        return decode(call("GET", "/chats/${q(username)}/search?q=${q(queryText)}$tail", requiresAuth = true))
+    }
+
+    /// Вложения переписки: фото, видеокружки или голосовые.
+    suspend fun chatMedia(username: String, kind: ChatMediaKind, before: String? = null): SocialChatSearchPage {
+        val tail = before?.let { "&before=${q(it)}" }.orEmpty()
+        return decode(call("GET", "/chats/${q(username)}/media?kind=${kind.query}$tail", requiresAuth = true))
     }
 
     /// Новый текст своего сообщения или подписи к фото.
