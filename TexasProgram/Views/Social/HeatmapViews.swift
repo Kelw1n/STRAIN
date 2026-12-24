@@ -72,10 +72,8 @@ struct ProfileHeatmapCard: View {
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onChange(of: levels) { _, _ in selected = nil }
         .edgeBackSheet(item: $editing) { record in
-            WorkoutDateEditSheet(record: record) { date in
-                guard let profile else { return }
-                profile.correctWorkoutDate(record, to: date)
-                SocialService.shared.scheduleSync(from: profile)
+            if let profile {
+                WorkoutEditSheet(profile: profile, record: record)
             }
         }
         .accessibilityElement(children: .contain)
@@ -134,14 +132,20 @@ struct ProfileHeatmapCard: View {
             }
             if let profile {
                 let records = profile.completionLog.filter {
-                    Calendar.current.isDate($0.date, inSameDayAs: date) && $0.week != ProgramProfile.freeWeek
+                    Calendar.current.isDate($0.date, inSameDayAs: date)
                 }
                 Text(L("По истории завершённых тренировок"))
                     .font(.caption).foregroundStyle(.secondary)
-                if !records.isEmpty {
-                    Menu(L("Исправить дату")) {
+                if records.count == 1, let only = records.first {
+                    Button(L("Редактировать тренировку")) { editing = only }
+                        .font(.caption.weight(.semibold))
+                } else if records.count > 1 {
+                    Menu(L("Редактировать тренировку")) {
                         ForEach(records) { record in
-                            Button(L("Неделя \(record.week) · день \(record.day)")) { editing = record }
+                            let label = record.week == ProgramProfile.freeWeek
+                                ? (profile.freeDay(record.day)?.title ?? L("Своя тренировка"))
+                                : L("Неделя \(record.week) · день \(record.day)")
+                            Button(label) { editing = record }
                         }
                     }
                     .font(.caption.weight(.semibold))

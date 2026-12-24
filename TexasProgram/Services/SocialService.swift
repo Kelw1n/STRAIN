@@ -522,10 +522,15 @@ final class SocialService {
     enum FeedScope: String, CaseIterable, Identifiable {
         case all = "Все"
         case following = "Подписки"
+        case saved = "Сохранённое"
         var id: String { rawValue }
     }
 
     func feed(_ scope: FeedScope, before: String? = nil) async throws -> SocialFeedPage {
+        if scope == .saved {
+            let query = before.map { [URLQueryItem(name: "before", value: $0)] } ?? []
+            return try await request("GET", "/posts/saved", query: query, requiresAuth: true)
+        }
         var query = [URLQueryItem(name: "scope", value: scope == .all ? "all" : "following")]
         if let before { query.append(URLQueryItem(name: "before", value: before)) }
         return try await request("GET", "/feed", query: query)
@@ -546,13 +551,56 @@ final class SocialService {
         return post
     }
 
-    // Один пост может быть одновременно в общей ленте и в подписках.
+    func setSaved(_ postId: String, _ saved: Bool) async throws -> SocialPost {
+        let post: SocialPost = try await request(saved ? "POST" : "DELETE", "/posts/\(seg(postId))/save", requiresAuth: true)
+        updateCachedPost(postId, with: post)
+        return post
+    }
+
+    private struct PostEditBody: Encodable {
+        let title: String
+        let description: String
+        let effort: Int?
+        let photos: [String]
+
+        private enum CodingKeys: String, CodingKey { case title, description, effort, photos }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(title, forKey: .title)
+            try c.encode(description, forKey: .description)
+            // Явно шлём null, чтобы снятая оценка усилия очистилась на сервере.
+            try c.encode(effort, forKey: .effort)
+            try c.encode(photos, forKey: .photos)
+        }
+    }
+
+    func editPost(_ postId: String, title: String, description: String, effort: Int?, photos: [String]) async throws -> SocialPost {
+        let post: SocialPost = try await request(
+            "PATCH",
+            "/posts/\(seg(postId))",
+            json: PostEditBody(title: title, description: description, effort: effort, photos: photos),
+            requiresAuth: true
+        )
+        updateCachedPost(postId, with: post)
+        return post
+    }
+
+    // Один пост может быть одновременно в общей ленте, подписках и сохранённом.
     func updateCachedPost(_ id: String, with value: SocialPost?) {
         for scope in FeedScope.allCases {
-            guard let page = feedCache[scope], let index = page.posts.firstIndex(where: { $0.id == id }) else { continue }
-            var posts = page.posts
-            if let value { posts[index] = value } else { posts.remove(at: index) }
-            feedCache[scope] = SocialFeedPage(posts: posts, next: page.next, nextCursor: page.nextCursor)
+            guard let page = feedCache[scope] else { continue }
+            if let index = page.posts.firstIndex(where: { $0.id == id }) {
+                var posts = page.posts
+                if let value, (scope != .saved || value.saved) {
+                    posts[index] = value
+                } else {
+                    posts.remove(at: index)
+                }
+                feedCache[scope] = SocialFeedPage(posts: posts, next: page.next, nextCursor: page.nextCursor)
+            } else if scope == .saved, value?.saved == true {
+                feedCache[.saved] = nil
+            }
         }
     }
 
@@ -797,6 +845,36 @@ final class SocialService {
     }
 
     private struct EditBody: Encodable { let text: String }
+
+    enum ChatMediaKind: String, CaseIterable, Identifiable {
+        case photo
+        case circle
+        case voice
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .photo: return "Фото"
+            case .circle: return "Кружки"
+            case .voice: return "Голосовые"
+            }
+        }
+    }
+
+    /// Поиск сообщений в конкретной переписке по всей истории.
+    func searchMessages(with username: String, query text: String, before: String? = nil) async throws -> SocialChatSearchPage {
+        var items = [URLQueryItem(name: "q", value: text)]
+        if let before { items.append(URLQueryItem(name: "before", value: before)) }
+        return try await request("GET", "/chats/\(seg(username))/search", query: items, requiresAuth: true)
+    }
+
+    /// Вложения переписки: фото, видеокружки или голосовые.
+    func chatMedia(with username: String, kind: ChatMediaKind, before: String? = nil) async throws -> SocialChatSearchPage {
+        var items = [URLQueryItem(name: "kind", value: kind.rawValue)]
+        if let before { items.append(URLQueryItem(name: "before", value: before)) }
+        return try await request("GET", "/chats/\(seg(username))/media", query: items, requiresAuth: true)
+    }
 
     /// Новый текст своего сообщения или подписи к фото.
     func editMessage(_ id: String, text: String) async throws -> SocialMessage {

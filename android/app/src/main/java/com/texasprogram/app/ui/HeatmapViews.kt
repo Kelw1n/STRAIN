@@ -178,16 +178,17 @@ fun ProfileHeatmapCard(
                 }
                 if (onEditDate != null) {
                     Text("По истории завершённых тренировок", color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp)
-                    val selectedRecords = records.filter { it.epochDay == day.toEpochDay() && it.week != ProgramProfile.FREE_WEEK }
+                    val selectedRecords = records.filter { it.epochDay == day.toEpochDay() }
                     if (selectedRecords.isNotEmpty()) {
                         var menu by remember(day) { mutableStateOf(false) }
                         Box {
                             TextButton(onClick = { if (selectedRecords.size == 1) onEditDate(selectedRecords.first()) else menu = true }) {
-                                Text("Исправить дату", color = Theme.accent)
+                                Text("Редактировать тренировку", color = Theme.accent)
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 selectedRecords.forEach { record ->
-                                    DropdownMenuItem(text = { Text("Неделя ${record.week} · день ${record.day}") }, onClick = { menu = false; onEditDate(record) })
+                                    val label = if (record.week == ProgramProfile.FREE_WEEK) "Своя тренировка" else "Неделя ${record.week} · день ${record.day}"
+                                    DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; onEditDate(record) })
                                 }
                             }
                         }

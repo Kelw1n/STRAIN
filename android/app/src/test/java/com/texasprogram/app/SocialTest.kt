@@ -465,4 +465,25 @@ class SocialTest {
         assertTrue(com.texasprogram.app.service.SocialException("Нет связи").isRetryable)
         assertFalse(com.texasprogram.app.service.SocialException("Фото не найдено", 400).isRetryable)
     }
+
+    @Test
+    fun postSavedEditedAndChatSearchDecode() {
+        val legacy = SocialService.json.decodeFromString<com.texasprogram.app.model.SocialPost>(
+            """{"id":"p1","author":{"id":"u1","username":"tim"},"title":"Жим"}"""
+        )
+        assertFalse(legacy.saved)
+        assertFalse(legacy.edited)
+
+        val modern = SocialService.json.decodeFromString<com.texasprogram.app.model.SocialPost>(
+            """{"id":"p2","author":{"id":"u1","username":"tim"},"title":"Тяжёлый жим","saved":true,"edited":true}"""
+        )
+        assertTrue(modern.saved)
+        assertTrue(modern.edited)
+
+        val search = SocialService.json.decodeFromString<com.texasprogram.app.model.SocialChatSearchPage>(
+            """{"messages":[{"id":"m1","text":"Присед 140","fromMe":true,"createdAt":1000}],"next":1000,"nextCursor":"cur1"}"""
+        )
+        assertEquals(listOf("m1"), search.messages.map { it.id })
+        assertEquals("cur1", search.olderCursor)
+    }
 }

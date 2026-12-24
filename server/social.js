@@ -118,6 +118,14 @@ CREATE TABLE IF NOT EXISTS likes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (post_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS saved_posts (
+    post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (post_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS saved_posts_user ON saved_posts (user_id, created_at DESC, post_id DESC);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS comments (
     id TEXT PRIMARY KEY,
     post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
@@ -665,7 +673,8 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
         SELECT p.*, ${cursorTime('p.created_at')} AS page_time, u.username, u.avatar_id, u.stats->'level' AS author_level,
             (SELECT count(*) FROM likes l WHERE l.post_id = p.id)::int AS like_count,
             (SELECT count(*) FROM comments c WHERE c.post_id = p.id)::int AS comment_count,
-            EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked
+            EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked,
+            EXISTS (SELECT 1 FROM saved_posts sp WHERE sp.post_id = p.id AND sp.user_id = $1) AS saved
         , pu.username AS partner_username, pu.avatar_id AS partner_avatar
         FROM posts p JOIN users u ON u.id = p.user_id LEFT JOIN users pu ON pu.id = p.partner`;
 
@@ -686,7 +695,9 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
             : null,
         likes: row.like_count,
         comments: row.comment_count,
-        liked: row.liked
+        liked: row.liked,
+        saved: Boolean(row.saved),
+        edited: Boolean(row.edited_at)
     });
 
     async function postPage(req, params, filter) {
@@ -1361,9 +1372,84 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
         res.status(inserted[0] ? 201 : 200).json(postView(rows[0]));
     }));
 
+    router.get('/posts/saved', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        const limit = limitParam(req.query.limit, PAGE, 50);
+        const cursor = readCursor(req.query.before);
+        const params = [me.id];
+        let range;
+        if (cursor) {
+            params.push(...cursor);
+            range = `(sp.created_at, p.id) < ($${params.length - 1}::timestamptz, $${params.length})`;
+        } else {
+            params.push(timeParam(req.query.before) || new Date(Date.now() + 60_000));
+            range = `sp.created_at < $${params.length}`;
+        }
+        params.push(limit);
+        const rows = await q(
+            `SELECT p.*, ${cursorTime('sp.created_at')} AS page_time, u.username, u.avatar_id, u.stats->'level' AS author_level,
+                (SELECT count(*) FROM likes l WHERE l.post_id = p.id)::int AS like_count,
+                (SELECT count(*) FROM comments c WHERE c.post_id = p.id)::int AS comment_count,
+                EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked,
+                TRUE AS saved,
+                pu.username AS partner_username, pu.avatar_id AS partner_avatar
+             FROM saved_posts sp
+             JOIN posts p ON p.id = sp.post_id
+             JOIN users u ON u.id = p.user_id
+             LEFT JOIN users pu ON pu.id = p.partner
+             WHERE sp.user_id = $1 AND ${range}
+             ORDER BY sp.created_at DESC, p.id DESC LIMIT $${params.length}`,
+            params
+        );
+        res.json(pageResult(rows, limit));
+    }));
+
     router.get('/posts/:id', wrap(async (req, res) => {
         const me = await viewer(req);
         const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me ? me.id : '', req.params.id]);
+        if (!rows[0]) throw new HttpError(404, 'Пост удалён');
+        res.json(postView(rows[0]));
+    }));
+
+    router.patch('/posts/:id', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        actionLimit(me.id);
+        const current = (await q('SELECT id, title, description, effort, photos FROM posts WHERE id = $1 AND user_id = $2', [req.params.id, me.id]))[0];
+        if (!current) throw new HttpError(404, 'Пост не найден');
+        const body = req.body || {};
+        const nextTitle = body.title !== undefined ? (text(body.title, 80) || 'Тренировка') : current.title;
+        const nextDescription = body.description !== undefined ? text(body.description, 1000) : current.description;
+        let nextEffort = current.effort;
+        if (body.effort !== undefined) {
+            if (body.effort === null) {
+                nextEffort = null;
+            } else {
+                const parsed = number(body.effort, 1, 10);
+                nextEffort = parsed === null ? null : Math.round(parsed);
+            }
+        }
+        const existingPhotos = imageIds(current.photos);
+        let nextPhotos = existingPhotos;
+        let removedPhotos = [];
+        if (body.photos !== undefined) {
+            nextPhotos = imageIds(body.photos);
+            const existingSet = new Set(existingPhotos);
+            const added = nextPhotos.filter((id) => !existingSet.has(id));
+            if (added.length > 0) {
+                const owned = await q('SELECT id FROM images WHERE owner = $1 AND id = ANY($2)', [me.id, added]);
+                if (owned.length !== added.length) throw new HttpError(400, 'Фото не найдено');
+            }
+            const nextSet = new Set(nextPhotos);
+            removedPhotos = existingPhotos.filter((id) => !nextSet.has(id));
+        }
+        await q(
+            `UPDATE posts
+             SET title = $1, description = $2, effort = $3, photos = $4, edited_at = now()
+             WHERE id = $5 AND user_id = $6`,
+            [nextTitle, nextDescription, nextEffort, JSON.stringify(nextPhotos), current.id, me.id]
+        );
+        for (const photo of removedPhotos) await dropImageIfUnused(photo);
+        const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, current.id]);
         if (!rows[0]) throw new HttpError(404, 'Пост удалён');
         res.json(postView(rows[0]));
     }));
@@ -1401,6 +1487,24 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
         const me = await requireViewer(req);
         actionLimit(me.id);
         await q('DELETE FROM likes WHERE post_id = $1 AND user_id = $2', [req.params.id, me.id]);
+        const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, req.params.id]);
+        if (!rows[0]) throw new HttpError(404, 'Пост удалён');
+        res.json(postView(rows[0]));
+    }));
+
+    router.post('/posts/:id/save', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        actionLimit(me.id);
+        await q('INSERT INTO saved_posts (post_id, user_id) SELECT id, $2 FROM posts WHERE id = $1 ON CONFLICT DO NOTHING', [req.params.id, me.id]);
+        const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, req.params.id]);
+        if (!rows[0]) throw new HttpError(404, 'Пост удалён');
+        res.json(postView(rows[0]));
+    }));
+
+    router.delete('/posts/:id/save', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        actionLimit(me.id);
+        await q('DELETE FROM saved_posts WHERE post_id = $1 AND user_id = $2', [req.params.id, me.id]);
         const rows = await q(`${POST_SELECT} WHERE p.id = $2`, [me.id, req.params.id]);
         if (!rows[0]) throw new HttpError(404, 'Пост удалён');
         res.json(postView(rows[0]));
@@ -1642,6 +1746,76 @@ function createSocial({ databaseUrl, pool: injectedPool, circlesDir: customCircl
             if (typing.size > 5000) typing.clear();
         }
         res.json({ success: true });
+    }));
+
+    // Поиск сообщений в конкретной переписке по всей истории (не отмечая прочитанным).
+    router.get('/chats/:username/search', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        const other = await userByName(req.params.username, SHORT);
+        const queryText = text(req.query.q, 120);
+        if (!queryText) return res.json({ messages: [], next: null, nextCursor: null });
+        const limit = limitParam(req.query.limit, 30, 50);
+        const before = timeParam(req.query.before);
+        const olderCursor = readCursor(req.query.before);
+        const pattern = `%${queryText.replace(/[\\%_]/g, '\\$&')}%`;
+        const params = [me.id, other.id, limit, pattern];
+        let range = '';
+        if (olderCursor) {
+            params.push(...olderCursor);
+            range = `AND (m.created_at, m.id) < ($${params.length - 1}::timestamptz, $${params.length})`;
+        } else if (before) {
+            params.push(before);
+            range = `AND date_trunc('milliseconds', m.created_at) < $${params.length}`;
+        }
+        const rows = await q(
+            `${MESSAGE_SELECT}
+             WHERE ${PAIR_SQL} AND m.deleted_at IS NULL AND m.text ILIKE $4 ESCAPE '\\' ${range}
+             ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
+            params
+        );
+        const last = rows[rows.length - 1];
+        const messages = rows.map((row) => messageView(row, me));
+        res.json({
+            messages,
+            next: rows.length === limit ? messages[messages.length - 1].createdAt : null,
+            nextCursor: rows.length === limit ? writeCursor(last.page_time, last.id) : null
+        });
+    }));
+
+    // Вложения переписки: фото, кружки, голосовые или всё сразу.
+    router.get('/chats/:username/media', wrap(async (req, res) => {
+        const me = await requireViewer(req);
+        const other = await userByName(req.params.username, SHORT);
+        const kind = String(req.query.kind || 'all').toLowerCase();
+        const filterSql = kind === 'photo' ? 'AND m.image IS NOT NULL'
+            : kind === 'circle' ? 'AND m.circle IS NOT NULL'
+                : kind === 'voice' ? 'AND m.voice IS NOT NULL'
+                    : 'AND (m.image IS NOT NULL OR m.circle IS NOT NULL OR m.voice IS NOT NULL)';
+        const limit = limitParam(req.query.limit, 30, 60);
+        const before = timeParam(req.query.before);
+        const olderCursor = readCursor(req.query.before);
+        const params = [me.id, other.id, limit];
+        let range = '';
+        if (olderCursor) {
+            params.push(...olderCursor);
+            range = `AND (m.created_at, m.id) < ($${params.length - 1}::timestamptz, $${params.length})`;
+        } else if (before) {
+            params.push(before);
+            range = `AND date_trunc('milliseconds', m.created_at) < $${params.length}`;
+        }
+        const rows = await q(
+            `${MESSAGE_SELECT}
+             WHERE ${PAIR_SQL} AND m.deleted_at IS NULL ${filterSql} ${range}
+             ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
+            params
+        );
+        const last = rows[rows.length - 1];
+        const messages = rows.map((row) => messageView(row, me));
+        res.json({
+            messages,
+            next: rows.length === limit ? messages[messages.length - 1].createdAt : null,
+            nextCursor: rows.length === limit ? writeCursor(last.page_time, last.id) : null
+        });
     }));
 
     // Сообщения переписки, новые первыми; открытая переписка помечается прочитанной.

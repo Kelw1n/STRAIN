@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -281,7 +282,11 @@ fun FeedScreen(
         if (loading) changedWhileLoading[id] = value
         val index = posts.indexOfFirst { it.id == id }
         if (index < 0) return
-        if (value != null) posts[index] = value else posts.removeAt(index)
+        if (value != null && (feedScope != SocialService.FeedScope.SAVED || value.saved)) {
+            posts[index] = value
+        } else {
+            posts.removeAt(index)
+        }
         cache()
     }
 
@@ -300,8 +305,8 @@ fun FeedScreen(
     }
 
     suspend fun reload() {
-        // Без профиля подписок нет: смена ленты сама перезапустит загрузку.
-        if (!SocialService.isSignedIn && feedScope == SocialService.FeedScope.FOLLOWING) {
+        // Без профиля подписок и сохранённого нет: смена ленты сама перезапустит загрузку.
+        if (!SocialService.isSignedIn && feedScope != SocialService.FeedScope.ALL) {
             selectScope(SocialService.FeedScope.ALL)
             return
         }
@@ -434,7 +439,11 @@ fun FeedScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    if (feedScope == SocialService.FeedScope.ALL) "Главное" else "Подписки",
+                                    when (feedScope) {
+                                        SocialService.FeedScope.ALL -> "Главное"
+                                        SocialService.FeedScope.FOLLOWING -> "Подписки"
+                                        SocialService.FeedScope.SAVED -> "Сохранённое"
+                                    },
                                     color = Theme.ink,
                                     fontSize = 32.sp,
                                     fontWeight = FontWeight.Black
@@ -446,7 +455,15 @@ fun FeedScreen(
                             DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
                                 SocialService.FeedScope.entries.forEach { item ->
                                     DropdownMenuItem(
-                                        text = { Text(if (item == SocialService.FeedScope.ALL) "Все в STRAIN" else "Мои подписки") },
+                                        text = {
+                                            Text(
+                                                when (item) {
+                                                    SocialService.FeedScope.ALL -> "Все в STRAIN"
+                                                    SocialService.FeedScope.FOLLOWING -> "Мои подписки"
+                                                    SocialService.FeedScope.SAVED -> "Сохранённое"
+                                                }
+                                            )
+                                        },
                                         trailingIcon = { if (item == feedScope) Icon(Icons.Filled.Check, contentDescription = null) },
                                         onClick = {
                                             scopeMenu = false
@@ -479,6 +496,9 @@ fun FeedScreen(
                         }
                         FeedScopePill("Подписки", selected = feedScope == SocialService.FeedScope.FOLLOWING) {
                             selectScope(SocialService.FeedScope.FOLLOWING)
+                        }
+                        FeedScopePill("Сохранённое", selected = feedScope == SocialService.FeedScope.SAVED) {
+                            selectScope(SocialService.FeedScope.SAVED)
                         }
                     }
                 }
@@ -676,16 +696,29 @@ private fun FeedEmpty(scope: SocialService.FeedScope, onFindPeople: () -> Unit) 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Icons.Filled.Groups, contentDescription = null, tint = Theme.ink.copy(alpha = 0.35f), modifier = Modifier.size(36.dp))
+        Icon(
+            if (scope == SocialService.FeedScope.SAVED) Icons.Filled.Bookmark else Icons.Filled.Groups,
+            contentDescription = null,
+            tint = Theme.ink.copy(alpha = 0.35f),
+            modifier = Modifier.size(36.dp)
+        )
         Text(
-            if (scope == SocialService.FeedScope.ALL) "В ленте пока пусто" else "Здесь появятся тренировки тех, на кого ты подписан",
+            when (scope) {
+                SocialService.FeedScope.ALL -> "В ленте пока пусто"
+                SocialService.FeedScope.FOLLOWING -> "Здесь появятся тренировки тех, на кого ты подписан"
+                SocialService.FeedScope.SAVED -> "Сохранённых постов пока нет"
+            },
             color = Theme.ink,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Text(
-            if (scope == SocialService.FeedScope.ALL) "Закончи тренировку и опубликуй её — будешь первым." else "Найди друзей по юзернейму и подпишись.",
+            when (scope) {
+                SocialService.FeedScope.ALL -> "Закончи тренировку и опубликуй её — будешь первым."
+                SocialService.FeedScope.FOLLOWING -> "Найди друзей по юзернейму и подпишись."
+                SocialService.FeedScope.SAVED -> "Нажми на флажок под любым постом в ленте — он появится здесь."
+            },
             color = Theme.ink.copy(alpha = 0.55f),
             fontSize = 14.sp,
             textAlign = TextAlign.Center

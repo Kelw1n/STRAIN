@@ -1028,6 +1028,97 @@ test('лента, профили, подписки, фото и коммента
         assert.equal((await call('GET', `/images/${circlePoster}`)).status, 404);
     });
 
+    await t.test('правка постов, сохранённые закладки и поиск/медиа в чате', async () => {
+        // 1. Правка поста (название, описание, фото) — только автор, чужое фото не прицепить.
+        const imgA = (await call('POST', '/images', { token: me.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
+        const imgB = (await call('POST', '/images', { token: me.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
+        const foreignImg = (await call('POST', '/images', { token: friend.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
+        const created = await call('POST', '/posts', {
+            token: me.token,
+            body: { title: 'Жим', description: 'Старое описание', effort: 7, photos: [imgA], workout: { exercises: [] } }
+        });
+        assert.equal(created.status, 201);
+        assert.equal(created.data.edited, false);
+        assert.equal(created.data.saved, false);
+
+        assert.equal((await call('PATCH', `/posts/${created.data.id}`, { token: friend.token, body: { title: 'Взлом' } })).status, 404);
+        assert.equal((await call('PATCH', `/posts/${created.data.id}`, { token: me.token, body: { photos: [foreignImg] } })).status, 400);
+
+        const edited = await call('PATCH', `/posts/${created.data.id}`, {
+            token: me.token,
+            body: { title: 'Тяжёлый жим', description: 'Обновлённое описание', effort: 9, photos: [imgB] }
+        });
+        assert.equal(edited.status, 200);
+        assert.equal(edited.data.title, 'Тяжёлый жим');
+        assert.equal(edited.data.description, 'Обновлённое описание');
+        assert.equal(edited.data.effort, 9);
+        assert.deepEqual(edited.data.photos, [imgB]);
+        assert.equal(edited.data.edited, true);
+        assert.equal((await call('GET', `/images/${imgA}`, { token: me.token })).status, 404, 'убранное из поста фото очистилось');
+        assert.equal((await call('GET', `/images/${imgB}`, { token: friend.token })).status, 200);
+
+        // 2. Закладки (сохранённые посты).
+        assert.equal((await call('GET', '/posts/saved')).status, 401);
+        const savedResp = await call('POST', `/posts/${created.data.id}/save`, { token: friend.token });
+        assert.equal(savedResp.status, 200);
+        assert.equal(savedResp.data.saved, true);
+        const savedList = await call('GET', '/posts/saved', { token: friend.token });
+        assert.equal(savedList.status, 200);
+        assert.ok(savedList.data.posts.some((p) => p.id === created.data.id && p.saved === true));
+        const unsavedResp = await call('DELETE', `/posts/${created.data.id}/save`, { token: friend.token });
+        assert.equal(unsavedResp.status, 200);
+        assert.equal(unsavedResp.data.saved, false);
+        const savedListAfter = await call('GET', '/posts/saved', { token: friend.token });
+        assert.equal(savedListAfter.data.posts.some((p) => p.id === created.data.id), false);
+        await call('DELETE', `/posts/${created.data.id}`, { token: me.token });
+
+        // 3. Поиск и вкладка медиа (фото / голосовые / кружки) в чате.
+        const chatImg = (await call('POST', '/images', { token: me.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
+        const mText = (await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { text: 'Прогресс 100% на приседе_5x5' } })).data;
+        const mPhoto = (await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { text: 'Фото зала', image: chatImg } })).data;
+        const mVoice = (await call('POST', '/chats/semobsessed/messages', {
+            token: me.token,
+            body: {
+                voice: (await call('POST', '/voices?durationMs=1800', { token: me.token, raw: Buffer.from('....ftypM4A v', 'latin1'), type: 'audio/mp4' })).data.id
+            }
+        })).data;
+        const circlePoster = (await call('POST', '/images', { token: me.token, raw: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })).data.id;
+        const circleId = (await call('POST', `/circles?durationMs=2100&poster=${circlePoster}`, {
+            token: me.token,
+            raw: Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypisom'), Buffer.alloc(32, 0x44)]),
+            type: 'video/mp4'
+        })).data.id;
+        const mCircle = (await call('POST', '/chats/semobsessed/messages', { token: me.token, body: { text: '🎥 Видеосообщение', circle: circleId } })).data;
+
+        const searchOk = await call('GET', `/chats/tim/search?q=${encodeURIComponent('100% на приседе_5')}`, { token: friend.token });
+        assert.equal(searchOk.status, 200);
+        assert.equal(searchOk.data.messages.length, 1);
+        assert.equal(searchOk.data.messages[0].id, mText.id);
+        const searchWildcard = await call('GET', `/chats/tim/search?q=${encodeURIComponent('100%')}`, { token: friend.token });
+        assert.equal(searchWildcard.data.messages.length, 1, 'спецсимвол % экранирован и ищется буквально');
+        const searchEmpty = await call('GET', '/chats/tim/search?q=%20%20', { token: friend.token });
+        assert.deepEqual(searchEmpty.data.messages, []);
+
+        const photos = await call('GET', '/chats/tim/media?kind=photo', { token: friend.token });
+        assert.ok(photos.data.messages.some((m) => m.id === mPhoto.id));
+        assert.ok(photos.data.messages.every((m) => Boolean(m.image)));
+        const voices = await call('GET', '/chats/tim/media?kind=voice', { token: friend.token });
+        assert.ok(voices.data.messages.some((m) => m.id === mVoice.id));
+        assert.ok(voices.data.messages.every((m) => Boolean(m.voice)));
+        const circlesMedia = await call('GET', '/chats/tim/media?kind=circle', { token: friend.token });
+        assert.ok(circlesMedia.data.messages.some((m) => m.id === mCircle.id));
+        assert.ok(circlesMedia.data.messages.every((m) => Boolean(m.circle)));
+        const allMedia = await call('GET', '/chats/tim/media?kind=all', { token: friend.token });
+        assert.ok(allMedia.data.messages.some((m) => m.id === mPhoto.id));
+        assert.ok(allMedia.data.messages.some((m) => m.id === mVoice.id));
+        assert.ok(allMedia.data.messages.some((m) => m.id === mCircle.id));
+
+        await call('DELETE', `/messages/${mText.id}`, { token: me.token });
+        await call('DELETE', `/messages/${mPhoto.id}`, { token: me.token });
+        await call('DELETE', `/messages/${mVoice.id}`, { token: me.token });
+        await call('DELETE', `/messages/${mCircle.id}`, { token: me.token });
+    });
+
     await t.test('удаление профиля', async () => {
         assert.equal((await call('DELETE', '/me', { token: friend.token })).status, 200);
         assert.equal((await call('GET', '/users/semobsessed')).status, 404);

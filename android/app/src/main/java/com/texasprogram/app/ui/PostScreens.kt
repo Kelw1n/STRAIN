@@ -14,6 +14,17 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.tween
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Edit
+import coil.compose.AsyncImage
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
@@ -135,11 +146,18 @@ fun PostCard(
 ) {
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        PostHeader(post, onOpenAuthor, onDelete = { confirmDelete = true }, showSendInMenu = false)
+        PostHeader(
+            post,
+            onOpenAuthor,
+            onEdit = if (SocialService.me?.id == post.author.id) ({ editing = true }) else null,
+            onDelete = { confirmDelete = true },
+            showSendInMenu = false
+        )
         Column(Modifier.fillMaxWidth().pressable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             PostTitleBlock(post)
             PostStatsRow(post)
@@ -159,6 +177,10 @@ fun PostCard(
 
     if (sharing) {
         SendPostToFriend(post, onDismiss = { sharing = false })
+    }
+
+    if (editing) {
+        PostEditDialog(post = post, onSaved = { onChange(it) }, onDismiss = { editing = false })
     }
 
     if (confirmDelete) {
@@ -187,11 +209,16 @@ fun PostCard(
 
 @Composable
 private fun PostHeader(
-    post: SocialPost, onOpenAuthor: () -> Unit, onDelete: (() -> Unit)?, showSendInMenu: Boolean = true
+    post: SocialPost,
+    onOpenAuthor: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)?,
+    showSendInMenu: Boolean = true
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    val isMine = SocialService.me?.id == post.author.id
     val canDeletePost = SocialService.me?.let { it.id == post.author.id || it.canModeratePosts } == true
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
@@ -221,7 +248,11 @@ private fun PostHeader(
                     )
                     LevelChip(post.author.level)
                 }
-                Text(SocialFormat.ago(post.instant), color = Theme.ink.copy(alpha = 0.5f), fontSize = 13.sp)
+                Text(
+                    if (post.edited) "${SocialFormat.ago(post.instant)} · ${L("изм.")}" else SocialFormat.ago(post.instant),
+                    color = Theme.ink.copy(alpha = 0.5f),
+                    fontSize = 13.sp
+                )
             }
         }
         Box {
@@ -254,6 +285,16 @@ private fun PostHeader(
                         runCatching { context.startActivity(Intent.createChooser(intent, null)) }
                     }
                 )
+                if (isMine && onEdit != null) {
+                    DropdownMenuItem(
+                        text = { Text("Редактировать пост") },
+                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onEdit()
+                        }
+                    )
+                }
                 if (canDeletePost && onDelete != null) {
                     DropdownMenuItem(
                         text = { Text("Удалить пост", color = Theme.record) },
@@ -423,8 +464,9 @@ private fun PostActions(
     val scope = rememberCoroutineScope()
     val haptics = rememberHapticEngine()
     var busy by remember { mutableStateOf(false) }
+    var saveBusy by remember { mutableStateOf(false) }
     val heart = remember { Animatable(1f) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).pressable {
                 if (!SocialService.isSignedIn || busy) return@pressable
@@ -475,6 +517,272 @@ private fun PostActions(
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить другу",
                     tint = Theme.ink, modifier = Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (SocialService.isSignedIn) {
+            Box(
+                Modifier.size(48.dp).pressable {
+                    if (saveBusy) return@pressable
+                    haptics.light()
+                    val optimistic = post.copy(saved = !post.saved)
+                    onChange(optimistic)
+                    saveBusy = true
+                    scope.launch {
+                        try {
+                            onChange(SocialService.setSaved(post.id, optimistic.saved))
+                        } catch (_: SocialException) {
+                            onChange(post)
+                        } finally {
+                            saveBusy = false
+                        }
+                    }
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (post.saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                    contentDescription = if (post.saved) "Убрать из сохранённого" else "Сохранить пост",
+                    tint = if (post.saved) Theme.accent else Theme.ink,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+private sealed class PostEditPhotoSlot {
+    data class Remote(val id: String) : PostEditPhotoSlot()
+    data class Local(val uri: Uri) : PostEditPhotoSlot()
+}
+
+/// Редактирование своего опубликованного поста: название, описание, усилие и фото.
+@Composable
+private fun PostEditDialog(
+    post: SocialPost,
+    onSaved: (SocialPost) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var title by remember(post.id) { mutableStateOf(post.title) }
+    var description by remember(post.id) { mutableStateOf(post.description) }
+    var effort by remember(post.id) { mutableStateOf(post.effort) }
+    val photos = remember(post.id) {
+        mutableStateListOf<PostEditPhotoSlot>().apply {
+            post.photos.forEach { add(PostEditPhotoSlot.Remote(it)) }
+        }
+    }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
+        uris.forEach { uri ->
+            if (photos.size < 6) photos.add(PostEditPhotoSlot.Local(uri))
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Theme.canvas)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(Theme.surfaceSoft).clickable(enabled = !saving, onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = Theme.ink, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    "Редактировать пост",
+                    color = Theme.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                )
+                if (saving) {
+                    CircularProgressIndicator(color = Theme.accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                } else {
+                    TextButton(
+                        enabled = title.trim().isNotEmpty(),
+                        onClick = {
+                            saving = true
+                            error = null
+                            val cleanTitle = title.trim().take(80).ifEmpty { "Тренировка" }
+                            val cleanDesc = description.trim().take(1000)
+                            scope.launch {
+                                try {
+                                    val finalPhotos = mutableListOf<String>()
+                                    for (slot in photos.toList()) {
+                                        when (slot) {
+                                            is PostEditPhotoSlot.Remote -> finalPhotos.add(slot.id)
+                                            is PostEditPhotoSlot.Local -> finalPhotos.add(SocialService.uploadImage(context, slot.uri))
+                                        }
+                                    }
+                                    val updated = SocialService.editPost(post.id, cleanTitle, cleanDesc, effort, finalPhotos)
+                                    onSaved(updated)
+                                    onDismiss()
+                                } catch (e: SocialException) {
+                                    error = e.message
+                                } catch (_: Exception) {
+                                    error = "Не удалось сохранить изменения"
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Сохранить", color = Theme.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item(key = "fields") {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.tone(0xFF161617)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("НАЗВАНИЕ", color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        BasicTextField(
+                            value = title,
+                            onValueChange = { title = it.take(80) },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                            cursorBrush = SolidColor(Theme.accent),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.surfaceSoft).padding(12.dp),
+                            decorationBox = { inner ->
+                                if (title.isEmpty()) Text("Название тренировки", color = Theme.ink.copy(alpha = 0.4f), fontSize = 16.sp)
+                                inner()
+                            }
+                        )
+                        Text("ОПИСАНИЕ", color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        BasicTextField(
+                            value = description,
+                            onValueChange = { description = it.take(1000) },
+                            textStyle = TextStyle(color = Theme.ink, fontSize = 15.sp),
+                            cursorBrush = SolidColor(Theme.accent),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 96.dp).clip(RoundedCornerShape(12.dp)).background(Theme.surfaceSoft).padding(12.dp),
+                            decorationBox = { inner ->
+                                if (description.isEmpty()) Text("Описание тренировки", color = Theme.ink.copy(alpha = 0.4f), fontSize = 15.sp)
+                                inner()
+                            }
+                        )
+                    }
+                }
+
+                item(key = "effort") {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.tone(0xFF161617)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("УСИЛИЕ (RPE)", color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (effort == null) Theme.ink else Theme.surfaceSoft)
+                                    .clickable { effort = null }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Нет", color = if (effort == null) Theme.canvas else Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                            (1..10).forEach { level ->
+                                val selected = effort == level
+                                Box(
+                                    Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) Theme.accent else Theme.surfaceSoft)
+                                        .clickable { effort = level },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("$level", color = if (selected) Theme.canvas else Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "photos") {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.tone(0xFF161617)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("ФОТО (${photos.size}/6)", color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            photos.forEachIndexed { index, slot ->
+                                Box(Modifier.size(84.dp)) {
+                                    when (slot) {
+                                        is PostEditPhotoSlot.Remote -> RemoteImage(slot.id, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+                                        is PostEditPhotoSlot.Local -> AsyncImage(
+                                            model = slot.uri,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.72f))
+                                            .clickable { photos.removeAt(index) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Убрать фото", tint = Color.White, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+                            if (photos.size < 6) {
+                                Column(
+                                    Modifier
+                                        .size(84.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Theme.surfaceSoft)
+                                        .clickable {
+                                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Добавить фото", tint = Theme.accent, modifier = Modifier.size(22.dp))
+                                    Text("Фото", color = Theme.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                error?.let { msg ->
+                    item(key = "err") {
+                        Text(msg, color = Theme.warning, fontSize = 13.sp)
+                    }
+                }
             }
         }
     }
@@ -529,6 +837,7 @@ fun PostDetailScreen(
     val listState = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var showingSets by remember { mutableStateOf(false) }
     /// На какой комментарий отвечаем; `null` — обычный комментарий к посту.
     var replyingTo by remember { mutableStateOf<SocialComment?>(null) }
@@ -579,7 +888,12 @@ fun PostDetailScreen(
         ) {
             item { SocialTopBar(post.title, onBack = { navigator.pop() }) }
             item {
-                PostHeader(post, onOpenAuthor = { navigator.push(SocialRoute.User(post.author.username)) }, onDelete = { confirmDelete = true })
+                PostHeader(
+                    post,
+                    onOpenAuthor = { navigator.push(SocialRoute.User(post.author.username)) },
+                    onEdit = if (me?.id == post.author.id) ({ editing = true }) else null,
+                    onDelete = { confirmDelete = true }
+                )
             }
             item { PostTitleBlock(post) }
             item { PostStatsRow(post) }
@@ -598,7 +912,7 @@ fun PostDetailScreen(
                         composerError = null
                         commentFocus.requestFocus()
                     }
-                }, onChange = { update(post.copy(liked = it.liked, likes = it.likes)) })
+                }, onChange = { update(post.copy(liked = it.liked, likes = it.likes, saved = it.saved)) })
             }
             // Чужую тренировку можно взять себе: её саму или программу автора.
             if (me?.id != post.author.id && post.workout.exercises.isNotEmpty()) {
@@ -720,6 +1034,10 @@ fun PostDetailScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена", color = Theme.textSecondary) } }
         )
+    }
+
+    if (editing) {
+        PostEditDialog(post = post, onSaved = { update(it) }, onDismiss = { editing = false })
     }
 
     if (showingSets) {

@@ -25,6 +25,9 @@ test('кривое тело запроса и неизвестный адрес 
     assert.equal(missing.headers.get('referrer-policy'), 'no-referrer');
 
     const health = await (await fetch(`${base}/health`)).json();
-    assert.equal(health.api, 11, 'номер набора функций ждёт проверка после выкладки');
+    assert.equal(health.api, 12, 'номер набора функций ждёт проверка после выкладки');
     assert.equal(health.videoCircles, true);
+    assert.equal(health.postEdit, true);
+    assert.equal(health.savedPosts, true);
+    assert.equal(health.chatSearch, true);
 });

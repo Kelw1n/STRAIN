@@ -101,9 +101,13 @@ fun ProgressScreen(
         }, onDismiss = { restoringHistory = false })
     }
     editingWorkoutDate?.let { record ->
-        WorkoutDatePickerDialog(
-            initial = LocalDate.ofEpochDay(record.epochDay),
-            onSelect = { onUpdate(profile.correctWorkoutDate(record, it)) },
+        WorkoutEditDialog(
+            profile = profile,
+            record = record,
+            onSave = { updated ->
+                onUpdate(updated)
+                com.texasprogram.app.service.SocialService.scheduleSync(updated)
+            },
             onDismiss = { editingWorkoutDate = null }
         )
     }

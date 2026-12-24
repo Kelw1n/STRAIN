@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -14,6 +15,7 @@ struct PostCardView: View {
     var showsWorkout = false
 
     @State private var confirmDelete = false
+    @State private var editing = false
     @State private var error: String?
     @State private var sharing = false
 
@@ -24,6 +26,11 @@ struct PostCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             PostHeader(post: post, onOpenAuthor: onOpenAuthor) {
+                if isMine {
+                    Button { editing = true } label: {
+                        Label(L("Редактировать пост"), systemImage: "pencil")
+                    }
+                }
                 if canDeletePost {
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Label(L("Удалить пост"), systemImage: "trash")
@@ -68,6 +75,11 @@ struct PostCardView: View {
         .sheet(isPresented: $sharing) {
             ChatTargetSheet(title: "Отправить другу") { friend in
                 social.send(SocialChatWorkout(post: post), to: friend.username)
+            }
+        }
+        .sheet(isPresented: $editing) {
+            PostEditSheet(post: post) { updated in
+                onChange(updated)
             }
         }
         .confirmationDialog(social.me?.id == post.author.id ? L("Удалить тренировку из ленты?") : L("Удалить пост @\(post.author.username) из ленты?"), isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -123,7 +135,7 @@ struct PostHeader<MenuContent: View>: View {
                             LevelChip(level: post.author.level)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
-                        Text(SocialFormat.ago(post.date))
+                        Text(post.edited ? "\(SocialFormat.ago(post.date)) · \(L("изм."))" : SocialFormat.ago(post.date))
                             .font(.system(size: 13))
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
@@ -292,6 +304,7 @@ struct PostActions: View {
     var onShare: (() -> Void)? = nil
     var onChange: (SocialPost) -> Void
     @State private var busy = false
+    @State private var saveBusy = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -345,6 +358,20 @@ struct PostActions: View {
                 .accessibilityLabel(L("Отправить другу"))
             }
             Spacer()
+            if SocialService.shared.isSignedIn {
+                Button {
+                    toggleSave()
+                } label: {
+                    Image(systemName: post.saved ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(post.saved ? Theme.accent : .ink)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(post.saved ? L("Убрать из сохранённого") : L("Сохранить пост"))
+            }
         }
     }
 
@@ -364,6 +391,223 @@ struct PostActions: View {
                 onChange(try await SocialService.shared.setLiked(post.id, optimistic.liked))
             } catch {
                 onChange(original)
+            }
+        }
+    }
+
+    private func toggleSave() {
+        guard SocialService.shared.isSignedIn, !saveBusy else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        var optimistic = post
+        optimistic.saved.toggle()
+        let original = post
+        withAnimation(Motion.snappy) { onChange(optimistic) }
+        saveBusy = true
+        Task {
+            defer { saveBusy = false }
+            do {
+                onChange(try await SocialService.shared.setSaved(post.id, optimistic.saved))
+            } catch {
+                onChange(original)
+            }
+        }
+    }
+}
+
+/// Редактирование своего опубликованного поста: название, описание, усилие и фото.
+struct PostEditSheet: View {
+    let post: SocialPost
+    var onSaved: (SocialPost) -> Void
+
+    private enum PhotoSlot: Identifiable {
+        case remote(String)
+        case local(UUID, UIImage)
+
+        var id: String {
+            switch self {
+            case .remote(let id): return "r-\(id)"
+            case .local(let uuid, _): return "l-\(uuid.uuidString)"
+            }
+        }
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var title: String
+    @State private var descriptionText: String
+    @State private var effort: Int?
+    @State private var photos: [PhotoSlot]
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var saving = false
+    @State private var error: String?
+
+    init(post: SocialPost, onSaved: @escaping (SocialPost) -> Void) {
+        self.post = post
+        self.onSaved = onSaved
+        _title = State(initialValue: post.title)
+        _descriptionText = State(initialValue: post.description)
+        _effort = State(initialValue: post.effort)
+        _photos = State(initialValue: post.photos.map { .remote($0) })
+    }
+
+    var body: some View {
+        ScreenNavigationStack {
+            Form {
+                Section(L("Пост")) {
+                    TextField(L("Название тренировки"), text: $title)
+                    TextField(L("Описание"), text: $descriptionText, axis: .vertical)
+                        .lineLimit(3...8)
+                }
+
+                Section(L("Усилие (RPE)")) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Button {
+                                effort = nil
+                            } label: {
+                                Text(L("Нет"))
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(effort == nil ? Color.canvas : .ink)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(effort == nil ? Color.ink : Color.tone(0.14), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            ForEach(1...10, id: \.self) { level in
+                                Button {
+                                    effort = level
+                                } label: {
+                                    Text("\(level)")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(effort == level ? Color.canvas : .ink)
+                                        .frame(width: 32, height: 32)
+                                        .background(effort == level ? Theme.accent : Color.tone(0.14), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+
+                Section(L("Фото (\(photos.count)/6)")) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(Array(photos.enumerated()), id: \.element.id) { index, slot in
+                                ZStack(alignment: .topTrailing) {
+                                    Group {
+                                        switch slot {
+                                        case .remote(let id):
+                                            RemoteImage(id: id)
+                                        case .local(_, let image):
+                                            Image(uiImage: image).resizable().scaledToFill()
+                                        }
+                                    }
+                                    .frame(width: 84, height: 84)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                                    Button {
+                                        photos.remove(at: index)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 20))
+                                            .foregroundStyle(.white, Color.black.opacity(0.75))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .offset(x: 4, y: -4)
+                                }
+                                .padding(.top, 4)
+                                .padding(.trailing, 4)
+                            }
+                            if photos.count < 6 {
+                                PhotosPicker(
+                                    selection: $pickerItems,
+                                    maxSelectionCount: max(1, 6 - photos.count),
+                                    matching: .images
+                                ) {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 20, weight: .bold))
+                                        Text(L("Фото"))
+                                            .font(.caption2.weight(.semibold))
+                                    }
+                                    .foregroundStyle(Theme.accent)
+                                    .frame(width: 84, height: 84)
+                                    .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
+                if let error {
+                    Section {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(Theme.warning)
+                    }
+                }
+            }
+            .navigationTitle(L("Редактировать пост"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("Отмена")) { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving {
+                        ProgressView().tint(.ink)
+                    } else {
+                        Button(L("Сохранить")) { save() }
+                            .fontWeight(.bold)
+                            .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .onChange(of: pickerItems) { _, items in
+                guard !items.isEmpty else { return }
+                Task {
+                    for item in items where photos.count < 6 {
+                        if let data = try? await item.loadTransferable(type: Data.self),
+                           let image = UIImage(data: data) {
+                            photos.append(.local(UUID(), image.downscaled()))
+                        }
+                    }
+                    pickerItems = []
+                }
+            }
+        }
+    }
+
+    private func save() {
+        saving = true
+        error = nil
+        let cleanTitle = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        let cleanDesc = String(descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
+        Task {
+            defer { saving = false }
+            do {
+                var finalPhotos: [String] = []
+                for slot in photos {
+                    switch slot {
+                    case .remote(let id):
+                        finalPhotos.append(id)
+                    case .local(_, let image):
+                        let uploaded = try await SocialService.shared.uploadImage(image)
+                        finalPhotos.append(uploaded)
+                    }
+                }
+                let updated = try await SocialService.shared.editPost(
+                    post.id,
+                    title: cleanTitle.isEmpty ? "Тренировка" : cleanTitle,
+                    description: cleanDesc,
+                    effort: effort,
+                    photos: finalPhotos
+                )
+                onSaved(updated)
+                dismiss()
+            } catch {
+                self.error = error.socialMessage ?? L("Не удалось сохранить изменения")
             }
         }
     }
@@ -767,6 +1011,7 @@ struct PostDetailView: View {
     @State private var postedCommentID: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var confirmDelete = false
+    @State private var editing = false
     @State private var showingSets = false
     @State private var sharing = false
     /// На какой комментарий отвечаем; `nil` — обычный комментарий к посту.
@@ -780,6 +1025,11 @@ struct PostDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     PostHeader(post: post, onOpenAuthor: { openAuthor?(post.author.username) }) {
+                        if social.me?.id == post.author.id {
+                            Button { editing = true } label: {
+                                Label(L("Редактировать пост"), systemImage: "pencil")
+                            }
+                        }
                         if social.me?.id == post.author.id || social.me?.canModeratePosts == true {
                             Button(role: .destructive) { confirmDelete = true } label: {
                                 Label(L("Удалить пост"), systemImage: "trash")
@@ -829,6 +1079,11 @@ struct PostDetailView: View {
                 social.send(SocialChatWorkout(post: post), to: friend.username)
             }
         }
+        .sheet(isPresented: $editing) {
+            PostEditSheet(post: post) { updated in
+                update(updated)
+            }
+        }
         .edgeBackSheet(isPresented: $showingSets) {
             NavigationStack {
                 ScrollView { PostWorkoutSets(workout: post.workout).padding(16) }
@@ -868,6 +1123,7 @@ struct PostDetailView: View {
         var current = post
         current.likes = value.likes
         current.liked = value.liked
+        current.saved = value.saved
         update(current)
     }
 

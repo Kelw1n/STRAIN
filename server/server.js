@@ -42,14 +42,17 @@ app.get('/health', (req, res) => {
         social: !!process.env.DATABASE_URL,
         // Номер набора функций: проверка после выкладки ждёт именно его,
         // а не ответа ещё работающей старой версии.
-        api: 11,
+        api: 12,
         sharedAI: !!process.env.STRAIN_AI_API_KEY,
         postModeration: true,
         profileShowcase: true,
         showcaseBadgeDragging: true,
         cloudBackup: true,
         coverPresets: true,
-        videoCircles: true
+        videoCircles: true,
+        postEdit: true,
+        savedPosts: true,
+        chatSearch: true
     });
 });
 

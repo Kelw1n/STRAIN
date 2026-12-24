@@ -177,21 +177,28 @@ struct FeedView: View {
         HStack(spacing: 8) {
             scopePill(.all, title: L("Все"))
             scopePill(.following, title: L("Подписки"))
+            scopePill(.saved, title: L("Сохранённое"), icon: "bookmark.fill")
             Spacer()
         }
     }
 
-    private func scopePill(_ item: SocialService.FeedScope, title: String) -> some View {
+    private func scopePill(_ item: SocialService.FeedScope, title: String, icon: String? = nil) -> some View {
         let active = scope == item
         return Button {
             withAnimation(Motion.snappy) { selectScope(item) }
         } label: {
-            Text(title)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(active ? Color.canvas : Color.ink.opacity(0.72))
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .background(active ? Color.ink : Color.tone(0.12), in: Capsule())
+            HStack(spacing: 5) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 11, weight: .bold))
+                }
+                Text(title)
+                    .font(.system(size: 13, weight: .bold))
+            }
+            .foregroundStyle(active ? Color.canvas : Color.ink.opacity(0.72))
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(active ? Color.ink : Color.tone(0.12), in: Capsule())
         }
         .buttonStyle(.pressable)
     }
@@ -209,12 +216,13 @@ struct FeedView: View {
         Menu {
             Picker(L("Лента"), selection: Binding(get: { scope }, set: selectScope)) {
                 ForEach(SocialService.FeedScope.allCases) { item in
-                    Text(item == .all ? L("Все в STRAIN") : L("Мои подписки")).tag(item)
+                    let label = item == .all ? L("Все в STRAIN") : (item == .following ? L("Мои подписки") : L("Сохранённое"))
+                    Text(label).tag(item)
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                Text(scope == .all ? L("Главное") : L("Подписки"))
+                Text(scope == .all ? L("Главное") : (scope == .following ? L("Подписки") : L("Сохранённое")))
                     .font(.system(size: 30, weight: .heavy, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                 // Без профиля подписок нет — и выбирать нечего.
@@ -309,16 +317,22 @@ struct FeedView: View {
 
     private var empty: some View {
         VStack(spacing: 10) {
-            Image(systemName: scope == .all ? "figure.strengthtraining.traditional" : "person.2")
+            Image(systemName: scope == .all ? "figure.strengthtraining.traditional" : (scope == .following ? "person.2" : "bookmark"))
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.35))
-            Text(scope == .all ? L("В ленте пока пусто") : L("Здесь появятся тренировки тех, на кого ты подписан"))
+            Text(scope == .all
+                 ? L("В ленте пока пусто")
+                 : (scope == .following
+                    ? L("Здесь появятся тренировки тех, на кого ты подписан")
+                    : L("Сохранённых постов пока нет")))
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
                 .multilineTextAlignment(.center)
             Text(scope == .all
                  ? L("Закончи тренировку и опубликуй её — будешь первым.")
-                 : L("Найди друзей по юзернейму и подпишись."))
+                 : (scope == .following
+                    ? L("Найди друзей по юзернейму и подпишись.")
+                    : L("Нажми на флажок под любым постом в ленте — он появится здесь.")))
                 .font(.system(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.55))
                 .multilineTextAlignment(.center)
@@ -353,13 +367,17 @@ struct FeedView: View {
         social.updateCachedPost(id, with: value)
         if loading { changedWhileLoading.updateValue(value, forKey: id) }
         guard let index = posts.firstIndex(where: { $0.id == id }) else { return }
-        if let value { posts[index] = value } else { _ = withAnimation(Motion.snappy) { posts.remove(at: index) } }
+        if let value, (scope != .saved || value.saved) {
+            posts[index] = value
+        } else {
+            _ = withAnimation(Motion.snappy) { posts.remove(at: index) }
+        }
         cache()
     }
 
     private func reload() async {
-        // Без профиля подписок нет: смена ленты сама перезапустит загрузку.
-        if !social.isSignedIn && scope == .following { selectScope(.all); return }
+        // Без профиля подписок и сохранённого нет: смена ленты сама перезапустит загрузку.
+        if !social.isSignedIn && scope != .all { selectScope(.all); return }
         let requestScope = scope
         let request = UUID()
         revision = request

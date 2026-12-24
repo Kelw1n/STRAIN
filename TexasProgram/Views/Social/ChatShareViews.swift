@@ -330,3 +330,350 @@ struct ChatWorkoutDetail: View {
         }
     }
 }
+
+// MARK: - Поиск по переписке
+
+/// Поиск по всей истории сообщений переписки (через сервер) с переходом к найденному.
+struct ChatSearchSheet: View {
+    let username: String
+    var onSelect: (SocialMessage) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [SocialMessage] = []
+    @State private var older: String?
+    @State private var loading = false
+    @State private var loadingMore = false
+    @State private var error: String?
+
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if trimmed.isEmpty {
+                    Text(L("Введи слово или фразу — найду по всей переписке с @\(username)."))
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.ink.opacity(0.5))
+                        .listRowBackground(Color.clear)
+                } else if loading && results.isEmpty {
+                    ProgressView().tint(.ink)
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                } else if let error, results.isEmpty {
+                    Text(error)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.warning)
+                        .listRowBackground(Color.clear)
+                } else if results.isEmpty {
+                    Text(L("Ничего не нашлось"))
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.ink.opacity(0.5))
+                        .listRowBackground(Color.clear)
+                } else {
+                    ForEach(results) { message in
+                        Button {
+                            onSelect(message)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(message.fromMe ? L("Ты") : "@\(username)")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(message.fromMe ? Theme.accent : .ink)
+                                    Spacer()
+                                    Text(RuDate.shortDayMonth(message.date))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(Color.ink.opacity(0.45))
+                                }
+                                Text(message.text)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.ink)
+                                    .lineLimit(3)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Theme.surface(.dark))
+                    }
+                    if let older {
+                        Button {
+                            Task { await loadMore(before: older) }
+                        } label: {
+                            HStack {
+                                Spacer()
+                                if loadingMore {
+                                    ProgressView().tint(.ink)
+                                } else {
+                                    Text(L("Загрузить ещё"))
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .listRowBackground(Color.clear)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.canvas.ignoresSafeArea())
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Поиск сообщений"))
+            .navigationTitle(L("Поиск в чате"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
+            }
+            .task(id: trimmed) {
+                guard !trimmed.isEmpty else {
+                    results = []
+                    older = nil
+                    error = nil
+                    loading = false
+                    return
+                }
+                loading = true
+                error = nil
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled else { return }
+                do {
+                    let page = try await SocialService.shared.searchMessages(with: username, query: trimmed)
+                    guard !Task.isCancelled else { return }
+                    results = page.messages
+                    older = page.olderCursor
+                } catch {
+                    if !Task.isCancelled { self.error = error.socialMessage }
+                }
+                loading = false
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func loadMore(before cursor: String) async {
+        guard !loadingMore, !trimmed.isEmpty else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        if let page = try? await SocialService.shared.searchMessages(with: username, query: trimmed, before: cursor) {
+            let known = Set(results.map(\.id))
+            results.append(contentsOf: page.messages.filter { !known.contains($0.id) })
+            older = page.olderCursor == cursor ? nil : page.olderCursor
+        }
+    }
+}
+
+// MARK: - Медиа в переписке (Фото / Кружки / Голосовые)
+
+/// Вкладка общих медиа чата: сетка фото, видеокружки и список голосовых.
+struct ChatMediaSheet: View {
+    let username: String
+    var onJumpToMessage: (SocialMessage) -> Void
+
+    private struct MediaImage: Identifiable { let id: String }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind: SocialService.ChatMediaKind = .photo
+    @State private var items: [SocialMessage] = []
+    @State private var older: String?
+    @State private var loading = true
+    @State private var loadingMore = false
+    @State private var error: String?
+    @State private var viewingImage: MediaImage?
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 3)
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker(L("Медиа"), selection: $kind) {
+                    ForEach(SocialService.ChatMediaKind.allCases) { tab in
+                        Text(L(tab.title)).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+
+                ScrollView {
+                    if loading && items.isEmpty {
+                        ProgressView().tint(.ink)
+                            .frame(maxWidth: .infinity)
+                            .padding(40)
+                    } else if let error, items.isEmpty {
+                        Text(error)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.warning)
+                            .padding(32)
+                    } else if items.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: emptyIcon)
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundStyle(Color.ink.opacity(0.35))
+                            Text(L("Пока пусто"))
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.ink)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(48)
+                    } else {
+                        switch kind {
+                        case .photo:
+                            LazyVGrid(columns: columns, spacing: 4) {
+                                ForEach(items) { message in
+                                    if let imageId = message.image {
+                                        Button {
+                                            viewingImage = MediaImage(id: imageId)
+                                        } label: {
+                                            RemoteImage(id: imageId)
+                                                .aspectRatio(1, contentMode: .fill)
+                                                .clipped()
+                                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                        case .circle:
+                            LazyVStack(spacing: 16) {
+                                ForEach(items) { message in
+                                    if let circle = message.circle {
+                                        VStack(spacing: 8) {
+                                            HStack {
+                                                Text(message.fromMe ? L("Ты") : "@\(username)")
+                                                    .font(.system(size: 13, weight: .bold))
+                                                    .foregroundStyle(message.fromMe ? Theme.accent : .ink)
+                                                Spacer()
+                                                Text(RuDate.shortDayMonth(message.date))
+                                                    .font(.system(size: 12))
+                                                    .foregroundStyle(Color.ink.opacity(0.5))
+                                                Button {
+                                                    onJumpToMessage(message)
+                                                    dismiss()
+                                                } label: {
+                                                    Image(systemName: "arrow.uturn.right.circle")
+                                                        .font(.system(size: 15))
+                                                        .foregroundStyle(Color.ink.opacity(0.6))
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                            CircleMessageContent(circle: circle, fromMe: message.fromMe, heard: true)
+                                        }
+                                        .padding(14)
+                                        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        case .voice:
+                            LazyVStack(spacing: 10) {
+                                ForEach(items) { message in
+                                    if let voice = message.voice {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            HStack {
+                                                Text(message.fromMe ? L("Ты") : "@\(username)")
+                                                    .font(.system(size: 13, weight: .bold))
+                                                    .foregroundStyle(message.fromMe ? Theme.accent : .ink)
+                                                Spacer()
+                                                Text(RuDate.shortDayMonth(message.date))
+                                                    .font(.system(size: 12))
+                                                    .foregroundStyle(Color.ink.opacity(0.5))
+                                                Button {
+                                                    onJumpToMessage(message)
+                                                    dismiss()
+                                                } label: {
+                                                    Image(systemName: "arrow.uturn.right.circle")
+                                                        .font(.system(size: 15))
+                                                        .foregroundStyle(Color.ink.opacity(0.6))
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                            VoiceMessageContent(voice: voice, fromMe: false, heard: true)
+                                        }
+                                        .padding(12)
+                                        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        }
+
+                        if let older {
+                            Button {
+                                Task { await loadMore(before: older) }
+                            } label: {
+                                if loadingMore {
+                                    ProgressView().tint(.ink).padding(16)
+                                } else {
+                                    Text(L("Загрузить ещё"))
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(Theme.accent)
+                                        .padding(16)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .background(Color.canvas.ignoresSafeArea())
+            .navigationTitle(L("Медиа · @\(username)"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
+            }
+            .task(id: kind) {
+                await reload()
+            }
+            .onDisappear {
+                VoicePlayer.shared.stop()
+                CirclePlayer.shared.stop()
+            }
+            .fullScreenCover(item: $viewingImage) { item in
+                ImageViewer(id: item.id) { viewingImage = nil }
+                    .edgeSwipeBack(allowsCenter: false) { viewingImage = nil }
+                    .preferredColorScheme(.dark)
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private var emptyIcon: String {
+        switch kind {
+        case .photo: return "photo.on.rectangle"
+        case .circle: return "video.circle"
+        case .voice: return "waveform"
+        }
+    }
+
+    private func reload() async {
+        loading = true
+        error = nil
+        items = []
+        older = nil
+        do {
+            let page = try await SocialService.shared.chatMedia(with: username, kind: kind)
+            guard !Task.isCancelled else { return }
+            items = page.messages
+            older = page.olderCursor
+        } catch {
+            if !Task.isCancelled { self.error = error.socialMessage }
+        }
+        loading = false
+    }
+
+    private func loadMore(before cursor: String) async {
+        guard !loadingMore else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        if let page = try? await SocialService.shared.chatMedia(with: username, kind: kind, before: cursor) {
+            let known = Set(items.map(\.id))
+            items.append(contentsOf: page.messages.filter { !known.contains($0.id) })
+            older = page.olderCursor == cursor ? nil : page.olderCursor
+        }
+    }
+}

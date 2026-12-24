@@ -7,6 +7,7 @@ import com.texasprogram.app.model.ExercisePrescription
 import com.texasprogram.app.model.LoadPrescription
 import com.texasprogram.app.model.ProgramInput
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.SetEntry
 import com.texasprogram.app.service.CSVExport
 import com.texasprogram.app.service.ReminderScheduler
 import org.junit.Assert.assertEquals
@@ -422,5 +423,44 @@ class HistoryAndExtrasTest {
         assertTrue(ReminderScheduler.trainedOn(profile, monday))
         assertFalse(ReminderScheduler.trainedOn(profile, monday.plusDays(1)))
         assertFalse(ReminderScheduler.trainedOn(texas(), monday))
+    }
+
+    @Test
+    fun editAndDeleteCompletedWorkoutUpdatesLogSetsAndNotes() {
+        var profile = texas()
+        val exercise = squat(profile)
+        val today = LocalDate.of(2026, 10, 20)
+        val earlier = today.minusDays(2)
+        profile = profile
+            .recordSet(1, 1, exercise, 0, 5, 100.0)
+            .toggleCompleted(1, 1, today = today, durationSeconds = 3600)
+
+        val record = profile.completionLog.first()
+        val editable = profile.editableExercises(record).toMutableList()
+        val idx = editable.indexOfFirst { it.id == exercise.key }
+        assertTrue(idx >= 0)
+        assertEquals(listOf(SetEntry(5, 100.0)), editable[idx].sets)
+
+        editable[idx] = editable[idx].copy(sets = listOf(SetEntry(5, 105.0), SetEntry(5, 107.5)))
+        profile = profile.updateCompletedWorkout(
+            record = record,
+            date = earlier,
+            durationMinutes = 55,
+            note = "Хорошо пошло",
+            exercises = editable,
+            today = today
+        )
+
+        val updated = profile.completionLog.first()
+        assertEquals(earlier.toEpochDay(), updated.epochDay)
+        assertEquals(3300, updated.durationSeconds)
+        assertEquals("Хорошо пошло", profile.workoutNotes[record.key])
+        assertEquals(listOf(SetEntry(5, 105.0), SetEntry(5, 107.5)), profile.entries(1, 1, exercise))
+
+        profile = profile.deleteCompletedWorkout(updated)
+        assertTrue(profile.completionLog.isEmpty())
+        assertFalse(profile.isCompleted(1, 1))
+        assertTrue(profile.entries(1, 1, exercise).isEmpty())
+        assertEquals(null, profile.workoutNotes[record.key])
     }
 }

@@ -158,7 +158,7 @@ struct ActivityProgressView: View {
                 RestoreWorkoutDatesSheet(workouts: profile.undatedWorkouts) { profile.restoreWorkoutDates($0) }
             }
             .navigationScreen(item: $editingWorkoutDate) { workout in
-                WorkoutDateEditSheet(record: workout) { profile.correctWorkoutDate(workout, to: $0) }
+                WorkoutEditSheet(profile: profile, record: workout)
             }
             .zoomScreen(isPresented: $showingWeightSheet, sourceID: "weight", in: progressZoom) {
                 BodyWeightScreen(profile: profile)
