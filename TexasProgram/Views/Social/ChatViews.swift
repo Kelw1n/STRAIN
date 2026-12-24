@@ -200,6 +200,7 @@ struct ChatView: View {
     @State private var localPosters: [String: UIImage] = [:]
     @State private var hint: String?
     @State private var followingLatest = true
+    @State private var unreadWhileScrolledUp = 0
     @State private var chromeToken = UUID()
     @State private var showingSearch = false
     @State private var showingMedia = false
@@ -321,6 +322,43 @@ struct ChatView: View {
                 }
                 flash(id)
                 pendingJumpMessageID = nil
+            }
+            .onChange(of: followingLatest) { _, atBottom in
+                if atBottom { unreadWhileScrolledUp = 0 }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !followingLatest && !messages.isEmpty && !isAnyRecording {
+                    Button {
+                        guard let lastKey = messages.last?.key else { return }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        unreadWhileScrolledUp = 0
+                        withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
+                            proxy.scrollTo(lastKey, anchor: .bottom)
+                        }
+                    } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.ink)
+                                .frame(width: 40, height: 40)
+                                .appleBarGlass(Circle(), interactive: true)
+                            if unreadWhileScrolledUp > 0 {
+                                Text(unreadWhileScrolledUp > 99 ? "99+" : "\(unreadWhileScrolledUp)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .frame(minWidth: 20, minHeight: 20)
+                                    .background(Theme.accent, in: Capsule())
+                                    .offset(x: 4, y: -6)
+                            }
+                        }
+                    }
+                    .buttonStyle(.pressable)
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 12)
+                    .transition(.scale(scale: 0.75).combined(with: .opacity))
+                    .accessibilityLabel(L("Вниз к последним сообщениям"))
+                }
             }
         }
         // Панель ввода из системного жидкого стекла Apple iOS 26 — парит над перепиской, как в iMessage.
@@ -1025,8 +1063,13 @@ struct ChatView: View {
             if message.id == replyingTo?.id { replyingTo = message.deleted ? nil : message }
             if message.deleted, message.id == editing?.id { cancelEditing() }
         }
+        let existingIDs = Set(messages.map(\.id))
         let updated = SocialMessage.merged(messages, with: incoming).filter { !deletedMessageIDs.contains($0.id) }
         guard updated != messages else { return }
+        if !followingLatest && serverTime != nil {
+            let newIncoming = incoming.filter { !$0.fromMe && !$0.deleted && !$0.isLocal && !existingIDs.contains($0.id) }.count
+            if newIncoming > 0 { unreadWhileScrolledUp += newIncoming }
+        }
         if animated {
             withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { messages = updated }
         } else {

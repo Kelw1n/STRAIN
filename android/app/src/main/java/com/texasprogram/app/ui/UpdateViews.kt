@@ -285,37 +285,105 @@ private fun BannerIcon(icon: ImageVector) {
 
 private val changeDate = LocalizedDateFormat("d MMMM", "MMMM d")
 
-/// Изменения по версиям, новые сверху: номер, дата и пункты.
+/// Изменения по версиям: свежая версия компактными карточками, прошлые — свёрнуты.
 @Composable
-fun ChangesList(changes: List<AppUpdater.Change>, modifier: Modifier = Modifier, maxHeight: Int = 280) {
+fun ChangesList(changes: List<AppUpdater.Change>, modifier: Modifier = Modifier, maxHeight: Int = 300) {
+    var showOlder by remember { mutableStateOf(false) }
     Column(
         modifier
             .fillMaxWidth()
             .heightIn(max = maxHeight.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Theme.ink.copy(alpha = 0.06f))
+            .background(Theme.ink.copy(alpha = 0.05f))
             .verticalScroll(rememberScrollState())
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        changes.forEach { change ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val date = change.date?.let { runCatching { changeDate.format(LocalDate.parse(it)) }.getOrNull() }
+        changes.firstOrNull()?.let { newest ->
+            ChangeVersionBlock(newest, highlight = true)
+        }
+        val older = changes.drop(1)
+        if (older.isNotEmpty()) {
+            Row(
+                Modifier
+                    .pressable { showOlder = !showOlder }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    listOfNotNull(change.versionName.ifBlank { null }, date).joinToString(" · "),
-                    color = Theme.ink.copy(alpha = 0.5f),
+                    if (showOlder) "Скрыть прошлые версии" else "Прошлые версии (${older.size})",
+                    color = Theme.ink.copy(alpha = 0.55f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
-                val points = change.points
-                if (points.isEmpty()) {
-                    Text("Исправления и улучшения", color = Theme.ink, fontSize = 14.sp, lineHeight = 19.sp)
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Theme.ink.copy(alpha = 0.55f),
+                    modifier = Modifier.size(16.dp).rotate(if (showOlder) 180f else 0f)
+                )
+            }
+            if (showOlder) {
+                older.forEach { change ->
+                    ChangeVersionBlock(change, highlight = false)
                 }
-                points.forEach { point ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("•", color = Theme.accent, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
-                        // Новости версии приходят с сервера по-русски — показываем как есть.
-                        RawText(point, color = Theme.ink, fontSize = 14.sp, lineHeight = 19.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangeVersionBlock(change: AppUpdater.Change, highlight: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (highlight) 8.dp else 5.dp)) {
+        val date = change.date?.let { runCatching { changeDate.format(LocalDate.parse(it)) }.getOrNull() }
+        val header = listOfNotNull(change.versionName.ifBlank { null }?.let { "STRAIN $it" }, date).joinToString(" · ")
+        if (header.isNotEmpty()) {
+            Text(
+                header,
+                color = if (highlight) Theme.accent else Theme.ink.copy(alpha = 0.45f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        val points = change.points
+        if (points.isEmpty()) {
+            Text("Исправления и улучшения", color = Theme.ink, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        points.forEach { point ->
+            val dot = point.indexOf('.')
+            val headline = if (dot in 1..60 && dot < point.lastIndex) point.substring(0, dot).trim() else null
+            val body = if (headline != null) point.substring(dot + 1).trim() else point
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (highlight) Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Theme.tone(0xFF161617))
+                            .padding(10.dp)
+                        else Modifier
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (highlight) {
+                    Icon(
+                        Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = Theme.accent,
+                        modifier = Modifier.padding(top = 2.dp).size(13.dp)
+                    )
+                } else {
+                    Text("•", color = Theme.ink.copy(alpha = 0.4f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (headline != null) {
+                        RawText(headline, color = Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp)
+                        if (body.isNotEmpty()) {
+                            RawText(body, color = Theme.ink.copy(alpha = 0.68f), fontSize = 12.sp, lineHeight = 16.sp)
+                        }
+                    } else {
+                        RawText(body, color = Theme.ink, fontSize = 13.sp, lineHeight = 18.sp)
                     }
                 }
             }

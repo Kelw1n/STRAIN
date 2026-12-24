@@ -74,14 +74,15 @@ jobs:
             echo "::warning::Секрет ANDROID_KEYSTORE_BASE64 не задан — APK подписан случайным отладочным ключом и не встанет поверх прошлой версии"
           fi
 
-      # Единый номер сборки на обеих платформах по числу коммитов в ветке:
-      # 20 сверху сохраняет рост выше прошлых сборок iOS и Android.
+      # Единый номер сборки на обеих платформах: имя версии берётся из файла VERSION
+      # (формат 3.3 / 3.4 / 3.3.1), а versionCode растёт от числа коммитов для обновлений.
       - name: Version
         run: |
           COMMITS="$(git rev-list --count HEAD)"
           PATCH="$((20 + COMMITS))"
+          VERSION_NAME="$(tr -d ' \r\n' < VERSION)"
           echo "STRAIN_VERSION_CODE=$((1000 + PATCH))" >> "$GITHUB_ENV"
-          echo "STRAIN_VERSION_NAME=3.2.$((PATCH - 426))" >> "$GITHUB_ENV"
+          echo "STRAIN_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
 
       # Release с R8: debug-сборка Compose на телефоне заметно лагает.
       - name: Build Android APK
@@ -130,8 +131,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES_INPUT: ${{ github.event.inputs.notes }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] && gh release view "v$STRAIN_VERSION_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Релиз v$STRAIN_VERSION_NAME уже опубликован — пропускаем обновление android-latest до смены VERSION." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           cp android/app/build/outputs/apk/release/app-release.apk STRAIN.apk
           if [ -n "${NOTES_INPUT:-}" ]; then
             NOTES="$NOTES_INPUT"

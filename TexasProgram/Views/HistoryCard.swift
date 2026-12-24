@@ -143,133 +143,190 @@ struct WorkoutEditSheet: View {
 
     var body: some View {
         ScreenNavigationStack {
-            Form {
-                Section(workoutTitle) {
-                    DatePicker(L("Дата"), selection: $date, in: ...Date(), displayedComponents: .date)
-                    HStack {
-                        Text(L("Длительность (мин)"))
-                        Spacer()
-                        TextField("60", text: $durationText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 72)
-                    }
-                    TextField(L("Заметка о тренировке"), text: $note, axis: .vertical)
-                        .lineLimit(2...5)
-                }
-
-                ForEach($exercises) { $exercise in
-                    Section {
-                        if exercise.sets.isEmpty {
-                            Text(L("Подходы не записаны"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, _ in
-                            HStack(spacing: 8) {
-                                Text("\(index + 1)")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 20, alignment: .leading)
-                                TextField("0", text: $exercise.sets[index].weightText)
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.center)
-                                    .padding(.vertical, 6)
-                                    .padding(.horizontal, 8)
-                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    .frame(maxWidth: 88)
-                                Text(L("кг"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text("×")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(.secondary)
-                                TextField("8", text: $exercise.sets[index].repsText)
-                                    .keyboardType(.numberPad)
-                                    .multilineTextAlignment(.center)
-                                    .padding(.vertical, 6)
-                                    .padding(.horizontal, 8)
-                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    .frame(maxWidth: 64)
-                                Text(L("повт."))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Spacer(minLength: 0)
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    exercise.sets.remove(at: index)
-                                } label: {
-                                    Image(systemName: "minus.circle.fill")
-                                        .foregroundStyle(Theme.warning.opacity(0.85))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(L("Удалить подход"))
-                            }
-                        }
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            let last = exercise.sets.last
-                            let weight = last.flatMap { Double($0.weightText.replacingOccurrences(of: ",", with: ".")) } ?? 0
-                            let reps = last.flatMap { Int($0.repsText) } ?? 8
-                            exercise.sets.append(DraftSet(weight: weight, reps: reps))
-                        } label: {
-                            Label(L("Добавить подход"), systemImage: "plus.circle.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.accent)
-                        }
-                    } header: {
-                        HStack {
-                            Text(exercise.name)
-                            Spacer()
-                            let tonnage = exercise.sets.compactMap { $0.toEntry()?.tonnage }.reduce(0, +)
-                            if tonnage > 0 {
-                                Text("\(Int(tonnage.rounded())) \(L("кг"))")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    if addingExercise {
-                        HStack(spacing: 10) {
-                            TextField(L("Название упражнения"), text: $newExerciseName)
-                            Button(L("Добавить")) {
-                                let trimmed = newExerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !trimmed.isEmpty else { return }
-                                exercises.append(DraftExercise(id: trimmed, name: trimmed, sets: [DraftSet(weight: 0, reps: 8)]))
-                                newExerciseName = ""
-                                addingExercise = false
-                            }
-                            .fontWeight(.bold)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(workoutTitle.uppercased())
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(1.1)
                             .foregroundStyle(Theme.accent)
-                            .disabled(newExerciseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        DatePicker(L("Дата"), selection: $date, in: ...Date(), displayedComponents: .date)
+                            .tint(Theme.accent)
+
+                        Divider().overlay(Color.ink.opacity(0.08))
+
+                        HStack {
+                            Text(L("Длительность (мин)"))
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(.ink)
+                            Spacer()
+                            TextField("60", text: $durationText)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.ink)
+                                .padding(.vertical, 6)
+                                .padding(.horizontal, 10)
+                                .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .frame(width: 78)
                         }
-                    } else {
-                        Button {
-                            addingExercise = true
-                        } label: {
-                            Label(L("Добавить упражнение"), systemImage: "plus")
-                                .font(.subheadline.weight(.semibold))
+
+                        Divider().overlay(Color.ink.opacity(0.08))
+
+                        TextField(L("Заметка о тренировке"), text: $note, axis: .vertical)
+                            .lineLimit(2...5)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.ink)
+                            .padding(10)
+                            .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .padding(16)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                    ForEach($exercises) { $exercise in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 8) {
+                                Text(exercise.name)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.ink)
+                                    .lineLimit(2)
+                                Spacer()
+                                let tonnage = exercise.sets.compactMap { $0.toEntry()?.tonnage }.reduce(0, +)
+                                if tonnage > 0 {
+                                    Text("\(Int(tonnage.rounded())) \(L("кг"))")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(Color.ink.opacity(0.5))
+                                }
+                            }
+
+                            if exercise.sets.isEmpty {
+                                Text(L("Подходы не записаны"))
+                                    .font(.caption)
+                                    .foregroundStyle(Color.ink.opacity(0.45))
+                            }
+
+                            ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, _ in
+                                HStack(spacing: 8) {
+                                    Text("\(index + 1)")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Color.ink.opacity(0.45))
+                                        .frame(width: 18, alignment: .leading)
+                                    TextField("0", text: $exercise.sets[index].weightText)
+                                        .keyboardType(.decimalPad)
+                                        .multilineTextAlignment(.center)
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundStyle(.ink)
+                                        .padding(.vertical, 8)
+                                        .padding(.horizontal, 8)
+                                        .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .frame(maxWidth: 84)
+                                    Text(L("кг"))
+                                        .font(.caption)
+                                        .foregroundStyle(Color.ink.opacity(0.5))
+                                    Text("×")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Color.ink.opacity(0.5))
+                                    TextField("8", text: $exercise.sets[index].repsText)
+                                        .keyboardType(.numberPad)
+                                        .multilineTextAlignment(.center)
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundStyle(.ink)
+                                        .padding(.vertical, 8)
+                                        .padding(.horizontal, 8)
+                                        .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .frame(maxWidth: 62)
+                                    Text(L("повт."))
+                                        .font(.caption)
+                                        .foregroundStyle(Color.ink.opacity(0.5))
+                                    Spacer(minLength: 0)
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        exercise.sets.remove(at: index)
+                                    } label: {
+                                        Image(systemName: "minus.circle.fill")
+                                            .font(.system(size: 19))
+                                            .foregroundStyle(Theme.warning.opacity(0.9))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(L("Удалить подход"))
+                                }
+                            }
+
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                let last = exercise.sets.last
+                                let weight = last.flatMap { Double($0.weightText.replacingOccurrences(of: ",", with: ".")) } ?? 0
+                                let reps = last.flatMap { Int($0.repsText) } ?? 8
+                                exercise.sets.append(DraftSet(weight: weight, reps: reps))
+                            } label: {
+                                Label(L("Добавить подход"), systemImage: "plus.circle.fill")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.top, 2)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(16)
+                        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        if addingExercise {
+                            HStack(spacing: 10) {
+                                TextField(L("Название упражнения"), text: $newExerciseName)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.ink)
+                                    .padding(10)
+                                    .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                Button(L("Добавить")) {
+                                    let trimmed = newExerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    guard !trimmed.isEmpty else { return }
+                                    exercises.append(DraftExercise(id: trimmed, name: trimmed, sets: [DraftSet(weight: 0, reps: 8)]))
+                                    newExerciseName = ""
+                                    addingExercise = false
+                                }
+                                .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(Theme.accent)
+                                .disabled(newExerciseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
+                        } else {
+                            Button {
+                                addingExercise = true
+                            } label: {
+                                HStack {
+                                    Image(systemName: "plus")
+                                    Text(L("Добавить упражнение"))
+                                }
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                }
+                    .padding(16)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                Section {
                     Button(role: .destructive) {
                         confirmDelete = true
                     } label: {
-                        HStack {
-                            Spacer()
-                            Label(L("Удалить тренировку"), systemImage: "trash")
-                                .font(.subheadline.weight(.bold))
-                            Spacer()
+                        HStack(spacing: 8) {
+                            Image(systemName: "trash")
+                            Text(L("Удалить тренировку"))
                         }
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Theme.record)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Theme.record.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
+                    .buttonStyle(.pressable)
                 }
+                .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.canvas.ignoresSafeArea())
             .navigationTitle(L("Редактировать тренировку"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -279,6 +336,7 @@ struct WorkoutEditSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Сохранить")) { save() }
                         .fontWeight(.bold)
+                        .foregroundStyle(Theme.accent)
                 }
             }
             .confirmationDialog(L("Удалить тренировку из истории?"), isPresented: $confirmDelete, titleVisibility: .visible) {
