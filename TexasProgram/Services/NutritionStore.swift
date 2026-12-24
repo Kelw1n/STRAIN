@@ -126,6 +126,35 @@ final class NutritionStore {
         save { $0.plan = plan }
     }
 
+    /// Быстрый старт без недели наблюдения — если человек уже знает свою норму калорий.
+    /// Дальше недельные проверки по методу Лимара работают как обычно.
+    nonisolated static func balancedNorm(kcal: Double, weightKg: Double?) -> Nutrients {
+        let clampedKcal = max(1000, min(8000, kcal))
+        let protein: Double
+        let fat: Double
+        if let w = weightKg, w > 30, w < 220 {
+            protein = min(max(w * 1.8, clampedKcal * 0.18 / 4), clampedKcal * 0.35 / 4)
+            fat = min(max(w * 0.9, clampedKcal * 0.18 / 9), clampedKcal * 0.35 / 9)
+        } else {
+            protein = clampedKcal * 0.25 / 4
+            fat = clampedKcal * 0.25 / 9
+        }
+        let carbs = max(0, (clampedKcal - protein * 4 - fat * 9) / 4)
+        return Nutrients(kcal: clampedKcal, protein: protein, fat: fat, carbs: carbs).rounded
+    }
+
+    func setManualGoal(_ goal: NutritionGoal, kcal: Double, weightKg: Double?, today: Date = Date(), calendar: Calendar = .current) {
+        let start = calendar.startOfDay(for: today)
+        let norm = Self.balancedNorm(kcal: kcal, weightKg: weightKg)
+        var plan = data.plan ?? NutritionPlan(observationStart: start)
+        plan.maintenance = norm
+        plan.goal = goal
+        plan.target = norm
+        plan.stepStart = start
+        plan.history.append(NormChange(date: start, norm: norm, note: "Своя норма · \(goal.title)"))
+        save { $0.plan = plan }
+    }
+
     /// Новая норма после недельной проверки — или прежняя ещё на неделю.
     func apply(_ norm: Nutrients, note: String, today: Date = Date(), calendar: Calendar = .current) {
         guard var plan = data.plan else { return }

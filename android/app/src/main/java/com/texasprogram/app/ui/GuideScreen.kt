@@ -21,11 +21,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material3.Icon
@@ -99,12 +105,68 @@ fun GuideScreen(programKind: TrainingProgramKind, contentPadding: PaddingValues)
         }
     }
 
+    val appGuideItems = listOf(
+        GuideItem(
+            "app-body", Icons.Filled.AccessibilityNew, "Где карта тела и журнал?",
+            "Карта восстановления мышц, замеры и фото тела находятся в разделе «Прогресс → Мышцы и вес». Там же во вкладке «Журнал» можно отредактировать или удалить любую завершённую тренировку."
+        ),
+        GuideItem(
+            "app-weights", Icons.Filled.Scale, "Как работают веса и автоприбавка?",
+            "В готовых программах базовые веса считаются от 5ПМ/1ПМ. В упражнениях со своим весом STRAIN предлагает прибавку (+2,5 кг) после 3 тренировок подряд с выполненной верхней границей повторений. При усилии 9–10/10 или перерыве дольше 3 недель прибавка пропускается специально — это не баг."
+        ),
+        GuideItem(
+            "app-pause", Icons.Filled.PauseCircle, "Пропустил день или заболел?",
+            "Нажми «Не смог пойти / Пауза» под кнопкой старта. Можно пропустить один день, поставить серию на паузу на время болезни или отпуска и вернуться с неделей разгрузки −20%. Тренировку с пометкой «Завтра» можно начать сразу сегодня — расписание подстроится."
+        ),
+        GuideItem(
+            "app-workout", Icons.Filled.FitnessCenter, "Фишки во время тренировки",
+            "Стрелка ↓ сверху сворачивает тренировку — таймер и подходы сохраняются. Иконка графика показывает прошлые подходы и твой рекорд, кнопка замены подбирает аналог занятому тренажёру, а в «…» лежат суперсеты, заметки и калькулятор блинов. Зажми название упражнения, чтобы поменять порядок."
+        ),
+        GuideItem(
+            "app-nutrition", Icons.Filled.Restaurant, "Питание и «Неделя наблюдения»",
+            "По методу Лимара первые 7 дней без цели — это нормально: приложение узнаёт твою реальную поддержку по еде и утреннему весу. Если свою норму калорий уже знаешь — нажми «Уже знаю норму — задать цель» прямо на карточке."
+        ),
+        GuideItem(
+            "app-chats", Icons.Filled.Forum, "Чаты, голосовые и кружки",
+            "Короткий тап по 🎤/🎥 переключает голос и кружок, удержание — записывает (вверх ↑ — замок, влево ← — отмена). Свайп влево по сообщению — ответ, двойной тап — 🔥, долгое нажатие — правка, пересылка или удаление."
+        )
+    )
+
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "title") { ScreenTitle("Инструкция") }
+        item(key = "title") { ScreenTitle("Гид по STRAIN") }
+
+        item(key = "app-section") {
+            Text(
+                "КАК ВСЁ УСТРОЕНО В STRAIN",
+                color = Theme.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
+
+        items(appGuideItems, key = { it.id }) { item ->
+            GuideCard(
+                item = item,
+                isOpen = opened == item.id
+            ) { opened = if (opened == item.id) null else item.id }
+        }
+
+        item(key = "program-section") {
+            Text(
+                "О ПРОГРАММЕ",
+                color = Theme.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 4.dp, top = 6.dp)
+            )
+        }
 
         items(items, key = { it.id }) { item ->
             GuideCard(

@@ -80,6 +80,7 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -674,6 +675,53 @@ fun ActiveWorkoutSessionScreen(
             )
 
             SessionProgressStrip()
+
+            val workoutContext = LocalContext.current
+            val hintPrefs = remember(workoutContext) { workoutContext.getSharedPreferences("strain_hints", Context.MODE_PRIVATE) }
+            var hidWorkoutHint by remember(hintPrefs) { mutableStateOf(hintPrefs.getBoolean("hint_active_workout_v1", false)) }
+            AnimatedVisibility(visible = !hidWorkoutHint) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Theme.tone(0xFF1A1A1D))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = Theme.accent,
+                        modifier = Modifier.padding(top = 1.dp).size(16.dp)
+                    )
+                    Text(
+                        L("↓ сверху сворачивает тренировку без потери прогресса · ⇄ заменяет занятый тренажёр · … — суперсеты и заметки"),
+                        color = Theme.ink.copy(alpha = 0.78f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .pressable {
+                                hidWorkoutHint = true
+                                hintPrefs.edit().putBoolean("hint_active_workout_v1", true).apply()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = L("Скрыть подсказку"),
+                            tint = Theme.ink.copy(alpha = 0.5f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
 
             // Совместная тренировка: что сейчас делает напарник. Над списком,
             // чтобы не сбивать перетаскивание упражнений.
@@ -1520,6 +1568,21 @@ private fun ExerciseHeader(
                     Icon(
                         Icons.Filled.BarChart,
                         L("История и рекорд упражнения"),
+                        tint = Theme.ink.copy(alpha = 0.7f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Theme.ink.copy(alpha = 0.08f))
+                        .pressable { actions.chooseSwap(index) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.SwapHoriz,
+                        L("Заменить упражнение"),
                         tint = Theme.ink.copy(alpha = 0.7f),
                         modifier = Modifier.size(16.dp)
                     )

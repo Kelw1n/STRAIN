@@ -538,7 +538,8 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                     onOpenToday = { showToday = true },
                     onUpdateProfile = { updated -> store.update(updated.id) { updated } },
                     onOpenProfile = { showProfile = true },
-                    onOpenNutrition = { tab = MainTabItem.NUTRITION }
+                    onOpenNutrition = { tab = MainTabItem.NUTRITION },
+                    onOpenSettings = { showSettings = true }
                 )
                 MainTabItem.PROGRESS -> ProgressScreen(
                     profile = profile,

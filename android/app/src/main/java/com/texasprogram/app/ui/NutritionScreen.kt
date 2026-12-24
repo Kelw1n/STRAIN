@@ -26,7 +26,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -34,16 +38,18 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TrackChanges
-import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,6 +130,7 @@ class NutritionActions(private val store: NutritionStore?) {
     fun startObservation() = store?.startObservation()
     fun choose(goal: NutritionGoal, maintenance: Nutrients) = store?.choose(goal, maintenance)
     fun apply(norm: Nutrients, note: String) = store?.apply(norm, note)
+    fun setManualGoal(goal: NutritionGoal, kcal: Double, weightKg: Double?) = store?.setManualGoal(goal, kcal, weightKg)
     fun resetPlan() = store?.resetPlan()
     fun saveSupplement(item: com.texasprogram.app.model.Supplement) = store?.saveSupplement(item) ?: false
     fun deleteSupplement(item: com.texasprogram.app.model.Supplement) = store?.deleteSupplement(item) ?: false
@@ -149,6 +156,7 @@ fun NutritionContent(
     var addingManually by remember { mutableStateOf(false) }
     var showingGuide by remember { mutableStateOf(false) }
     var showingKey by remember { mutableStateOf(false) }
+    var showingManualGoal by remember { mutableStateOf(false) }
     var keySaved by remember { mutableStateOf(hasKey()) }
 
     LaunchedEffect(Unit) { if (dayNumber > today.toEpochDay()) dayNumber = today.toEpochDay() }
@@ -187,19 +195,27 @@ fun NutritionContent(
         item(key = "title") {
             ScreenTitle("Питание") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
                             .pressable { showingKey = true }
                             .clip(CircleShape)
-                            .background(NutritionColors.chip),
-                        contentAlignment = Alignment.Center
+                            .background(NutritionColors.chip)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            if (keySaved) Icons.Filled.Key else Icons.Outlined.Key,
-                            contentDescription = "Ключ Google для фото еды",
-                            tint = Theme.ink.copy(alpha = 0.9f),
-                            modifier = Modifier.size(18.dp)
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = "Настройки ИИ еды",
+                            tint = if (keySaved) Theme.accent else Theme.ink.copy(alpha = 0.9f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            "ИИ",
+                            color = if (keySaved) Theme.accent else Theme.ink.copy(alpha = 0.9f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     ProfileAvatarButton(profile, onOpenProfile)
@@ -208,7 +224,7 @@ fun NutritionContent(
         }
         item(key = "stage") {
             Box(Modifier.animateContentSize(Motion.card())) {
-                StageCard(profile, data, today, actions, haptics)
+                StageCard(profile, data, today, actions, haptics) { showingManualGoal = true }
             }
         }
         item(key = "picker") {
@@ -288,6 +304,18 @@ fun NutritionContent(
             keySaved = hasKey()
         }
     }
+    if (showingManualGoal) {
+        val latestWeight = profile.bodyWeightLog.maxByOrNull { it.epochDay }?.weight
+        ManualNutritionGoalDialog(
+            latestWeight = latestWeight,
+            onDismiss = { showingManualGoal = false },
+            onSave = { goal, kcal ->
+                haptics.success()
+                actions.setManualGoal(goal, kcal, latestWeight)
+                showingManualGoal = false
+            }
+        )
+    }
 }
 
 private fun recognizedEntries(foods: List<RecognizedFood>, day: LocalDate): List<FoodEntry> {
@@ -298,20 +326,30 @@ private fun recognizedEntries(foods: List<RecognizedFood>, day: LocalDate): List
 // MARK: - Этап метода
 
 @Composable
-private fun StageCard(profile: ProgramProfile, data: com.texasprogram.app.model.NutritionData, today: LocalDate, actions: NutritionActions, haptics: Haptics) {
+private fun StageCard(
+    profile: ProgramProfile,
+    data: com.texasprogram.app.model.NutritionData,
+    today: LocalDate,
+    actions: NutritionActions,
+    haptics: Haptics,
+    onManualGoal: () -> Unit
+) {
     val plan = data.plan
     when {
-        plan == null -> IntroCard {
-            haptics.medium()
-            actions.startObservation()
-        }
+        plan == null -> IntroCard(
+            onStart = {
+                haptics.medium()
+                actions.startObservation()
+            },
+            onManualGoal = onManualGoal
+        )
         plan.goal != null -> GoalCard(plan, profile.bodyWeightLog, today, actions, haptics)
         else -> when (
             val state = remember(plan, data.entries, profile.bodyWeightLog, today) {
                 LimarMethod.observation(plan, data.entries, profile.bodyWeightLog, today)
             }
         ) {
-            is LimarMethod.Observation.Collecting -> CollectingCard(state, data.entries, profile.bodyWeightLog, today, actions)
+            is LimarMethod.Observation.Collecting -> CollectingCard(state, data.entries, profile.bodyWeightLog, today, actions, onManualGoal)
             is LimarMethod.Observation.NotEnough -> NutritionCard {
                 NutritionCaption("Неделя прошла", color = Theme.warning)
                 Text(
@@ -320,6 +358,7 @@ private fun StageCard(profile: ProgramProfile, data: com.texasprogram.app.model.
                     fontSize = 14.sp
                 )
                 NutritionButton("Начать неделю заново", icon = Icons.Filled.Refresh) { actions.startObservation() }
+                NutritionButton("Уже знаю норму — задать цель", primary = false, onClick = onManualGoal)
             }
             is LimarMethod.Observation.Done -> MaintenanceCard(state, actions, haptics)
         }
@@ -327,7 +366,7 @@ private fun StageCard(profile: ProgramProfile, data: com.texasprogram.app.model.
 }
 
 @Composable
-private fun IntroCard(onStart: () -> Unit) {
+private fun IntroCard(onStart: () -> Unit, onManualGoal: () -> Unit) {
     NutritionCard {
         NutritionCaption("Метод Лимара", color = Theme.accent)
         Text("Найди свою норму калорий", color = Theme.ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
@@ -337,6 +376,7 @@ private fun IntroCard(onStart: () -> Unit) {
             fontSize = 14.sp
         )
         NutritionButton("Начать неделю наблюдения", icon = Icons.Filled.PlayArrow, onClick = onStart)
+        NutritionButton("Уже знаю норму — задать цель", primary = false, onClick = onManualGoal)
     }
 }
 
@@ -346,8 +386,10 @@ private fun CollectingCard(
     entries: List<FoodEntry>,
     weights: List<BodyWeightEntry>,
     today: LocalDate,
-    actions: NutritionActions
+    actions: NutritionActions,
+    onManualGoal: () -> Unit
 ) {
+    val daysLeft = (LimarMethod.MINIMUM_DAYS - state.week.foodDays).coerceAtLeast(0)
     NutritionCard(spacing = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NutritionCaption("Неделя наблюдения · день ${minOf(state.day, 7)} из 7", color = Theme.accent, modifier = Modifier.weight(1f))
@@ -360,16 +402,33 @@ private fun CollectingCard(
         }
         WeekDots(state.week.start, entries, weights, today)
         Text(
-            "Ничего не меняй в питании — просто записывай еду и вес натощак каждое утро.",
-            color = Theme.ink.copy(alpha = 0.7f),
+            "Ничего не меняй в питании — просто записывай еду и вес натощак каждое утро. Норма калорий рассчитается сама после недели наблюдения.",
+            color = Theme.ink.copy(alpha = 0.72f),
             fontSize = 14.sp
         )
         Text(
-            "Записано: еда — ${state.week.foodDays} дн., вес — ${state.week.weightDays} дн.",
-            color = Theme.ink.copy(alpha = 0.45f),
+            if (daysLeft > 0) {
+                "Записано: еда — ${state.week.foodDays} дн., вес — ${state.week.weightDays} дн. · осталось минимум $daysLeft дн."
+            } else {
+                "Записано: еда — ${state.week.foodDays} дн., вес — ${state.week.weightDays} дн. · данных уже хватает"
+            },
+            color = Theme.ink.copy(alpha = 0.48f),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
+        Row(
+            Modifier.pressable(onClick = onManualGoal).padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                "Уже знаю норму — задать цель",
+                color = Theme.accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Theme.accent, modifier = Modifier.size(14.dp))
+        }
     }
 }
 
@@ -881,4 +940,122 @@ private fun GuideLink(onClick: () -> Unit) {
             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.3f), modifier = Modifier.size(18.dp))
         }
     }
+}
+
+@Composable
+private fun ManualNutritionGoalDialog(
+    latestWeight: Double?,
+    onDismiss: () -> Unit,
+    onSave: (NutritionGoal, Double) -> Unit
+) {
+    var goal by remember { mutableStateOf(NutritionGoal.BULK) }
+    var kcalText by remember { mutableStateOf("2400") }
+    val presets = listOf(1800, 2200, 2500, 2800, 3200)
+    val parsedKcal = kcalText.trim().toDoubleOrNull()?.takeIf { it in 1000.0..8000.0 }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Theme.tone(0xFF141416),
+        title = { Text("Своя норма калорий", color = Theme.ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NutritionGoal.entries.forEach { item ->
+                        val selected = goal == item
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Theme.tone(0xFF1E1E22))
+                                .border(
+                                    width = if (selected) 1.5.dp else 0.dp,
+                                    color = if (selected) Theme.accent else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .pressable { goal = item }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(item.title, color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(item.explanation, color = Theme.ink.copy(alpha = 0.55f), fontSize = 11.sp)
+                            }
+                            if (selected) {
+                                Icon(Icons.Filled.Check, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = kcalText,
+                    onValueChange = { next -> kcalText = next.filter { it.isDigit() }.take(4) },
+                    label = { Text("Дневная норма, ккал") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Theme.ink,
+                        unfocusedTextColor = Theme.ink,
+                        focusedBorderColor = Theme.accent,
+                        unfocusedBorderColor = Theme.ink.copy(alpha = 0.2f),
+                        focusedLabelColor = Theme.accent,
+                        unfocusedLabelColor = Theme.ink.copy(alpha = 0.55f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    presets.forEach { preset ->
+                        val active = kcalText == preset.toString()
+                        Text(
+                            "$preset",
+                            color = if (active) Theme.canvas else Theme.ink.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Theme.accent else Theme.tone(0xFF232327))
+                                .pressable { kcalText = preset.toString() }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                if (parsedKcal != null) {
+                    val preview = NutritionStore.balancedNorm(parsedKcal, latestWeight)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Theme.tone(0xFF1C1C20))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("Примерное распределение БЖУ", color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp)
+                        Text(NutritionFormat.macros(preview), color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Text("Введи значение от 1000 до 8000 ккал", color = Theme.warning, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = parsedKcal != null,
+                onClick = { parsedKcal?.let { onSave(goal, it) } }
+            ) {
+                Text(
+                    "Сохранить",
+                    color = if (parsedKcal != null) Theme.accent else Theme.ink.copy(alpha = 0.35f),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена", color = Theme.ink.copy(alpha = 0.7f)) }
+        }
+    )
 }

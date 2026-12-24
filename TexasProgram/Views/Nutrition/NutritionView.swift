@@ -19,6 +19,7 @@ struct NutritionView: View {
     @State private var addingManually = false
     @State private var showingGuide = false
     @State private var showingKey = false
+    @State private var showingManualGoal = false
     @State private var hasAI = GeminiKeychain.load() != nil
     @State private var weightInput = ""
     @FocusState private var typingWeight: Bool
@@ -67,11 +68,16 @@ struct NutritionView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingKey = true } label: {
-                        Image(systemName: hasAI ? "key.fill" : "key")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.ink.opacity(0.9))
-                            .frame(width: 36, height: 36)
-                            .background(Color.tone(0.14), in: Circle())
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(L("ИИ"))
+                                .font(.system(size: 13, weight: .bold))
+                        }
+                        .foregroundStyle(hasAI ? Theme.accent : Color.ink.opacity(0.9))
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(Color.tone(0.14), in: Capsule())
                     }
                     .accessibilityLabel(L("Настройки ИИ еды"))
                 }
@@ -132,6 +138,12 @@ struct NutritionView: View {
         .edgeBackSheet(isPresented: $showingKey, onDismiss: {
             hasAI = GeminiKeychain.load() != nil
         }) { GeminiKeySheet() }
+        .sheet(isPresented: $showingManualGoal) {
+            let latestWeight = profile.bodyWeightLog.max(by: { $0.date < $1.date })?.weight
+            ManualNutritionGoalSheet(latestWeight: latestWeight) { goal, kcal in
+                store.setManualGoal(goal, kcal: kcal, weightKg: latestWeight)
+            }
+        }
     }
 
     // MARK: - Этап метода
@@ -163,6 +175,9 @@ struct NutritionView: View {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 store.startObservation()
             }
+            NutritionButton(title: "Уже знаю норму — задать цель", primary: false) {
+                showingManualGoal = true
+            }
         }
         .nutritionCard()
     }
@@ -171,6 +186,7 @@ struct NutritionView: View {
     private func observationCard(_ state: LimarMethod.Observation) -> some View {
         switch state {
         case let .collecting(dayNumber, week):
+            let daysLeft = max(0, LimarMethod.minimumDays - week.foodDays)
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     NutritionCaption(text: "Неделя наблюдения · день \(min(dayNumber, 7)) из 7", color: Theme.accent)
@@ -178,13 +194,30 @@ struct NutritionView: View {
                     restartMenu
                 }
                 weekDots(week.start)
-                Text(L("Ничего не меняй в питании — просто записывай еду и вес натощак каждое утро."))
+                Text(L("Ничего не меняй в питании — просто записывай еду и вес натощак каждое утро. Норма калорий рассчитается сама после недели наблюдения."))
                     .font(.system(size: 14))
-                    .foregroundStyle(Color.ink.opacity(0.7))
+                    .foregroundStyle(Color.ink.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(L("Записано: еда — \(week.foodDays) дн., вес — \(week.weightDays) дн."))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.ink.opacity(0.45))
+                Text(
+                    daysLeft > 0
+                        ? L("Записано: еда — \(week.foodDays) дн., вес — \(week.weightDays) дн. · осталось минимум \(daysLeft) дн.")
+                        : L("Записано: еда — \(week.foodDays) дн., вес — \(week.weightDays) дн. · данных уже хватает")
+                )
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.ink.opacity(0.48))
+                Button {
+                    showingManualGoal = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(L("Уже знаю норму — задать цель"))
+                            .font(.system(size: 13, weight: .bold))
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .padding(.top, 2)
+                }
+                .buttonStyle(.pressable)
             }
             .nutritionCard()
         case let .notEnough(week):
@@ -196,6 +229,9 @@ struct NutritionView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 NutritionButton(title: "Начать неделю заново", systemImage: "arrow.clockwise") {
                     store.startObservation()
+                }
+                NutritionButton(title: "Уже знаю норму — задать цель", primary: false) {
+                    showingManualGoal = true
                 }
             }
             .nutritionCard()
@@ -769,5 +805,159 @@ struct NutritionView: View {
             .nutritionCard(padding: 16)
         }
         .buttonStyle(.pressable)
+    }
+}
+
+private struct ManualNutritionGoalSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let latestWeight: Double?
+    let onSave: (NutritionGoal, Double) -> Void
+
+    @State private var goal: NutritionGoal = .bulk
+    @State private var kcalText = "2400"
+    @FocusState private var kcalFocused: Bool
+
+    private let presets = [1800, 2200, 2500, 2800, 3200]
+
+    private var parsedKcal: Double? {
+        guard let value = Double(kcalText.trimmingCharacters(in: .whitespaces)),
+              value >= 1000, value <= 8000 else { return nil }
+        return value
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        NutritionCaption(text: "Цель")
+                        ForEach(NutritionGoal.allCases) { item in
+                            let selected = goal == item
+                            Button {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                goal = item
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(L(item.title))
+                                            .font(.system(size: 16, weight: .bold))
+                                            .foregroundStyle(.ink)
+                                        Text(L(item.explanation))
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(Color.ink.opacity(0.55))
+                                    }
+                                    Spacer()
+                                    if selected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 20))
+                                            .foregroundStyle(Theme.accent)
+                                    }
+                                }
+                                .padding(14)
+                                .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 1.5)
+                                )
+                            }
+                            .buttonStyle(.pressable)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        NutritionCaption(text: "Дневная норма, ккал")
+                        HStack(spacing: 8) {
+                            TextField("2400", text: $kcalText)
+                                .keyboardType(.numberPad)
+                                .focused($kcalFocused)
+                                .font(.system(size: 24, weight: .heavy, design: Theme.fontDesign))
+                                .monospacedDigit()
+                                .foregroundStyle(.ink)
+                                .onChange(of: kcalText) { _, next in
+                                    let digits = next.filter(\.isNumber)
+                                    if digits != next || digits.count > 4 {
+                                        kcalText = String(digits.prefix(4))
+                                    }
+                                }
+                            Text(L("ккал"))
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(Color.ink.opacity(0.45))
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 54)
+                        .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(kcalFocused ? Theme.accent : Color.ink.opacity(0.08), lineWidth: 1.5)
+                        )
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(presets, id: \.self) { preset in
+                                    let active = kcalText == String(preset)
+                                    Button {
+                                        UISelectionFeedbackGenerator().selectionChanged()
+                                        kcalText = String(preset)
+                                    } label: {
+                                        Text("\(preset)")
+                                            .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                            .foregroundStyle(active ? Color.canvas : Color.ink.opacity(0.85))
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 8)
+                                            .background(active ? Theme.accent : Color.tone(0.14), in: Capsule())
+                                    }
+                                    .buttonStyle(.pressable)
+                                }
+                            }
+                        }
+
+                        if let kcal = parsedKcal {
+                            let preview = NutritionStore.balancedNorm(kcal: kcal, weightKg: latestWeight)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(L("Примерное распределение БЖУ"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color.ink.opacity(0.5))
+                                Text(NutritionFormat.macros(preview))
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(Theme.accent)
+                                Text(L("Дальше недельные проверки будут корректировать норму по твоему утреннему весу."))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.ink.opacity(0.5))
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.tone(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        } else {
+                            Text(L("Введи значение от 1000 до 8000 ккал"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.warning)
+                        }
+                    }
+
+                    NutritionButton(title: "Сохранить цель", systemImage: "checkmark") {
+                        guard let kcal = parsedKcal else { return }
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        onSave(goal, kcal)
+                        dismiss()
+                    }
+                    .disabled(parsedKcal == nil)
+                    .opacity(parsedKcal == nil ? 0.45 : 1)
+                }
+                .padding(16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.canvas.ignoresSafeArea())
+            .navigationTitle(L("Своя норма калорий"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("Закрыть")) { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(L("Готово")) { kcalFocused = false }
+                }
+            }
+        }
     }
 }

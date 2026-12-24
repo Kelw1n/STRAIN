@@ -132,14 +132,6 @@ struct WorkoutHubView: View {
                     }
                 } else {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            updateLayout { editing = true }
-                        } label: {
-                            Image(systemName: "slider.horizontal.3")
-                        }
-                        .accessibilityLabel(L("Настроить экран тренировки"))
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button { showingProgramCatalog = true } label: {
                                 Label(L("План"), systemImage: "calendar")
@@ -159,6 +151,17 @@ struct WorkoutHubView: View {
                                 $0 != .todayPlan && $0 != .program && !cards.contains($0)
                             }) { card in
                                 Button { open(card) } label: { Label(L(card.title), systemImage: card.icon) }
+                            }
+                            Divider()
+                            Button {
+                                updateLayout { editing = true }
+                            } label: {
+                                Label(L("Настроить экран"), systemImage: "slider.horizontal.3")
+                            }
+                            Button {
+                                path.append(AccountRoute.settings)
+                            } label: {
+                                Label(L("Настройки"), systemImage: "gearshape")
                             }
                         } label: {
                             Image(systemName: "ellipsis")
@@ -496,10 +499,15 @@ struct WorkoutHubView: View {
         let previewExercises = Array(exercises.prefix(4))
         let hiddenCount = max(0, exercises.count - previewExercises.count)
 
+        let canStartEarly = subtitle != "Сегодня" && subtitle != "Пропущено"
+        let headerLabel = canStartEarly
+            ? "\(L(subtitle).uppercased()) · \(L("МОЖНО НАЧАТЬ СЕГОДНЯ"))"
+            : L(subtitle).uppercased()
+
         return VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L(subtitle).uppercased())
+                    Text(headerLabel)
                         .font(.system(size: 11, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(Theme.accent)
@@ -583,18 +591,37 @@ struct WorkoutHubView: View {
                 .disabled(editing)
                 .padding(.top, 6)
 
-                Button {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    recoveryWorkout = workout
-                } label: {
-                    Text(L("Не смог пойти / Пауза"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.ink.opacity(0.6))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                HStack(spacing: 10) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        WorkoutSessionManager.shared.startEmpty(profile: profile)
+                    } label: {
+                        Text(L("Свободная тренировка"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Color.ink.opacity(0.65))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                    }
+                    .buttonStyle(.pressable)
+                    .disabled(editing)
+
+                    Circle()
+                        .fill(Color.ink.opacity(0.22))
+                        .frame(width: 3, height: 3)
+
+                    Button {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        recoveryWorkout = workout
+                    } label: {
+                        Text(L("Не смог пойти / Пауза"))
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Color.ink.opacity(0.65))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                    }
+                    .buttonStyle(.pressable)
+                    .disabled(editing)
                 }
-                .buttonStyle(.pressable)
-                .disabled(editing)
             }
         }
         .padding(15)

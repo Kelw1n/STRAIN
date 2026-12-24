@@ -120,6 +120,23 @@ class NutritionStore(private val directory: File) {
         save(data.copy(plan = plan.copy(target = norm, stepStart = start, history = plan.history + NormChange(start, norm, note))))
     }
 
+    fun setManualGoal(goal: NutritionGoal, kcal: Double, weightKg: Double?, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()) {
+        val start = LimarMethod.startOf(today, zone)
+        val norm = balancedNorm(kcal, weightKg)
+        val base = data.plan ?: NutritionPlan(observationStart = start)
+        save(
+            data.copy(
+                plan = base.copy(
+                    maintenance = norm,
+                    goal = goal,
+                    target = norm,
+                    stepStart = start,
+                    history = base.history + NormChange(start, norm, "Своя норма · ${goal.title}")
+                )
+            )
+        )
+    }
+
     fun resetPlan() {
         save(data.copy(plan = null))
     }
@@ -179,6 +196,23 @@ class NutritionStore(private val directory: File) {
     }
 
     companion object {
+        /// Быстрый старт без недели наблюдения — если человек уже знает свою норму калорий.
+        /// Дальше недельные проверки по методу Лимара работают как обычно.
+        fun balancedNorm(kcal: Double, weightKg: Double?): Nutrients {
+            val clampedKcal = kcal.coerceIn(1000.0, 8000.0)
+            val protein: Double
+            val fat: Double
+            if (weightKg != null && weightKg > 30.0 && weightKg < 220.0) {
+                protein = (weightKg * 1.8).coerceIn(clampedKcal * 0.18 / 4.0, clampedKcal * 0.35 / 4.0)
+                fat = (weightKg * 0.9).coerceIn(clampedKcal * 0.18 / 9.0, clampedKcal * 0.35 / 9.0)
+            } else {
+                protein = clampedKcal * 0.25 / 4.0
+                fat = clampedKcal * 0.25 / 9.0
+            }
+            val carbs = maxOf(0.0, (clampedKcal - protein * 4.0 - fat * 9.0) / 4.0)
+            return Nutrients(kcal = clampedKcal, protein = protein, fat = fat, carbs = carbs).rounded()
+        }
+
         @Volatile
         private var instance: NutritionStore? = null
 

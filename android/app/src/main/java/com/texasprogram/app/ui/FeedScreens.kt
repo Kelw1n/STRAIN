@@ -119,6 +119,7 @@ fun SocialHubScreen(
     var friendsReselectTick by remember { mutableIntStateOf(0) }
     var postUpdate by remember { mutableStateOf<Pair<String, SocialPost?>?>(null) }
     var postUpdateTick by remember { mutableIntStateOf(0) }
+    var openPeopleTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(segment) {
         if (segment == 1) openedFriends = true
@@ -173,7 +174,7 @@ fun SocialHubScreen(
                 SegmentedControl(
                     options = listOf(
                         "Лента",
-                        if (friendsBadge > 0) "Друзья · $friendsBadge" else "Друзья"
+                        if (friendsBadge > 0) "Чаты · $friendsBadge" else "Чаты"
                     ),
                     selectedIndex = segment,
                     modifier = Modifier.weight(1f)
@@ -201,6 +202,7 @@ fun SocialHubScreen(
                         profile = profile,
                         contentPadding = innerPadding,
                         onFindPeople = {
+                            openPeopleTick++
                             openedFriends = true
                             segment = 1
                         },
@@ -231,7 +233,8 @@ fun SocialHubScreen(
                             onCreateProfile = onOpenProfile,
                             embedded = true,
                             externalNavigator = navigator,
-                            reselectTick = friendsReselectTick
+                            reselectTick = friendsReselectTick,
+                            openPeopleTick = openPeopleTick
                         )
                     }
                 }
@@ -740,14 +743,18 @@ fun CommunityScreen(
     onCreateProfile: () -> Unit,
     embedded: Boolean = false,
     externalNavigator: SocialNavigator? = null,
-    reselectTick: Int = 0
+    reselectTick: Int = 0,
+    openPeopleTick: Int = 0
 ) {
     val ownNavigator = rememberSocialNavigator()
     val navigator = externalNavigator ?: ownNavigator
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
-    /// 0 — люди, 1 — рейтинг недели, 2 — личные сообщения.
+    /// 0 — чаты, 1 — люди, 2 — рейтинг недели.
     var section by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(openPeopleTick) {
+        if (openPeopleTick > 0) section = 1
+    }
     val people = remember { mutableStateListOf<SocialUserShort>() }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -796,27 +803,27 @@ fun CommunityScreen(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (!embedded) item { ScreenTitle("Друзья") }
+            if (!embedded) item { ScreenTitle("Чаты") }
             if (SocialService.isSignedIn) {
                 item {
                     val unread = SocialService.unreadMessages
                     SegmentedControl(
                         options = listOf(
+                            if (unread > 0) "Чаты · $unread" else "Чаты",
                             "Люди",
-                            if (SocialService.challengeInvites > 0) "Рейтинг · ${SocialService.challengeInvites}" else "Рейтинг",
-                            if (unread > 0) "Чаты · $unread" else "Чаты"
+                            if (SocialService.challengeInvites > 0) "Рейтинг · ${SocialService.challengeInvites}" else "Рейтинг"
                         ),
                         selectedIndex = section
                     ) { section = it }
                 }
             }
-            if (section == 1 && SocialService.isSignedIn) {
-                item(key = "challenges") { ChallengesSection() }
-                item(key = "leaderboard") { LeaderboardSection { navigator.push(SocialRoute.User(it)) } }
+            if (section == 0 && SocialService.isSignedIn) {
+                item { ChatList { navigator.push(SocialRoute.Chat(it)) } }
                 return@LazyColumn
             }
             if (section == 2 && SocialService.isSignedIn) {
-                item { ChatList { navigator.push(SocialRoute.Chat(it)) } }
+                item(key = "challenges") { ChallengesSection() }
+                item(key = "leaderboard") { LeaderboardSection { navigator.push(SocialRoute.User(it)) } }
                 return@LazyColumn
             }
             item {
