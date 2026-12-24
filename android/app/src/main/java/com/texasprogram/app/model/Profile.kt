@@ -1093,16 +1093,16 @@ data class ProgramProfile(
             }
         } else if (isOwnKey(record.key)) {
             plannedExercises(record.week, record.day).forEach { ex ->
-                val ordered = setsByExercise[ex.id].orEmpty().sortedBy { it.first }.map { it.second }
-                result += EditableWorkoutExercise(ex.id, ex.name, ordered)
-                seen += ex.id
+                val ordered = setsByExercise[ex.key].orEmpty().sortedBy { it.first }.map { it.second }
+                result += EditableWorkoutExercise(ex.key, ex.name, ordered)
+                seen += ex.key
             }
         }
 
         for (exId in setsByExercise.keys.sorted()) {
             if (exId in seen) continue
             val ordered = setsByExercise[exId].orEmpty().sortedBy { it.first }.map { it.second }
-            val displayName = resolvedNames[exId] ?: pastExerciseNames[exId] ?: exId
+            val displayName = resolvedNames[exId] ?: pastExerciseNames?.get(exId) ?: exId
             result += EditableWorkoutExercise(exId, displayName, ordered)
             seen += exId
         }
@@ -1138,7 +1138,7 @@ data class ProgramProfile(
         val updatedSetLog = setLog.filterKeys { !it.startsWith(prefix) }.toMutableMap()
         val updatedProgress = setProgress.filterKeys { !it.startsWith(prefix) }.toMutableMap()
         var updatedFree = freeWorkouts
-        val updatedPastNames = pastExerciseNames.toMutableMap()
+        val updatedPastNames = (pastExerciseNames ?: emptyMap()).toMutableMap()
 
         if (record.week == FREE_WEEK) {
             updatedFree = updatedFree.map { fw ->

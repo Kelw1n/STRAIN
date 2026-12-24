@@ -436,7 +436,7 @@ class HistoryAndExtrasTest {
 
         val record = profile.completionLog.first()
         val editable = profile.editableExercises(record).toMutableList()
-        val idx = editable.indexOfFirst { it.id == exercise.id }
+        val idx = editable.indexOfFirst { it.id == exercise.key }
         assertTrue(idx >= 0)
         assertEquals(listOf(SetEntry(5, 100.0)), editable[idx].sets)
 

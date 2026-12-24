@@ -311,10 +311,6 @@ private fun PostHeader(
     if (sharing) {
         SendPostToFriend(post, onDismiss = { sharing = false })
     }
-
-    if (editing) {
-        PostEditDialog(post = post, onSaved = { onChange(it) }, onDismiss = { editing = false })
-    }
 }
 
 @Composable

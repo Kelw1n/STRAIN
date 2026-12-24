@@ -1897,7 +1897,7 @@ private fun QuoteBlock(quote: SocialMessageQuote, name: String, onMine: Boolean,
 
 /// Фото из переписки на весь экран: нажми, чтобы закрыть.
 @Composable
-private fun ImageViewer(id: String, onClose: () -> Unit) {
+internal fun ImageViewer(id: String, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Фото на весь экран не сжимается при касании — только закрывается.
         Box(

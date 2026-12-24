@@ -386,7 +386,7 @@ fun WorkoutEditDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     val workoutTitle = if (record.week == ProgramProfile.FREE_WEEK) {
-        profile.freeDay(record.day)?.title ?: "Своя тренировка"
+        profile.freeWorkouts.firstOrNull { it.number == record.day }?.title ?: "Своя тренировка"
     } else {
         "Неделя ${record.week} · день ${record.day}"
     }
