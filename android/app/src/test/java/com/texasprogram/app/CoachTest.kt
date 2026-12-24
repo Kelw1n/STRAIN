@@ -146,4 +146,23 @@ class CoachTest {
         assertFalse(Coach.needsReview(listOf(done), profile, monday))
         assertFalse("в четверг не предлагаем", Coach.needsReview(emptyList(), profile, monday.plusDays(3)))
     }
+
+    @Test
+    fun contextResolvesCustomExerciseIdsToNames() {
+        val exercise = com.texasprogram.app.model.CustomExercise(id = "own-1234", name = "Жим гантелей", sets = 3, reps = "10", kilograms = 30.0)
+        val program = com.texasprogram.app.model.CustomProgram(
+            name = "Моя",
+            weeks = 4,
+            days = listOf(com.texasprogram.app.model.CustomDay(number = 1, title = "День 1", exercises = listOf(exercise)))
+        )
+        val base = ProgramProfile.custom(program)
+        val prescription = base.workoutPlan.weeks[0].days[0].exercises[0]
+        val logged = base.recordSet(1, 1, prescription, 0, reps = 10, weight = 30.0)
+        val withLog = logged.copy(
+            completionLog = listOf(CompletionRecord(logged.dayKey(1, 1), LocalDate.now().minusDays(1).toEpochDay(), 1, 1))
+        )
+        val text = Coach.context(withLog, null)
+        assertTrue(text, text.contains("Жим гантелей 30×10"))
+        assertFalse(text, text.contains("own-1234"))
+    }
 }

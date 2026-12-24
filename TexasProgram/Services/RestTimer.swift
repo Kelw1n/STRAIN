@@ -38,6 +38,7 @@ final class RestTimer {
             if let endsAt, endsAt > Date() {
                 cancelNotification()
                 scheduleNotification(after: endsAt.timeIntervalSinceNow)
+                persist()
             }
         }
     }
@@ -158,7 +159,11 @@ final class RestTimer {
     func refresh() {
         guard let endsAt else { return }
         remaining = endsAt.timeIntervalSinceNow
-        if remaining <= 0 { finish() }
+        if remaining <= 0 {
+            // Если таймер истёк в фоне раньше чем 2 секунды назад, системное
+            // уведомление уже отыграло — не звеним с опозданием при открытии.
+            finish(silent: remaining < -2)
+        }
     }
 
     private func scheduleTicker() {
@@ -180,7 +185,7 @@ final class RestTimer {
         ticker = timer
     }
 
-    private func finish() {
+    private func finish(silent: Bool = false) {
         ticker?.invalidate()
         ticker = nil
         endsAt = nil
@@ -195,7 +200,7 @@ final class RestTimer {
         cancelNotification()
         endActivity()
         persist()
-        if UIApplication.shared.applicationState == .active {
+        if !silent && UIApplication.shared.applicationState == .active {
             if isSoundEnabled {
                 AudioServicesPlaySystemSound(1025) // Завершающий приятный аккорд
             }
@@ -259,9 +264,16 @@ final class RestTimer {
     }
 
     private func endActivity() {
-        guard let activity else { return }
+        let current = self.activity
         self.activity = nil
-        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        let orphans = Activity<RestActivityAttributes>.activities
+        guard current != nil || !orphans.isEmpty else { return }
+        Task {
+            if let current { await current.end(nil, dismissalPolicy: .immediate) }
+            for item in orphans where item.id != current?.id {
+                await item.end(nil, dismissalPolicy: .immediate)
+            }
+        }
     }
 
     // MARK: - Сохранение

@@ -84,4 +84,32 @@ class TrainingRecapTest {
         assertEquals("как 5 мешков цемента", recap(250.0).volumeComparison)
         assertNull(recap(20.0).volumeComparison)
     }
+
+    @Test
+    fun multiSlotSameNameCountsOnceAndSkipsOrphanGeneratedIds() {
+        val log = listOf(
+            record("1-1", LocalDate.of(2026, 10, 5)),
+            record("1-2", LocalDate.of(2026, 10, 12))
+        )
+        val sets = mapOf(
+            "1-1|main-dead-0|0" to SetEntry(5, 100.0),
+            "1-1|main-dead-1|0" to SetEntry(5, 120.0),
+            "1-1|main-dead-2|0" to SetEntry(5, 140.0),
+            "1-1|tx-lost|0" to SetEntry(10, 200.0),
+            "1-2|main-dead-0|0" to SetEntry(5, 110.0),
+            "1-2|main-dead-1|0" to SetEntry(5, 130.0),
+            "1-2|main-dead-2|0" to SetEntry(5, 150.0)
+        )
+        val names = mapOf(
+            "main-dead-0" to "Становая тяга",
+            "main-dead-1" to "Становая тяга",
+            "main-dead-2" to "Становая тяга"
+        )
+        val recap = TrainingRecap.build(log, sets, names, TrainingRecap.Period.Month(2026, 10))
+        assertEquals("Становая тяга", recap.favorite?.name)
+        assertEquals("одна тренировка с тремя слотами — одна сессия, не три", 2, recap.favorite?.sessions)
+        assertEquals("рекорд только на второй тренировке (150 > 140)", 1, recap.records)
+        assertEquals("tx-lost не должен попадать в рекорды", "Становая тяга", recap.heaviest?.name)
+        assertEquals("общий счёт подходов всё равно учитывает все подходы", 7, recap.sets)
+    }
 }

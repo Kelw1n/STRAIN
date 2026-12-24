@@ -172,8 +172,21 @@ struct TrainingRecap: Equatable {
         for record in sorted {
             let inPeriod = interval.contains(record.date)
             let day = days[record.key] ?? [:]
+            // Группируем подходы дня по имени упражнения: в «Эвтаназии» одно движение
+            // разбито на три слота (65/75/85%), иначе одна тренировка считалась бы как три
+            // и давала ложные рекорды внутри одного дня.
+            var byName: [String: [SetEntry]] = [:]
             for (id, entries) in day {
-                let name = names[id] ?? id
+                if inPeriod {
+                    sets += entries.count
+                    reps += entries.reduce(0) { $0 + $1.reps }
+                    volume += entries.reduce(0) { $0 + $1.tonnage }
+                }
+                let resolved = names[id]
+                if resolved == nil && Self.isGeneratedID(id) { continue }
+                byName[resolved ?? id, default: []].append(contentsOf: entries)
+            }
+            for (name, entries) in byName {
                 let top = entries.map(\.weight).max() ?? 0
                 if inPeriod {
                     var stat = exercises[name] ?? ExerciseStat(name: name, sessions: 0, volumeKg: 0, bestWeight: 0, bestReps: 0)
@@ -184,9 +197,6 @@ struct TrainingRecap: Equatable {
                         stat.bestReps = entry.reps
                     }
                     exercises[name] = stat
-                    sets += entries.count
-                    reps += entries.reduce(0) { $0 + $1.reps }
-                    volume += entries.reduce(0) { $0 + $1.tonnage }
                 }
                 // Рекорд — лучший вес выше всех прошлых; первый раз рекордом не считаем.
                 guard top > 0 else { continue }
@@ -253,6 +263,10 @@ struct TrainingRecap: Equatable {
             result[String(parts[0]), default: [:]][String(parts[1]), default: []].append(entry)
         }
         return result
+    }
+
+    private static func isGeneratedID(_ id: String) -> Bool {
+        id.hasPrefix("custom-") || id.hasPrefix("own-") || id.hasPrefix("tx-") || id.hasPrefix("cat-")
     }
 
     private static func bucketCount(_ period: Period, interval: DateInterval, calendar: Calendar) -> Int {

@@ -159,6 +159,7 @@ private struct GuideCard: View {
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(RestTimer.self) private var restTimer: RestTimer?
     @Query(sort: [SortDescriptor(\ProgramProfile.createdAt)]) private var profiles: [ProgramProfile]
     @AppStorage("activeProfileID") private var activeProfileID = ""
     @Bindable var profile: ProgramProfile
@@ -182,7 +183,6 @@ struct SettingsView: View {
         let account: String
     }
     @State private var pendingCloudUpload: PendingCloudUpload?
-    @AppStorage("rest_timer_sound_enabled") private var restTimerSoundEnabled = true
     @AppStorage(GlassPreference.storageKey) private var clearGlass = true
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
     @AppStorage(WarmUp.settingKey) private var warmUpEnabled = true
@@ -511,7 +511,19 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle(L("Звуковой сигнал отдыха"), isOn: $restTimerSoundEnabled)
+                    Toggle(L("Звуковой сигнал отдыха"), isOn: Binding(
+                        get: {
+                            restTimer?.isSoundEnabled
+                                ?? (UserDefaults.standard.object(forKey: "rest_timer_sound_enabled") as? Bool ?? true)
+                        },
+                        set: { value in
+                            if let restTimer {
+                                restTimer.isSoundEnabled = value
+                            } else {
+                                UserDefaults.standard.set(value, forKey: "rest_timer_sound_enabled")
+                            }
+                        }
+                    ))
                 } header: {
                     Text(L("Таймер отдыха"))
                 } footer: {
@@ -872,12 +884,15 @@ struct PeakingView: View {
                         peakField("Жим лёжа", peakBinding(\.peakBench5RM, fallback: profile.bench5RM))
                         peakField("Становая тяга", peakBinding(\.peakDeadlift5RM, fallback: profile.deadlift5RM))
                         Button {
+                            WorkoutSessionManager.shared.forgetProfile(profile.profileID)
                             withAnimation(Motion.card) {
                                 profile.peakSquat5RM = profile.peakSquat5RM ?? profile.squat5RM
                                 profile.peakBench5RM = profile.peakBench5RM ?? profile.bench5RM
                                 profile.peakDeadlift5RM = profile.peakDeadlift5RM ?? profile.deadlift5RM
                                 profile.peakingActive = true
                             }
+                            WidgetBridge.publish(profile)
+                            SocialService.shared.scheduleSync(from: profile)
                         } label: {
                             Label(profile.peakingActive ? L("Пикирование активно") : L("Запустить пикирование"),
                                   systemImage: profile.peakingActive ? "checkmark.circle.fill" : "mountain.2.fill")
@@ -915,6 +930,7 @@ struct PeakingView: View {
 
                     if profile.peakingActive {
                         Button(L("Отменить пикирование"), role: .destructive) {
+                            WorkoutSessionManager.shared.forgetProfile(profile.profileID)
                             withAnimation(Motion.card) {
                                 // Отметки пикового цикла уходят ДО сброса `peakingActive`,
                                 // пока `isOwnKey` указывает на пиковое пространство имён.

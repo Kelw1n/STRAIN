@@ -193,8 +193,7 @@ object Coach {
 
     private fun maxesLine(profile: ProgramProfile): String? {
         if (!supportsStallReset(profile.programKind)) return null
-        val kind = if (profile.programKind == TrainingProgramKind.UPPER_LOWER) "1ПМ" else "5ПМ"
-        return "Максимумы ($kind): присед ${formatWeight(profile.squat5RM)} кг, жим ${formatWeight(profile.bench5RM)} кг, тяга ${formatWeight(profile.deadlift5RM)} кг."
+        return "Максимумы (${profile.maximumLabel}): присед ${formatWeight(profile.squat5RM)} кг, жим ${formatWeight(profile.bench5RM)} кг, тяга ${formatWeight(profile.deadlift5RM)} кг."
     }
 
     private fun nutritionLine(data: NutritionData?, today: LocalDate): String? {
@@ -230,12 +229,14 @@ object Coach {
         if (records.isEmpty()) return listOf("— за 6 недель тренировок нет.")
 
         // Подходы по дню: ключ «день|упражнение|номер».
+        val nameMap = PersonalRecords.names(profile)
         val byDay = HashMap<String, MutableMap<String, MutableList<Pair<Int, SetEntry>>>>()
         for ((key, entry) in profile.setLog) {
             if (entry.reps <= 0) continue
             val parts = key.split("|")
             if (parts.size < 3 || latest[parts[0]] == null) continue
-            byDay.getOrPut(parts[0]) { mutableMapOf() }.getOrPut(parts[1]) { mutableListOf() }.add((parts[2].toIntOrNull() ?: 0) to entry)
+            val resolved = nameMap[parts[1]] ?: parts[1]
+            byDay.getOrPut(parts[0]) { mutableMapOf() }.getOrPut(resolved) { mutableListOf() }.add((parts[2].toIntOrNull() ?: 0) to entry)
         }
         return records.map { record ->
             var line = "- ${RuDate.shortDayMonth(LocalDate.ofEpochDay(record.epochDay))}, неделя ${record.week}, день ${record.day}"
@@ -302,8 +303,11 @@ object Coach {
             else Resolved("Шаг прибавки: ${formatWeight(step)} кг", "$name: сейчас ${formatWeight(profile.weightStep(name))} кг")
         }
         "deload_week" -> {
-            if (profile.isPeaking || profile.isDeloadActive || profile.workoutPlan.weeks.isEmpty()) null
-            else Resolved("Включить разгрузочную неделю", "Неделя ${profile.currentWeek}: рабочие веса снизятся на 20%")
+            val targetWeek = profile.schedule().focus?.week ?: profile.currentWeek
+            if (profile.isPeaking || profile.isDeloadActive || profile.deloadWeek == targetWeek ||
+                profile.workoutPlan.weeks.isEmpty() || targetWeek == ProgramProfile.FREE_WEEK
+            ) null
+            else Resolved("Включить разгрузочную неделю", "Неделя $targetWeek: рабочие веса снизятся на 20%")
         }
         "swap_exercise" -> {
             val focus = profile.schedule().focus
@@ -361,7 +365,10 @@ object Coach {
                 val name = exercise(action.exercise, profile) ?: return profile
                 profile.setWeightStep(action.step ?: return profile, name)
             }
-            "deload_week" -> profile.withDeloadWeek(profile.currentWeek)
+            "deload_week" -> {
+                val targetWeek = profile.schedule().focus?.week ?: profile.currentWeek
+                profile.withDeloadWeek(targetWeek)
+            }
             "swap_exercise" -> {
                 val focus = profile.schedule().focus ?: return profile
                 if (focus.week == ProgramProfile.FREE_WEEK) return profile

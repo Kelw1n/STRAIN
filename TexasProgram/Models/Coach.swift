@@ -179,8 +179,7 @@ enum Coach {
 
     private static func maxesLine(_ profile: ProgramProfile) -> String? {
         guard supportsStallReset(profile.programKind) else { return nil }
-        let kind = profile.programKind == .upperLower ? "1ПМ" : "5ПМ"
-        return "Максимумы (\(kind)): присед \(WeightFormat.kilogramsPrecise(profile.squat5RM)), жим \(WeightFormat.kilogramsPrecise(profile.bench5RM)), тяга \(WeightFormat.kilogramsPrecise(profile.deadlift5RM))."
+        return "Максимумы (\(profile.maximumLabel)): присед \(WeightFormat.kilogramsPrecise(profile.squat5RM)), жим \(WeightFormat.kilogramsPrecise(profile.bench5RM)), тяга \(WeightFormat.kilogramsPrecise(profile.deadlift5RM))."
     }
 
     private static func nutritionLine(_ data: NutritionData?, now: Date, calendar: Calendar) -> String? {
@@ -301,10 +300,12 @@ enum Coach {
                 detail: "\(name): сейчас \(WeightFormat.kilogramsPrecise(profile.weightStep(for: name)))"
             )
         case "deload_week":
-            guard !profile.isPeaking, !profile.isDeloadActive, !profile.workoutPlan.weeks.isEmpty else { return nil }
+            let targetWeek = profile.schedule.focus?.week ?? profile.currentWeek
+            guard !profile.isPeaking, !profile.isDeloadActive, profile.deloadWeek != targetWeek,
+                  !profile.workoutPlan.weeks.isEmpty, targetWeek != ProgramProfile.freeWeek else { return nil }
             return Resolved(
                 title: "Включить разгрузочную неделю",
-                detail: "Неделя \(profile.currentWeek): рабочие веса снизятся на 20%"
+                detail: "Неделя \(targetWeek): рабочие веса снизятся на 20%"
             )
         case "swap_exercise":
             guard let focus = profile.schedule.focus, focus.week != ProgramProfile.freeWeek,
@@ -377,7 +378,8 @@ enum Coach {
             guard let name = exercise(action.exercise, in: profile), let step = action.step else { return }
             profile.setWeightStep(step, for: name)
         case "deload_week":
-            profile.toggleDeloadWeek(true)
+            let targetWeek = profile.schedule.focus?.week ?? profile.currentWeek
+            profile.deloadWeek = targetWeek
         case "swap_exercise":
             guard let focus = profile.schedule.focus, focus.week != ProgramProfile.freeWeek,
                   let old = scheduledExercise(action.exercise, in: focus, profile: profile),

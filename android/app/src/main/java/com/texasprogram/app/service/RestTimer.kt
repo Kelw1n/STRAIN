@@ -189,8 +189,12 @@ class RestTimer private constructor(context: Context) {
                 vibrate(45)
             }
             if (nowMillis >= endsAtMillis) {
-                playFinishTone()
-                vibrate(300)
+                // Если таймер истёк в фоне раньше чем 2,5 секунды назад, уведомление
+                // уже отыграло — не звеним с опозданием при возврате в приложение.
+                if (nowMillis - endsAtMillis < 2_500L) {
+                    playFinishTone()
+                    vibrate(300)
+                }
                 stop()
             }
         }

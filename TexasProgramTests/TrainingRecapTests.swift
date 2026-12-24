@@ -91,4 +91,35 @@ final class TrainingRecapTests: XCTestCase {
         XCTAssertEqual(recap(250).volumeComparison, "как 5 мешков цемента")
         XCTAssertNil(recap(20).volumeComparison)
     }
+
+    func testMultiSlotSameNameCountsOnceAndSkipsOrphanGeneratedIDs() {
+        let log = [
+            record("1-1", date(2026, 10, 5)),
+            record("1-2", date(2026, 10, 12))
+        ]
+        // Три слота «Становая тяга» в один день (как 5/3/1 в Эвтаназии) + удалённый шаблон tx-lost.
+        let sets: [String: SetEntry] = [
+            "1-1|main-dead-0|0": SetEntry(reps: 5, weight: 100),
+            "1-1|main-dead-1|0": SetEntry(reps: 5, weight: 120),
+            "1-1|main-dead-2|0": SetEntry(reps: 5, weight: 140),
+            "1-1|tx-lost|0": SetEntry(reps: 10, weight: 200),
+            "1-2|main-dead-0|0": SetEntry(reps: 5, weight: 110),
+            "1-2|main-dead-1|0": SetEntry(reps: 5, weight: 130),
+            "1-2|main-dead-2|0": SetEntry(reps: 5, weight: 150)
+        ]
+        let names = [
+            "main-dead-0": "Становая тяга",
+            "main-dead-1": "Становая тяга",
+            "main-dead-2": "Становая тяга"
+        ]
+        let recap = TrainingRecap.build(
+            log: log, setLog: sets, names: names,
+            period: .month(year: 2026, month: 10), calendar: calendar
+        )
+        XCTAssertEqual(recap.favorite?.name, "Становая тяга")
+        XCTAssertEqual(recap.favorite?.sessions, 2, "одна тренировка с тремя слотами — одна сессия, не три")
+        XCTAssertEqual(recap.records, 1, "рекорд только на второй тренировке (150 > 140), без ложных внутри первой")
+        XCTAssertEqual(recap.heaviest?.name, "Становая тяга", "tx-lost не должен попадать в рекорды")
+        XCTAssertEqual(recap.sets, 7, "общий счёт подходов всё равно учитывает все подходы")
+    }
 }

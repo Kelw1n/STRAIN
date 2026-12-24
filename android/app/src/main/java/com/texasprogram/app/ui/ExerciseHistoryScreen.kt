@@ -85,7 +85,7 @@ fun ExerciseHistoryScreen(
         }
 
         item(key = "summary") { SummaryCard(points, Modifier.appearIn(0)) }
-        item(key = "chart") { HistoryChart(points, Modifier.appearIn(1)) }
+        item(key = "chart") { HistoryChart(profile, points, Modifier.appearIn(1)) }
 
         // Одно движение дважды в дне даёт две точки с одной датой — ключ с номером.
         itemsIndexed(points, key = { index, it -> "${it.week}-${it.day}-$index" }) { _, point ->
@@ -151,7 +151,7 @@ private fun Stat(title: String, value: String) {
 
 /// План пунктиром, факт точками: видно и то, что назначено, и то, что вышло.
 @Composable
-private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier = Modifier) {
+private fun HistoryChart(profile: ProgramProfile, points: List<ExerciseHistoryPoint>, modifier: Modifier = Modifier) {
     var scrubbedIndex by remember(points) { mutableStateOf<Int?>(null) }
     val haptics = rememberHapticEngine()
     val scrubbed = scrubbedIndex?.let { points.getOrNull(it) }
@@ -161,8 +161,9 @@ private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier 
     val guideColor = Theme.textSecondary.copy(alpha = 0.55f)
 
     CardView(modifier) {
-        val archived = points.any { it.archiveKey != null }
-        fun position(index: Int) = if (archived) index + 1 else points[index].week
+        // Строим по порядковому номеру тренировки, как на iOS: свободные и шаблонные
+        // тренировки имеют week == 0, а в одной неделе движение бывает дважды.
+        fun position(index: Int) = index + 1
         val facts = points.mapIndexed { index, point -> position(index) to point.best }
         val plans = points.mapIndexedNotNull { index, point -> point.planned?.let { position(index) to it } }
         val all = facts.map { it.second } + plans.map { it.second }
@@ -173,7 +174,7 @@ private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier 
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (archived) "Вес по тренировкам" else "Вес по неделям",
+                "Вес по тренировкам",
                 color = Theme.textPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -189,10 +190,12 @@ private fun HistoryChart(points: List<ExerciseHistoryPoint>, modifier: Modifier 
                         TextStyle(color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        if (archived) "#${scrubbedIndex!! + 1}" else "нед. ${scrubbed.week}",
+                        if (scrubbed.archiveKey == null) profile.historyTitle(scrubbed.week, scrubbed.day)
+                        else "#${scrubbedIndex!! + 1}",
                         color = Theme.textSecondary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
             }

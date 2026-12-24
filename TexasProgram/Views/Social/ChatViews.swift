@@ -953,8 +953,8 @@ struct ChatView: View {
 
     private func dayTitle(_ date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Сегодня" }
-        if calendar.isDateInYesterday(date) { return "Вчера" }
+        if calendar.isDateInToday(date) { return L("Сегодня") }
+        if calendar.isDateInYesterday(date) { return L("Вчера") }
         return RuDate.shortDayMonth(date, calendar: calendar)
     }
 
@@ -963,8 +963,9 @@ struct ChatView: View {
     private func apply(_ incoming: [SocialMessage], animated: Bool = true) {
         deletedMessageIDs.formUnion(incoming.filter(\.deleted).map(\.id))
         for message in incoming {
-            if !message.isLocal, message.clientId != nil, localImages[message.key] != nil {
-                localImages[message.key] = nil
+            if !message.isLocal, message.clientId != nil {
+                if localImages[message.key] != nil { localImages[message.key] = nil }
+                if localPosters[message.key] != nil { localPosters[message.key] = nil }
             }
             if message.id == replyingTo?.id { replyingTo = message.deleted ? nil : message }
             if message.deleted, message.id == editing?.id { cancelEditing() }
@@ -1181,6 +1182,7 @@ struct ChatView: View {
             return
         }
         let text = trimmedDraft
+        guard !text.isEmpty || original.image != nil else { return }
         guard text != original.text else {
             withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { cancelEditing() }
             return

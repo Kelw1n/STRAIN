@@ -228,6 +228,7 @@ struct TemplateEditorView: View {
                 guard draft.exercises.indices.contains(exercise),
                       draft.exercises[exercise].sets.indices.contains(set),
                       draft.exercises[exercise].sets.count > 1 else { return }
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
                 _ = withAnimation(Motion.snappy) { draft.exercises[exercise].sets.remove(at: set) }
             } label: {

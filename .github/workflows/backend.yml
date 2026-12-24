@@ -1,4 +1,6 @@
 name: Publish backend
+# Бэкенд STRAIN перенесён с Render на собственный VPS (https://kelw1n-strain.duckdns.org).
+# Автозапуск на push в main отключён, чтобы устаревший деплой в Render не падал на каждом коммите.
 on:
   workflow_dispatch:
     inputs:
@@ -13,9 +15,6 @@ on:
       ai_payload:
         description: Encrypted setup payload (never a plaintext key)
         default: ''
-  push:
-    branches: ["main"]
-    paths: ["server/**", ".github/workflows/backend.yml"]
 concurrency:
   group: publish-backend
   cancel-in-progress: false

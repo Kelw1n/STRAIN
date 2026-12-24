@@ -176,8 +176,11 @@ struct WorkoutCompletionSummaryView: View {
         let shownTonnage = revealed ? tonnage : 0
         let shownSets = revealed ? setsCount : 0
         let shownDuration = revealed ? durationSeconds : 0
-        let prSets = sessionManager.exercises.flatMap { ex in
-            ex.sets.filter(\.isRecord).map { (name: ex.prescription.name, weight: $0.weight, reps: $0.reps) }
+        let prSets: [(name: String, weight: Double, reps: Int)] = sessionManager.exercises.compactMap { ex in
+            guard let best = ex.sets.filter({ $0.isDone && $0.isRecord }).max(by: { $0.weight < $1.weight }) else {
+                return nil
+            }
+            return (name: ex.prescription.name, weight: best.weight, reps: best.reps)
         }
         let prevTonnage = profile.lastWorkoutTonnage
         let delta = prevTonnage.map { tonnage - $0 }

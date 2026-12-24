@@ -24,7 +24,7 @@ enum CSVExport {
             func append(_ entries: [(index: Int, entry: SetEntry)], program: String, cycle: String, week: Int, day: Int, name: String) {
                 for (index, entry) in entries {
                     rows.append([escape(profile.name), escape(program), cycle, String(week), String(day),
-                                 escape(name), String(UInt(index) + 1), String(entry.reps),
+                                 escape(name), String(Int64(index) + 1), String(entry.reps),
                                  number(entry.weight), number(entry.tonnage)].joined(separator: separator))
                 }
             }

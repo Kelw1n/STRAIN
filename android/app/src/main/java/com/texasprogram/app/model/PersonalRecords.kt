@@ -125,7 +125,8 @@ object PersonalRecords {
         return map
     }
 
-    private fun isGenerated(id: String): Boolean = id.startsWith("custom-") || id.startsWith("own-")
+    private fun isGenerated(id: String): Boolean =
+        id.startsWith("custom-") || id.startsWith("own-") || id.startsWith("tx-") || id.startsWith("cat-")
 
     /// Для подписи «12 окт»: дата из миллисекунд, по своему часовому поясу.
     fun localDate(record: SocialRecord, zone: ZoneId = ZoneId.systemDefault()): LocalDate =

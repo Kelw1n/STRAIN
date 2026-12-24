@@ -9,6 +9,7 @@ struct CustomProgramBuilderView: View {
 
     @State private var program: CustomProgram
     @State private var editing: CustomExerciseDraft?
+    @State private var pendingTemplate: SplitTemplate?
 
     /// `initial` — готовая программа, например скопированная у друга из ленты.
     init(
@@ -33,7 +34,19 @@ struct CustomProgramBuilderView: View {
                 }
 
                 Section {
-                    Picker(L("Схема"), selection: $program.template) {
+                    Picker(L("Схема"), selection: Binding(
+                        get: { program.template },
+                        set: { next in
+                            guard next != program.template else { return }
+                            if program.days.map(\.title) == next.dayTitles {
+                                program.template = next
+                            } else if program.days.contains(where: { !$0.exercises.isEmpty }) {
+                                pendingTemplate = next
+                            } else {
+                                program = CustomProgram.skeleton(template: next, name: program.name, weeks: program.weeks)
+                            }
+                        }
+                    )) {
                         ForEach(SplitTemplate.allCases) { Text($0.rawValue).tag($0) }
                     }
                     Stepper(L("Недель: \(program.weeks)"), value: $program.weeks, in: 1...24)
@@ -96,12 +109,20 @@ struct CustomProgramBuilderView: View {
                     Button(L("Назад"), action: onBack)
                 }
             }
-            // Смена схемы пересобирает дни: у неё своё число и свои названия.
-            // Уже вписанные упражнения при этом теряются, поэтому меняем каркас
-            // только когда он действительно другой.
-            .onChange(of: program.template) { _, template in
-                guard program.days.map(\.title) != template.dayTitles else { return }
-                program = CustomProgram.skeleton(template: template, name: program.name, weeks: program.weeks)
+            .confirmationDialog(
+                L("Сменить схему?"),
+                isPresented: Binding(get: { pendingTemplate != nil }, set: { if !$0 { pendingTemplate = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button(L("Сменить и очистить"), role: .destructive) {
+                    if let next = pendingTemplate {
+                        program = CustomProgram.skeleton(template: next, name: program.name, weeks: program.weeks)
+                    }
+                    pendingTemplate = nil
+                }
+                Button(L("Отмена"), role: .cancel) { pendingTemplate = nil }
+            } message: {
+                Text(L("Добавленные упражнения будут удалены, так как у новой схемы другой набор дней."))
             }
             .sheet(item: $editing) { draft in
                 CustomExerciseForm(draft: draft) { dayID, exercise in
