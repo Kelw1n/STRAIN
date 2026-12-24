@@ -303,6 +303,7 @@ struct CircleMessageContent: View {
 
     private var player: CirclePlayer { .shared }
     static let diameter: CGFloat = 216
+    @State private var cachedVideoFrame: UIImage?
 
     var body: some View {
         let active = player.playingId == circle.id
@@ -399,6 +400,10 @@ struct CircleMessageContent: View {
                 player.stop()
             }
         }
+        .task(id: circle.id) {
+            guard localPoster == nil, !isLocal else { return }
+            cachedVideoFrame = await CirclePlayer.cachedPoster(for: circle.id)
+        }
         .animation(Motion.snappy, value: active)
         .animation(Motion.snappy, value: paused)
         .accessibilityLabel(active && !paused ? L("Пауза") : L("Видеосообщение, \(Int(circle.duration.rounded())) с"))
@@ -409,7 +414,9 @@ struct CircleMessageContent: View {
         if let localPoster {
             Image(uiImage: localPoster).resizable().scaledToFill()
         } else if let posterId = circle.poster {
-            RemoteImage(id: posterId, maxPoints: 260)
+            RemoteImage(id: posterId, maxPoints: 260, fallbackImage: cachedVideoFrame)
+        } else if let cachedVideoFrame {
+            Image(uiImage: cachedVideoFrame).resizable().scaledToFill()
         } else {
             ZStack {
                 LinearGradient(

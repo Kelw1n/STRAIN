@@ -1112,7 +1112,16 @@ object SocialService {
             if (item.uploadedPoster == null) {
                 val posterBytes = withContext(Dispatchers.IO) { ChatOutboxStore.circlePoster(item.clientId) }
                 if (posterBytes != null) {
-                    val uploadedPosterId = runCatching { uploadImage(posterBytes, accountToken) }.getOrNull()
+                    val uploadedPosterId = try {
+                        uploadImage(posterBytes, accountToken)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: SocialException) {
+                        if (e.isRetryable) throw e
+                        null
+                    } catch (_: Throwable) {
+                        null
+                    }
                     if (!shouldSend()) return null
                     if (uploadedPosterId != null) {
                         item = item.copy(uploadedPoster = uploadedPosterId)
