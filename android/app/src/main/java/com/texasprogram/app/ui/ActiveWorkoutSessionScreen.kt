@@ -676,7 +676,8 @@ fun ActiveWorkoutSessionScreen(
 
             SessionProgressStrip()
 
-            val hintPrefs = remember(context) { context.getSharedPreferences("strain_hints", Context.MODE_PRIVATE) }
+            val workoutContext = LocalContext.current
+            val hintPrefs = remember(workoutContext) { workoutContext.getSharedPreferences("strain_hints", Context.MODE_PRIVATE) }
             var hidWorkoutHint by remember(hintPrefs) { mutableStateOf(hintPrefs.getBoolean("hint_active_workout_v1", false)) }
             AnimatedVisibility(visible = !hidWorkoutHint) {
                 Row(
