@@ -205,6 +205,7 @@ struct ChatView: View {
     @State private var showingSearch = false
     @State private var showingMedia = false
     @State private var pendingJumpMessageID: String?
+    @AppStorage("hint_chat_gestures_v1") private var hidChatHint = false
 
     private var social: SocialService { .shared }
     private static let cancelDistance: CGFloat = 95
@@ -566,6 +567,31 @@ struct ChatView: View {
                     .appleBarGlass(Capsule())
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            if !hidChatHint && !isAnyRecording {
+                HStack(spacing: 8) {
+                    Text(L("Удерживай 🎤/🎥 для записи · тап меняет режим · свайп влево — ответ · 2× тап — 🔥"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color.ink.opacity(0.75))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { hidChatHint = true }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.ink.opacity(0.55))
+                            .frame(width: 24, height: 24)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("Скрыть подсказку"))
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 6)
+                .padding(.vertical, 6)
+                .appleBarGlass(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if let editing {
                 composerBanner(
                     icon: "pencil",
@@ -848,7 +874,7 @@ struct ChatView: View {
                             // Короткое нажатие — переключаем режим 🎤 ↔ 🎥.
                             recordMode = (recordMode == .voice) ? .circle : .voice
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            showHint(recordMode == .circle ? "Кружки — зажми для записи" : "Голосовые — зажми для записи", duration: 1.4)
+                            showHint(recordMode == .circle ? "Режим кружков — удерживай для записи (тап — голос)" : "Режим голосовых — удерживай для записи (тап — кружки)", duration: 1.8)
                             return
                         }
                         if recordMode == .circle {

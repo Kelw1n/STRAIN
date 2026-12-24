@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -120,7 +121,8 @@ fun WorkoutHubScreen(
     onOpenToday: () -> Unit = {},
     onUpdateProfile: (ProgramProfile) -> Unit = {},
     onOpenProfile: () -> Unit = {},
-    onOpenNutrition: () -> Unit = {}
+    onOpenNutrition: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val haptics = rememberHapticEngine()
     var showingMenu by remember { mutableStateOf(false) }
@@ -403,9 +405,6 @@ fun WorkoutHubScreen(
             item(key = "title") {
                 ScreenTitle("Тренировка") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { editing = true }) {
-                            Icon(Icons.Filled.Tune, L10n.tr("Настроить экран тренировки"), tint = Theme.ink)
-                        }
                         Box {
                             IconButton(onClick = { showingMenu = true }) {
                                 Icon(Icons.Filled.MoreHoriz, L10n.tr("Ещё"), tint = Theme.ink)
@@ -435,6 +434,23 @@ fun WorkoutHubScreen(
                                         }
                                     )
                                 }
+                                HorizontalDivider(color = Theme.hairline)
+                                DropdownMenuItem(
+                                    text = { Text("Настроить экран") },
+                                    leadingIcon = { Icon(Icons.Filled.Tune, null) },
+                                    onClick = {
+                                        showingMenu = false
+                                        editing = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Настройки") },
+                                    leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                                    onClick = {
+                                        showingMenu = false
+                                        onOpenSettings()
+                                    }
+                                )
                             }
                         }
                         Spacer(Modifier.width(2.dp))
@@ -464,7 +480,15 @@ fun WorkoutHubScreen(
                                         subtitle = schedule.relativeTitle(focus),
                                         canStart = true,
                                         onStart = { haptics.light(); onStartWorkout(focus) },
-                                        onRecovery = { recoveryWorkout = focus }
+                                        onRecovery = { recoveryWorkout = focus },
+                                        onStartFree = {
+                                            haptics.light()
+                                            WorkoutSessionManager.startTemplate(
+                                                com.texasprogram.app.model.WorkoutTemplate(name = "Тренировка"),
+                                                profile,
+                                                onUpdateProfile
+                                            )
+                                        }
                                     )
                                     profile.isProgramFinished -> ProgramFinishedCard(profile) { showingCycleFinish = true }
                                     else -> RestDayCard()
@@ -843,7 +867,8 @@ private fun TodaysWorkoutPreviewCard(
     subtitle: String,
     canStart: Boolean,
     onStart: (() -> Unit)?,
-    onRecovery: (() -> Unit)? = null
+    onRecovery: (() -> Unit)? = null,
+    onStartFree: (() -> Unit)? = null
 ) {
     val exercises = remember(profile, workout) { profile.exercises(workout) }
     val totalSets = remember(exercises) { exercises.sumOf { maxOf(it.sets, 1) } }
@@ -860,13 +885,19 @@ private fun TodaysWorkoutPreviewCard(
             .padding(15.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
+        val canStartEarly = subtitle != "Сегодня" && subtitle != "Пропущено"
+        val headerLabel = if (canStartEarly) {
+            "${L10n.tr(subtitle).uppercase()} · ${L10n.tr("МОЖНО НАЧАТЬ СЕГОДНЯ")}"
+        } else {
+            L10n.tr(subtitle).uppercase()
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = L10n.tr(subtitle).uppercase(),
+                    text = headerLabel,
                     color = Theme.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -967,16 +998,53 @@ private fun TodaysWorkoutPreviewCard(
             ) {
                 Text("НАЧАТЬ ТРЕНИРОВКУ", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             }
-            if (onRecovery != null) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(CircleShape)
-                        .clickable(enabled = canStart, onClick = onRecovery)
-                        .padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center
+            if (onRecovery != null || onStartFree != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Не смог пойти / Пауза", color = Theme.ink.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (onStartFree != null) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .clickable(enabled = canStart, onClick = onStartFree)
+                                .padding(vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Свободная тренировка",
+                                color = Theme.ink.copy(alpha = 0.65f),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (onStartFree != null && onRecovery != null) {
+                        Box(Modifier.size(3.dp).clip(CircleShape).background(Theme.ink.copy(alpha = 0.22f)))
+                    }
+                    if (onRecovery != null) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .clickable(enabled = canStart, onClick = onRecovery)
+                                .padding(vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Не смог пойти / Пауза",
+                                color = Theme.ink.copy(alpha = 0.65f),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

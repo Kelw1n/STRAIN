@@ -1119,6 +1119,42 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 ) {
                     Text(hint.orEmpty(), color = Theme.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.chatGlass(CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
                 }
+                val hintPrefs = remember(context) { context.getSharedPreferences("strain_hints", Context.MODE_PRIVATE) }
+                var hidChatHint by remember(hintPrefs) { mutableStateOf(hintPrefs.getBoolean("hint_chat_gestures_v1", false)) }
+                AnimatedVisibility(
+                    visible = !hidChatHint && !isAnyRecording,
+                    enter = fadeIn(tween(180)) + slideInVertically(Motion.snappy()) { it / 2 },
+                    exit = fadeOut(tween(140))
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .chatGlass(RoundedCornerShape(16.dp))
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Удерживай 🎤/🎥 для записи · тап меняет режим · свайп влево — ответ · 2× тап — 🔥",
+                            color = Theme.ink.copy(alpha = 0.75f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .pressable {
+                                    hidChatHint = true
+                                    hintPrefs.edit().putBoolean("hint_chat_gestures_v1", true).apply()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Скрыть подсказку", tint = Theme.ink.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
+                        }
+                    }
+                }
                 val edited = editing
                 val quoted = replyingTo
                 if (edited != null) {
@@ -1238,7 +1274,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                                 onTap = {
                                     circleMode = !circleMode
                                     haptics.selection()
-                                    showHint(if (circleMode) "Режим кружков — зажми для записи" else "Голосовые — зажми для записи")
+                                    showHint(if (circleMode) "Режим кружков — удерживай для записи (тап — голос)" else "Режим голосовых — удерживай для записи (тап — кружки)")
                                 },
                                 onHoldStart = { beginActiveRecording() },
                                 onDrag = { dx, dy ->

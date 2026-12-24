@@ -190,9 +190,9 @@ fun SettingsScreen(
         // Инструкция была отдельной вкладкой и пропала вместе со старой панелью.
         item(key = "guide") {
             CardView(Modifier.appearIn(1)) {
-                SecondaryButton("Как устроена программа", icon = Icons.Filled.Book, onClick = onOpenGuide)
+                SecondaryButton("Гид по STRAIN и программе", icon = Icons.Filled.Book, onClick = onOpenGuide)
                 Text(
-                    "С чего начать, сколько отдыхать, что такое RPE и особенности твоей программы.",
+                    "Где карта тела, как считаются веса, пауза при болезни, жесты в чатах и твоя программа.",
                     color = Theme.textTertiary,
                     fontSize = 11.sp
                 )

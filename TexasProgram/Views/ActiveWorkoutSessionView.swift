@@ -51,6 +51,7 @@ struct ActiveWorkoutSessionView: View {
     @State private var collapsedExerciseIDs: Set<String> = []
     @State private var cheerQueue: [SocialLiveCheer] = []
     @State private var currentCheer: SocialLiveCheer?
+    @AppStorage("hint_active_workout_v1") private var hidWorkoutHint = false
 
     private var focusedField: FocusedWorkoutField? {
         guard let active = numberNavigation.active else { return nil }
@@ -92,6 +93,34 @@ struct ActiveWorkoutSessionView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             liveProgressStrip
+                            if !hidWorkoutHint {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: "info.circle.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                        .padding(.top, 1)
+                                    Text(L("↓ сверху сворачивает тренировку без потери прогресса · ⇄ заменяет занятый тренажёр · … — суперсеты и заметки"))
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(Color.ink.opacity(0.78))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Button {
+                                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { hidWorkoutHint = true }
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundStyle(Color.ink.opacity(0.5))
+                                            .frame(width: 26, height: 26)
+                                            .contentShape(Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(L("Скрыть подсказку"))
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Color.tone(0.11), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
                             // Совместная тренировка: что сейчас делает напарник.
                             PartnerStrip()
                             if sessionManager.isStale() {
@@ -1102,6 +1131,18 @@ private struct ExerciseSessionCard: View {
                     }
                     .buttonStyle(.pressable)
                     .accessibilityLabel(L("История и рекорд упражнения"))
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        manager.swapTarget = .init(id: exercise.id, index: index)
+                    } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color.ink.opacity(0.65))
+                            .frame(width: 32, height: 32)
+                            .background(Color.tone(0.14), in: Circle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel(L("Заменить упражнение"))
                     if allSetsDone {
                         Button {
                             withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = true }

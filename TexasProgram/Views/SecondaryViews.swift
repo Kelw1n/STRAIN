@@ -61,10 +61,68 @@ struct InstructionsView: View {
         return result
     }
 
+    private var appGuideItems: [GuideItem] {
+        [
+            GuideItem(
+                id: "app-body",
+                icon: "figure.stand",
+                title: "Где карта тела и журнал?",
+                text: "Карта восстановления мышц, замеры и фото тела находятся в разделе «Прогресс → Мышцы и вес». Там же во вкладке «Журнал» можно отредактировать или удалить любую завершённую тренировку."
+            ),
+            GuideItem(
+                id: "app-weights",
+                icon: "scalemass.fill",
+                title: "Как работают веса и автоприбавка?",
+                text: "В готовых программах базовые веса считаются от 5ПМ/1ПМ. В упражнениях со своим весом STRAIN предлагает прибавку (+2,5 кг) после 3 тренировок подряд с выполненной верхней границей повторений. При усилии 9–10/10 или перерыве дольше 3 недель прибавка пропускается специально — это не баг."
+            ),
+            GuideItem(
+                id: "app-pause",
+                icon: "pause.circle.fill",
+                title: "Пропустил день или заболел?",
+                text: "Нажми «Не смог пойти / Пауза» под кнопкой старта. Можно пропустить один день, поставить серию на паузу на время болезни или отпуска и вернуться с неделей разгрузки −20%. Тренировку с пометкой «Завтра» можно начать сразу сегодня — расписание подстроится."
+            ),
+            GuideItem(
+                id: "app-workout",
+                icon: "dumbbell.fill",
+                title: "Фишки во время тренировки",
+                text: "Стрелка ↓ сверху сворачивает тренировку — таймер и подходы сохраняются. Иконка графика показывает прошлые подходы и твой рекорд, кнопка замены подбирает аналог занятому тренажёру, а в «…» лежат суперсеты, заметки и калькулятор блинов. Зажми название упражнения, чтобы поменять порядок."
+            ),
+            GuideItem(
+                id: "app-nutrition",
+                icon: "fork.knife",
+                title: "Питание и «Неделя наблюдения»",
+                text: "По методу Лимара первые 7 дней без цели — это нормально: приложение узнаёт твою реальную поддержку по еде и утреннему весу. Если свою норму калорий уже знаешь — нажми «Уже знаю норму — задать цель» прямо на карточке."
+            ),
+            GuideItem(
+                id: "app-chats",
+                icon: "bubble.left.and.bubble.right.fill",
+                title: "Чаты, голосовые и кружки",
+                text: "Короткий тап по 🎤/🎥 переключает голос и кружок, удержание — записывает (вверх ↑ — замок, влево ← — отмена). Свайп влево по сообщению — ответ, двойной тап — 🔥, долгое нажатие — правка, пересылка или удаление."
+            )
+        ]
+    }
+
     var body: some View {
         ScreenNavigationStack {
             ScrollView {
-                LazyVStack(spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    Text(L("КАК ВСЁ УСТРОЕНО В STRAIN"))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 4)
+                    ForEach(Array(appGuideItems.enumerated()), id: \.element.id) { index, item in
+                        GuideCard(item: item, isOpen: opened == item.id) {
+                            withAnimation(Motion.card) { opened = opened == item.id ? nil : item.id }
+                        }
+                        .appearIn(index)
+                        .softScroll()
+                    }
+
+                    Text(L("О ПРОГРАММЕ"))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 4)
+                        .padding(.top, 8)
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         GuideCard(item: item, isOpen: opened == item.id) {
                             withAnimation(Motion.card) { opened = opened == item.id ? nil : item.id }
@@ -79,7 +137,7 @@ struct InstructionsView: View {
             }
             .scrollIndicators(.hidden)
             .screenBackground()
-            .navigationTitle(L("Инструкция"))
+            .navigationTitle(L("Гид по STRAIN"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     if let onClose {
@@ -239,10 +297,10 @@ struct SettingsView: View {
                     Button {
                         showGuide = true
                     } label: {
-                        Label(L("Как устроена программа"), systemImage: "book.closed.fill")
+                        Label(L("Гид по STRAIN и программе"), systemImage: "book.closed.fill")
                     }
                 } footer: {
-                    Text(L("С чего начать, сколько отдыхать, что такое RPE и особенности твоей программы."))
+                    Text(L("Где карта тела, как считаются веса, пауза при болезни, жесты в чатах и твоя программа."))
                 }
 
                 if profile.programKind != .euthanasia && profile.programKind != .custom {

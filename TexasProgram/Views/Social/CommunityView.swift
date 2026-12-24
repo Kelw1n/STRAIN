@@ -7,11 +7,12 @@ struct CommunityView: View {
     var navigationPath: Binding<NavigationPath>? = nil
     var embedded = false
     var reselectTick: Int = 0
+    var openPeopleTick: Int = 0
 
-    private enum Part: Hashable { case people, rating, messages }
+    enum Part: Hashable { case messages, people, rating }
 
     @Environment(\.accountNavigation) private var account
-    @State private var section: Part = .people
+    @State private var section: Part = .messages
     @State private var query = ""
     @State private var people: [SocialUserShort] = []
     @State private var loading = false
@@ -37,7 +38,7 @@ struct CommunityView: View {
                 NavigationStack(path: pathBinding) {
                     communityScroll
                         .accountNavigation(path: pathBinding, handlesFeedRoutes: true)
-                        .navigationTitle(L("Друзья"))
+                        .navigationTitle(L("Чаты"))
                         .navigationBarTitleDisplayMode(.large)
                         .navigationDestination(for: FeedRoute.self) { route in
                             route.destination(path: pathBinding) { _, _ in }
@@ -54,6 +55,9 @@ struct CommunityView: View {
             guard !Task.isCancelled else { return }
             await search()
         }
+        .onChange(of: openPeopleTick) { _, _ in
+            section = .people
+        }
     }
 
     private var communityScroll: some View {
@@ -63,9 +67,9 @@ struct CommunityView: View {
                     Color.clear.frame(height: 0).id("community-top")
                     if social.isSignedIn {
                         Picker(L("Раздел"), selection: $section) {
+                            Text(social.unreadMessages > 0 ? L("Чаты · \(social.unreadMessages)") : L("Чаты")).tag(Part.messages)
                             Text(L("Люди")).tag(Part.people)
                             Text(social.challengeInvites > 0 ? L("Рейтинг · \(social.challengeInvites)") : L("Рейтинг")).tag(Part.rating)
-                            Text(social.unreadMessages > 0 ? L("Чаты · \(social.unreadMessages)") : L("Чаты")).tag(Part.messages)
                         }
                         .pickerStyle(.segmented)
                     }

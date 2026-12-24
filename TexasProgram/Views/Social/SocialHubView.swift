@@ -37,6 +37,7 @@ struct SocialHubView: View {
     @State private var feedReselectTick = 0
     @State private var friendsReselectTick = 0
     @State private var postUpdate: SocialPostUpdate?
+    @State private var openPeopleTick = 0
 
     private var social: SocialService { .shared }
     private var friendsBadgeCount: Int { social.unreadMessages + social.challengeInvites }
@@ -47,6 +48,7 @@ struct SocialHubView: View {
                 FeedView(
                     onFindPeople: {
                         withAnimation(Motion.snappy) {
+                            openPeopleTick += 1
                             openedFriends = true
                             segment = .friends
                         }
@@ -67,7 +69,8 @@ struct SocialHubView: View {
                         onCreateProfile: { path.append(AccountRoute.profile) },
                         navigationPath: $path,
                         embedded: true,
-                        reselectTick: friendsReselectTick
+                        reselectTick: friendsReselectTick,
+                        openPeopleTick: openPeopleTick
                     )
                     .opacity(segment == .friends ? 1 : 0)
                     .allowsHitTesting(segment == .friends)
@@ -76,7 +79,7 @@ struct SocialHubView: View {
                 }
             }
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle(segment == .feed ? L("Лента") : L("Друзья"))
+            .navigationTitle(segment == .feed ? L("Лента") : L("Чаты"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -111,7 +114,7 @@ struct SocialHubView: View {
                         }
                     )) {
                         Text(L("Лента")).tag(Segment.feed)
-                        Text(friendsBadgeCount > 0 ? "\(L("Друзья")) · \(friendsBadgeCount)" : L("Друзья")).tag(Segment.friends)
+                        Text(friendsBadgeCount > 0 ? "\(L("Чаты")) · \(friendsBadgeCount)" : L("Чаты")).tag(Segment.friends)
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 210)
