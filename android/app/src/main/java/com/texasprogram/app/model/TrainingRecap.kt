@@ -158,8 +158,21 @@ data class TrainingRecap(
             for (record in sorted) {
                 val date = LocalDate.ofEpochDay(record.epochDay)
                 val inPeriod = period.contains(date)
+                // Группируем подходы дня по имени упражнения: в «Эвтаназии» одно движение
+                // разбито на три слота (65/75/85%), иначе одна тренировка считалась бы как три
+                // и давала ложные рекорды внутри одного дня.
+                val byName = LinkedHashMap<String, MutableList<SetEntry>>()
                 for ((id, entries) in days[record.key].orEmpty()) {
-                    val name = names[id] ?: id
+                    if (inPeriod) {
+                        sets += entries.size
+                        reps += entries.sumOf { it.reps }
+                        volume += entries.sumOf { it.tonnage }
+                    }
+                    val resolved = names[id]
+                    if (resolved == null && isGeneratedId(id)) continue
+                    byName.getOrPut(resolved ?: id) { mutableListOf() }.addAll(entries)
+                }
+                for ((name, entries) in byName) {
                     val top = entries.maxOfOrNull { it.weight } ?: 0.0
                     if (inPeriod) {
                         var stat = exercises[name] ?: ExerciseStat(name)
@@ -170,9 +183,6 @@ data class TrainingRecap(
                             }
                         }
                         exercises[name] = stat
-                        sets += entries.size
-                        reps += entries.sumOf { it.reps }
-                        volume += entries.sumOf { it.tonnage }
                     }
                     // Рекорд — лучший вес выше всех прошлых; первый раз рекордом не считаем.
                     if (top <= 0) continue
@@ -231,6 +241,9 @@ data class TrainingRecap(
             }
             return result
         }
+
+        private fun isGeneratedId(id: String): Boolean =
+            id.startsWith("custom-") || id.startsWith("own-") || id.startsWith("tx-") || id.startsWith("cat-")
 
         private fun bucketCount(period: Period): Int =
             if (period.isYear) 12 else bucketIndex(period.end.minusDays(1), period) + 1

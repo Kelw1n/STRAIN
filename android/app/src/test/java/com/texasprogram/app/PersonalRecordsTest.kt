@@ -41,6 +41,8 @@ class PersonalRecordsTest {
             "c2-1-1|Жим лёжа|0" to SetEntry(5, 100.0),
             "c2-1-1|custom-abc|0" to SetEntry(10, 20.0),
             "c2-1-1|own-lost|0" to SetEntry(10, 40.0),
+            "c2-1-1|tx-lost|0" to SetEntry(10, 50.0),
+            "c2-1-1|cat-lost|0" to SetEntry(10, 60.0),
             "2-1|Становая тяга|0" to SetEntry(1, 200.0)
         )
         val names = mapOf("custom-abc" to "Молотки")

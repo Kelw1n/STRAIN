@@ -267,7 +267,10 @@ fun NewCycleDialog(
                 enabled = isReady,
                 onClick = {
                     val s = number(squat); val b = number(bench); val d = number(deadlift)
-                    if (s != null && b != null && d != null) onUpdate(profile.startNewCycle(s, b, d))
+                    if (s != null && b != null && d != null) {
+                        com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(profile.id)
+                        onUpdate(profile.startNewCycle(s, b, d))
+                    }
                     onDismiss()
                 }
             ) { Text("Начать цикл ${profile.cycleNumber + 1}") }

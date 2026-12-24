@@ -125,6 +125,7 @@ struct CoachView: View {
     @State private var responseTask: Task<String, Error>?
     @State private var error: String?
     @State private var lastQuestion: String?
+    @State private var lastReview: String?
     @State private var showingKey = false
     @State private var hasKey = GeminiKeychain.load() != nil
     @State private var confirmClear = false
@@ -160,7 +161,7 @@ struct CoachView: View {
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(Theme.record)
                                 if let lastQuestion {
-                                    Button(L("Повторить")) { Task { await ask(lastQuestion, retry: true) } }
+                                    Button(L("Повторить")) { Task { await ask(lastQuestion, review: lastReview, retry: true) } }
                                         .font(.system(size: 14, weight: .bold))
                                         .foregroundStyle(Theme.accent)
                                 }
@@ -294,6 +295,7 @@ struct CoachView: View {
         error = nil
         lastQuestion = question
         if !retry {
+            lastReview = review
             withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) {
                 messages.append(CoachMessage(role: .user, text: question, reviewWeek: review))
             }
@@ -318,6 +320,7 @@ struct CoachView: View {
             }
             CoachHistory.write(messages, for: profile.profileID)
             lastQuestion = nil
+            lastReview = nil
         } catch FoodRecognizer.Failure.nothingFound {
             error = "Тренер не ответил. Попробуй ещё раз."
         } catch is CancellationError {
@@ -331,6 +334,7 @@ struct CoachView: View {
         guard let position = messages.firstIndex(where: { $0.id == message.id }),
               message.actions.indices.contains(index), !message.applied.contains(index) else { return }
         Coach.apply(message.actions[index], to: profile)
+        WidgetBridge.publish(profile)
         SocialService.shared.scheduleSync(from: profile)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { messages[position].applied.append(index) }

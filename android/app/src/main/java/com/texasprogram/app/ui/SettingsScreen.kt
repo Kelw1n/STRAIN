@@ -176,12 +176,14 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "maxes") {
-            CardView(Modifier.appearIn(1)) {
-                SectionLabel(profile.maximumLabel)
-                NumberRow("Приседания", profile.squat5RM) { onUpdate(profile.copy(squat5RM = it)) }
-                NumberRow("Жим лёжа", profile.bench5RM) { onUpdate(profile.copy(bench5RM = it)) }
-                NumberRow("Становая тяга", profile.deadlift5RM) { onUpdate(profile.copy(deadlift5RM = it)) }
+        if (profile.programKind != TrainingProgramKind.EUTHANASIA && profile.programKind != TrainingProgramKind.CUSTOM) {
+            item(key = "maxes") {
+                CardView(Modifier.appearIn(1)) {
+                    SectionLabel(profile.maximumLabel)
+                    NumberRow("Приседания", profile.squat5RM) { onUpdate(profile.copy(squat5RM = it)) }
+                    NumberRow("Жим лёжа", profile.bench5RM) { onUpdate(profile.copy(bench5RM = it)) }
+                    NumberRow("Становая тяга", profile.deadlift5RM) { onUpdate(profile.copy(deadlift5RM = it)) }
+                }
             }
         }
 
@@ -360,38 +362,40 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "social-notifications") {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            var socialNotify by remember { mutableStateOf(SocialNotifier.isEnabled(context)) }
-            val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-            CardView(Modifier.appearIn(5)) {
-                SectionLabel("Уведомления друзей")
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Сообщения и приглашения", color = Theme.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Периодическая фоновая проверка новых сообщений и приглашений без сторонних сервисов.",
-                            color = Theme.textTertiary,
-                            fontSize = 11.sp
+        if (SocialService.isSignedIn) {
+            item(key = "social-notifications") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                var socialNotify by remember { mutableStateOf(SocialNotifier.isEnabled(context)) }
+                val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                CardView(Modifier.appearIn(5)) {
+                    SectionLabel("Уведомления друзей")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Сообщения и приглашения", color = Theme.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Периодическая фоновая проверка новых сообщений и приглашений без сторонних сервисов.",
+                                color = Theme.textTertiary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(
+                            checked = socialNotify,
+                            onCheckedChange = { enabled ->
+                                socialNotify = enabled
+                                SocialNotifier.setEnabled(context, enabled)
+                                if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                    androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        android.Manifest.permission.POST_NOTIFICATIONS
+                                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    runCatching { askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(
-                        checked = socialNotify,
-                        onCheckedChange = { enabled ->
-                            socialNotify = enabled
-                            SocialNotifier.setEnabled(context, enabled)
-                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
-                                androidx.core.content.ContextCompat.checkSelfPermission(
-                                    context,
-                                    android.Manifest.permission.POST_NOTIFICATIONS
-                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                            ) {
-                                runCatching { askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-                            }
-                        },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Theme.accent)
-                    )
                 }
             }
         }
@@ -596,16 +600,23 @@ fun SettingsScreen(
                     )
                     if (profile.peakingActive) {
                         SecondaryButton("Отменить пикирование", tint = Theme.record) {
+                            com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(profile.id)
+                            // Отметки пикового цикла уходят ДО сброса peakingActive, пока isOwnKey указывает на него.
+                            val remainingDays = profile.completedDayKeys.filterNot { profile.isOwnKey(it) }
                             onUpdate(
                                 profile.copy(
                                     peakingActive = false,
-                                    completedDayKeys = profile.completedDayKeys.filterNot { it.startsWith("peak-") },
-                                    completionLog = profile.completionLog.filterNot { it.key.startsWith("peak-") }
+                                    deloadWeek = null,
+                                    peakSquat5RM = null,
+                                    peakBench5RM = null,
+                                    peakDeadlift5RM = null,
+                                    completedDayKeys = remainingDays
                                 )
                             )
                         }
                     } else {
                         SecondaryButton("Запустить пикирование", icon = Icons.Filled.Terrain) {
+                            com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(profile.id)
                             onUpdate(
                                 profile.copy(
                                     peakingActive = true,
@@ -816,7 +827,7 @@ fun NumberRow(title: String, value: Double, onChange: (Double) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = Theme.textPrimary, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
-        StepButton("−") { onChange(maxOf(0.0, value - 2.5)) }
+        StepButton("−") { onChange((value - 2.5).coerceIn(20.0, 500.0)) }
         Spacer(Modifier.width(8.dp))
         Text(
             "${formatWeight(value)} кг",
@@ -829,7 +840,7 @@ fun NumberRow(title: String, value: Double, onChange: (Double) -> Unit) {
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
         Spacer(Modifier.width(8.dp))
-        StepButton("+") { onChange(value + 2.5) }
+        StepButton("+") { onChange((value + 2.5).coerceIn(20.0, 500.0)) }
     }
 }
 

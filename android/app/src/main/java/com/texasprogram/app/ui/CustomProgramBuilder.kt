@@ -55,6 +55,7 @@ fun CustomProgramBuilder(
     }
     var weeksText by remember(initial) { mutableStateOf(program.weeks.toString()) }
     var editing by remember { mutableStateOf<Pair<String, CustomExercise?>?>(null) }
+    var pendingTemplate by remember { mutableStateOf<SplitTemplate?>(null) }
 
     val draft = editing
     if (draft != null) {
@@ -113,13 +114,15 @@ fun CustomProgramBuilder(
                     selectedIndex = SplitTemplate.entries.indexOf(program.template)
                 ) { index ->
                     val template = SplitTemplate.entries[index]
+                    if (template == program.template) return@SegmentedControl
                     // Смена схемы пересобирает дни: у неё своё число и свои названия.
-                    // Вписанные упражнения при этом теряются, поэтому меняем каркас
-                    // только когда он действительно другой.
-                    program = if (program.days.map { it.title } == template.dayTitles) {
-                        program.copy(template = template)
+                    // Если упражнения уже добавлены — спрашиваем подтверждение.
+                    if (program.days.map { it.title } == template.dayTitles) {
+                        program = program.copy(template = template)
+                    } else if (program.days.any { it.exercises.isNotEmpty() }) {
+                        pendingTemplate = template
                     } else {
-                        CustomProgram.skeleton(template, program.name, program.weeks)
+                        program = CustomProgram.skeleton(template, program.name, program.weeks)
                     }
                 }
                 Text(program.template.explanation, color = Theme.textTertiary, fontSize = 11.sp)
@@ -171,6 +174,25 @@ fun CustomProgramBuilder(
                 )
             }
         }
+    }
+
+    pendingTemplate?.let { next ->
+        androidx.compose.material3.AlertDialog(
+            modifier = Modifier.popIn(),
+            onDismissRequest = { pendingTemplate = null },
+            containerColor = Theme.dialog,
+            title = { Text("Сменить схему?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("Добавленные упражнения будут удалены, так как у новой схемы другой набор дней.", color = Theme.textSecondary) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    program = CustomProgram.skeleton(next, program.name, program.weeks)
+                    pendingTemplate = null
+                }) { Text("Сменить и очистить", color = Theme.record, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingTemplate = null }) { Text("Отмена") }
+            }
+        )
     }
 }
 

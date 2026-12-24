@@ -136,6 +136,7 @@ fun CycleFinishSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit
     val nextNumber = profile.cycleNumber + 1
 
     fun finish(updated: ProgramProfile) {
+        com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(profile.id)
         onUpdate(updated)
         onDismiss()
     }

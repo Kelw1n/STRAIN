@@ -19,13 +19,13 @@ class WeeklyReminder : BroadcastReceiver() {
         fun schedule(ctx: Context, id: String) {
             val intent = Intent(ctx, WeeklyReminder::class.java).setData(Uri.parse("strain://weekly/" + token(id))).putExtra("id", id)
             val operation = PendingIntent.getBroadcast(ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val alarms = ctx.getSystemService(AlarmManager::class.java)
-            alarms.cancel(operation)
+            val alarms = ctx.getSystemService(AlarmManager::class.java) ?: return
+            runCatching { alarms.cancel(operation) }
             if (!prefs(ctx, id).getBoolean("weekly", false)) return
             val now = ZonedDateTime.now()
             val sunday = now.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).withHour(20).withMinute(0).withSecond(0).withNano(0)
             val next = if (sunday > now) sunday else sunday.plusWeeks(1)
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), operation)
+            runCatching { alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), operation) }
         }
         fun delete(ctx: Context, id: String) {
             prefs(ctx, id).edit().clear().apply()
@@ -39,13 +39,15 @@ class WeeklyReminder : BroadcastReceiver() {
         if (!prefs(context, id).getBoolean("weekly", false)) return
         schedule(context, id)
         if (context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0 && android.os.Build.VERSION.SDK_INT >= 33) return
-        val nm = context.getSystemService(NotificationManager::class.java)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val channel = "weekly-review"
-        nm.createNotificationChannel(NotificationChannel(channel, "Итоги недели", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(channel, L("Итоги недели"), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        nm.notify(token(id), 32, NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_stat_rest).setContentTitle("Итоги недели")
-            .setContentText("Открой «Прогресс» и посмотри результаты недели.")
-            .setContentIntent(open).setAutoCancel(true).build())
+        runCatching {
+            nm.notify(token(id), 32, NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_stat_rest).setContentTitle(L("Итоги недели"))
+                .setContentText(L("Открой «Прогресс» и посмотри результаты недели."))
+                .setContentIntent(open).setAutoCancel(true).build())
+        }
     }
 }

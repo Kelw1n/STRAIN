@@ -400,12 +400,12 @@ extension ProgramProfile {
             durationSeconds: durationSeconds, effort: effort
         ))
         let dur = max(60, Double(durationSeconds ?? 3600))
-        let end = now.addingTimeInterval(dur)
+        let start = now.addingTimeInterval(-dur)
         let totalTonnage = tonnage(forDayKey: key)
         Task {
             await HealthKitService.shared.saveWorkout(
-                startDate: now,
-                endDate: end,
+                startDate: start,
+                endDate: now,
                 title: workoutTitle,
                 totalTonnageKg: totalTonnage
             )
