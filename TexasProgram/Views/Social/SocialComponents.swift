@@ -13,48 +13,85 @@ final class ImagePipeline: @unchecked Sendable {
     static let shared = ImagePipeline()
 
     private let cache = NSCache<NSString, UIImage>()
+    /// Локально загруженные только что фото и превью кружков — видны сразу
+    /// при любом `maxPixel`, без повторного похода на сервер и серой заглушки.
+    private let seeded = NSCache<NSString, UIImage>()
     private let session: URLSession
     private var tasks: [String: Task<UIImage?, Never>] = [:]
     private let lock = NSLock()
 
     private init() {
         cache.totalCostLimit = 120 * 1024 * 1024
+        seeded.totalCostLimit = 30 * 1024 * 1024
         let configuration = URLSessionConfiguration.default
         // Адрес фото никогда не меняется — диск хранит его надолго.
         configuration.urlCache = URLCache(memoryCapacity: 8 * 1024 * 1024, diskCapacity: 250 * 1024 * 1024)
         configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.timeoutIntervalForRequest = 15
+        configuration.waitsForConnectivity = false
         session = URLSession(configuration: configuration)
     }
 
     private func key(_ url: URL, _ maxPixel: Int) -> NSString { "\(url.absoluteString)#\(maxPixel)" as NSString }
 
     /// Уже готовая картинка — сразу, без ожидания и без мигания.
-    func cached(_ url: URL, maxPixel: Int) -> UIImage? { cache.object(forKey: key(url, maxPixel)) }
+    func cached(_ url: URL, maxPixel: Int) -> UIImage? {
+        cache.object(forKey: key(url, maxPixel)) ?? seeded.object(forKey: url.absoluteString as NSString)
+    }
+
+    /// Кладёт только что отправленное фото/превью кружка в кэш, чтобы после
+    /// подтверждения сервером картинка не мигала серым и не скачивалась заново.
+    func seed(_ image: UIImage, for url: URL) {
+        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+        seeded.setObject(image, forKey: url.absoluteString as NSString, cost: cost)
+    }
+
+    func seed(_ data: Data, for url: URL) {
+        if let image = Self.decode(data, maxPixel: 1000) ?? UIImage(data: data) {
+            seed(image, for: url)
+        }
+        if let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "image/jpeg", "Cache-Control": "private, max-age=31536000, immutable"]
+        ) {
+            let request = URLRequest(url: url)
+            session.configuration.urlCache?.storeCachedResponse(CachedURLResponse(response: response, data: data), for: request)
+        }
+    }
 
     /// Сбрасывает кэш фото при выходе или смене профиля, чтобы приватные фото
     /// переписок предыдущего аккаунта не оставались в памяти и на диске.
     func clearCache() {
         cache.removeAllObjects()
+        seeded.removeAllObjects()
         session.configuration.urlCache?.removeAllCachedResponses()
     }
 
     func image(_ url: URL, maxPixel: Int) async -> UIImage? {
         let cacheKey = key(url, maxPixel)
-        if let hit = cache.object(forKey: cacheKey) { return hit }
+        if let hit = cached(url, maxPixel: maxPixel) { return hit }
         let auth = await MainActor.run { (SocialService.shared.token, SocialService.shared.serverURL) }
         // Проверка «уже грузится?» и запись новой загрузки — одним шагом под замком:
         // два одинаковых фото в ленте качаются один раз.
         let (task, created): (Task<UIImage?, Never>, Bool) = lock.withLock {
             if let running = tasks[cacheKey as String] { return (running, false) }
             let task = Task<UIImage?, Never>.detached(priority: .userInitiated) { [session] in
-                var request = URLRequest(url: url)
-                if let token = auth.0, url.absoluteString.hasPrefix(auth.1 + "/v2/") {
-                    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                for attempt in 0..<2 {
+                    if attempt > 0 { try? await Task.sleep(nanoseconds: 400_000_000) }
+                    var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 15)
+                    if let token = auth.0, url.absoluteString.hasPrefix(auth.1 + "/v2/") {
+                        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                    }
+                    guard let (data, response) = try? await session.data(for: request),
+                          let http = response as? HTTPURLResponse else { continue }
+                    if (200..<300).contains(http.statusCode) {
+                        return Self.decode(data, maxPixel: maxPixel)
+                    }
+                    if http.statusCode < 500 && http.statusCode != 429 { return nil }
                 }
-                guard let (data, response) = try? await session.data(for: request),
-                      let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode) else { return nil }
-                return Self.decode(data, maxPixel: maxPixel)
+                return nil
             }
             tasks[cacheKey as String] = task
             return (task, true)
@@ -165,10 +202,13 @@ struct RemoteImage: View {
     var maxPoints: CGFloat = 430
     /// Без серой подложки, пока грузится: под фото уже лежит его маленькая копия.
     var showsPlaceholder = true
+    /// Запасное локальное превью (например, кадр из кэшированного MP4 кружка).
+    var fallbackImage: UIImage? = nil
 
     @State private var image: UIImage?
     @State private var failed = false
     @State private var shimmer = false
+    @State private var retryNonce = 0
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -176,7 +216,7 @@ struct RemoteImage: View {
     private var url: URL? { SocialService.shared.imageURL(id) }
     private var maxPixel: Int { Int(min(maxPoints * displayScale, 1600)) }
     private var displayedImage: UIImage? {
-        image ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) }
+        image ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) } ?? fallbackImage
     }
     private var shimmerActive: Bool {
         !reduceMotion && scenePhase == .active && displayedImage == nil && !failed && url != nil && showsPlaceholder
@@ -217,7 +257,7 @@ struct RemoteImage: View {
                 shimmer = true
             }
         }
-        .task(id: id) {
+        .task(id: "\(id ?? "")#\(retryNonce)") {
             failed = false
             guard let url else { image = nil; return }
             if let ready = ImagePipeline.shared.cached(url, maxPixel: maxPixel) {
@@ -228,6 +268,9 @@ struct RemoteImage: View {
             guard !Task.isCancelled else { return }
             image = loaded
             failed = loaded == nil
+        }
+        .onChange(of: SocialService.shared.connectionVersion) { _, _ in
+            if failed { retryNonce += 1 }
         }
     }
 

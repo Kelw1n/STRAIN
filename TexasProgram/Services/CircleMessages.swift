@@ -513,8 +513,24 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
                 return
             }
             let ms = Int((min(duration, CircleRecorder.maxDuration) * 1000).rounded())
-            completion(CircleRecording(fileURL: url, durationMs: ms, poster: capturedPoster))
+            let finalPoster = capturedPoster ?? Self.extractPosterJPEG(from: url)
+            completion(CircleRecording(fileURL: url, durationMs: ms, poster: finalPoster))
         }
+    }
+
+    private static func extractPosterJPEG(from url: URL) -> Data? {
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 240, height: 240)
+        for sec in [0.35, 0.0] {
+            let time = CMTime(seconds: sec, preferredTimescale: 600)
+            if let cg = try? generator.copyCGImage(at: time, actualTime: nil),
+               let data = UIImage(cgImage: cg).jpegData(compressionQuality: 0.78) {
+                return data
+            }
+        }
+        return nil
     }
 
     func cancel(session: AVCaptureSession) {
@@ -631,6 +647,14 @@ private final class CapturePipeline: NSObject, AVCaptureVideoDataOutputSampleBuf
     }
 }
 
+private enum CirclePosterFrameCache {
+    nonisolated(unsafe) static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 80
+        return c
+    }()
+}
+
 /// Проигрывание кружков: **строго один `AVPlayer`** на всю переписку,
 /// поэтому скролл чата остаётся плавным даже при десятках кружков.
 /// MP4 кэшируется на диск (`Caches/circles/<id>.mp4`) и не качается повторно.
@@ -656,6 +680,32 @@ final class CirclePlayer {
     @ObservationIgnored private var cachedProgress: Double = 0
     @ObservationIgnored private var cachedTime: TimeInterval = 0
 
+    /// Достаёт кадр-превью из уже закэшированного локального MP4 (например, только что
+    /// отправленного кружка или уже просмотренного), если сетевой постер не успел загрузиться.
+    nonisolated static func cachedPoster(for id: String) async -> UIImage? {
+        if let hit = CirclePosterFrameCache.cache.object(forKey: id as NSString) { return hit }
+        let safe = id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        let fileURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("circles", isDirectory: true)
+            .appendingPathComponent("\(safe).mp4")
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        return await Task.detached(priority: .utility) {
+            let asset = AVURLAsset(url: fileURL)
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 260, height: 260)
+            for sec in [0.35, 0.0] {
+                let time = CMTime(seconds: sec, preferredTimescale: 600)
+                if let cg = (try? await generator.image(at: time))?.image {
+                    let img = UIImage(cgImage: cg)
+                    CirclePosterFrameCache.cache.setObject(img, forKey: id as NSString)
+                    return img
+                }
+            }
+            return nil
+        }.value
+    }
+
     func setOnFinish(token: UUID, _ handler: ((String) -> Void)?) {
         if let handler {
             onFinishToken = token
@@ -679,6 +729,7 @@ final class CirclePlayer {
     }
 
     nonisolated static func clearCache() {
+        CirclePosterFrameCache.cache.removeAllObjects()
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("circles", isDirectory: true)
         try? FileManager.default.removeItem(at: dir)

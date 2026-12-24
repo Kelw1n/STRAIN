@@ -1000,8 +1000,10 @@ final class SocialService {
         var item = pending
         if item.hasPhotoFile && item.uploadedImage == nil {
             guard let data = ChatOutboxStore.photo(item.clientId) else { throw SocialError(message: "Фото потерялось — отправь его заново", status: 400) }
-            item.uploadedImage = try await uploadImage(data)
+            let imageId = try await uploadImage(data)
             guard shouldSend() else { return nil }
+            item.uploadedImage = imageId
+            if let url = imageURL(imageId) { ImagePipeline.shared.seed(data, for: url) }
             savePending(item)
         }
         if item.hasVoiceFile, item.uploadedVoice == nil, let voice = item.voice {
@@ -1015,9 +1017,19 @@ final class SocialService {
                 throw SocialError(message: "Кружок потерялся — запиши заново", status: 400)
             }
             if item.uploadedPoster == nil, let posterData = ChatOutboxStore.circlePoster(item.clientId) {
-                item.uploadedPoster = try? await uploadImage(posterData)
-                guard shouldSend() else { return nil }
-                savePending(item)
+                do {
+                    let posterId = try await uploadImage(posterData)
+                    guard shouldSend() else { return nil }
+                    item.uploadedPoster = posterId
+                    if let url = imageURL(posterId) { ImagePipeline.shared.seed(posterData, for: url) }
+                    savePending(item)
+                } catch let error as SocialError where error.isRetryable {
+                    throw error
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // Некритичная ошибка превью (4xx) — отправляем кружок без постера.
+                }
             }
             let uploaded = try await uploadCircle(fileURL: fileURL, durationMs: circle.durationMs, poster: item.uploadedPoster)
             guard shouldSend() else { return nil }

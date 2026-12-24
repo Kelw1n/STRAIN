@@ -341,6 +341,7 @@ struct ChatView: View {
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .frame(width: 40, height: 40)
+                                .contentShape(Circle())
                                 .appleBarGlass(Circle(), interactive: true)
                             if unreadWhileScrolledUp > 0 {
                                 Text(unreadWhileScrolledUp > 99 ? "99+" : "\(unreadWhileScrolledUp)")
@@ -353,7 +354,7 @@ struct ChatView: View {
                             }
                         }
                     }
-                    .buttonStyle(.pressable)
+                    .buttonStyle(.plain)
                     .padding(.trailing, 14)
                     .padding(.bottom, 12)
                     .transition(.scale(scale: 0.75).combined(with: .opacity))
@@ -660,9 +661,10 @@ struct ChatView: View {
                         .contentTransition(.symbolEffect(.replace))
                         .foregroundStyle(canSend ? .white : Color.ink.opacity(0.45))
                         .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                         .appleBarGlass(Circle(), interactive: true, tint: canSend ? Theme.accent : nil)
                 }
-                .buttonStyle(PressableStyle(scale: 0.88))
+                .buttonStyle(.plain)
                 .disabled(!canSend)
                 .accessibilityLabel(editing == nil ? L("Отправить") : L("Сохранить"))
                 .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: canSend)
@@ -1092,8 +1094,14 @@ struct ChatView: View {
         deletedMessageIDs.formUnion(incoming.filter(\.deleted).map(\.id))
         for message in incoming {
             if !message.isLocal, message.clientId != nil {
-                if localImages[message.key] != nil { localImages[message.key] = nil }
-                if localPosters[message.key] != nil { localPosters[message.key] = nil }
+                if let img = localImages.removeValue(forKey: message.key),
+                   let imageId = message.image, let url = social.imageURL(imageId) {
+                    ImagePipeline.shared.seed(img, for: url)
+                }
+                if let poster = localPosters.removeValue(forKey: message.key),
+                   let posterId = message.circle?.poster, let url = social.imageURL(posterId) {
+                    ImagePipeline.shared.seed(poster, for: url)
+                }
             }
             if message.id == replyingTo?.id { replyingTo = message.deleted ? nil : message }
             if message.deleted, message.id == editing?.id { cancelEditing() }
@@ -1117,8 +1125,14 @@ struct ChatView: View {
     /// Очередь отправила сообщение: та же строка, только часики сменились
     /// галочкой. Без анимации — пузырь не пересоздаётся и переписка не дёргается.
     private func confirm(clientId: String, with sent: SocialMessage) {
-        localImages["local-" + clientId] = nil
-        localPosters["local-" + clientId] = nil
+        if let img = localImages.removeValue(forKey: "local-" + clientId),
+           let imageId = sent.image, let url = social.imageURL(imageId) {
+            ImagePipeline.shared.seed(img, for: url)
+        }
+        if let poster = localPosters.removeValue(forKey: "local-" + clientId),
+           let posterId = sent.circle?.poster, let url = social.imageURL(posterId) {
+            ImagePipeline.shared.seed(poster, for: url)
+        }
         if sent.deleted { deletedMessageIDs.insert(sent.id) }
         var confirmed = sent
         confirmed.rowKey = "local-" + clientId
@@ -2173,8 +2187,10 @@ struct ImageViewer: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.ink)
                     .frame(width: 40, height: 40)
+                    .contentShape(Circle())
                     .chatGlass(Circle(), interactive: true)
             }
+            .buttonStyle(.plain)
             .padding(16)
             .accessibilityLabel(L("Закрыть"))
         }
