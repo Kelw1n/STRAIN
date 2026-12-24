@@ -763,7 +763,7 @@ struct ChatView: View {
             .animation(.easeOut(duration: 0.12), value: recordPressed)
             .contentShape(Circle().inset(by: -6))
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .updating($micGestureActive) { _, state, _ in
                         state = true
                     }
@@ -798,6 +798,12 @@ struct ChatView: View {
                             micDragY = dy
                             micDrag = 0
                             if dy < -Self.lockDistance {
+                                recordHoldTask?.cancel()
+                                recordHoldTask = nil
+                                micHeld = false
+                                recordPressed = false
+                                recordStartedByHold = false
+                                micCancelled = false
                                 recordLocked = true
                                 micDrag = 0
                                 micDragY = 0
@@ -851,18 +857,25 @@ struct ChatView: View {
                     }
             )
             .onChange(of: micGestureActive) { _, active in
+                // @GestureState сбрасывается раньше .onEnded при обычном отпускании пальца.
+                // Ждём короткий тик: если .onEnded не сработал (системное прерывание жеста),
+                // тогда безопасно сбрасываем состояние и отменяем запись.
                 if !active && micHeld && !recordLocked {
-                    recordHoldTask?.cancel()
-                    recordHoldTask = nil
-                    micHeld = false
-                    recordPressed = false
-                    recordStartedByHold = false
-                    micCancelled = false
-                    withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
-                        micDrag = 0
-                        micDragY = 0
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 100_000_000)
+                        guard !micGestureActive, micHeld, !recordLocked else { return }
+                        recordHoldTask?.cancel()
+                        recordHoldTask = nil
+                        micHeld = false
+                        recordPressed = false
+                        recordStartedByHold = false
+                        micCancelled = false
+                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                            micDrag = 0
+                            micDragY = 0
+                        }
+                        if isAnyRecording { cancelActiveRecording() }
                     }
-                    if isAnyRecording { cancelActiveRecording() }
                 }
             }
             .accessibilityLabel(recordMode == .voice ? L("Голосовое: удерживай и говори, нажми для кружков") : L("Кружок: удерживай для записи, нажми для голосовых"))
@@ -919,6 +932,12 @@ struct ChatView: View {
     }
 
     private func cancelActiveRecording() {
+        recordHoldTask?.cancel()
+        recordHoldTask = nil
+        micHeld = false
+        recordPressed = false
+        recordStartedByHold = false
+        micCancelled = false
         recordLocked = false
         micDrag = 0
         micDragY = 0
@@ -927,7 +946,15 @@ struct ChatView: View {
     }
 
     private func finishRecording() {
+        recordHoldTask?.cancel()
+        recordHoldTask = nil
+        micHeld = false
+        recordPressed = false
+        recordStartedByHold = false
+        micCancelled = false
         recordLocked = false
+        micDrag = 0
+        micDragY = 0
         guard recorder.isRecording else { return }
         if let recording = recorder.stop() {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -938,7 +965,15 @@ struct ChatView: View {
     }
 
     private func finishCircleRecording() {
+        recordHoldTask?.cancel()
+        recordHoldTask = nil
+        micHeld = false
+        recordPressed = false
+        recordStartedByHold = false
+        micCancelled = false
         recordLocked = false
+        micDrag = 0
+        micDragY = 0
         guard circleRecorder.isRecording else { return }
         Task {
             if let recording = await circleRecorder.stop() {
@@ -2022,6 +2057,8 @@ struct CircleRecordingStrip: View {
 }
 
 /// Панель голосового в режиме замка: удалить, живая волна и отправить.
+/// Живые показания вынесены в VoiceLockedMeter, чтобы кнопки удаления и отправки
+/// не пересоздавались 20 раз в секунду при обновлении волны и не теряли нажатия.
 struct VoiceLockedBar: View {
     let recorder: VoiceRecorder
     let onCancel: () -> Void
@@ -2034,40 +2071,49 @@ struct VoiceLockedBar: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.record)
                     .frame(width: 44, height: 44)
+                    .contentShape(Circle())
                     .appleBarGlass(Circle(), interactive: true)
             }
-            .buttonStyle(.pressable)
+            .buttonStyle(.plain)
             .accessibilityLabel(L("Удалить запись"))
 
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(Theme.record)
-                    .frame(width: 9, height: 9)
-                    .phaseAnimator([false, true]) { dot, dim in
-                        dot.opacity(dim ? 0.3 : 1)
-                    } animation: { _ in .easeInOut(duration: 0.55) }
-                Text(SocialVoice.format(recorder.elapsed))
-                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.ink)
-                VoiceWaveform(levels: recorder.recentLevels, progress: 1, fromMe: false)
-                    .frame(height: 22)
-                    .frame(maxWidth: .infinity)
-                    .animation(.linear(duration: 0.05), value: recorder.recentLevels)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .appleBarGlass(Capsule())
+            VoiceLockedMeter(recorder: recorder)
 
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .heavy))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
+                    .contentShape(Circle())
                     .appleBarGlass(Circle(), interactive: true, tint: Theme.accent)
             }
-            .buttonStyle(.pressable)
+            .buttonStyle(.plain)
             .accessibilityLabel(L("Отправить голосовое"))
         }
+    }
+}
+
+private struct VoiceLockedMeter: View {
+    let recorder: VoiceRecorder
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(Theme.record)
+                .frame(width: 9, height: 9)
+                .phaseAnimator([false, true]) { dot, dim in
+                    dot.opacity(dim ? 0.3 : 1)
+                } animation: { _ in .easeInOut(duration: 0.55) }
+            Text(SocialVoice.format(recorder.elapsed))
+                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.ink)
+            VoiceWaveform(levels: recorder.recentLevels, progress: 1, fromMe: false)
+                .frame(height: 22)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .appleBarGlass(Capsule())
     }
 }
 

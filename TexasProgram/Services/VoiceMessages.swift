@@ -28,6 +28,7 @@ final class VoiceRecorder {
     var onLimit: (() -> Void)?
 
     private var recorder: AVAudioRecorder?
+    private var startedAt: Date?
     @ObservationIgnored nonisolated(unsafe) private var timer: Timer?
     private var levels: [Double] = []
     private let url = FileManager.default.temporaryDirectory.appendingPathComponent("voice-\(UUID().uuidString).m4a")
@@ -93,6 +94,7 @@ final class VoiceRecorder {
         levels = []
         recentLevels = []
         elapsed = 0
+        startedAt = Date()
         isRecording = true
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -103,7 +105,8 @@ final class VoiceRecorder {
     /// Закончить и отдать запись; слишком короткая — `nil`.
     func stop() -> VoiceRecording? {
         guard isRecording, let recorder else { return nil }
-        let duration = recorder.currentTime
+        let wallElapsed = startedAt.map { Date().timeIntervalSince($0) } ?? 0
+        let duration = max(recorder.currentTime, wallElapsed)
         recorder.stop()
         finish()
         defer { try? FileManager.default.removeItem(at: url) }
@@ -126,6 +129,7 @@ final class VoiceRecorder {
         timer?.invalidate()
         timer = nil
         recorder = nil
+        startedAt = nil
         isRecording = false
         // Музыка в наушниках, приглушённая на время записи, играет дальше.
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)

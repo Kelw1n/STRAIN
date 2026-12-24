@@ -198,13 +198,14 @@ struct CircleRecordOverlay: View {
                                         .foregroundStyle(screenFlashActive ? Color.black : Color.white)
                                         .rotation3DEffect(.degrees(flipTurns * 180), axis: (x: 0, y: 1, z: 0))
                                         .frame(width: 52, height: 52)
+                                        .contentShape(Circle())
                                         .background(
                                             screenFlashActive ? Color.black.opacity(0.08) : Color.clear,
                                             in: Circle()
                                         )
                                         .appleBarGlass(Circle(), enabled: !screenFlashActive, interactive: true)
                                 }
-                                .buttonStyle(.pressable)
+                                .buttonStyle(.plain)
                                 .accessibilityLabel(L("Сменить камеру"))
                             }
 
@@ -213,9 +214,10 @@ struct CircleRecordOverlay: View {
                                     .font(.system(size: 22, weight: .heavy))
                                     .foregroundStyle(.white)
                                     .frame(width: 58, height: 58)
+                                    .contentShape(Circle())
                                     .appleBarGlass(Circle(), interactive: true, tint: Theme.accent)
                             }
-                            .buttonStyle(.pressable)
+                            .buttonStyle(.plain)
                             .accessibilityLabel(L("Отправить кружок"))
                         }
                     }
@@ -249,10 +251,11 @@ struct CircleRecordOverlay: View {
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(tint)
                 .frame(width: 52, height: 52)
+                .contentShape(Circle())
                 .background(bg, in: Circle())
                 .appleBarGlass(Circle(), enabled: useGlass, interactive: true, tint: tintGlass)
         }
-        .buttonStyle(.pressable)
+        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 
