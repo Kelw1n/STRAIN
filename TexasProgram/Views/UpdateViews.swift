@@ -141,50 +141,116 @@ private struct UpdateCard: View {
     }
 }
 
-/// Изменения версий: номер и дата, под ними пункты.
+/// Изменения версий: свежая версия компактными карточками, прошлые — свёрнуты.
 struct ChangesList: View {
     let changes: [AppUpdater.Change]
+    @State private var showOlder = false
 
-    /// Короткий список — целиком, длинный — прокручивается в рамке 280 точек.
+    /// Короткий список — целиком, длинный — прокручивается в рамке 300 точек.
     var body: some View {
+        let visibleCount = (changes.first.map { max($0.points.count, 1) } ?? 0)
+            + (showOlder ? changes.dropFirst().reduce(0) { $0 + max($1.points.count, 1) } : 0)
         Group {
-            if changes.count + changes.reduce(0, { $0 + max($1.points.count, 1) }) <= 8 {
+            if visibleCount <= 6 {
                 list
             } else {
                 ScrollView { list }
-                    .frame(height: 280)
+                    .frame(height: 300)
             }
         }
-        .background(Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var list: some View {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(changes) { change in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text([change.versionName.isEmpty ? nil : change.versionName, AppUpdater.dayText(change.date)]
-                            .compactMap { $0 }.joined(separator: " · "))
+        VStack(alignment: .leading, spacing: 10) {
+            if let newest = changes.first {
+                changeBlock(newest, highlight: true)
+            }
+            let older = Array(changes.dropFirst())
+            if !older.isEmpty {
+                Button {
+                    withAnimation(Motion.snappy) { showOlder.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(showOlder ? L("Скрыть прошлые версии") : L("Прошлые версии (\(older.count))"))
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.ink.opacity(0.5))
-                        let points = change.points
-                        if points.isEmpty {
-                            Text(L("Исправления и улучшения")).font(.system(size: 14)).foregroundStyle(.ink)
-                        }
-                        ForEach(points.indices, id: \.self) { index in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("•").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accent)
-                                // Новости версии приходят с сервера по-русски — показываем как есть.
-                                Text(verbatim: points[index])
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(.ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                        Image(systemName: showOlder ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundStyle(Color.ink.opacity(0.55))
+                    .padding(.top, 2)
+                }
+                .buttonStyle(.plain)
+
+                if showOlder {
+                    ForEach(older) { change in
+                        changeBlock(change, highlight: false)
+                    }
                 }
             }
-            .padding(12)
+        }
+        .padding(12)
+    }
+
+    private func changeBlock(_ change: AppUpdater.Change, highlight: Bool) -> some View {
+        VStack(alignment: .leading, spacing: highlight ? 8 : 5) {
+            let header = [change.versionName.isEmpty ? nil : "STRAIN \(change.versionName)", AppUpdater.dayText(change.date)]
+                .compactMap { $0 }.joined(separator: " · ")
+            if !header.isEmpty {
+                Text(header)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(highlight ? Theme.accent : Color.ink.opacity(0.45))
+            }
+            let points = change.points
+            if points.isEmpty {
+                Text(L("Исправления и улучшения")).font(.system(size: 13)).foregroundStyle(.ink)
+            }
+            ForEach(points.indices, id: \.self) { index in
+                let parts = splitHeadline(points[index])
+                HStack(alignment: .top, spacing: 9) {
+                    Image(systemName: highlight ? "sparkles" : "circle.fill")
+                        .font(.system(size: highlight ? 11 : 5, weight: .bold))
+                        .foregroundStyle(highlight ? Theme.accent : Color.ink.opacity(0.4))
+                        .padding(.top, highlight ? 3 : 6)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let headline = parts.headline {
+                            Text(verbatim: headline)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.ink)
+                            if !parts.body.isEmpty {
+                                Text(verbatim: parts.body)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.ink.opacity(0.68))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        } else {
+                            Text(verbatim: parts.body)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(highlight ? 10 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    highlight ? Theme.surface(.dark).opacity(0.85) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func splitHeadline(_ text: String) -> (headline: String?, body: String) {
+        if let dot = text.firstIndex(of: ".") {
+            let head = String(text[..<dot]).trimmingCharacters(in: .whitespaces)
+            let rest = String(text[text.index(after: dot)...]).trimmingCharacters(in: .whitespaces)
+            if !head.isEmpty && head.count <= 60 && !rest.isEmpty {
+                return (head, rest)
+            }
+        }
+        return (nil, text)
     }
 }
 

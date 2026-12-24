@@ -71,8 +71,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -1376,10 +1378,20 @@ private fun ExerciseHeader(
     var grouping by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf(false) }
     var showingPlateCalc by remember { mutableStateOf(false) }
+    var showingQuickHistory by remember { mutableStateOf(false) }
     var plateCalcWeight by remember { mutableStateOf(60.0) }
     val name = exercise.prescription.name
     val savedNote = actions.exerciseNote(name)
     if (grouping) SupersetSelectionDialog(exercise.key, actions) { grouping = false }
+    if (showingQuickHistory) {
+        actions.currentProfile()?.let { activeProfile ->
+            QuickExerciseHistoryDialog(
+                profile = activeProfile,
+                exerciseName = name,
+                onDismiss = { showingQuickHistory = false }
+            )
+        }
+    }
     if (showingPlateCalc) {
         PlateCalculatorDialog(
             initialWeight = plateCalcWeight,
@@ -1496,7 +1508,22 @@ private fun ExerciseHeader(
         }
 
         if (!compact) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Theme.ink.copy(alpha = 0.08f))
+                        .pressable { showingQuickHistory = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.BarChart,
+                        L("История и рекорд упражнения"),
+                        tint = Theme.ink.copy(alpha = 0.7f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 if (canCollapse) {
                     Box(
                         Modifier
@@ -2632,4 +2659,183 @@ private fun SupersetSelectionDialog(initialKey: String, actions: SessionActions,
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Theme.ink) } }
     )
+}
+
+@Composable
+private fun QuickExerciseHistoryDialog(
+    profile: ProgramProfile,
+    exerciseName: String,
+    onDismiss: () -> Unit
+) {
+    val points = remember(profile, exerciseName) { profile.fullHistory(exerciseName) }
+    val allEntries = remember(points) { points.flatMap { it.entries } }
+    val bestSet = remember(allEntries) {
+        allEntries.maxWithOrNull(compareBy<com.texasprogram.app.model.SetEntry> { it.weight }.thenBy { it.reps })
+    }
+    val bestE1RM = remember(allEntries) {
+        val top = allEntries.mapNotNull { set ->
+            if (set.weight > 0.0 && set.reps > 0) {
+                if (set.reps == 1) set.weight else set.weight * (1.0 + set.reps / 30.0)
+            } else null
+        }.maxOrNull() ?: return@remember null
+        kotlin.math.round(top * 2.0) / 2.0
+    }
+    fun fmtKg(value: Double): String =
+        if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Theme.canvas)
+                .padding(WindowInsets.statusBars.asPaddingValues())
+                .padding(WindowInsets.navigationBars.asPaddingValues())
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    exerciseName,
+                    color = Theme.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Theme.surfaceSoft).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = L("Закрыть"), tint = Theme.ink, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "stats") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickHistoryStatTile(
+                            title = L("Личный рекорд"),
+                            value = bestSet?.let { s ->
+                                if (s.weight > 0.0) "${fmtKg(s.weight)} × ${s.reps}" else "${s.reps} ${L("повт.")}"
+                            } ?: "—",
+                            accent = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuickHistoryStatTile(
+                            title = L("Расч. 1ПМ"),
+                            value = bestE1RM?.let { "${fmtKg(it)} ${L("кг")}" } ?: "—",
+                            accent = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuickHistoryStatTile(
+                            title = L("Сессий"),
+                            value = "${points.size}",
+                            accent = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (points.isEmpty()) {
+                    item(key = "empty") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Theme.tone(0xFF161617))
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.BarChart, contentDescription = null, tint = Theme.ink.copy(alpha = 0.35f), modifier = Modifier.size(32.dp))
+                            Text(L("Пока нет истории"), color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                L("После первых записанных подходов здесь появятся твои прошлые веса и личный рекорд."),
+                                color = Theme.ink.copy(alpha = 0.55f),
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "label") {
+                        Text(
+                            L("ПОСЛЕДНИЕ ТРЕНИРОВКИ"),
+                            color = Theme.ink.copy(alpha = 0.45f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp
+                        )
+                    }
+                    val recent = points.takeLast(5).reversed()
+                    itemsIndexed(recent, key = { idx, p -> "${p.archiveKey ?: "${p.week}-${p.day}"}-$idx" }) { _, point ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Theme.tone(0xFF161617))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (point.week == ProgramProfile.FREE_WEEK) L("Своя тренировка")
+                                    else L("Неделя ${point.week} · день ${point.day}"),
+                                    color = Theme.ink,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (point.tonnage > 0.0) {
+                                    Text("${point.tonnage.toInt()} ${L("кг")}", color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Row(
+                                Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                point.entries.forEach { set ->
+                                    val label = if (set.weight > 0.0) "${fmtKg(set.weight)} × ${set.reps}" else "${set.reps} ${L("повт.")}"
+                                    Text(
+                                        label,
+                                        color = Theme.ink,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Theme.surfaceSoft)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickHistoryStatTile(title: String, value: String, accent: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Theme.tone(0xFF161617))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(title, color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = if (accent) Theme.accent else Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }

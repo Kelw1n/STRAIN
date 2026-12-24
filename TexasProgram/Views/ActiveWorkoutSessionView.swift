@@ -799,6 +799,7 @@ private struct ExerciseSessionCard: View {
     @State private var exerciseNoteDraft = ""
     @State private var showingPlateCalculator = false
     @State private var plateCalcWeight: Double = 60
+    @State private var showingQuickHistory = false
     @State private var adviceFailed = false
     @State private var warmUpSaveFailed = false
     @State private var justAdded: UUID?
@@ -930,6 +931,9 @@ private struct ExerciseSessionCard: View {
                     manager.setWeight(newWeight, exIdx: index, sIdx: targetIdx, profile: profile)
                 }
             }
+        }
+        .sheet(isPresented: $showingQuickHistory) {
+            QuickExerciseHistorySheet(profile: profile, exerciseName: exercise.prescription.name)
         }
         .onAppear {
             if allSetsDone { isCollapsed = true }
@@ -1086,6 +1090,18 @@ private struct ExerciseSessionCard: View {
 
             if !compact {
                 HStack(spacing: 4) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        showingQuickHistory = true
+                    } label: {
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Color.ink.opacity(0.65))
+                            .frame(width: 32, height: 32)
+                            .background(Color.tone(0.14), in: Circle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel(L("История и рекорд упражнения"))
                     if allSetsDone {
                         Button {
                             withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = true }
@@ -2105,6 +2121,174 @@ private struct SupersetSelectionView: View {
                 }
             }
             .onAppear { selected = [initialID] }
+        }
+    }
+}
+
+// MARK: - Быстрая история и PR упражнения во время тренировки
+
+/// Компактная шторка прямо из карточки упражнения в активной тренировке:
+/// личный рекорд (PR), расчётный 1ПМ и последние 5 тренировок с подходами.
+private struct QuickExerciseHistorySheet: View {
+    let profile: ProgramProfile
+    let exerciseName: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    private var points: [ExerciseHistoryPoint] {
+        profile.fullHistory(forExerciseNamed: exerciseName)
+    }
+
+    private var bestSet: SetEntry? {
+        points.flatMap(\.entries).max {
+            $0.weight == $1.weight ? $0.reps < $1.reps : $0.weight < $1.weight
+        }
+    }
+
+    private var bestE1RM: Double? {
+        let estimates = points.flatMap(\.entries).compactMap { set -> Double? in
+            guard set.weight > 0, set.reps > 0 else { return nil }
+            return set.reps == 1 ? set.weight : set.weight * (1.0 + Double(set.reps) / 30.0)
+        }
+        guard let top = estimates.max() else { return nil }
+        return (top * 2).rounded() / 2
+    }
+
+    private static func formatKg(_ value: Double) -> String {
+        value.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(value))" : String(format: "%.1f", value)
+    }
+
+    var body: some View {
+        ScreenNavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 10) {
+                        statTile(
+                            title: L("Личный рекорд"),
+                            value: bestSet.map { s in
+                                s.weight > 0 ? "\(Self.formatKg(s.weight)) × \(s.reps)" : "\(s.reps) \(L("повт."))"
+                            } ?? "—",
+                            accent: true
+                        )
+                        statTile(
+                            title: L("Расч. 1ПМ"),
+                            value: bestE1RM.map { "\(Self.formatKg($0)) \(L("кг"))" } ?? "—",
+                            accent: false
+                        )
+                        statTile(
+                            title: L("Сессий"),
+                            value: "\(points.count)",
+                            accent: false
+                        )
+                    }
+
+                    if points.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "chart.xyaxis.line")
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundStyle(Color.ink.opacity(0.35))
+                            Text(L("Пока нет истории"))
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.ink)
+                            Text(L("После первых записанных подходов здесь появятся твои прошлые веса и личный рекорд."))
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color.ink.opacity(0.55))
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(28)
+                        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    } else {
+                        Text(L("ПОСЛЕДНИЕ ТРЕНИРОВКИ"))
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(Color.ink.opacity(0.45))
+                            .padding(.top, 4)
+
+                        ForEach(Array(points.suffix(5).reversed())) { point in
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text(point.week == ProgramProfile.freeWeek
+                                         ? L("Своя тренировка")
+                                         : L("Неделя \(point.week) · день \(point.day)"))
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(.ink)
+                                    Spacer()
+                                    if point.tonnage > 0 {
+                                        Text("\(Int(point.tonnage.rounded())) \(L("кг"))")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(Color.ink.opacity(0.5))
+                                    }
+                                }
+                                FlowSetsWrap(entries: point.entries)
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(Color.canvas.ignoresSafeArea())
+            .navigationTitle(exerciseName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Готово")) { dismiss() }
+                        .fontWeight(.bold)
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func statTile(title: String, value: String, accent: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.ink.opacity(0.5))
+                .lineLimit(1)
+            Text(value)
+                .font(.system(size: 17, weight: .heavy, design: Theme.fontDesign))
+                .foregroundStyle(accent ? Theme.accent : .ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+private struct FlowSetsWrap: View {
+    let entries: [SetEntry]
+
+    private func label(_ entry: SetEntry) -> String {
+        if entry.weight > 0 {
+            let w = entry.weight.truncatingRemainder(dividingBy: 1) == 0
+                ? "\(Int(entry.weight))"
+                : String(format: "%.1f", entry.weight)
+            return "\(w) × \(entry.reps)"
+        }
+        return "\(entry.reps) \(L("повт."))"
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                    Text(label(entry))
+                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
+                        .monospacedDigit()
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.tone(0.14), in: Capsule())
+                }
+            }
         }
     }
 }

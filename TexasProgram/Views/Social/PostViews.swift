@@ -451,103 +451,133 @@ struct PostEditSheet: View {
 
     var body: some View {
         ScreenNavigationStack {
-            Form {
-                Section(L("Пост")) {
-                    TextField(L("Название тренировки"), text: $title)
-                    TextField(L("Описание"), text: $descriptionText, axis: .vertical)
-                        .lineLimit(3...8)
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("ПОСТ"))
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(Color.ink.opacity(0.45))
+                        TextField(L("Название тренировки"), text: $title)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.ink)
+                            .padding(12)
+                            .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        TextField(L("Описание"), text: $descriptionText, axis: .vertical)
+                            .lineLimit(3...8)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.ink)
+                            .padding(12)
+                            .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .padding(16)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                Section(L("Усилие (RPE)")) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            Button {
-                                effort = nil
-                            } label: {
-                                Text(L("Нет"))
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(effort == nil ? Color.canvas : .ink)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 32)
-                                    .background(effort == nil ? Color.ink : Color.tone(0.14), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            ForEach(1...10, id: \.self) { level in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("УСИЛИЕ (RPE)"))
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(Color.ink.opacity(0.45))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
                                 Button {
-                                    effort = level
+                                    effort = nil
                                 } label: {
-                                    Text("\(level)")
+                                    Text(L("Нет"))
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(effort == level ? Color.canvas : .ink)
-                                        .frame(width: 32, height: 32)
-                                        .background(effort == level ? Theme.accent : Color.tone(0.14), in: Circle())
+                                        .foregroundStyle(effort == nil ? Color.canvas : .ink)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 34)
+                                        .background(effort == nil ? Color.ink : Color.tone(0.14), in: Capsule())
                                 }
                                 .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                }
-
-                Section(L("Фото (\(photos.count)/6)")) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(Array(photos.enumerated()), id: \.element.id) { index, slot in
-                                ZStack(alignment: .topTrailing) {
-                                    Group {
-                                        switch slot {
-                                        case .remote(let id):
-                                            RemoteImage(id: id)
-                                        case .local(_, let image):
-                                            Image(uiImage: image).resizable().scaledToFill()
-                                        }
-                                    }
-                                    .frame(width: 84, height: 84)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
+                                ForEach(1...10, id: \.self) { level in
                                     Button {
-                                        photos.remove(at: index)
+                                        effort = level
                                     } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.system(size: 20))
-                                            .foregroundStyle(.white, Color.black.opacity(0.75))
+                                        Text("\(level)")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(effort == level ? Color.canvas : .ink)
+                                            .frame(width: 34, height: 34)
+                                            .background(effort == level ? Theme.accent : Color.tone(0.14), in: Circle())
                                     }
                                     .buttonStyle(.plain)
-                                    .offset(x: 4, y: -4)
                                 }
-                                .padding(.top, 4)
-                                .padding(.trailing, 4)
                             }
-                            if photos.count < 6 {
-                                PhotosPicker(
-                                    selection: $pickerItems,
-                                    maxSelectionCount: max(1, 6 - photos.count),
-                                    matching: .images
-                                ) {
-                                    VStack(spacing: 4) {
-                                        Image(systemName: "plus")
-                                            .font(.system(size: 20, weight: .bold))
-                                        Text(L("Фото"))
-                                            .font(.caption2.weight(.semibold))
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    .padding(16)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("ФОТО (\(photos.count)/6)"))
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(1.1)
+                            .foregroundStyle(Color.ink.opacity(0.45))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(Array(photos.enumerated()), id: \.element.id) { index, slot in
+                                    ZStack(alignment: .topTrailing) {
+                                        Group {
+                                            switch slot {
+                                            case .remote(let id):
+                                                RemoteImage(id: id)
+                                            case .local(_, let image):
+                                                Image(uiImage: image).resizable().scaledToFill()
+                                            }
+                                        }
+                                        .frame(width: 84, height: 84)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                                        Button {
+                                            photos.remove(at: index)
+                                        } label: {
+                                            Image(systemName: "xmark.circle.fill")
+                                                .font(.system(size: 20))
+                                                .foregroundStyle(.white, Color.black.opacity(0.75))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .offset(x: 4, y: -4)
                                     }
-                                    .foregroundStyle(Theme.accent)
-                                    .frame(width: 84, height: 84)
-                                    .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .padding(.top, 4)
+                                    .padding(.trailing, 4)
                                 }
-                                .buttonStyle(.plain)
+                                if photos.count < 6 {
+                                    PhotosPicker(
+                                        selection: $pickerItems,
+                                        maxSelectionCount: max(1, 6 - photos.count),
+                                        matching: .images
+                                    ) {
+                                        VStack(spacing: 4) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 20, weight: .bold))
+                                            Text(L("Фото"))
+                                                .font(.caption2.weight(.semibold))
+                                        }
+                                        .foregroundStyle(Theme.accent)
+                                        .frame(width: 84, height: 84)
+                                        .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
                     }
-                }
+                    .padding(16)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                if let error {
-                    Section {
+                    if let error {
                         Text(error)
                             .font(.caption)
                             .foregroundStyle(Theme.warning)
+                            .padding(.horizontal, 4)
                     }
                 }
+                .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.canvas.ignoresSafeArea())
             .navigationTitle(L("Редактировать пост"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -560,6 +590,7 @@ struct PostEditSheet: View {
                     } else {
                         Button(L("Сохранить")) { save() }
                             .fontWeight(.bold)
+                            .foregroundStyle(Theme.accent)
                             .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }

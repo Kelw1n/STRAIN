@@ -61,6 +61,7 @@ import com.texasprogram.app.model.SocialCircle
 import androidx.camera.view.PreviewView
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -373,6 +374,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     val listState = rememberLazyListState()
     // Голосовое и кружок: режим, запись, сдвиг влево (отмена), вверх (замок) и подсказка.
     var followingLatest by remember { mutableStateOf(true) }
+    var unreadWhileScrolledUp by remember { mutableIntStateOf(0) }
     var previousLastKey by remember { mutableStateOf<String?>(null) }
     val haptics = rememberHapticEngine()
     val recorder = remember { VoiceRecorder(context.applicationContext) }
@@ -427,8 +429,13 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 draft = ""
             }
         }
+        val existingIDs = messages.map { it.id }.toSet()
         val updated = SocialMessage.merged(messages, incoming).filterNot { it.id in deletedMessageIDs }
         if (updated == messages.toList()) return
+        if (!followingLatest && serverTime != null) {
+            val newIncoming = incoming.count { !it.fromMe && !it.deleted && !it.isLocal && it.id !in existingIDs }
+            if (newIncoming > 0) unreadWhileScrolledUp += newIncoming
+        }
         messages.clear()
         messages.addAll(updated)
     }
@@ -592,6 +599,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 val last = layout.visibleItemsInfo.lastOrNull()
                 if (last != null) followingLatest = last.index >= layout.totalItemsCount - 1 &&
                     last.offset + last.size <= layout.viewportEndOffset + with(density) { 100.dp.roundToPx() }
+                if (followingLatest) unreadWhileScrolledUp = 0
             }
     }
 
@@ -932,12 +940,13 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 onMedia = { showingMedia = true }
             )
             // The list and composer share layout space; no measured overlay padding.
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                 if (older != null) {
                     item(key = "older") {
                         Text(
@@ -1034,6 +1043,50 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 }
                 if (otherTyping) item(key = "typing") {
                     Box(Modifier.animateItem(fadeInSpec = tween(200), placementSpec = Motion.snappy(), fadeOutSpec = tween(140))) { TypingBubble() }
+                }
+            }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !followingLatest && messages.isNotEmpty() && !isAnyRecording,
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(140)),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp)
+                ) {
+                    Box {
+                        Box(
+                            Modifier
+                                .size(42.dp)
+                                .pressable {
+                                    haptics.light()
+                                    unreadWhileScrolledUp = 0
+                                    scope.launch {
+                                        val lastIndex = listState.layoutInfo.totalItemsCount - 1
+                                        if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
+                                    }
+                                }
+                                .chatGlass(CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Вниз к последним сообщениям", tint = Theme.ink, modifier = Modifier.size(22.dp))
+                        }
+                        if (unreadWhileScrolledUp > 0) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 4.dp, y = (-6).dp)
+                                    .clip(CircleShape)
+                                    .background(Theme.accent)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    if (unreadWhileScrolledUp > 99) "99+" else "$unreadWhileScrolledUp",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Column(
