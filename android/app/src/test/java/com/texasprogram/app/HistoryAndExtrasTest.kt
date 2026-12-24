@@ -7,6 +7,7 @@ import com.texasprogram.app.model.ExercisePrescription
 import com.texasprogram.app.model.LoadPrescription
 import com.texasprogram.app.model.ProgramInput
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.SetEntry
 import com.texasprogram.app.service.CSVExport
 import com.texasprogram.app.service.ReminderScheduler
 import org.junit.Assert.assertEquals
@@ -454,7 +455,7 @@ class HistoryAndExtrasTest {
         assertEquals(earlier.toEpochDay(), updated.epochDay)
         assertEquals(3300, updated.durationSeconds)
         assertEquals("Хорошо пошло", profile.workoutNotes[record.key])
-        assertEquals(listOf(SetEntry(5, 105.0), SetEntry(5, 107.5)), profile.entries(1, 1, exercise).map { it.second })
+        assertEquals(listOf(SetEntry(5, 105.0), SetEntry(5, 107.5)), profile.entries(1, 1, exercise))
 
         profile = profile.deleteCompletedWorkout(updated)
         assertTrue(profile.completionLog.isEmpty())

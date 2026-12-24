@@ -1842,11 +1842,13 @@ final class ProgramProfile {
                     let targetReps = validSets.first?.reps ?? 8
                     freeWorkouts[freeIndex].exercises.append(
                         FreeExercise(
-                            id: finalID,
-                            name: cleanedName.isEmpty ? finalID : cleanedName,
-                            sets: validSets.count,
-                            reps: "\(targetReps)",
-                            weightKg: topWeight > 0 ? topWeight : nil
+                            ExercisePrescription(
+                                id: finalID,
+                                name: cleanedName.isEmpty ? finalID : cleanedName,
+                                sets: validSets.count,
+                                reps: "\(targetReps)",
+                                load: topWeight > 0 ? .kilograms(topWeight) : .repRange("\(targetReps)")
+                            )
                         )
                     )
                 } else if !isOwnKey(record.key), record.week != Self.freeWeek, !cleanedName.isEmpty {
