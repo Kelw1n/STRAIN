@@ -51,7 +51,7 @@ struct NutritionView: View {
                     if !dayEntries.isEmpty { entriesCard }
                     SupplementsCard(day: day, trainedDays: trainedDays)
                     guideLink
-                    Spacer(minLength: 90)
+                    Spacer(minLength: 108)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -533,8 +533,10 @@ struct NutritionView: View {
     }
 
     private var dayCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            NutritionCaption(text: "Съедено")
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("Съедено"))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.ink.opacity(0.48))
             HStack(alignment: .firstTextBaseline) {
                 kcalHeadline(eaten.kcal)
                 Spacer()
@@ -555,13 +557,26 @@ struct NutritionView: View {
             if let target, target.kcal > 0 {
                 LineMeter(value: eaten.kcal / target.kcal)
             }
-            HStack(spacing: 10) {
+            Rectangle()
+                .fill(Color.ink.opacity(0.07))
+                .frame(height: 1)
+            HStack(alignment: .top, spacing: 0) {
                 macroTile("Белки", eaten.protein, target?.protein)
+                macroDivider
                 macroTile("Жиры", eaten.fat, target?.fat)
+                macroDivider
                 macroTile("Углеводы", eaten.carbs, target?.carbs)
             }
         }
         .nutritionCard()
+    }
+
+    private var macroDivider: some View {
+        Rectangle()
+            .fill(Color.ink.opacity(0.07))
+            .frame(width: 1, height: 34)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
     }
 
     private func leftLine(_ target: Nutrients) -> String {
@@ -570,33 +585,32 @@ struct NutritionView: View {
     }
 
     private func macroTile(_ title: String, _ value: Double, _ goal: Double?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.ink.opacity(0.5))
+                .foregroundStyle(Color.ink.opacity(0.48))
+                .lineLimit(1)
             // Норма — строкой ниже: на узком iPhone рядом с числом она не влезала,
             // и «100» переносилось на две строки.
             Text(NutritionFormat.grams(value) + (goal == nil ? L(" г") : ""))
-                .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                .font(.system(size: 19, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
                 .contentTransition(.numericText())
                 .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: value)
             if let goal {
                 Text(L("из \(NutritionFormat.grams(goal)) г"))
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.ink.opacity(0.4))
+                    .foregroundStyle(Color.ink.opacity(0.42))
                     .lineLimit(1)
             }
             if let goal, goal > 0 {
-                LineMeter(value: value / goal, height: 4)
+                LineMeter(value: value / goal, height: 3)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     // MARK: - Вес натощак

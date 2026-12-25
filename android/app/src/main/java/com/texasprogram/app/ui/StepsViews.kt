@@ -106,7 +106,7 @@ fun StepsPreviewCard(
     val goal = StepsTracker.dailyGoal
     val progress = StepsTracker.progress
     val pct = (progress * 100f).roundToInt()
-    val ringColor = if (steps >= goal) Theme.success else Theme.accent
+    val ringColor = Theme.accent
     val animProgress by animateFloatAsState(
         targetValue = if (status == StepsStatus.AUTHORIZED) progress else 0f,
         animationSpec = tween(300),
@@ -138,32 +138,24 @@ fun StepsPreviewCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = L("ШАГИ"),
+                text = L("Шаги"),
                 color = Theme.accent,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.0.sp
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.weight(1f))
             when (status) {
                 StepsStatus.AUTHORIZED -> {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(ringColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "$pct%",
-                            color = ringColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
+                    Text(
+                        text = "$pct%",
+                        color = if (steps >= goal) Theme.accent else Theme.ink.copy(alpha = 0.55f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                     Icon(
                         imageVector = Icons.Filled.ChevronRight,
                         contentDescription = null,
-                        tint = Theme.ink.copy(alpha = 0.38f),
+                        tint = Theme.ink.copy(alpha = 0.35f),
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -343,9 +335,9 @@ private fun MiniStepsBars(
             val ratio = (point.steps / peak).coerceIn(0f, 1f)
             val barH = max(4f, 34f * ratio).dp
             val fill = when {
-                point.isToday -> if (point.steps >= goal) Theme.success else Theme.accent
-                point.steps >= goal -> Theme.success.copy(alpha = 0.65f)
-                else -> Theme.ink.copy(alpha = if (point.steps > 0) 0.20f else 0.09f)
+                point.isToday -> Theme.accent
+                point.steps >= goal -> Theme.accent.copy(alpha = 0.52f)
+                else -> Theme.ink.copy(alpha = if (point.steps > 0) 0.20f else 0.08f)
             }
             Box(
                 modifier = Modifier
@@ -391,7 +383,7 @@ fun StepsSheet(
     val goal = StepsTracker.dailyGoal
     val progress = StepsTracker.progress
     val pct = (progress * 100f).roundToInt()
-    val ringColor = if (steps >= goal) Theme.success else Theme.accent
+    val ringColor = Theme.accent
     val streak = StepsTracker.streakDays
     val points = remember(StepsTracker.history, rangeDays, StepsTracker.todayKey) {
         StepsTracker.series(rangeDays)

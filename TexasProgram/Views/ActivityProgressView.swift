@@ -43,7 +43,7 @@ struct ActivityProgressView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     // Уровень и награда месяца
                     LevelCard(profile: profile)
 
@@ -347,20 +347,43 @@ struct ActivityProgressView: View {
             }
 
             if !recent.isEmpty, recent.contains(where: { $0.1 > 0 }) {
+                let positive = recent.map(\.1).filter { $0 > 0 }
+                let average = positive.isEmpty ? 0 : positive.reduce(0, +) / Double(positive.count)
+                let peakIndex = recent.indices.max(by: { recent[$0].1 < recent[$1].1 })
                 Chart {
+                    if positive.count >= 2 && average > 0 && chartRevealed {
+                        RuleMark(y: .value("Среднее", average))
+                            .foregroundStyle(Color.ink.opacity(0.18))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            .annotation(position: .top, alignment: .trailing, spacing: 2) {
+                                Text(L("ср. \(WeightFormat.tonnage(average))"))
+                                    .font(.system(size: 10, weight: .semibold, design: Theme.fontDesign))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color.ink.opacity(0.42))
+                            }
+                    }
                     ForEach(Array(recent.enumerated()), id: \.offset) { idx, item in
+                        let isPeak = idx == peakIndex && item.1 > 0
                         BarMark(
                             x: .value("Тренировка", "\(idx)"),
                             y: .value("Объём", chartRevealed ? item.1 : 0)
                         )
                         .foregroundStyle(Theme.accentGradient)
-                        .opacity(selectedVolumeBar == nil || selectedVolumeBar == "\(idx)" ? 1 : 0.35)
+                        .opacity(volumeBarOpacity(idx: idx, isPeak: isPeak))
                         .cornerRadius(6)
+                        .annotation(position: .top, spacing: 4) {
+                            if isPeak && selectedVolumeBar == nil && chartRevealed {
+                                Text(WeightFormat.tonnage(item.1))
+                                    .font(.system(size: 10, weight: .bold, design: Theme.fontDesign))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.accent)
+                            }
+                        }
                     }
                 }
                 .chartXSelection(value: $selectedVolumeBar)
                 .sensoryFeedback(.selection, trigger: selectedVolumeBar)
-                .frame(height: 120)
+                .frame(height: 134)
                 .chartYAxis(.hidden)
                 .chartXAxis {
                     AxisMarks { value in
@@ -391,6 +414,13 @@ struct ActivityProgressView: View {
         }
         .padding(18)
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func volumeBarOpacity(idx: Int, isPeak: Bool) -> Double {
+        if let selected = selectedVolumeBar {
+            return selected == "\(idx)" ? 1 : 0.30
+        }
+        return isPeak ? 1 : 0.72
     }
 
     private func periodStat(_ value: String, _ title: String) -> some View {

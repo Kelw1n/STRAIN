@@ -22,10 +22,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -120,7 +123,7 @@ fun ProgressScreen(
         modifier = Modifier.fillMaxWidth(),
         state = listState,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "title") { ScreenTitle("Прогресс") { ProfileAvatarButton(profile, onOpenProfile) } }
         item(key = "level") { LevelCard(profile) }
@@ -168,9 +171,9 @@ fun ProgressScreen(
         when (activeTab) {
             ProgressTab.OVERVIEW -> {
                 item(key = "personal-goals") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NutritionButton("Моя цель", Modifier.weight(1f), primary = false) { detail = Detail.GOAL }
-                        NutritionButton("Итоги недели", Modifier.weight(1f), primary = false) { detail = Detail.WEEK }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ProgressQuickLink("Моя цель", Icons.Filled.TrackChanges, Modifier.weight(1f)) { detail = Detail.GOAL }
+                        ProgressQuickLink("Итоги недели", Icons.Filled.BarChart, Modifier.weight(1f)) { detail = Detail.WEEK }
                     }
                 }
                 item(key = "hero") {
@@ -382,6 +385,28 @@ fun ProgressScreen(
     }
     if (showSteps) {
         StepsSheet(onDismiss = { showSteps = false })
+    }
+}
+
+@Composable
+private fun ProgressQuickLink(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Theme.surface)
+            .pressable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(16.dp))
+        Text(title, color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.ink.copy(alpha = 0.32f), modifier = Modifier.size(16.dp))
     }
 }
 

@@ -293,7 +293,7 @@ struct ExerciseDetailView: View {
 
                     HStack {
                         Spacer()
-                        ExerciseThumb(name: exercise.name, size: 220)
+                        ExerciseThumb(name: exercise.name, size: 224, podium: true)
                         Spacer()
                     }
                     .padding(.vertical, 6)
@@ -316,22 +316,52 @@ struct ExerciseDetailView: View {
     }
 
     private var technique: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 8) {
-                chip(ExerciseLibrary.equipmentTitle(exercise.equipment), systemImage: "dumbbell.fill")
-                chip(ExerciseLibrary.groupTitle(exercise.group), systemImage: "figure.strengthtraining.traditional")
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(spacing: 0) {
+                metadataRow(label: L("Инвентарь")) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "dumbbell.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.ink.opacity(0.55))
+                        Text(ExerciseLibrary.equipmentTitle(exercise.equipment))
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.ink)
+                    }
+                }
+                Divider().overlay(Color.ink.opacity(0.07))
+                metadataRow(label: L("Мышцы")) {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Theme.accent)
+                                .frame(width: 7, height: 7)
+                            Text(ExerciseLibrary.groupTitle(exercise.group))
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        if !exercise.secondary.isEmpty {
+                            Text(exercise.secondary.map(ExerciseLibrary.groupTitle).joined(separator: " · "))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color.ink.opacity(0.58))
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                }
             }
-            VStack(alignment: .leading, spacing: 10) {
-                caption("Мышцы")
-                FlowMuscles(primary: exercise.group, secondary: exercise.secondary)
-            }
+            .padding(.horizontal, 16)
+            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
             if !exercise.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    caption("Как выполнять").padding(.bottom, 6)
+                    Text(L("Как выполнять"))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.ink.opacity(0.52))
+                        .padding(.bottom, 6)
                     ForEach(Array(exercise.steps.enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text("\(index + 1)")
                                 .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                                .monospacedDigit()
                                 .foregroundStyle(Theme.accent)
                                 .frame(width: 18, alignment: .leading)
                             Text(step)
@@ -351,6 +381,17 @@ struct ExerciseDetailView: View {
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
         }
+    }
+
+    private func metadataRow<Content: View>(label: String, @ViewBuilder value: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.ink.opacity(0.48))
+            Spacer(minLength: 12)
+            value()
+        }
+        .padding(.vertical, 13)
     }
 
     private var progress: some View {
@@ -403,46 +444,6 @@ struct ExerciseDetailView: View {
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func chip(_ text: String, systemImage: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: systemImage).font(.system(size: 12, weight: .bold))
-            Text(text).font(.system(size: 14, weight: .bold))
-        }
-        .foregroundStyle(.ink)
-        .padding(.horizontal, 12)
-        .frame(height: 34)
-        .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func caption(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(.system(size: 12, weight: .bold))
-            .tracking(1.2)
-            .foregroundStyle(Color.ink.opacity(0.45))
-    }
-}
-
-/// Мышцы чипами: главная — залитая акцентом, остальные — обводкой.
-private struct FlowMuscles: View {
-    let primary: String
-    let secondary: [String]
-
-    var body: some View {
-        ChipFlow(spacing: 8) {
-            muscle(primary, main: true)
-            ForEach(secondary, id: \.self) { muscle($0, main: false) }
-        }
-    }
-
-    private func muscle(_ id: String, main: Bool) -> some View {
-        Text(ExerciseLibrary.groupTitle(id))
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(main ? Color.white : Color.ink.opacity(0.85))
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(main ? Theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(main ? Color.clear : Color.ink.opacity(0.25), lineWidth: 1))
-    }
 }
 
 // MARK: - Своё упражнение

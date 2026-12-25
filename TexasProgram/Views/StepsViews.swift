@@ -15,7 +15,7 @@ struct StepsPreviewCard: View {
     }
 
     private var ringColor: Color {
-        service.todaySteps >= service.dailyGoal ? Theme.success : Theme.accent
+        Theme.accent
     }
 
     var body: some View {
@@ -81,30 +81,26 @@ struct StepsPreviewCard: View {
     private func cardShell<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Text(L("ШАГИ"))
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.0)
+                Text(L("Шаги"))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Theme.accent)
                 Spacer(minLength: 4)
                 switch service.authorization {
                 case .authorized:
                     Text("\(percent)%")
-                        .font(.system(size: 11, weight: .black).monospacedDigit())
-                        .foregroundStyle(ringColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(ringColor.opacity(0.14), in: Capsule())
+                        .font(.system(size: 12.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(service.todaySteps >= service.dailyGoal ? Theme.accent : Color.ink.opacity(0.55))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color.ink.opacity(0.38))
+                        .foregroundStyle(Color.ink.opacity(0.35))
                 case .notDetermined:
                     Text(L("Не включены"))
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 case .denied, .unavailable:
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color.ink.opacity(0.38))
+                        .foregroundStyle(Color.ink.opacity(0.35))
                 }
             }
             content()
@@ -204,12 +200,12 @@ struct StepsPreviewCard: View {
                 let height = max(4, 34 * min(1, ratio))
                 let fill: Color = {
                     if point.isToday {
-                        return point.steps >= service.dailyGoal ? Theme.success : Theme.accent
+                        return Theme.accent
                     }
                     if point.steps >= service.dailyGoal {
-                        return Theme.success.opacity(0.65)
+                        return Theme.accent.opacity(0.52)
                     }
-                    return Color.ink.opacity(point.steps > 0 ? 0.20 : 0.09)
+                    return Color.ink.opacity(point.steps > 0 ? 0.20 : 0.08)
                 }()
                 Capsule()
                     .fill(fill)
@@ -353,7 +349,7 @@ struct StepsScreen: View {
         let steps = service.todaySteps
         let progress = service.progress
         let pct = Int((progress * 100).rounded())
-        let ringColor: Color = steps >= goal ? Theme.success : Theme.accent
+        let ringColor: Color = Theme.accent
         let streak = service.streakDays
 
         return VStack(alignment: .leading, spacing: 14) {

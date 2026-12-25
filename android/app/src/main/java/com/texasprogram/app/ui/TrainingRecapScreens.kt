@@ -114,7 +114,6 @@ fun TrainingRecapEntryCard(profile: ProgramProfile, modifier: Modifier = Modifie
     if (periods.isEmpty()) return
     if (compact) {
         var menuOpen by remember { mutableStateOf(false) }
-        val (from, to) = palette(0)
         Box(modifier) {
             Row(
                 Modifier
@@ -131,10 +130,10 @@ fun TrainingRecapEntryCard(profile: ProgramProfile, modifier: Modifier = Modifie
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(Brush.linearGradient(listOf(from, to))),
+                    Modifier.size(34.dp).clip(CircleShape).background(Theme.accent.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(17.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Итоги", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -163,7 +162,7 @@ fun TrainingRecapEntryCard(profile: ProgramProfile, modifier: Modifier = Modifie
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("ИТОГИ", color = Theme.Dark.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("Итоги", color = Theme.Dark.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 periods.forEachIndexed { index, period ->

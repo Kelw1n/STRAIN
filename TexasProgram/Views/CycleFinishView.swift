@@ -11,9 +11,8 @@ struct ProgramFinishedCard: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L("ПРОГРАММА ПРОЙДЕНА"))
-                            .font(.system(size: 11, weight: .bold))
-                            .tracking(1.2)
+                        Text(L("Программа пройдена"))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.accent)
                         Text(L("\(recap.weeks) \(RuPlural.word(recap.weeks, "неделя", "недели", "недель")) позади"))
                             .font(.system(size: 20, weight: .bold, design: Theme.fontDesign))
@@ -282,7 +281,7 @@ struct CycleFinishView: View {
     private var isCustom: Bool { profile.programKind == .custom }
 
     private var actions: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 14) {
             Button {
                 start()
             } label: {
@@ -296,22 +295,24 @@ struct CycleFinishView: View {
             .buttonStyle(.pressable)
             .disabled(feel == nil)
 
-            if feel != nil {
-                secondary(isCustom ? "Поправить веса и упражнения" : "Ввести максимумы вручную") {
-                    if isCustom { showingEditor = true }
-                    else if case .maxes(let squat, let bench, let deadlift, _)? = next {
-                        manualTarget = SuggestedMaxes(squat: squat, bench: bench, deadlift: deadlift)
-                    } else {
-                        manualTarget = SuggestedMaxes(squat: profile.squat5RM, bench: profile.bench5RM, deadlift: profile.deadlift5RM)
+            VStack(spacing: 2) {
+                if feel != nil {
+                    secondary(isCustom ? "Поправить веса и упражнения" : "Ввести максимумы вручную") {
+                        if isCustom { showingEditor = true }
+                        else if case .maxes(let squat, let bench, let deadlift, _)? = next {
+                            manualTarget = SuggestedMaxes(squat: squat, bench: bench, deadlift: deadlift)
+                        } else {
+                            manualTarget = SuggestedMaxes(squat: profile.squat5RM, bench: profile.bench5RM, deadlift: profile.deadlift5RM)
+                        }
                     }
+                } else if isCustom {
+                    secondary("Изменить программу") { showingEditor = true }
                 }
-            } else if isCustom {
-                secondary("Изменить программу") { showingEditor = true }
+                if profile.programKind == .texas && !profile.isPeaking {
+                    secondary("Пикирование перед тестом") { showingPeaking = true }
+                }
+                secondary("Повторить с теми же весами") { confirmRepeat = true }
             }
-            if profile.programKind == .texas && !profile.isPeaking {
-                secondary("Пикирование перед тестом") { showingPeaking = true }
-            }
-            secondary("Повторить с теми же весами") { confirmRepeat = true }
         }
         .padding(.top, 4)
     }
@@ -320,10 +321,10 @@ struct CycleFinishView: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.ink)
+                .foregroundStyle(Color.ink.opacity(0.68))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Theme.surface(.dark), in: Capsule())
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
     }

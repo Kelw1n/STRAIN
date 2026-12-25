@@ -103,7 +103,8 @@ final class ExerciseArt {
         return image
     }
 
-    /// Убирает светло-серый фон встроенных иконок, чтобы они органично ложились на тёмные карточки.
+    /// Убирает светло-серый фон старых иконок. Если углы уже прозрачные (готовый RGBA-арт),
+    /// картинка возвращается без обработки, чтобы сохранить светлые студийные блики.
     private static func stripLightBackdrop(_ image: UIImage) -> UIImage {
         guard let cg = image.cgImage else { return image }
         let width = cg.width, height = cg.height
@@ -123,6 +124,15 @@ final class ExerciseArt {
               )
         else { return image }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let corners = [
+            3,
+            (width - 1) * 4 + 3,
+            (height - 1) * bytesPerRow + 3,
+            (height - 1) * bytesPerRow + (width - 1) * 4 + 3
+        ]
+        if corners.allSatisfy({ pixels[$0] < 10 }) {
+            return image
+        }
         for offset in stride(from: 0, to: pixels.count, by: 4) {
             let r = Int(pixels[offset])
             let g = Int(pixels[offset + 1])

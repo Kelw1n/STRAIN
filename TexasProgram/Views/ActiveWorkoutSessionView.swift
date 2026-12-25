@@ -1409,12 +1409,25 @@ private struct SetRowView: View {
     private var threshold: CGFloat { max(90, rowWidth * 0.38) }
 
     var body: some View {
+        let isUpcoming = !set.isDone && !isCurrent
         rowContent
-            .padding(.vertical, 2)
+            .opacity(isUpcoming ? 0.56 : 1)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 3)
             .background {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Theme.success.opacity(set.isDone ? 0.06 : 0))
+                    .fill(
+                        set.isDone
+                            ? Theme.success.opacity(0.06)
+                            : (isCurrent ? Theme.accent.opacity(0.08) : Color.clear)
+                    )
             }
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Theme.accent.opacity(isCurrent && !set.isDone ? 0.28 : 0), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: isCurrent)
             .overlay {
                 if showWave && rowWidth > 0 {
                     LinearGradient(
@@ -1515,6 +1528,7 @@ private struct SetRowView: View {
             value: set.weight,
             isDecimal: true,
             isDone: set.isDone,
+            isCurrent: isCurrent,
             accessibilityName: "Вес, подход \(position + 1)"
         ) { value in
             manager.setWeight(value, exIdx: exerciseIndex, sIdx: position, profile: profile)
@@ -1527,6 +1541,7 @@ private struct SetRowView: View {
             value: Double(set.reps),
             isDecimal: false,
             isDone: set.isDone,
+            isCurrent: isCurrent,
             accessibilityName: "Повторы, подход \(position + 1)"
         ) { value in
             manager.setReps(Int(value), exIdx: exerciseIndex, sIdx: position, profile: profile)
@@ -1635,9 +1650,16 @@ private struct SetRowView: View {
             Text("\(position + 1)")
                 .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
                 .monospacedDigit()
-                .foregroundStyle(set.isRecord ? .canvas : .ink)
+                .foregroundStyle(set.isRecord ? .canvas : (isCurrent ? Theme.accent : .ink))
                 .frame(width: 34, height: 34)
                 .background(numberFill, in: Circle())
+                .overlay {
+                    if isCurrent && !set.isRecord {
+                        Circle()
+                            .strokeBorder(Theme.accent.opacity(0.55), lineWidth: 1.2)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .overlay {
                     if highlighted {
                         Circle()
@@ -1665,13 +1687,6 @@ private struct SetRowView: View {
                     }
                 }
                 .frame(width: 38, height: 44)
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(Theme.accent)
-                        .frame(width: 3, height: 22)
-                        .offset(x: -16)
-                        .opacity(isCurrent ? 1 : 0)
-                }
                 .contentShape(Rectangle())
         }
         .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: set.isRecord)
@@ -1683,6 +1698,7 @@ private struct SetRowView: View {
     private var numberFill: AnyShapeStyle {
         if set.isRecord { return AnyShapeStyle(Theme.accent) }
         if highlighted { return AnyShapeStyle(Theme.accent.opacity(0.35)) }
+        if isCurrent { return AnyShapeStyle(Theme.accent.opacity(0.18)) }
         return AnyShapeStyle(Color.tone(0.15))
     }
 
@@ -1694,7 +1710,7 @@ private struct SetRowView: View {
         } label: {
             ZStack {
                 Circle()
-                    .strokeBorder(Color.ink.opacity(0.35), lineWidth: 2)
+                    .strokeBorder(isCurrent ? Theme.accent.opacity(0.85) : Color.ink.opacity(0.32), lineWidth: 2)
                     .opacity(set.isDone ? 0 : 1)
                 Circle()
                     .fill(Theme.accent)
@@ -1843,9 +1859,8 @@ private struct WarmUpRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L("РАЗМИНКА"))
-                .font(.system(size: 11, weight: .bold))
-                .tracking(1.2)
+            Text(L("Разминка"))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.45))
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
@@ -1873,13 +1888,14 @@ private struct WarmUpRow: View {
                         .font(.system(size: 10, weight: .heavy))
                 }
                 Text("\(WeightFormat.plain(step.weight))×\(step.reps)")
-                    .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                    .font(.system(size: 12.5, weight: .semibold, design: Theme.fontDesign))
                     .monospacedDigit()
             }
-            .foregroundStyle(isDone ? Color.canvas : Color.ink.opacity(0.85))
+            .foregroundStyle(isDone ? Theme.accent : Color.ink.opacity(0.62))
             .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(isDone ? Theme.accent : Color.ink.opacity(0.08), in: Capsule())
+            .frame(height: 28)
+            .background(isDone ? Theme.accent.opacity(0.16) : Color.ink.opacity(0.05), in: Capsule())
+            .overlay(Capsule().strokeBorder(isDone ? Theme.accent.opacity(0.35) : Color.ink.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(L("Разминка \(WeightFormat.plain(step.weight)) килограммов на \(step.reps)"))
@@ -1900,6 +1916,7 @@ private struct SetNumberField: View {
     let value: Double
     let isDecimal: Bool
     let isDone: Bool
+    var isCurrent: Bool = false
     let accessibilityName: String
     let onCommit: (Double) -> Void
 
@@ -1921,11 +1938,11 @@ private struct SetNumberField: View {
             .multilineTextAlignment(.center)
             .font(.body.weight(.bold))
             .monospacedDigit()
-            .foregroundStyle(isDone || focused ? Color.ink : Color.ink.opacity(0.6))
+            .foregroundStyle(isDone || isCurrent || focused ? Color.ink : Color.ink.opacity(0.55))
             .focused($focused)
             .preference(key: WorkoutNumberFocusKey.self, value: focused)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color.tone(focused ? 0.19 : 0.14), in: shape)
+            .background(Color.tone(focused ? 0.19 : (isCurrent ? 0.16 : 0.13)), in: shape)
             .overlay(shape.strokeBorder(Theme.accent, lineWidth: 1.5).opacity(focused ? 1 : 0))
             .animation(.easeOut(duration: 0.15), value: focused)
             .accessibilityLabel(accessibilityName)

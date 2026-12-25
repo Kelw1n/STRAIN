@@ -1,50 +1,242 @@
 [
   {
-    "key": "incline_db_press",
-    "name": "Жим гантелей на наклонной",
-    "pilot": true,
-    "pose": "lying back on an adjustable incline bench set to about 35 degrees, pressing two dumbbells straight up above the upper chest with arms almost fully extended, feet flat on the floor",
-    "view": "three-quarter front view from the side of the bench",
-    "highlight": "upper chest muscles (clavicular head of the pectoralis major)"
-  },
-  {
-    "key": "bench",
-    "name": "Жим штанги лёжа",
-    "pilot": true,
-    "pose": "lying on a flat bench, holding a barbell loaded with weight plates above the chest with arms extended, feet flat on the floor",
-    "view": "three-quarter front view from the side of the bench, slightly from above",
-    "highlight": "chest muscles (pectoralis major)"
-  },
-  {
     "key": "squat",
     "name": "Приседания со штангой",
     "pilot": true,
-    "pose": "back squat with a barbell loaded with weight plates resting on the upper back, at the bottom position with thighs parallel to the floor, chest up, feet shoulder-width apart",
-    "view": "three-quarter front view",
-    "highlight": "front thigh muscles (quadriceps)"
+    "pose": "deep parallel barbell back squat with neutral braced spine, holding a loaded matte dark-iron olympic barbell across the upper back and shoulders, knees tracking cleanly over toes",
+    "view": "front three-quarter view",
+    "highlight": "quadriceps and glutes"
+  },
+  {
+    "key": "front_squat",
+    "name": "Фронтальные приседания",
+    "pilot": false,
+    "pose": "deep upright barbell front squat with elbows held high forward in front-rack position supporting a loaded matte dark-iron olympic barbell across the front deltoids",
+    "view": "front three-quarter view",
+    "highlight": "quadriceps and glutes"
+  },
+  {
+    "key": "goblet",
+    "name": "Гоблет-приседания",
+    "pilot": false,
+    "pose": "deep upright goblet squat holding a single heavy matte dark-iron kettlebell cupped with both hands at chest height, elbows tucked inside knees",
+    "view": "front three-quarter view",
+    "highlight": "quadriceps and glutes"
+  },
+  {
+    "key": "lunge",
+    "name": "Выпады с гантелями",
+    "pilot": false,
+    "pose": "split lunge at bottom position with front thigh parallel to floor and back knee hovering low, upright torso holding a matte dark-iron dumbbell in each hand at sides",
+    "view": "side three-quarter front view",
+    "highlight": "quadriceps and glutes"
+  },
+  {
+    "key": "leg_press",
+    "name": "Жим ногами",
+    "pilot": false,
+    "pose": "seated in a minimal matte dark-charcoal 45-degree leg press sled pressing the foot platform upward with knees slightly bent and back flat against the pad",
+    "view": "side three-quarter view",
+    "highlight": "quadriceps and glutes"
   },
   {
     "key": "deadlift",
     "name": "Становая тяга",
     "pilot": true,
-    "pose": "conventional barbell deadlift, mid-lift with the loaded barbell just below the knees, back flat, hips hinged, arms straight",
-    "view": "side view slightly from behind",
-    "highlight": "lower back muscles (erector spinae), glutes and hamstrings"
+    "pose": "conventional barbell deadlift pulling mid-shin with flat braced neutral spine, hips hinged back, arms straight gripping a loaded matte dark-iron olympic barbell close to the shins",
+    "view": "rear three-quarter side view",
+    "highlight": "lower back (erector spinae), glutes, and hamstrings"
   },
   {
-    "key": "lat_pulldown",
-    "name": "Тяга верхнего блока",
+    "key": "rdl",
+    "name": "Румынская тяга",
+    "pilot": false,
+    "pose": "Romanian deadlift hinged deeply at the hips with only a slight knee bend and flat neutral spine, lowering a matte dark-iron olympic barbell just below the knees",
+    "view": "rear three-quarter side view",
+    "highlight": "hamstrings, glutes, and lower back erectors"
+  },
+  {
+    "key": "hip_thrust",
+    "name": "Ягодичный мост",
+    "pilot": false,
+    "pose": "barbell hip thrust at full top extension with upper back resting on a minimal matte dark-charcoal bench, knees bent 90 degrees, hips driven high with a loaded matte dark-iron barbell across the hips",
+    "view": "side three-quarter view",
+    "highlight": "glutes and hamstrings"
+  },
+  {
+    "key": "hyperext",
+    "name": "Гиперэкстензия",
+    "pilot": false,
+    "pose": "back extension on a minimal matte dark-charcoal 45-degree Roman chair with body extended in a straight line from heels to shoulders and hands crossed over chest",
+    "view": "rear three-quarter side view",
+    "highlight": "lower back erectors and glutes"
+  },
+  {
+    "key": "bench",
+    "name": "Жим штанги лёжа",
     "pilot": true,
-    "pose": "seated at a lat pulldown cable machine with knees under the pads, pulling a long wide bar down to the upper chest with elbows pointing down",
-    "view": "three-quarter rear view so the back is visible",
-    "highlight": "large back muscles (latissimus dorsi)"
+    "pose": "lying flat on a minimal sleek matte dark-charcoal bench, feet planted flat, pressing a loaded matte dark-iron olympic barbell straight up over the chest near lockout",
+    "view": "side three-quarter front view",
+    "highlight": "pectoral chest muscles and triceps"
+  },
+  {
+    "key": "incline",
+    "name": "Жим на наклонной",
+    "pilot": true,
+    "pose": "lying on a 35-degree incline minimal matte dark-charcoal bench, feet planted flat, pressing a loaded matte dark-iron olympic barbell straight upward above the upper chest",
+    "view": "side three-quarter front view",
+    "highlight": "upper pectoral chest muscles and anterior deltoids"
+  },
+  {
+    "key": "ohp",
+    "name": "Жим штанги стоя",
+    "pilot": true,
+    "pose": "standing upright with braced core pressing a loaded matte dark-iron olympic barbell straight overhead near lockout",
+    "view": "front three-quarter view",
+    "highlight": "deltoid shoulder muscles and triceps"
+  },
+  {
+    "key": "seated_press",
+    "name": "Жим гантелей сидя",
+    "pilot": false,
+    "pose": "sitting upright on a minimal matte dark-charcoal bench with upright back pad, pressing two matte dark-iron dumbbells overhead near top extension",
+    "view": "front three-quarter view",
+    "highlight": "deltoid shoulder muscles and triceps"
+  },
+  {
+    "key": "pullup",
+    "name": "Подтягивания",
+    "pilot": true,
+    "pose": "hanging from a minimal horizontal matte dark-iron pull-up bar with overhand wide grip, pulling chin up near the bar with elbows tucked and legs slightly bent behind",
+    "view": "rear three-quarter view",
+    "highlight": "latissimus dorsi (lats), upper back, and biceps"
+  },
+  {
+    "key": "pulldown",
+    "name": "Тяга верхнего блока",
+    "pilot": false,
+    "pose": "seated on a minimal sleek matte dark-charcoal lat pulldown seat with knee pad, pulling a wide overhead lat bar attached to a single vertical cable down toward the upper chest",
+    "view": "rear three-quarter side view",
+    "highlight": "latissimus dorsi (lats) and upper back"
+  },
+  {
+    "key": "row",
+    "name": "Тяга штанги в наклоне",
+    "pilot": false,
+    "pose": "bent-over barbell row hinged forward 45 degrees with flat neutral spine, pulling a loaded matte dark-iron olympic barbell toward the lower ribcage",
+    "view": "rear three-quarter side view",
+    "highlight": "latissimus dorsi, mid-back rhomboids/traps, and rear deltoids"
+  },
+  {
+    "key": "cable_row",
+    "name": "Горизонтальная тяга",
+    "pilot": false,
+    "pose": "seated cable row on a minimal matte dark-charcoal bench with upright torso, feet braced on footplate, pulling a close V-handle attached to a horizontal cable into the lower abdomen",
+    "view": "rear three-quarter side view",
+    "highlight": "latissimus dorsi, mid-back rhomboids, and rear deltoids"
+  },
+  {
+    "key": "dips",
+    "name": "Отжимания на брусьях",
+    "pilot": false,
+    "pose": "parallel bar dips suspended on minimal matte dark-charcoal dip bars, torso leaned slightly forward, elbows bent at 90 degrees with legs crossed behind",
+    "view": "front three-quarter side view",
+    "highlight": "lower pectoral chest muscles and triceps"
+  },
+  {
+    "key": "pushup",
+    "name": "Отжимания от пола",
+    "pilot": false,
+    "pose": "strict athletic push-up at mid-descent with body in a rigid straight line from head to heels, hands planted shoulder-width apart and elbows at 45 degrees",
+    "view": "side three-quarter front view",
+    "highlight": "pectoral chest muscles and triceps"
   },
   {
     "key": "lateral_raise",
-    "name": "Махи гантелями в стороны",
-    "pilot": true,
-    "pose": "standing upright, raising two dumbbells out to the sides up to shoulder height with slightly bent elbows",
-    "view": "front view, slightly from the side",
-    "highlight": "side shoulder muscles (lateral deltoids)"
+    "name": "Махи в стороны",
+    "pilot": false,
+    "pose": "standing upright raising two matte dark-iron dumbbells out to the sides to shoulder height with slightly bent elbows",
+    "view": "front three-quarter view",
+    "highlight": "lateral deltoid shoulder muscles"
+  },
+  {
+    "key": "curl",
+    "name": "Подъём на бицепс",
+    "pilot": false,
+    "pose": "standing upright curling two matte dark-iron dumbbells upward with elbows locked near the ribs, forearms flexed past 90 degrees",
+    "view": "front three-quarter view",
+    "highlight": "biceps brachii"
+  },
+  {
+    "key": "pushdown",
+    "name": "Разгибания на трицепс",
+    "pilot": false,
+    "pose": "standing upright facing a minimal vertical cable column, elbows pinned tightly to sides, pressing a matte dark-iron straight bar or rope attachment downward to full extension",
+    "view": "side three-quarter view",
+    "highlight": "triceps brachii"
+  },
+  {
+    "key": "leg_curl",
+    "name": "Сгибание ног",
+    "pilot": false,
+    "pose": "lying face-down on a minimal matte dark-charcoal lying leg curl bench, curling the padded ankle roller smoothly upward toward the glutes",
+    "view": "side three-quarter rear view",
+    "highlight": "hamstrings"
+  },
+  {
+    "key": "leg_extension",
+    "name": "Разгибание ног",
+    "pilot": false,
+    "pose": "seated upright on a minimal matte dark-charcoal leg extension seat gripping side handles, extending both shins forward against a padded ankle roller to near straight knees",
+    "view": "side three-quarter front view",
+    "highlight": "quadriceps"
+  },
+  {
+    "key": "calf",
+    "name": "Подъём на носки",
+    "pilot": false,
+    "pose": "standing calf raise on a minimal low matte dark-charcoal block, rising high onto the balls of the feet holding two matte dark-iron dumbbells at the sides",
+    "view": "rear three-quarter side view",
+    "highlight": "calf muscles (gastrocnemius and soleus)"
+  },
+  {
+    "key": "plank",
+    "name": "Планка",
+    "pilot": false,
+    "pose": "forearm plank holding a rigid straight body line from head through glutes to heels, propped on forearms and toes with braced core",
+    "view": "side three-quarter front view",
+    "highlight": "rectus abdominis and obliques (core)"
+  },
+  {
+    "key": "crunch",
+    "name": "Скручивания на пресс",
+    "pilot": false,
+    "pose": "lying supine with knees bent and feet planted, curling shoulders and upper back smoothly upward with hands lightly behind head",
+    "view": "side three-quarter front view",
+    "highlight": "rectus abdominis (abs)"
+  },
+  {
+    "key": "hanging_raise",
+    "name": "Подъём ног в висе",
+    "pilot": false,
+    "pose": "hanging cleanly from a minimal horizontal matte dark-iron pull-up bar with straight arms, raising both legs forward up to horizontal 90 degrees",
+    "view": "side three-quarter front view",
+    "highlight": "rectus abdominis (abs) and hip flexors"
+  },
+  {
+    "key": "shrug",
+    "name": "Шраги с гантелями",
+    "pilot": false,
+    "pose": "standing upright holding two heavy matte dark-iron dumbbells at arms length by the sides, shrugging shoulders straight upward toward the ears",
+    "view": "front three-quarter view",
+    "highlight": "upper trapezius and forearms"
+  },
+  {
+    "key": "generic",
+    "name": "Общее упражнение",
+    "pilot": false,
+    "pose": "confident athletic standing stance holding two matte dark-iron dumbbells at the sides ready to train",
+    "view": "front three-quarter view",
+    "highlight": "shoulders and upper arms subtly"
   }
 ]

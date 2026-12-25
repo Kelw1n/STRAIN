@@ -685,8 +685,8 @@ private fun PickerChevron(icon: ImageVector, label: String, enabled: Boolean, on
 
 @Composable
 private fun DayCard(eaten: Nutrients, target: Nutrients?) {
-    NutritionCard {
-        NutritionCaption("Съедено")
+    NutritionCard(spacing = 14.dp) {
+        Text("Съедено", color = Theme.ink.copy(alpha = 0.48f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             KcalHeadline(eaten.kcal)
             Spacer(Modifier.weight(1f))
@@ -706,36 +706,48 @@ private fun DayCard(eaten: Nutrients, target: Nutrients?) {
         if (target != null && target.kcal > 0) {
             LineMeter((eaten.kcal / target.kcal).toFloat())
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.ink.copy(alpha = 0.07f)))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             MacroTile("Белки", eaten.protein, target?.protein, Modifier.weight(1f))
+            MacroDivider()
             MacroTile("Жиры", eaten.fat, target?.fat, Modifier.weight(1f))
+            MacroDivider()
             MacroTile("Углеводы", eaten.carbs, target?.carbs, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
+private fun MacroDivider() {
+    Box(
+        Modifier
+            .padding(horizontal = 12.dp)
+            .padding(top = 4.dp)
+            .width(1.dp)
+            .height(34.dp)
+            .background(Theme.ink.copy(alpha = 0.07f))
+    )
+}
+
+@Composable
 private fun MacroTile(title: String, value: Double, goal: Double?, modifier: Modifier) {
     Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(NutritionColors.tile)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(title, color = Theme.ink.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(title, color = Theme.ink.copy(alpha = 0.48f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         // Норма — строкой ниже: на узком экране рядом с числом она не влезала.
         RollingText(
             NutritionFormat.grams(value) + if (goal == null) " г" else "",
             TextStyle(
                 color = Theme.ink,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold
             )
         )
         if (goal != null) {
-            Text("из ${NutritionFormat.grams(goal)} г", color = Theme.ink.copy(alpha = 0.4f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (goal > 0) LineMeter((value / goal).toFloat(), height = 4.dp)
+            Text("из ${NutritionFormat.grams(goal)} г", color = Theme.ink.copy(alpha = 0.42f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (goal > 0) LineMeter((value / goal).toFloat(), height = 3.dp)
         }
     }
 }

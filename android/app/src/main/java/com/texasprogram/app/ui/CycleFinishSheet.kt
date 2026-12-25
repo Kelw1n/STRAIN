@@ -83,7 +83,7 @@ fun ProgramFinishedCard(profile: ProgramProfile, onOpen: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ПРОГРАММА ПРОЙДЕНА", color = Theme.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("Программа пройдена", color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     "${recap.weeks} ${RuPlural.word(recap.weeks, "неделя", "недели", "недель")} позади",
                     color = Theme.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold
@@ -224,7 +224,7 @@ fun CycleFinishSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val ready = next != null
                 Box(
                     Modifier
@@ -247,14 +247,16 @@ fun CycleFinishSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit
                         color = Theme.canvas, fontSize = 16.sp, fontWeight = FontWeight.Black
                     )
                 }
-                if (feel != null) {
-                    Secondary(if (isCustom) "Поправить веса и упражнения" else "Ввести максимумы вручную") {
-                        if (isCustom) editing = (next as? NextCycleStart.Custom)?.program ?: profile.customProgram else manual = true
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (feel != null) {
+                        Secondary(if (isCustom) "Поправить веса и упражнения" else "Ввести максимумы вручную") {
+                            if (isCustom) editing = (next as? NextCycleStart.Custom)?.program ?: profile.customProgram else manual = true
+                        }
+                    } else if (isCustom) {
+                        Secondary("Изменить программу") { editing = profile.customProgram }
                     }
-                } else if (isCustom) {
-                    Secondary("Изменить программу") { editing = profile.customProgram }
+                    Secondary("Повторить с теми же весами") { confirmRepeat = true }
                 }
-                Secondary("Повторить с теми же весами") { confirmRepeat = true }
             }
         }
     }
@@ -367,11 +369,10 @@ private fun Secondary(title: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(CircleShape)
-            .background(CardColor)
-            .padding(vertical = 15.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .padding(vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(title, color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = Theme.ink.copy(alpha = 0.68f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

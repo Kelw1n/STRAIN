@@ -386,19 +386,48 @@ fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDi
                 }
             }
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ExerciseThumb(exercise.name, 220.dp) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ExerciseThumb(exercise.name, 224.dp, podium = true) }
         if (tab == 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DetailChip(ExerciseLibrary.equipmentTitle(exercise.equipment))
-                DetailChip(ExerciseLibrary.groupTitle(exercise.group))
-            }
-            NutritionCaption("Мышцы")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuscleChip(ExerciseLibrary.groupTitle(exercise.group), main = true)
-                exercise.secondary.forEach { MuscleChip(ExerciseLibrary.groupTitle(it), main = false) }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Theme.surface)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Инвентарь", color = Theme.ink.copy(alpha = 0.48f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    Text(ExerciseLibrary.equipmentTitle(exercise.equipment), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.ink.copy(alpha = 0.07f)))
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text("Мышцы", color = Theme.ink.copy(alpha = 0.48f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(Theme.accent))
+                            Text(ExerciseLibrary.groupTitle(exercise.group), color = Theme.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (exercise.secondary.isNotEmpty()) {
+                            Text(
+                                exercise.secondary.joinToString(" · ") { ExerciseLibrary.groupTitle(it) },
+                                color = Theme.ink.copy(alpha = 0.58f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
             }
             if (exercise.steps.isNotEmpty()) {
-                NutritionCaption("Как выполнять")
+                Text("Как выполнять", color = Theme.ink.copy(alpha = 0.52f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Column {
                     exercise.steps.forEachIndexed { index, step ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -421,32 +450,6 @@ fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDi
             }
         }
     }
-}
-
-@Composable
-private fun DetailChip(text: String) {
-    Text(
-        text,
-        color = Theme.ink,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(NutritionColors.tile).padding(horizontal = 12.dp, vertical = 8.dp)
-    )
-}
-
-@Composable
-private fun MuscleChip(text: String, main: Boolean) {
-    Text(
-        text,
-        color = if (main) Color.White else Theme.ink.copy(alpha = 0.85f),
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (main) Theme.accent else Color.Transparent)
-            .border(1.dp, if (main) Color.Transparent else Theme.ink.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    )
 }
 
 @Composable

@@ -5,9 +5,11 @@ import SwiftUI
 struct ExerciseThumb: View {
     let name: String
     var size: CGFloat = 48
+    /// Крупный подиум на экране техники: мягкий студийный свет без тяжёлой серой подложки.
+    var podium: Bool = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: size * (podium ? 0.16 : 0.25), style: .continuous)
         let custom = ExerciseArt.shared.hasCustomImage(for: name)
         Group {
             if let image = ExerciseArt.shared.image(for: name) {
@@ -15,7 +17,7 @@ struct ExerciseThumb: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: custom ? .fill : .fit)
-                    .padding(custom ? 0 : size * 0.08)
+                    .padding(custom ? 0 : size * (podium ? 0.05 : 0.07))
             } else {
                 Image(systemName: "dumbbell.fill")
                     .font(.system(size: size * 0.42, weight: .semibold))
@@ -23,7 +25,21 @@ struct ExerciseThumb: View {
             }
         }
         .frame(width: size, height: size)
-        .background(Color.tone(0.15), in: shape)
+        .background {
+            if podium {
+                shape.fill(
+                    RadialGradient(
+                        colors: [Color.ink.opacity(0.08), Color.tone(0.07)],
+                        center: .center,
+                        startRadius: 8,
+                        endRadius: size * 0.6
+                    )
+                )
+            } else {
+                shape.fill(Color.tone(0.10))
+            }
+        }
+        .overlay(shape.strokeBorder(Color.ink.opacity(podium ? 0.07 : 0.05), lineWidth: 1))
         .clipShape(shape)
         .accessibilityHidden(true)
     }
@@ -57,7 +73,7 @@ struct ExerciseArtSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
 
-            ExerciseThumb(name: name, size: 240)
+            ExerciseThumb(name: name, size: 240, podium: true)
                 .overlay {
                     if loading {
                         ProgressView().tint(.ink)

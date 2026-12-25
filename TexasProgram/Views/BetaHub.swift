@@ -52,19 +52,28 @@ struct BetaLink: View {
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             } else {
                 HStack(spacing: 8) {
-                    Image(systemName: symbol).foregroundStyle(Theme.accent)
-                    Text(verbatim: page.rawValue).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                    Image(systemName: symbol)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Theme.accent)
+                    Text(verbatim: page.rawValue)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.ink.opacity(0.32))
                 }
-                .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 60)
-                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+                .padding(.horizontal, 13)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .contentShape(Rectangle())
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel(Text(verbatim: page.rawValue))
-        .zoomSource(page, in: namespace, cornerRadius: iconOnly ? 22 : 18)
+        .zoomSource(page, in: namespace, cornerRadius: iconOnly ? 22 : 16)
     }
 }
 

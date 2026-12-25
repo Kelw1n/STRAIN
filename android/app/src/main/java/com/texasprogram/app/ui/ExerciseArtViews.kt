@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -47,7 +49,7 @@ import kotlinx.coroutines.withContext
 /// Квадратная картинка упражнения. Декодирование в фоне, готовая — из кэша
 /// сразу, без мигания: прокрутка не ждёт диска.
 @Composable
-fun ExerciseThumb(name: String, size: Dp = 48.dp, modifier: Modifier = Modifier) {
+fun ExerciseThumb(name: String, size: Dp = 48.dp, modifier: Modifier = Modifier, podium: Boolean = false) {
     val context = LocalContext.current
     val revision = ExerciseArt.revision
     val hasCustom = remember(name, revision) { ExerciseArt.hasCustomImage(context, name) }
@@ -55,12 +57,20 @@ fun ExerciseThumb(name: String, size: Dp = 48.dp, modifier: Modifier = Modifier)
     LaunchedEffect(name, revision) {
         image = withContext(Dispatchers.IO) { ExerciseArt.load(context, name)?.asImageBitmap() }
     }
-    val shape = RoundedCornerShape(size * 0.25f)
+    val shape = RoundedCornerShape(size * if (podium) 0.16f else 0.25f)
+    val bgModifier = if (podium) {
+        Modifier.background(
+            Brush.radialGradient(listOf(Theme.ink.copy(alpha = 0.08f), Theme.tone(0xFF121214)))
+        )
+    } else {
+        Modifier.background(Theme.tone(0xFF1A1A1D))
+    }
     Box(
         modifier
             .size(size)
             .clip(shape)
-            .background(Theme.tone(0xFF202024)),
+            .then(bgModifier)
+            .border(1.dp, Theme.ink.copy(alpha = if (podium) 0.07f else 0.05f), shape),
         contentAlignment = Alignment.Center
     ) {
         val bitmap = image
@@ -69,7 +79,7 @@ fun ExerciseThumb(name: String, size: Dp = 48.dp, modifier: Modifier = Modifier)
                 bitmap = bitmap,
                 contentDescription = null,
                 contentScale = if (hasCustom) ContentScale.Crop else ContentScale.Fit,
-                modifier = if (hasCustom) Modifier.size(size) else Modifier.size(size).padding(size * 0.06f)
+                modifier = if (hasCustom) Modifier.size(size) else Modifier.size(size).padding(size * if (podium) 0.05f else 0.07f)
             )
         } else {
             Icon(
@@ -112,7 +122,7 @@ fun ExerciseArtDialog(name: String, onDismiss: () -> Unit) {
         ) {
             Text(name, color = Theme.ink, fontSize = 19.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
             Box(contentAlignment = Alignment.Center) {
-                ExerciseThumb(name = name, size = 220.dp)
+                ExerciseThumb(name = name, size = 220.dp, podium = true)
                 if (loading) CircularProgressIndicator(color = Theme.ink)
             }
             Text(

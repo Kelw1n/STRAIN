@@ -148,7 +148,8 @@ object ExerciseArt {
         return bitmap
     }
 
-    /// Убирает светло-серый студийный фон со встроенных иллюстраций, чтобы в тёмной теме не светился квадрат.
+    /// Убирает светло-серый студийный фон со старых иллюстраций. Если углы уже прозрачные
+    /// (готовый RGBA-арт), картинка возвращается как есть, сохраняя студийные блики.
     private fun stripLightBackdrop(source: Bitmap): Bitmap {
         val w = source.width
         val h = source.height
@@ -156,6 +157,12 @@ object ExerciseArt {
         val argb = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, true) ?: return source
         val pixels = IntArray(w * h)
         argb.getPixels(pixels, 0, w, 0, 0, w, h)
+        val cornersTransparent =
+            ((pixels[0] ushr 24) and 0xFF) < 10 &&
+            ((pixels[w - 1] ushr 24) and 0xFF) < 10 &&
+            ((pixels[(h - 1) * w] ushr 24) and 0xFF) < 10 &&
+            ((pixels[h * w - 1] ushr 24) and 0xFF) < 10
+        if (cornersTransparent) return argb
         for (i in pixels.indices) {
             val px = pixels[i]
             val a = (px ushr 24) and 0xFF

@@ -28,12 +28,9 @@ struct TrainingRecapEntryCard: View {
                         HStack(spacing: 10) {
                             Image(systemName: "flame.fill")
                                 .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.accent)
                                 .frame(width: 34, height: 34)
-                                .background(
-                                    LinearGradient(colors: TrainingRecapView.palette(0), startPoint: .topLeading, endPoint: .bottomTrailing),
-                                    in: Circle()
-                                )
+                                .background(Theme.accent.opacity(0.15), in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L("Итоги"))
                                     .font(.system(size: 14, weight: .bold))
@@ -60,9 +57,8 @@ struct TrainingRecapEntryCard: View {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(Theme.accent)
-                            Text(L("ИТОГИ"))
-                                .font(.system(size: 12, weight: .bold))
-                                .tracking(1.2)
+                            Text(L("Итоги"))
+                                .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(Color.ink.opacity(0.55))
                         }
                         ScrollView(.horizontal, showsIndicators: false) {

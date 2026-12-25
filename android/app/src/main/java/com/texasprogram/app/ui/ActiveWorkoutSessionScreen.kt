@@ -1373,11 +1373,10 @@ private fun ExerciseSessionCard(
 private fun WarmUpRow(steps: List<WarmUp.Step>, done: Set<WarmUp.Step>, onToggle: (WarmUp.Step) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "РАЗМИНКА",
+            "Разминка",
             color = Theme.ink.copy(alpha = 0.45f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
         )
         Row(
             Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
@@ -1387,22 +1386,23 @@ private fun WarmUpRow(steps: List<WarmUp.Step>, done: Set<WarmUp.Step>, onToggle
                 val isDone = step in done
                 Row(
                     Modifier
-                        .height(30.dp)
+                        .height(28.dp)
                         .pressable { onToggle(step) }
                         .semantics { selected = isDone }
-                        .background(if (isDone) Theme.accent else Theme.ink.copy(alpha = 0.08f), CircleShape)
+                        .background(if (isDone) Theme.accent.copy(alpha = 0.16f) else Theme.ink.copy(alpha = 0.05f), CircleShape)
+                        .border(1.dp, if (isDone) Theme.accent.copy(alpha = 0.35f) else Theme.ink.copy(alpha = 0.08f), CircleShape)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (isDone) {
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = Theme.canvas, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(11.dp))
                     }
                     Text(
                         "${formatWeight(step.weight)}×${step.reps}",
-                        color = if (isDone) Theme.canvas else Theme.ink.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        color = if (isDone) Theme.accent else Theme.ink.copy(alpha = 0.62f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -1836,6 +1836,12 @@ private fun SetRow(
     }
 
     val rowShape = RoundedCornerShape(14.dp)
+    val rowAlpha by animateFloatAsState(if (!set.isDone && !isCurrent) 0.56f else 1f, Motion.snappy(), label = "rowAlpha")
+    val rowBg = when {
+        set.isDone -> Theme.success.copy(alpha = 0.06f)
+        isCurrent -> Theme.accent.copy(alpha = 0.08f)
+        else -> Color.Transparent
+    }
     SwipeToDelete(
         enabled = canDelete,
         onDelete = {
@@ -1848,7 +1854,8 @@ private fun SetRow(
             Modifier
                 .fillMaxWidth()
                 .clip(rowShape)
-                .background(if (set.isDone) Theme.success.copy(alpha = 0.06f) else Color.Transparent)
+                .background(rowBg)
+                .border(1.dp, if (isCurrent && !set.isDone) Theme.accent.copy(alpha = 0.28f) else Color.Transparent, rowShape)
                 .drawBehind {
                     if (showWave) {
                         val bandWidth = maxOf(80.dp.toPx(), size.width * 0.45f)
@@ -1884,7 +1891,8 @@ private fun SetRow(
                         }
                     }
                 }
-                .padding(vertical = 2.dp)
+                .padding(horizontal = 4.dp, vertical = 3.dp)
+                .graphicsLayer { alpha = rowAlpha }
         ) {
             SetRowContent(set, position, exIndex, isCurrent, canDelete, highlighted, actions, onFocusChange)
         }
@@ -1911,16 +1919,16 @@ private fun SetRowContent(
                     SetNumber(set, position, exIndex, isCurrent, canDelete, highlighted, actions)
                     PreviousSetButton(set, exIndex, position, actions)
                     Spacer(Modifier.weight(1f))
-                    CheckButton(done = set.isDone) { actions.toggle(exIndex, position) }
+                    CheckButton(done = set.isDone, isCurrent = isCurrent) { actions.toggle(exIndex, position) }
                 }
-                SetInputPair(set, exIndex, position, actions, showLabels = true, onFocusChange = onFocusChange)
+                SetInputPair(set, exIndex, position, isCurrent, actions, showLabels = true, onFocusChange = onFocusChange)
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SetNumber(set, position, exIndex, isCurrent, canDelete, highlighted, actions)
                 PreviousSetButton(set, exIndex, position, actions)
-                SetInputPair(set, exIndex, position, actions, Modifier.weight(1f), onFocusChange = onFocusChange)
-                CheckButton(done = set.isDone) { actions.toggle(exIndex, position) }
+                SetInputPair(set, exIndex, position, isCurrent, actions, Modifier.weight(1f), onFocusChange = onFocusChange)
+                CheckButton(done = set.isDone, isCurrent = isCurrent) { actions.toggle(exIndex, position) }
             }
         }
     }
@@ -1941,6 +1949,7 @@ private fun SetInputPair(
     set: ActiveSetState,
     exIndex: Int,
     position: Int,
+    isCurrent: Boolean,
     actions: SessionActions,
     modifier: Modifier = Modifier,
     showLabels: Boolean = false,
@@ -1954,6 +1963,7 @@ private fun SetInputPair(
                 value = set.weight,
                 decimal = true,
                 isDone = set.isDone,
+                isCurrent = isCurrent,
                 label = "Вес, подход ${position + 1}",
                 nextFocus = repsFocus,
                 modifier = Modifier.fillMaxWidth(),
@@ -1966,6 +1976,7 @@ private fun SetInputPair(
                 value = set.reps.toDouble(),
                 decimal = false,
                 isDone = set.isDone,
+                isCurrent = isCurrent,
                 label = "Повторы, подход ${position + 1}",
                 focus = repsFocus,
                 modifier = Modifier.fillMaxWidth(),
@@ -1975,7 +1986,7 @@ private fun SetInputPair(
     }
 }
 
-/// Номер подхода: оранжевая черта у текущего, кубок у рекорда. Нажатие — меню подхода.
+/// Номер подхода: оранжевая подсветка у текущего, кубок у рекорда. Нажатие — меню подхода.
 @Composable
 private fun SetNumber(
     set: ActiveSetState,
@@ -1991,37 +2002,29 @@ private fun SetNumber(
         when {
             set.isRecord -> Theme.accent
             highlighted -> Theme.accent.copy(alpha = 0.35f)
+            isCurrent -> Theme.accent.copy(alpha = 0.18f)
             else -> Theme.tone(0xFF262626)
         },
         Motion.fade(220),
         label = "setNumber"
     )
-    val currentAlpha by animateFloatAsState(if (isCurrent) 1f else 0f, Motion.snappy(), label = "current")
     val recordScale by animateFloatAsState(if (set.isRecord) 1f else 0f, Motion.bouncy(), label = "record")
     val hasMenu = set.previous != null || canDelete
 
     Box(Modifier.width(38.dp).height(44.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = (-8).dp)
-                .width(3.dp)
-                .height(22.dp)
-                .graphicsLayer { alpha = currentAlpha }
-                .background(Theme.accent, CircleShape)
-        )
         if (highlighted) NewSetRing()
         Box(
             Modifier
                 .size(34.dp)
                 .pressable(enabled = hasMenu) { menuExpanded = true }
                 .background(fill, CircleShape)
+                .border(1.2.dp, if (isCurrent && !set.isRecord) Theme.accent.copy(alpha = 0.55f) else Color.Transparent, CircleShape)
                 .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "${position + 1}",
-                color = if (set.isRecord) Theme.canvas else Theme.ink,
+                color = if (set.isRecord) Theme.canvas else if (isCurrent) Theme.accent else Theme.ink,
                 style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
             )
         }
@@ -2214,7 +2217,7 @@ private fun SwipeToDelete(
 }
 
 @Composable
-private fun CheckButton(done: Boolean, onClick: () -> Unit) {
+private fun CheckButton(done: Boolean, isCurrent: Boolean = false, onClick: () -> Unit) {
     val progress by animateFloatAsState(if (done) 1f else 0f, Motion.bouncy(), label = "check")
     Box(
         Modifier
@@ -2233,7 +2236,7 @@ private fun CheckButton(done: Boolean, onClick: () -> Unit) {
             Modifier
                 .size(30.dp)
                 .graphicsLayer { alpha = 1f - progress.coerceIn(0f, 1f) }
-                .border(2.dp, Theme.ink.copy(alpha = 0.35f), CircleShape)
+                .border(2.dp, if (isCurrent) Theme.accent.copy(alpha = 0.85f) else Theme.ink.copy(alpha = 0.32f), CircleShape)
         )
         Box(
             Modifier
@@ -2264,6 +2267,7 @@ private fun SetNumberField(
     value: Double,
     decimal: Boolean,
     isDone: Boolean,
+    isCurrent: Boolean = false,
     label: String,
     nextFocus: FocusRequester? = null,
     focus: FocusRequester? = null,
@@ -2304,8 +2308,8 @@ private fun SetNumberField(
         },
         singleLine = true,
         textStyle = TextStyle(
-            // План — приглушённым, факт — белым, как у REBRN.
-            color = if (isDone || focused) Theme.ink else Theme.ink.copy(alpha = 0.6f),
+            // План — приглушённым, текущий и факт — белым.
+            color = if (isDone || isCurrent || focused) Theme.ink else Theme.ink.copy(alpha = 0.55f),
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -2321,7 +2325,14 @@ private fun SetNumberField(
             .heightIn(min = 48.dp)
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .semantics { contentDescription = label }
-            .background(if (focused) FieldFocused else FieldColor, shape)
+            .background(
+                when {
+                    focused -> FieldFocused
+                    isCurrent -> Theme.tone(0xFF28282B)
+                    else -> FieldColor
+                },
+                shape
+            )
             .border(1.5.dp, if (focused) Theme.accent else Color.Transparent, shape)
             .onFocusChanged { state ->
                 if (!focused && state.isFocused) text = text.copy(selection = TextRange(0, text.text.length))
