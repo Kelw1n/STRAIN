@@ -256,6 +256,8 @@ struct SlideToConfirmView: View {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             let thumbShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             let fillWidth = thumbWidth + dragOffset + inset
+            let baseTitle: Text = Text(L(title)).font(AppFont.font(15, weight: .bold))
+            let titleLabel: Text = baseTitle.tracking(2.0)
 
             ZStack(alignment: .leading) {
                 // Базовая подложка слайдера
@@ -272,9 +274,7 @@ struct SlideToConfirmView: View {
                 // Текст с бегущим бликом в покое и плавным растворением при сдвиге
                 HStack {
                     Spacer(minLength: thumbWidth + 4)
-                    Text(L(title))
-                        .font(.strain(size: 15, weight: .bold))
-                        .tracking(2.0)
+                    titleLabel
                         .foregroundStyle(Color.ink.opacity(0.62))
                         .overlay {
                             if !isDragging && !isConfirmed && !reduceMotion {
@@ -287,11 +287,7 @@ struct SlideToConfirmView: View {
                                     .frame(width: max(44, textGeo.size.width * 0.55))
                                     .offset(x: shimmerPhase * textGeo.size.width)
                                 }
-                                .mask(
-                                    Text(L(title))
-                                        .font(.strain(size: 15, weight: .bold))
-                                        .tracking(2.0)
-                                )
+                                .mask(titleLabel)
                             }
                         }
                         .offset(x: dragOffset * 0.14)
