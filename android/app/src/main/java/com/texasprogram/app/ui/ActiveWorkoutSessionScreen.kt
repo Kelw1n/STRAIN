@@ -113,6 +113,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import com.texasprogram.app.service.L10n
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -640,6 +642,16 @@ fun ActiveWorkoutSessionScreen(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
+    var confirmingFinish by remember(workout) { mutableStateOf(false) }
+    if (confirmingFinish) {
+        FinishWorkoutPrompt(
+            cancel = { confirmingFinish = false },
+            proceed = {
+                confirmingFinish = false
+                WorkoutSessionManager.showingSummary = true
+            }
+        )
+    }
     val exercises = WorkoutSessionManager.exercises
     val compact = reorder.isActive
     var focusedField by remember { mutableStateOf<FocusedWorkoutField?>(null) }
@@ -669,7 +681,7 @@ fun ActiveWorkoutSessionScreen(
                     focusManager.clearFocus()
                     if (!keyboardVisible) {
                         if (WorkoutSessionManager.totalCompletedSets == 0) WorkoutSessionManager.showingZeroSetsAlert = true
-                        else WorkoutSessionManager.showingSummary = true
+                        else confirmingFinish = true
                     }
                 }
             )
@@ -762,7 +774,7 @@ fun ActiveWorkoutSessionScreen(
                                 if (WorkoutSessionManager.totalCompletedSets == 0) {
                                     WorkoutSessionManager.showingZeroSetsAlert = true
                                 } else {
-                                    WorkoutSessionManager.showingSummary = true
+                                    confirmingFinish = true
                                 }
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -2620,8 +2632,37 @@ private fun ZeroSetsAlertOverlay(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun FinishWorkoutPrompt(cancel: () -> Unit, proceed: () -> Unit) {
+    var progress by remember { mutableFloatStateOf(0f) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = cancel) {
+        Column(
+            modifier = Modifier.fillMaxWidth().popIn()
+                .background(Theme.tone(0xFF151515), RoundedCornerShape(26.dp)).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Theme.accent,
+                modifier = Modifier.size(30.dp).graphicsLayer {
+                    scaleX = 1f + progress * 0.22f
+                    scaleY = scaleX
+                })
+            Text(if (L10n.isEnglish) "Finish workout?" else "Завершить тренировку?",
+                color = Theme.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.semantics { onClick { proceed(); true } }) {
+                SlideToConfirm(
+                    title = L("Завершить").uppercase(), finishing = true,
+                    onProgress = { progress = it }, onConfirmed = proceed
+                )
+            }
+            TextButton(onClick = cancel) { Text(L("Отмена"), color = Theme.ink) }
+        }
+    }
+}
+
+@Composable
 private fun SlideToConfirm(
     title: String,
+    finishing: Boolean = false,
     onProgress: (Float) -> Unit = {},
     onConfirmed: () -> Unit
 ) {
@@ -2633,7 +2674,7 @@ private fun SlideToConfirm(
     var armed by remember { mutableStateOf(false) }
     // Срабатывает один раз: раньше вызов повторялся на каждый кадр у края.
     var confirmed by remember { mutableStateOf(false) }
-    val red = Theme.record
+    val red = if (finishing) Theme.accent else Theme.record
 
     val infinite = rememberInfiniteTransition(label = "slideIdle")
     val shimmer by infinite.animateFloat(
@@ -2703,9 +2744,9 @@ private fun SlideToConfirm(
             }
             Text(
                 text = title,
-                fontSize = 15.sp,
+                fontSize = if (finishing) 13.sp else 15.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp,
+                letterSpacing = if (finishing) 0.6.sp else 2.sp,
                 style = TextStyle(brush = shimmerBrush)
             )
         }
@@ -2771,7 +2812,7 @@ private fun SlideToConfirm(
             contentAlignment = Alignment.Center
         ) {
             if (armed || confirmed) {
-                Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(if (finishing) Icons.Filled.Check else Icons.Filled.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
             } else {
                 Text(
                     text = "»",

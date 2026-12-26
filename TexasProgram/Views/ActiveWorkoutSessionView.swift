@@ -44,6 +44,7 @@ struct ActiveWorkoutSessionView: View {
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @State private var reorder = ExerciseReorder()
     @State private var addingExercises = false
+    @State private var confirmingFinish = false
     @State private var editingNumbers = false
     @State private var numberNavigation = WorkoutNumberNavigation()
     @State private var plateTarget: FocusedPlateTarget?
@@ -179,6 +180,20 @@ struct ActiveWorkoutSessionView: View {
                         .transition(.opacity)
                 }
             }
+            .overlay {
+                if confirmingFinish {
+                    FinishWorkoutPrompt(
+                        cancel: { confirmingFinish = false },
+                        proceed: {
+                            guard confirmingFinish else { return }
+                            confirmingFinish = false
+                            sessionManager.showingSummary = true
+                        }
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+            }
+            .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: confirmingFinish)
             .overlay(alignment: .top) {
                 ZStack(alignment: .top) {
                     recordBanner
@@ -673,7 +688,40 @@ struct ActiveWorkoutSessionView: View {
         if sessionManager.totalCompletedSets == 0 {
             sessionManager.showingZeroSetsAlert = true
         } else {
-            sessionManager.showingSummary = true
+            confirmingFinish = true
+        }
+    }
+}
+
+private struct FinishWorkoutPrompt: View {
+    let cancel: () -> Void
+    let proceed: () -> Void
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.7).ignoresSafeArea().onTapGesture(perform: cancel)
+            VStack(spacing: 18) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(Theme.accent)
+                    .scaleEffect(1 + progress * 0.22)
+                Text(L10n.isEnglish ? "Finish workout?" : "Завершить тренировку?")
+                    .font(.strain(size: 20, weight: .bold))
+                    .foregroundStyle(.ink)
+                SlideToConfirmView(title: L("Завершить").uppercased(), finishing: true,
+                                   onProgress: { progress = $0 }, onConfirm: proceed)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L("Завершить"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { proceed() }
+                Button(L("Отмена"), action: cancel)
+                    .foregroundStyle(Color.ink.opacity(0.8))
+            }
+            .padding(22)
+            .background(Color.tone(0.08), in: RoundedRectangle(cornerRadius: 26))
+            .padding(.horizontal, 24)
+            .accessibilityAddTraits(.isModal)
         }
     }
 }
