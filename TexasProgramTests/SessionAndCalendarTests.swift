@@ -532,6 +532,13 @@ final class SessionAndCalendarTests: XCTestCase {
 
     func testExerciseArtMatchesNames() {
         let cases: [(String, String)] = [
+            ("Тяга", "deadlift"),
+            ("Французский жим лёжа", "pushdown"),
+            ("Разгибания ног в тренажёре", "leg_extension"),
+            ("Разгибания на верхнем блоке", "pushdown"),
+            ("Сгибания на скамье Скотта", "curl"),
+            ("Разгибание голени сидя", "leg_extension"),
+            ("Жим гантелей стоя", "ohp"),
             ("Приседания", "squat"), ("Фронтальный присед", "front_squat"), ("Присед с гирей", "goblet"),
             ("Становая тяга", "deadlift"), ("Румынская тяга", "rdl"), ("Тяга трэп-грифа", "deadlift"),
             ("Жим лёжа", "bench"), ("Жим на наклонной", "incline"), ("Жим штанги стоя", "ohp"),

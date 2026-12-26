@@ -60,6 +60,17 @@ class WorkoutTemplateTest {
     }
 
     @Test
+    fun guideAndRankingKeys() {
+        assertTrue(ExerciseLibrary.builtIn.all { ExerciseLibrary.guide(it.id) != null })
+        val name = "Жим лёжа · рекорд"
+        val item = ExerciseLibrary.detail(name, emptyList())
+        assertEquals("bench_press", item.id)
+        assertEquals(name, item.name)
+        assertEquals(ExerciseLibrary.detailKey("Присед"), ExerciseLibrary.detailKey("Присед · тест 1ПМ"))
+        assertNotEquals(ExerciseLibrary.detailKey("Тяга · левой"), ExerciseLibrary.detailKey("Тяга · правой"))
+    }
+
+    @Test
     fun searchAndFilters() {
         val all = ExerciseLibrary.builtIn
         val found = ExerciseLibrary.filter(all, "гант жим", null, null).map { it.name }

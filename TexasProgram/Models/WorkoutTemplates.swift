@@ -145,8 +145,13 @@ enum ExerciseLibrary {
         "колесо для пресса": "Ролик для пресса"
     ]
 
+    // Убираем только пометки программ. В своих названиях « · » может разделять разные варианты.
+    private static let programSuffixes: Set<String> = ["добивка", "негатив", "тест", "рекорд", "тест 1пм", "тест на время", "плотность"]
+
     static func detailKey(_ name: String) -> String {
-        let key = normalized(name.components(separatedBy: " · ")[0])
+        let full = normalized(name)
+        let parts = full.components(separatedBy: " · ")
+        let key = parts.count == 2 && programSuffixes.contains(parts[1]) ? normalized(parts[0]) : full
         return normalized(detailAliases[key] ?? key)
     }
 

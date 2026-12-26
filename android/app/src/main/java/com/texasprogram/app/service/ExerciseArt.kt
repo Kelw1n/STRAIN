@@ -68,6 +68,12 @@ object ExerciseArt {
     /// Правила по порядку: узкие раньше общих. «Тяга в наклоне» должна стать
     /// тягой раньше, чем «наклон» сделает её наклонным жимом.
     private val rules: List<Pair<String, (String) -> Boolean>> = listOf(
+        "deadlift" to { t -> t == "тяга" },
+        "leg_extension" to { t -> t.contains("разгибани") && (t.contains(" ног") || t.contains("голен")) },
+        "leg_curl" to { t -> t.contains("сгибани") && t.contains(" ног") },
+        "pushdown" to { t -> t.contains("французск") || t.contains("разгибани") && (t.contains("блок") || t.contains("рук") || t.contains("в тренажере")) },
+        "curl" to { t -> t.contains("сгибани") && (t.contains("скотт") || t.contains("рук") || t.contains("блок")) },
+        "ohp" to { t -> t.startsWith("жим") && t.contains("стоя") },
         "front_squat" to { t -> t.contains("фронтальн") || t.contains("зерчер") },
         "goblet" to { t -> t.contains("гоблет") || (t.contains("присед") && (t.contains("гир") || t.contains("гантел") || t.contains("колодец"))) },
         "lunge" to { t -> t.contains("выпад") || t.contains("болгар") },
@@ -104,7 +110,7 @@ object ExerciseArt {
 
     /// Ключ стандартной иллюстрации для названия упражнения.
     fun key(name: String): String {
-        val text = name.lowercase().replace('ё', 'е')
+        val text = name.trim().lowercase().replace('ё', 'е')
         return rules.firstOrNull { it.second(text) }?.first ?: "generic"
     }
 

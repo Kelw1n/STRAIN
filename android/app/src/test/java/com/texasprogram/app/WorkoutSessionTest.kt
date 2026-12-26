@@ -497,6 +497,13 @@ class WorkoutSessionTest {
 
     @Test
     fun exerciseArtMatchesNamesLikeIos() {
+        assertEquals("deadlift", ExerciseArt.key("Тяга"))
+        assertEquals("pushdown", ExerciseArt.key("Французский жим лёжа"))
+        assertEquals("leg_extension", ExerciseArt.key("Разгибания ног в тренажёре"))
+        assertEquals("pushdown", ExerciseArt.key("Разгибания на верхнем блоке"))
+        assertEquals("curl", ExerciseArt.key("Сгибания на скамье Скотта"))
+        assertEquals("leg_extension", ExerciseArt.key("Разгибание голени сидя"))
+        assertEquals("ohp", ExerciseArt.key("Жим гантелей стоя"))
         assertEquals("squat", ExerciseArt.key("Приседания"))
         assertEquals("front_squat", ExerciseArt.key("Фронтальные приседания"))
         assertEquals("bench", ExerciseArt.key("Жим лёжа"))
