@@ -9,6 +9,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -19,15 +22,16 @@ import androidx.compose.ui.text.TextStyle
 /// от правого края: когда «59:59» становится «1:00:00», секунды остаются секундами.
 @Composable
 fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier, countsDown: Boolean = false) {
-    Row(modifier) {
+    Row(modifier.clearAndSetSemantics { contentDescription = text }) {
         text.forEachIndexed { index, char ->
             key(text.length - index) {
                 AnimatedContent(
                     targetState = char,
+                    modifier = Modifier.clipToBounds(),
                     transitionSpec = {
                         val direction = if (countsDown) -1 else 1
-                        (slideInVertically(tween(220)) { it * direction } + fadeIn(tween(160))) togetherWith
-                            (slideOutVertically(tween(220)) { -it * direction } + fadeOut(tween(120))) using
+                        (slideInVertically(tween(260)) { it * direction } + fadeIn(tween(185))) togetherWith
+                            (slideOutVertically(tween(260)) { -it * direction } + fadeOut(tween(155))) using
                             SizeTransform(clip = true)
                     },
                     label = "char"

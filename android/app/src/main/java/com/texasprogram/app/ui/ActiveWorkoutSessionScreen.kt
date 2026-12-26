@@ -784,7 +784,7 @@ fun ActiveWorkoutSessionScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = bottomInset + if (restTimer.isRunning && !keyboardVisible) 220.dp else 24.dp
+                    bottom = bottomInset + if (restTimer.isRunning && !keyboardVisible) 90.dp else 24.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (compact) ROW_SPACING else 16.dp),
                 modifier = Modifier
@@ -883,9 +883,8 @@ fun ActiveWorkoutSessionScreen(
         RebrnRestTimerCard(
             timer = restTimer,
             visible = restTimer.isRunning && !keyboardVisible,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = bottomInset + 12.dp)
+            bottomInset = bottomInset,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
 
         RecordBanner(
@@ -1304,7 +1303,7 @@ private fun ExerciseSessionCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Theme.success, modifier = Modifier.size(22.dp))
-            ExerciseThumb(name = exercise.prescription.name, size = 40.dp)
+            SessionArtwork(exercise.prescription.name, 44.dp, actions)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = exercise.prescription.name,
@@ -1411,6 +1410,15 @@ private fun WarmUpRow(steps: List<WarmUp.Step>, done: Set<WarmUp.Step>, onToggle
 }
 
 @Composable
+private fun SessionArtwork(name: String, size: Dp, actions: SessionActions) {
+    val label = L("Картинка упражнения") + ", " + name
+    ExerciseThumb(
+        name = name, size = size,
+        modifier = Modifier.semantics { contentDescription = label }.pressable { actions.chooseArt(name) }
+    )
+}
+
+@Composable
 private fun ExerciseHeader(
     exercise: ActiveExerciseState,
     index: Int,
@@ -1499,7 +1507,7 @@ private fun ExerciseHeader(
             tint = Theme.ink.copy(alpha = if (lifted) 0.9f else 0.3f),
             modifier = Modifier.size(18.dp)
         )
-        ExerciseThumb(name = name, size = if (compact) 48.dp else 52.dp)
+        SessionArtwork(name, if (compact) 48.dp else 52.dp, actions)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = name,
@@ -1836,6 +1844,8 @@ private fun SetRow(
     }
 
     val rowShape = RoundedCornerShape(14.dp)
+    val marker by animateFloatAsState(if (isCurrent) 1f else 0f, Motion.snappy(), label = "currentSet")
+    val markerColor = Theme.accent
     val rowAlpha by animateFloatAsState(if (!set.isDone && !isCurrent) 0.56f else 1f, Motion.snappy(), label = "rowAlpha")
     val rowBg = when {
         set.isDone -> Theme.success.copy(alpha = 0.06f)
@@ -1855,8 +1865,13 @@ private fun SetRow(
                 .fillMaxWidth()
                 .clip(rowShape)
                 .background(rowBg)
-                .border(1.dp, if (isCurrent && !set.isDone) Theme.accent.copy(alpha = 0.28f) else Color.Transparent, rowShape)
                 .drawBehind {
+                    if (marker > 0f) {
+                        val half = 13.dp.toPx() * marker
+                        drawLine(markerColor, Offset(2.dp.toPx(), center.y - half),
+                            Offset(2.dp.toPx(), center.y + half), strokeWidth = 3.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round, alpha = marker.coerceIn(0f, 1f))
+                    }
                     if (showWave) {
                         val bandWidth = maxOf(80.dp.toPx(), size.width * 0.45f)
                         val startX = -bandWidth + wave.value * (size.width + bandWidth * 2f)

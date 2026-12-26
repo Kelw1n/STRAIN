@@ -151,7 +151,7 @@ struct ActiveWorkoutSessionView: View {
                         }
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
-                            .padding(.bottom, restTimer.isRunning && !editingNumbers ? 200 : 24)
+                            .padding(.bottom, restTimer.isRunning && !editingNumbers ? 88 : 24)
                     }
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
@@ -171,8 +171,7 @@ struct ActiveWorkoutSessionView: View {
                 // Карточка отдыха в стиле REBRN
                 if restTimer.isRunning && !editingNumbers {
                     RebrnRestTimerCard()
-                        .padding(.bottom, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.94, anchor: .bottom)))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
                 if sessionManager.showingZeroSetsAlert {
@@ -1053,13 +1052,25 @@ private struct ExerciseSessionCard: View {
         }
     }
 
+    private func artButton(size: CGFloat) -> some View {
+        Button {
+            manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name)
+        } label: {
+            ExerciseThumb(name: exercise.prescription.name, size: size)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(L("Картинка упражнения") + ", " + exercise.prescription.name)
+    }
+
     private var collapsedDoneRow: some View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Theme.success)
 
-            ExerciseThumb(name: exercise.prescription.name, size: 40)
+            artButton(size: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.prescription.name)
@@ -1105,7 +1116,7 @@ private struct ExerciseSessionCard: View {
                     .foregroundStyle(Color.ink.opacity(lifted ? 0.9 : 0.3))
                     .frame(width: 18)
 
-                ExerciseThumb(name: exercise.prescription.name, size: compact ? 48 : 52)
+                artButton(size: compact ? 48 : 52)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise.prescription.name)
@@ -1479,9 +1490,12 @@ private struct SetRowView: View {
                             : (isCurrent ? Theme.accent.opacity(0.08) : Color.clear)
                     )
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.accent.opacity(isCurrent && !set.isDone ? 0.28 : 0), lineWidth: 1)
+            .overlay(alignment: .leading) {
+                Capsule().fill(Theme.accent)
+                    .frame(width: 3, height: 26)
+                    .scaleEffect(y: isCurrent ? 1 : 0.01)
+                    .opacity(isCurrent ? 1 : 0)
+                    .offset(x: -3)
                     .allowsHitTesting(false)
             }
             .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: isCurrent)
@@ -1817,8 +1831,8 @@ struct SessionClock: View {
                 .font(.strain(size: size, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(color)
-                .contentTransition(.numericText(countsDown: false))
-                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: seconds)
+                .contentTransition(.numericText(value: Double(seconds)))
+                .animation(Motion.maybe(.easeOut(duration: 0.26), reduce: reduceMotion), value: seconds)
                 .accessibilityLabel(L("Время тренировки \(Self.format(seconds))"))
         }
     }

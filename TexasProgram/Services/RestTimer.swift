@@ -221,7 +221,6 @@ final class RestTimer {
         imageFile: String?,
         artKey: String?
     ) {
-        endActivity()
         activityIssue = nil
 
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
@@ -239,6 +238,12 @@ final class RestTimer {
             imageFile: imageFile,
             artKey: artKey
         )
+        // Consecutive sets restart the countdown without tearing down the island.
+        if let current = activity, current.activityState == .active || current.activityState == .stale {
+            Task { await current.update(ActivityContent(state: state, staleDate: end)) }
+            return
+        }
+        endActivity()
         do {
             activity = try Activity.request(
                 attributes: RestActivityAttributes(),
@@ -253,7 +258,7 @@ final class RestTimer {
     private func updateActivity(to end: Date) {
         guard let activity else { return }
         let state = RestActivityAttributes.ContentState(
-            startedAt: activity.content.state.startedAt,
+            startedAt: startedAt ?? activity.content.state.startedAt,
             endsAt: end,
             exerciseName: exerciseName.map(L) ?? activity.content.state.exerciseName,
             setDetails: setDetails.map(L) ?? activity.content.state.setDetails,

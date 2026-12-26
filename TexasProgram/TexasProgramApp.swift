@@ -96,6 +96,10 @@ struct TexasProgramApp: App {
         case "timer":
             let action = url.lastPathComponent.lowercased()
             switch action {
+            case "minus15":
+                restTimer.add(-15)
+            case "add15":
+                restTimer.add(15)
             case "minus30", "sub30":
                 restTimer.add(-30)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
