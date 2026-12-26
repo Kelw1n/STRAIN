@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 class StrainApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        com.texasprogram.app.ui.PosterFonts.load(resources)
         // Язык нужен до первого экрана и до напоминаний, которые приходят без него.
         L10n.init(this)
         // Словарь читается в фоне: первый экран на английском не ждёт разбора 2,5 тыс. фраз.

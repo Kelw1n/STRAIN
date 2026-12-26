@@ -1,5 +1,19 @@
 package com.texasprogram.app.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.texasprogram.app.service.ExerciseArt
+import com.texasprogram.app.service.L10n
 import com.texasprogram.app.service.L
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -310,7 +324,7 @@ private fun SearchField(value: String, placeholder: String, onChange: (String) -
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                 cursorBrush = SolidColor(Theme.accent),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -363,91 +377,164 @@ private fun FilterMenu(
 
 // MARK: - Техника упражнения
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDismiss: () -> Unit) {
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember(exercise.name) { mutableStateOf(0) }
     val points = remember(profile, exercise.name) { profile.history(exercise.name) }
-    NutritionSheet(title = exercise.name, onDismiss = onDismiss, leading = null, action = "Готово", onAction = { it() }) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(NutritionColors.tile).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            listOf("Техника", "Прогресс").forEachIndexed { index, title ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (tab == index) NutritionColors.button else Color.Transparent)
-                        .pressable { tab = index },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(title, color = if (tab == index) Theme.ink else Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    val en = L10n.isEnglish
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Theme.canvas, contentColor = Theme.ink, dragHandle = null
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+                Text(exercise.name, color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 50.dp), textAlign = TextAlign.Center, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+                Box(Modifier.align(Alignment.CenterStart).size(46.dp).pressable { onDismiss() }
+                    .padding(3.dp).background(Theme.ink.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.ExpandMore, L("Готово"), tint = Theme.ink)
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                listOf(L("Техника"), L("Прогресс"), if (en) "Leaderboard" else "Таблица лидеров").forEachIndexed { index, title ->
+                    Column(Modifier.width(IntrinsicSize.Max).pressable { tab = index }) {
+                        Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                            Text(title, color = Theme.ink.copy(alpha = if (tab == index) 1f else 0.55f),
+                                fontSize = 15.sp, fontWeight = if (tab == index) FontWeight.Bold else FontWeight.Normal)
+                        }
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(if (tab == index) Theme.accent else Color.Transparent))
+                    }
+                }
+            }
+            androidx.compose.runtime.key(tab) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+                    if (tab == 0) ExerciseHero(exercise.name)
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (tab == 2) {
+                            ExerciseStandings(exercise.name)
+                        } else if (tab == 0) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ExerciseTag(ExerciseLibrary.equipmentTitle(exercise.equipment))
+                                if (exercise.id == "incline_bench_press") {
+                                    ExerciseTag(if (en) "Press" else "Жим")
+                                    ExerciseTag(if (en) "Intermediate" else "Средний")
+                                }
+                            }
+                            Text(L("Мышцы").uppercase(), fontSize = 12.sp, color = Theme.ink.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ExerciseTag(ExerciseLibrary.groupTitle(exercise.group), true)
+                                exercise.secondary.forEach { ExerciseTag(ExerciseLibrary.groupTitle(it)) }
+                            }
+                            if (exercise.id == "incline_bench_press") {
+                                Text(if (en) "The incline barbell press works the upper chest. The front deltoids and triceps assist as you press the bar."
+                                    else "Жим штанги на наклонной скамье нагружает верхнюю часть грудных мышц. Передние пучки дельтовидных мышц и трицепсы помогают выжать штангу.",
+                                    color = Theme.ink.copy(alpha = 0.68f), fontSize = 16.sp)
+                            }
+                            if (exercise.steps.isNotEmpty()) {
+                                Text("Как выполнять", color = Theme.ink.copy(alpha = 0.52f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Column {
+                                    exercise.steps.forEachIndexed { index, step ->
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                            Text("${index + 1}", color = Theme.accent, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(18.dp))
+                                            Text(step, color = Theme.ink, fontSize = 16.sp)
+                                        }
+                                        if (index < exercise.steps.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.ink.copy(alpha = 0.08f)))
+                                    }
+                                }
+                            } else if (exercise.isCustom) {
+                                Text("Своё упражнение — техники здесь нет.", color = Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp)
+                            }
+                        } else if (points.isEmpty()) {
+                            Text("Ещё не делал. Сделаешь в тренировке — здесь появятся лучший вес и история.", color = Theme.ink.copy(alpha = 0.6f), fontSize = 15.sp)
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LibraryStat("Лучший вес", "${formatWeight(points.maxOf { it.best })} кг", Modifier.weight(1f))
+                                LibraryStat("Тренировок", "${points.size}", Modifier.weight(1f))
+                                LibraryStat("Прошлый раз", "${formatWeight(points.last().best)} кг", Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ExerciseThumb(exercise.name, 224.dp, podium = true) }
-        if (tab == 0) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Theme.surface)
-                    .padding(horizontal = 16.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Инвентарь", color = Theme.ink.copy(alpha = 0.48f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.weight(1f))
-                    Text(ExerciseLibrary.equipmentTitle(exercise.equipment), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.ink.copy(alpha = 0.07f)))
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 13.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Text("Мышцы", color = Theme.ink.copy(alpha = 0.48f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(Theme.accent))
-                            Text(ExerciseLibrary.groupTitle(exercise.group), color = Theme.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
-                        if (exercise.secondary.isNotEmpty()) {
-                            Text(
-                                exercise.secondary.joinToString(" · ") { ExerciseLibrary.groupTitle(it) },
-                                color = Theme.ink.copy(alpha = 0.58f),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+    }
+}
+
+@Composable
+private fun ExerciseHero(name: String) {
+    val context = LocalContext.current
+    var image by remember(name) { mutableStateOf(ExerciseArt.cached(name)) }
+    LaunchedEffect(name) {
+        image = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ExerciseArt.load(context, name) }
+    }
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFFF0F0E6)), contentAlignment = Alignment.Center) {
+        val bitmap = image
+        if (bitmap == null) Icon(Icons.Filled.FitnessCenter, name, tint = Color.Gray, modifier = Modifier.size(58.dp))
+        else Image(bitmap.asImageBitmap(), name, modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
+    }
+}
+
+@Composable
+private fun ExerciseTag(title: String, primary: Boolean = false) {
+    Text(title, color = if (primary) Color.White else Theme.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.background(if (primary) Theme.accent else Theme.ink.copy(alpha = 0.08f),
+            RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp))
+}
+
+private data class ExerciseRank(val username: String, val weight: Double, val reps: Int)
+
+@Composable
+private fun ExerciseStandings(name: String) {
+    val en = L10n.isEnglish
+    var rows by remember(name) { mutableStateOf<List<ExerciseRank>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
+    LaunchedEffect(name, retry) {
+        failed = false
+        rows = null
+        val best = mutableMapOf<String, ExerciseRank>()
+        val key = ExerciseLibrary.detailKey(name)
+        var cursor: String? = null
+        try {
+            for (pageNumber in 1..3) {
+                val page = SocialService.feed(SocialService.FeedScope.ALL, cursor)
+                for (post in page.posts) {
+                    for (entry in post.workout.exercises) {
+                        if (ExerciseLibrary.detailKey(entry.name) != key) continue
+                        for (set in entry.sets) {
+                            val old = best[post.author.id]
+                            if (set.reps <= 0 || (old != null && (old.weight > set.weight ||
+                                    (old.weight == set.weight && old.reps >= set.reps)))) continue
+                            best[post.author.id] = ExerciseRank(post.author.username, set.weight, set.reps)
                         }
                     }
                 }
+                val next = page.olderCursor ?: break
+                if (next == cursor) break
+                cursor = next
             }
-            if (exercise.steps.isNotEmpty()) {
-                Text("Как выполнять", color = Theme.ink.copy(alpha = 0.52f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Column {
-                    exercise.steps.forEachIndexed { index, step ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("${index + 1}", color = Theme.accent, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(18.dp))
-                            Text(step, color = Theme.ink, fontSize = 16.sp)
-                        }
-                        if (index < exercise.steps.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.ink.copy(alpha = 0.08f)))
-                    }
-                }
-            } else if (exercise.isCustom) {
-                Text("Своё упражнение — техники здесь нет.", color = Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp)
-            }
-        } else if (points.isEmpty()) {
-            Text("Ещё не делал. Сделаешь в тренировке — здесь появятся лучший вес и история.", color = Theme.ink.copy(alpha = 0.6f), fontSize = 15.sp)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LibraryStat("Лучший вес", "${formatWeight(points.maxOf { it.best })} кг", Modifier.weight(1f))
-                LibraryStat("Тренировок", "${points.size}", Modifier.weight(1f))
-                LibraryStat("Прошлый раз", "${formatWeight(points.last().best)} кг", Modifier.weight(1f))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { failed = best.isEmpty() }
+        rows = best.values.sortedWith(compareByDescending<ExerciseRank> { it.weight }.thenByDescending { it.reps })
+    }
+    Text(if (en) "Best set per athlete in recent feed posts, ranked by weight then reps."
+        else "Лучший подход каждого автора в недавних публикациях ленты. Сначала по весу, затем по повторениям.",
+        color = Theme.ink.copy(alpha = 0.6f), fontSize = 14.sp)
+    when {
+        failed -> Text(if (en) "Retry" else "Повторить загрузку", color = Theme.accent, modifier = Modifier.pressable { retry++ })
+        rows == null -> androidx.compose.material3.CircularProgressIndicator(color = Theme.accent)
+        rows.isNullOrEmpty() -> Text(if (en) "No recent results for this exercise." else "В недавних публикациях нет результатов по этому упражнению.", color = Theme.ink)
+        else -> rows.orEmpty().forEachIndexed { index, item ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text((index + 1).toString(), color = Theme.accent, fontWeight = FontWeight.Bold)
+                Text("@" + item.username, color = Theme.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (item.weight > 0) formatWeight(item.weight) + " " + L("кг") + " × " + item.reps
+                    else item.reps.toString() + (if (en) " reps" else " повт."), color = Theme.ink, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -822,7 +909,6 @@ fun restText(seconds: Int): String = when {
     else -> "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
-private val restOptions = listOf(30, 45, 60, 90, 120, 150, 180, 240, 300)
 
 // MARK: - Конструктор
 
@@ -880,7 +966,7 @@ fun TemplateEditorSheet(
                         }
                     },
                     onRemove = { draft = draft.copy(exercises = draft.exercises.filterIndexed { i, _ -> i != index }) },
-                    onInfo = { info = ExerciseLibrary.find(exercise.name, profile.customExercises) }
+                    onInfo = { info = ExerciseLibrary.detail(exercise.name, profile.customExercises) }
                 )
             }
         }
@@ -932,13 +1018,10 @@ private fun EditorExercise(
                         Text("Отдых " + restText(exercise.restSeconds), color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(14.dp))
                     }
-                    DropdownMenu(expanded = restMenu, onDismissRequest = { restMenu = false }) {
-                        restOptions.forEach { seconds ->
-                            DropdownMenuItem(text = { Text(restText(seconds)) }, onClick = {
-                                restMenu = false
-                                onChange(exercise.copy(restSeconds = seconds))
-                            }, trailingIcon = { if (seconds == exercise.restSeconds) Icon(Icons.Filled.Check, contentDescription = null) })
-                        }
+                    if (restMenu) {
+                        RestDurationDialog(initial = exercise.restSeconds,
+                            onSelect = { onChange(exercise.copy(restSeconds = it)) },
+                            onDismiss = { restMenu = false })
                     }
                 }
             }
@@ -1013,7 +1096,7 @@ private fun CellField(value: Double, decimal: Boolean, modifier: Modifier = Modi
                 if (parsed != value) onChange(parsed)
             },
             singleLine = true,
-            textStyle = TextStyle(color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+            textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(Theme.accent),
             keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }

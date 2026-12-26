@@ -84,6 +84,34 @@ enum ExerciseLibrary {
     static func all(custom: [LibraryExercise]) -> [LibraryExercise] { custom + builtIn }
 
     /// Упражнение по названию — для «i» у упражнений программы и шаблонов.
+    private static let detailAliases = [
+        "жим на наклонной": "Жим штанги на наклонной",
+        "жим на наклонной скамье": "Жим штанги на наклонной",
+        "жим штанги на наклонной скамье": "Жим штанги на наклонной",
+        "жим лежа": "Жим штанги лёжа",
+        "жим классический": "Жим штанги лёжа",
+        "присед": "Приседания со штангой",
+        "присед классический": "Приседания со штангой",
+        "приседания": "Приседания со штангой",
+        "фронтальный присед": "Фронтальные приседания",
+        "тяга в наклоне": "Тяга штанги в наклоне",
+        "тяга": "Становая тяга",
+        "махи в стороны": "Махи гантелями в стороны"
+    ]
+
+    static func detailKey(_ name: String) -> String {
+        let key = normalized(name)
+        return normalized(detailAliases[key] ?? name)
+    }
+
+    static func detail(_ name: String, custom: [LibraryExercise]) -> LibraryExercise {
+        if let item = find(named: name, custom: custom) { return item }
+        let key = detailKey(name)
+        var item = byName[key] ?? LibraryExercise(id: "my-" + key, name: name, group: "other", equipment: "other")
+        item.name = name // Keep the original history key.
+        return item
+    }
+
     static func find(named name: String, custom: [LibraryExercise] = []) -> LibraryExercise? {
         let key = normalized(name)
         return custom.first { normalized($0.name) == key } ?? byName[key]

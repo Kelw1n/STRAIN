@@ -129,7 +129,7 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
             if (scrubbedDay != null) {
                 RollingText(
                     RuDate.shortDayMonth(LocalDate.ofEpochDay(scrubbedDay!!)),
-                    TextStyle(color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    TextStyle(fontFamily = Theme.fontFamily, color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 )
             }
         }
@@ -263,7 +263,7 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
                     if (matchedWeight != null) {
                         RollingText(
                             "$name ${formatWeight(matchedWeight)}",
-                            TextStyle(color = Theme.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            TextStyle(fontFamily = Theme.fontFamily, color = Theme.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         )
                     } else {
                         Text(name, color = Theme.textSecondary, fontSize = 11.sp)
@@ -468,7 +468,7 @@ fun WorkoutEditDialog(
                                 onValueChange = { durationText = it.filter(Char::isDigit).take(3) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                textStyle = TextStyle(color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End),
+                                textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End),
                                 cursorBrush = SolidColor(Theme.accent),
                                 modifier = Modifier.width(68.dp)
                             )
@@ -476,7 +476,7 @@ fun WorkoutEditDialog(
                         BasicTextField(
                             value = note,
                             onValueChange = { note = it.take(500) },
-                            textStyle = TextStyle(color = Theme.textPrimary, fontSize = 14.sp),
+                            textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.textPrimary, fontSize = 14.sp),
                             cursorBrush = SolidColor(Theme.accent),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -525,7 +525,7 @@ fun WorkoutEditDialog(
                                     },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    textStyle = TextStyle(color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                                    textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                                     cursorBrush = SolidColor(Theme.accent),
                                     modifier = Modifier
                                         .width(74.dp)
@@ -543,7 +543,7 @@ fun WorkoutEditDialog(
                                     },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    textStyle = TextStyle(color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                                    textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                                     cursorBrush = SolidColor(Theme.accent),
                                     modifier = Modifier
                                         .width(56.dp)
@@ -590,7 +590,7 @@ fun WorkoutEditDialog(
                                     value = newExerciseName,
                                     onValueChange = { newExerciseName = it.take(60) },
                                     singleLine = true,
-                                    textStyle = TextStyle(color = Theme.textPrimary, fontSize = 14.sp),
+                                    textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.textPrimary, fontSize = 14.sp),
                                     cursorBrush = SolidColor(Theme.accent),
                                     modifier = Modifier
                                         .weight(1f)

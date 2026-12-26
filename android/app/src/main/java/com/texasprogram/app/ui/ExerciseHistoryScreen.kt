@@ -187,7 +187,7 @@ private fun HistoryChart(profile: ProgramProfile, points: List<ExerciseHistoryPo
                 ) {
                     RollingText(
                         "${formatWeight(scrubbed.best)} кг",
-                        TextStyle(color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        TextStyle(fontFamily = Theme.fontFamily, color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     )
                     Text(
                         if (scrubbed.archiveKey == null) profile.historyTitle(scrubbed.week, scrubbed.day)

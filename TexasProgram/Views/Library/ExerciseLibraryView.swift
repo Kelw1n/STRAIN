@@ -281,76 +281,128 @@ struct ExerciseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tab = 0
 
+    private struct ResultRow: Identifiable {
+        let id: String
+        let username: String
+        let weight: Double
+        let reps: Int
+    }
+    @State private var leaders: [ResultRow] = []
+    @State private var loading = false
+    @State private var failed = false
+    @State private var request = 0
+
     var body: some View {
         ScreenNavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Picker("", selection: $tab) {
-                        Text(L("Техника")).tag(0)
-                        Text(L("Прогресс")).tag(1)
+            VStack(spacing: 0) {
+                ZStack(alignment: .leading) {
+                    Text(exercise.name)
+                        .font(.strain(size: 17, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.78)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 58)
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 16, weight: .bold))
+                            .frame(width: 40, height: 40)
+                            .background(Color.ink.opacity(0.12), in: Circle())
+                            .frame(width: 46, height: 46)
                     }
-                    .pickerStyle(.segmented)
-
-                    HStack {
-                        Spacer()
-                        ExerciseThumb(name: exercise.name, size: 224, podium: true)
-                        Spacer()
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel(L("Готово"))
+                    .padding(.leading, 12)
+                }
+                .padding(.vertical, 7)
+                Divider()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 20) {
+                        ForEach(0..<3, id: \.self) { i in
+                            Button {
+                                withAnimation(.easeOut(duration: 0.18)) { tab = i }
+                            } label: {
+                                Text([L("Техника"), L("Прогресс"), L10n.isEnglish ? "Leaderboard" : "Таблица лидеров"][i])
+                                    .font(.strain(size: 15, weight: tab == i ? .bold : .regular))
+                                    .foregroundStyle(Color.ink.opacity(tab == i ? 1 : 0.55))
+                                    .frame(height: 44)
+                                    .overlay(alignment: .bottom) {
+                                        Rectangle().fill(Theme.accent).frame(height: 2).opacity(tab == i ? 1 : 0)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(tab == i ? .isSelected : [])
+                        }
                     }
-                    .padding(.vertical, 6)
-
-                    if tab == 0 { technique } else { progress }
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
-            }
-            .scrollIndicators(.hidden)
-            .screenBackground()
-            .navigationTitle(exercise.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L("Готово")) { dismiss() }.fontWeight(.bold)
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if tab == 0 {
+                            artwork
+                            technique.padding(.horizontal, 16)
+                        } else if tab == 1 {
+                            progress.padding(16)
+                        } else {
+                            standings.padding(16)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 32)
                 }
+                .id(tab)
             }
+            .foregroundStyle(.ink)
+            .background(Color.canvas.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
         }
+        .presentationDetents([.large])
+    }
+
+    private var artwork: some View {
+        Rectangle().fill(Color(red: 0.94, green: 0.94, blue: 0.90))
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .overlay {
+                if let image = ExerciseArt.shared.image(for: exercise.name) {
+                    Image(uiImage: image).resizable().scaledToFit().padding(4)
+                } else {
+                    Image(systemName: "dumbbell.fill").font(.system(size: 58)).foregroundStyle(.gray)
+                }
+            }
+    }
+
+    private func chip(_ title: String, primary: Bool = false) -> some View {
+        Text(title)
+            .font(.strain(size: 13, weight: .bold))
+            .foregroundStyle(primary ? Color.white : Color.ink)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(primary ? Theme.accent : Color.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var technique: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            VStack(spacing: 0) {
-                metadataRow(label: L("Инвентарь")) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "dumbbell.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.ink.opacity(0.55))
-                        Text(ExerciseLibrary.equipmentTitle(exercise.equipment))
-                            .font(.strain(size: 15, weight: .semibold))
-                            .foregroundStyle(.ink)
-                    }
-                }
-                Divider().overlay(Color.ink.opacity(0.07))
-                metadataRow(label: L("Мышцы")) {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(Theme.accent)
-                                .frame(width: 7, height: 7)
-                            Text(ExerciseLibrary.groupTitle(exercise.group))
-                                .font(.strain(size: 15, weight: .bold))
-                                .foregroundStyle(Theme.accent)
-                        }
-                        if !exercise.secondary.isEmpty {
-                            Text(exercise.secondary.map(ExerciseLibrary.groupTitle).joined(separator: " · "))
-                                .font(.strain(size: 13, weight: .medium))
-                                .foregroundStyle(Color.ink.opacity(0.58))
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                chip(ExerciseLibrary.equipmentTitle(exercise.equipment))
+                if exercise.id == "incline_bench_press" {
+                    chip(L10n.isEnglish ? "Press" : "Жим")
+                    chip(L10n.isEnglish ? "Intermediate" : "Средний")
                 }
             }
-            .padding(.horizontal, 16)
-            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-
+            Text(L("Мышцы").uppercased())
+                .font(.strain(size: 12, weight: .bold)).foregroundStyle(Color.ink.opacity(0.55))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    chip(ExerciseLibrary.groupTitle(exercise.group), primary: true)
+                    ForEach(exercise.secondary, id: \.self) { chip(ExerciseLibrary.groupTitle($0)) }
+                }
+            }
+            if exercise.id == "incline_bench_press" {
+                Text(L10n.isEnglish
+                    ? "The incline barbell press works the upper chest. The front deltoids and triceps assist as you press the bar."
+                    : "Жим штанги на наклонной скамье нагружает верхнюю часть грудных мышц. Передние пучки дельтовидных мышц и трицепсы помогают выжать штангу.")
+                    .font(.strain(size: 16)).foregroundStyle(Color.ink.opacity(0.68))
+            }
             if !exercise.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("Как выполнять"))
@@ -383,15 +435,60 @@ struct ExerciseDetailView: View {
         }
     }
 
-    private func metadataRow<Content: View>(label: String, @ViewBuilder value: () -> Content) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label)
-                .font(.strain(size: 14, weight: .medium))
-                .foregroundStyle(Color.ink.opacity(0.48))
-            Spacer(minLength: 12)
-            value()
+    private var standings: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(L10n.isEnglish ? "Best set per athlete in recent feed posts, ranked by weight then reps." : "Лучший подход каждого автора в недавних публикациях ленты. Сначала по весу, затем по повторениям.")
+                .font(.strain(size: 14)).foregroundStyle(Color.ink.opacity(0.6))
+            if loading {
+                ProgressView()
+            } else if failed {
+                Button(L10n.isEnglish ? "Retry" : "Повторить загрузку") { request += 1 }
+            } else if leaders.isEmpty {
+                Text(L10n.isEnglish ? "No recent results for this exercise." : "В недавних публикациях нет результатов по этому упражнению.")
+            } else {
+                ForEach(Array(leaders.enumerated()), id: \.element.id) { rank, row in
+                    HStack {
+                        Text("\(rank + 1)").foregroundStyle(Theme.accent)
+                        Text("@" + row.username).lineLimit(1)
+                        Spacer()
+                        Text(row.weight > 0 ? "\(WeightFormat.kilogramsPrecise(row.weight)) × \(row.reps)" : "\(row.reps) " + (L10n.isEnglish ? "reps" : "повт."))
+                    }
+                    .font(.strain(size: 15, weight: .bold))
+                    Divider()
+                }
+            }
         }
-        .padding(.vertical, 13)
+        .task(id: request) { await loadLeaders() }
+    }
+
+    @MainActor private func loadLeaders() async {
+        loading = true
+        failed = false
+        defer { loading = false }
+        let key = ExerciseLibrary.detailKey(exercise.name)
+        var best: [String: ResultRow] = [:]
+        var cursor: String?
+        do {
+            for _ in 0..<3 {
+                try Task.checkCancellation()
+                let page = try await SocialService.shared.feed(.all, before: cursor)
+                for post in page.posts {
+                    for entry in post.workout.exercises where ExerciseLibrary.detailKey(entry.name) == key {
+                        for set in entry.sets where set.reps > 0 {
+                            let id = post.author.id
+                            if let old = best[id], (old.weight, old.reps) >= (set.weight, set.reps) { continue }
+                            best[id] = ResultRow(id: id, username: post.author.username, weight: set.weight, reps: set.reps)
+                        }
+                    }
+                }
+                guard let next = page.olderCursor, next != cursor else { break }
+                cursor = next
+            }
+        } catch {
+            if Task.isCancelled { return }
+            failed = best.isEmpty
+        }
+        leaders = best.values.sorted { ($0.weight, $0.reps) > ($1.weight, $1.reps) }
     }
 
     private var progress: some View {

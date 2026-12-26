@@ -13,6 +13,7 @@ struct TemplateEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WorkoutTemplate
     @State private var picking = false
+    @State private var restTarget: TemplateExercise?
     @State private var confirmingExit = false
     @State private var info: LibraryExercise?
 
@@ -95,6 +96,13 @@ struct TemplateEditorView: View {
             }
         }
         .interactiveDismissDisabled(changed)
+        .sheet(item: $restTarget) { item in
+            RestWheelSheet(initial: item.restSeconds) { seconds in
+                if let index = draft.exercises.firstIndex(where: { $0.id == item.id }) {
+                    draft.exercises[index].restSeconds = seconds
+                }
+            }
+        }
         .sheet(isPresented: $picking) {
             ExerciseLibraryView(profile: profile, onPick: { items in
                 withAnimation(Motion.snappy) {
@@ -124,31 +132,17 @@ struct TemplateEditorView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Button {
-                    info = ExerciseLibrary.find(named: exercise.name, custom: profile.customExercises)
+                    info = ExerciseLibrary.detail(exercise.name, custom: profile.customExercises)
                 } label: {
                     ExerciseThumb(name: exercise.name, size: 48)
                 }
                 .buttonStyle(.plain)
-                .disabled(ExerciseLibrary.find(named: exercise.name, custom: profile.customExercises) == nil)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name)
                         .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(2)
-                    Menu {
-                        ForEach(RestFormat.options, id: \.self) { seconds in
-                            Button {
-                                guard draft.exercises.indices.contains(index) else { return }
-                                draft.exercises[index].restSeconds = seconds
-                            } label: {
-                                if seconds == exercise.restSeconds {
-                                    Label(RestFormat.text(seconds), systemImage: "checkmark")
-                                } else {
-                                    Text(RestFormat.text(seconds))
-                                }
-                            }
-                        }
-                    } label: {
+                    Button { restTarget = exercise } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "timer").font(.system(size: 11, weight: .bold))
                             Text(L("Отдых ") + RestFormat.text(exercise.restSeconds)).font(.strain(size: 12, weight: .semibold))

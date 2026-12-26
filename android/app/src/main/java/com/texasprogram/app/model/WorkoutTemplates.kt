@@ -84,6 +84,29 @@ object ExerciseLibrary {
     fun all(custom: List<LibraryExercise>): List<LibraryExercise> = custom + builtIn
 
     /// Упражнение по названию — для «i» у упражнений шаблонов.
+    private val detailAliases = mapOf(
+        "жим на наклонной" to "Жим штанги на наклонной",
+        "жим на наклонной скамье" to "Жим штанги на наклонной",
+        "жим штанги на наклонной скамье" to "Жим штанги на наклонной",
+        "жим лежа" to "Жим штанги лёжа",
+        "жим классический" to "Жим штанги лёжа",
+        "присед" to "Приседания со штангой",
+        "присед классический" to "Приседания со штангой",
+        "приседания" to "Приседания со штангой",
+        "фронтальный присед" to "Фронтальные приседания",
+        "тяга в наклоне" to "Тяга штанги в наклоне",
+        "тяга" to "Становая тяга",
+        "махи в стороны" to "Махи гантелями в стороны"
+    )
+
+    fun detailKey(name: String): String = normalized(detailAliases[normalized(name)] ?: name)
+
+    fun detail(name: String, custom: List<LibraryExercise>): LibraryExercise {
+        find(name, custom)?.let { return it }
+        val key = detailKey(name)
+        return byName[key]?.copy(name = name) ?: LibraryExercise("my-" + key, name)
+    }
+
     fun find(name: String, custom: List<LibraryExercise> = emptyList()): LibraryExercise? {
         val key = normalized(name)
         return custom.firstOrNull { normalized(it.name) == key } ?: byName[key]

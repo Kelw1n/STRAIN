@@ -1086,10 +1086,10 @@ object WorkoutSessionManager {
     private fun editableWeeks(profile: ProgramProfile, workout: ScheduledWorkout): List<Int> =
         profile.workoutPlan.weeks.map { it.number }.filter { it >= workout.week && !profile.isCompleted(it, workout.day.number) }
 
-    fun setRestDuration(seconds: Int) {
+    fun setRestDuration(seconds: Int, dismiss: Boolean = true) {
         val idx = customRestTargetExerciseIndex ?: return
         exercises.getOrNull(idx)?.let { exercises[idx] = it.copy(restSeconds = seconds) }
-        customRestTargetExerciseIndex = null
+        if (dismiss) customRestTargetExerciseIndex = null
         save()
     }
 

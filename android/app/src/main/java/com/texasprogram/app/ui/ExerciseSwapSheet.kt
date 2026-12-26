@@ -140,7 +140,7 @@ fun ExerciseSwapSheet(
                 value = custom,
                 onValueChange = { custom = it.take(60) },
                 singleLine = true,
-                textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp),
+                textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 16.sp),
                 cursorBrush = SolidColor(Theme.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
