@@ -323,8 +323,9 @@ fun WorkoutCompletionSummaryScreen(
                                     androidx.compose.runtime.key(uri) {
                                         // Миниатюра 80 dp: 12 Мп целиком в память не тянем — на слабых
                                         // телефонах пять таких фото роняли экран итогов.
-                                        val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uri) {
-                                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        var bitmap by remember(uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                                        LaunchedEffect(uri) {
+                                            bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                 decodeThumbnail(context, uri, 240)
                                             }
                                         }
@@ -632,7 +633,9 @@ private fun decodeThumbnail(context: android.content.Context, uri: Uri, target: 
     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
     var sample = 1
-    while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target) sample *= 2
+    // Ограничиваем длинную сторону панорам, даже если короткая уже меньше target.
+    while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target ||
+        maxOf(bounds.outWidth, bounds.outHeight) / sample > target * 4) sample *= 2
     context.contentResolver.openInputStream(uri)?.use {
         android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
     }

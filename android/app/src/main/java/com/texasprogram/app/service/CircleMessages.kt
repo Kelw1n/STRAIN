@@ -197,7 +197,7 @@ class CircleRecorder(private val context: Context) {
 
     @OptIn(ExperimentalPersistentRecording::class)
     fun start(scope: CoroutineScope, lifecycleOwner: LifecycleOwner, previewView: PreviewView) {
-        if (isRecording) return
+        if (isRecording || pendingStopCallback != null) return
         VoicePlayer.stop()
         CirclePlayer.stop()
 
@@ -245,14 +245,25 @@ class CircleRecorder(private val context: Context) {
             val file = File(dir, "raw-${UUID.randomUUID()}.mp4")
             currentFile = file
 
+            // Разрешение могло измениться, пока запускалась камера.
+            if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                cancel()
+                return@addListener
+            }
             val recording = runCatching {
                 recorder.prepareRecording(context, FileOutputOptions.Builder(file).build())
                     .asPersistentRecording()
                     .withAudioEnabled()
-                    .start(ContextCompat.getMainExecutor(context)) { event ->
+                    .start(ContextCompat.getMainExecutor(context)) listener@{ event ->
+                        // После отмены CameraX ещё может прислать Finalize для старого файла.
+                        if (gen != startGeneration) {
+                            if (event is VideoRecordEvent.Finalize) file.delete()
+                            return@listener
+                        }
                         when (event) {
                             is VideoRecordEvent.Start -> {
-                                if (gen == startGeneration && startedAt == 0L) {
+                                if (isRecording && startedAt == 0L) {
                                     isPreparing = false
                                     startedAt = SystemClock.elapsedRealtime()
                                     startTimer(scope, gen)
@@ -267,8 +278,9 @@ class CircleRecorder(private val context: Context) {
                                 } else {
                                     event.recordingStats.recordedDurationNanos / 1_000_000L
                                 }
+                                currentFile = null
                                 cleanupCamera()
-                                if (wasDiscarded || event.hasError() || duration < MIN_MS || !file.exists() || file.length() == 0L) {
+                                if (cb == null || wasDiscarded || event.hasError() || duration < MIN_MS || !file.exists() || file.length() == 0L) {
                                     file.delete()
                                     cb?.invoke(null)
                                 } else {
@@ -276,7 +288,7 @@ class CircleRecorder(private val context: Context) {
                                         val poster = withContext(Dispatchers.IO) {
                                             CircleMediaProcessor.extractSquarePoster(file)
                                         }
-                                        cb?.invoke(
+                                        cb.invoke(
                                             CircleRecording(
                                                 file = file,
                                                 durationMs = duration.coerceAtMost(MAX_MS).toInt(),
@@ -339,9 +351,7 @@ class CircleRecorder(private val context: Context) {
         pendingStopCallback = onReady
         runCatching { camera?.cameraControl?.enableTorch(false) }
         runCatching { rec.stop() }.onFailure {
-            pendingStopCallback = null
-            currentFile?.delete()
-            cleanupCamera()
+            cancel()
             onReady(null)
         }
     }
@@ -508,6 +518,7 @@ object CirclePlayer {
         play(context, circle)
     }
 
+    @OptIn(UnstableApi::class)
     fun play(context: Context, circle: SocialCircle) {
         VoicePlayer.stop()
         stop()
