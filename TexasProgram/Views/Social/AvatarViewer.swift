@@ -76,7 +76,7 @@ struct AvatarViewer: View {
     private var header: some View {
         HStack {
             Text("@\(username)")
-                .font(.system(size: 17, weight: .bold))
+                .font(.strain(size: 17, weight: .bold))
                 .foregroundStyle(.ink)
                 .lineLimit(1)
             Spacer()

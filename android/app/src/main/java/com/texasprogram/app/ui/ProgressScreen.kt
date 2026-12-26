@@ -456,12 +456,12 @@ private fun LinkRow(
     ) {
         Box(
             Modifier
-                .size(32.dp)
+                .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Theme.accentGradient),
+                .background(Theme.ink.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Theme.textPrimary, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {

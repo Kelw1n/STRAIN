@@ -97,7 +97,7 @@ struct EquipmentScannerSheet: View {
                     .accessibilityHidden(true)
             }
             Text(L(title))
-                .font(.caption)
+                .font(.strain(.caption))
                 .foregroundStyle(Color.ink.opacity(0.65))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -125,7 +125,7 @@ struct EquipmentScannerSheet: View {
     private func scannerButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(L(title), systemImage: icon)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.strain(size: 15, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
                 .background(Color.tone(0.11), in: RoundedRectangle(cornerRadius: 14))
@@ -138,18 +138,18 @@ struct EquipmentScannerSheet: View {
     private func resultCard(_ scan: EquipmentScan) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if scan.status == .sideView {
-                Text(L("Нужно фото сбоку")).font(.headline)
+                Text(L("Нужно фото сбоку")).font(.strain(.headline))
                 Text(L("Покажи спинку, рукоятки и рычаги в одном кадре."))
                     .foregroundStyle(Color.ink.opacity(0.7))
             } else if scan.status == .unknown {
-                Text(L("Не удалось определить тренажёр")).font(.headline)
+                Text(L("Не удалось определить тренажёр")).font(.strain(.headline))
                 Text(L("Попробуй снять тренажёр целиком при хорошем свете."))
                     .foregroundStyle(Color.ink.opacity(0.7))
             }
             ForEach(scan.candidates) { candidate in
                 let label = candidate.label
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: label.name).font(.headline)
+                    Text(verbatim: label.name).font(.strain(.headline))
                     muscleLine("Основные мышцы", label.primary)
                     muscleLine("Помогают", label.secondary)
                     if label.primary.isEmpty {
@@ -170,7 +170,7 @@ struct EquipmentScannerSheet: View {
     private func muscleLine(_ title: String, _ values: [String]) -> some View {
         if !values.isEmpty {
             Text(verbatim: L(title) + ": " + values.joined(separator: ", "))
-                .font(.subheadline)
+                .font(.strain(.subheadline))
         }
     }
 

@@ -241,14 +241,13 @@ fun CardView(
             .fillMaxWidth()
             .clip(RoundedCornerShape(corner))
             .background(Theme.surface)
-            .border(1.dp, Theme.hairlineGradient, RoundedCornerShape(corner))
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content
     )
 }
 
-/// Карточка с градиентной рамкой — для «следующего» элемента.
+/// Карточка «следующего» элемента — ровный графит, как на iOS, без градиентной рамки.
 @Composable
 fun HighlightCard(
     modifier: Modifier = Modifier,
@@ -260,7 +259,6 @@ fun HighlightCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
             .background(Theme.surface)
-            .border(1.6.dp, gradient, RoundedCornerShape(26.dp))
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content
@@ -379,8 +377,8 @@ fun OutlineBadge(text: String, modifier: Modifier = Modifier, tint: Color = Them
 @Composable
 fun ScreenHeader(eyebrow: String, title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        GradientText(eyebrow.uppercase(), fontSize = 12.sp, weight = FontWeight.Bold, letterSpacing = 1.4f)
-        Text(title, color = Theme.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(eyebrow.uppercase(), color = Theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Text(title, color = Theme.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
         if (subtitle != null) {
             Text(subtitle, color = Theme.textSecondary, fontSize = 14.sp)
         }

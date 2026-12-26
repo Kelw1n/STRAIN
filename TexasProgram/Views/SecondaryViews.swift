@@ -107,7 +107,7 @@ struct InstructionsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     Text(L("КАК ВСЁ УСТРОЕНО В STRAIN"))
-                        .font(.caption.weight(.bold))
+                        .font(.strain(.caption, weight: .bold))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 4)
                     ForEach(Array(appGuideItems.enumerated()), id: \.element.id) { index, item in
@@ -119,7 +119,7 @@ struct InstructionsView: View {
                     }
 
                     Text(L("О ПРОГРАММЕ"))
-                        .font(.caption.weight(.bold))
+                        .font(.strain(.caption, weight: .bold))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 4)
                         .padding(.top, 8)
@@ -141,7 +141,7 @@ struct InstructionsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     if let onClose {
-                        Button(L("Готово"), action: onClose).font(.body.weight(.semibold))
+                        Button(L("Готово"), action: onClose).font(.strain(.body, weight: .semibold))
                     }
                 }
             }
@@ -151,9 +151,9 @@ struct InstructionsView: View {
     private var rpeCard: some View {
         CardView {
             Label("RPE", systemImage: "gauge.with.dots.needle.50percent")
-                .font(.title3.weight(.bold))
+                .font(.strain(.title3, weight: .bold))
             Text(L("RPE — субъективная оценка оставшихся повторов в запасе. Записывай ощущения и регулируй нагрузку, если восстановление отличается от обычного."))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.strain(.subheadline)).foregroundStyle(.secondary)
             VStack(spacing: 8) {
                 rpeRow("RPE 7", "3 повтора в запасе", 0.7)
                 rpeRow("RPE 8", "2 повтора в запасе", 0.8)
@@ -166,11 +166,11 @@ struct InstructionsView: View {
     private func rpeRow(_ label: String, _ detail: String, _ value: Double) -> some View {
         HStack(spacing: 12) {
             Text(label)
-                .font(.caption.weight(.bold))
+                .font(.strain(.caption, weight: .bold))
                 .frame(width: 58, alignment: .leading)
             LineMeter(value: value, gradient: value >= 0.95 ? Theme.recordGradient : Theme.accentGradient, height: 6)
             Text(detail)
-                .font(.caption)
+                .font(.strain(.caption))
                 .foregroundStyle(.secondary)
                 .frame(width: 130, alignment: .trailing)
         }
@@ -191,7 +191,7 @@ private struct GuideCard: View {
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    Text(item.title).font(.headline).foregroundStyle(.primary)
+                    Text(item.title).font(.strain(.headline)).foregroundStyle(.primary)
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.bold))
@@ -204,7 +204,7 @@ private struct GuideCard: View {
 
             if isOpen {
                 Text(item.text)
-                    .font(.subheadline)
+                    .font(.strain(.subheadline))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity.combined(with: .offset(y: -8)))
@@ -263,7 +263,7 @@ struct SettingsView: View {
                                                 in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name).foregroundStyle(.primary)
-                                    Text(item.programKind.rawValue).font(.caption).foregroundStyle(.secondary)
+                                    Text(item.programKind.rawValue).font(.strain(.caption)).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if item.profileID == profile.profileID {
@@ -355,7 +355,7 @@ struct SettingsView: View {
                         Text(profile.completedDayCount >= 36
                              ? L("Основная программа пройдена — можно запускать.")
                              : L("Рассчитано на тех, кто прошёл основную программу: отмечено \(profile.completedDayCount) из 36. Запустить можно и раньше, отметки основного цикла сохранятся отдельно и вернутся после отмены."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.strain(.caption)).foregroundStyle(.secondary)
                     }
                 }
 
@@ -429,7 +429,7 @@ struct SettingsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.title)
                                     Text(item.holdsProgression ? L("веса задержаны") : L("без задержки"))
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.strain(.caption)).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button(role: .destructive) {
@@ -483,7 +483,7 @@ struct SettingsView: View {
                             Label(L("Отмечено тренировок"), systemImage: "waveform.path.ecg")
                             Spacer()
                             Text("\(profile.completedBenchCount) / \(UpperLowerCalculator.benchSessionCount)")
-                                .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                                .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                                 .foregroundStyle(Theme.recordGradient)
                         }
                         Button(L("Сбросить отметки жима"), role: .destructive) {
@@ -510,7 +510,7 @@ struct SettingsView: View {
                         Label(L("Выгрузить таблицу"), systemImage: "tablecells")
                     }
                     if let backupMessage {
-                        Text(backupMessage).font(.caption).foregroundStyle(Theme.success)
+                        Text(backupMessage).font(.strain(.caption)).foregroundStyle(Theme.success)
                     }
                 } header: {
                     Text(L("Резервная копия"))
@@ -539,12 +539,12 @@ struct SettingsView: View {
                         if SocialService.shared.lastCloudBackupAt > 0 {
                             let date = Date(timeIntervalSince1970: SocialService.shared.lastCloudBackupAt / 1000)
                             Text(L("Последняя копия: \(RuDate.dayMonth(date))"))
-                                .font(.caption)
+                                .font(.strain(.caption))
                                 .foregroundStyle(.secondary)
                         }
                         if SocialService.shared.cloudBackupNeedsReview {
                             Text(L("Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона."))
-                                .font(.caption)
+                                .font(.strain(.caption))
                                 .foregroundStyle(Theme.warning)
                         }
                     } header: {
@@ -667,7 +667,7 @@ struct SettingsView: View {
                     Text(profiles.count > 1
                          ? L("Удалит максимумы, программу и отметки этого профиля. Остальные профили останутся.")
                          : L("Удалит максимумы, выбранную программу и все отметки, затем вернёт на стартовый выбор."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.strain(.caption)).foregroundStyle(.secondary)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -675,7 +675,7 @@ struct SettingsView: View {
             .navigationTitle(L("Настройки"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Готово")) { dismiss() }.font(.body.weight(.semibold))
+                    Button(L("Готово")) { dismiss() }.font(.strain(.body, weight: .semibold))
                 }
             }
             .navigationScreen(isPresented: $showPeaking) { PeakingView(profile: profile) }
@@ -937,7 +937,7 @@ struct PeakingView: View {
                     .appearIn(0)
 
                     CardView {
-                        Text(L("Свежие 5ПМ")).font(.headline)
+                        Text(L("Свежие 5ПМ")).font(.strain(.headline))
                         peakField("Приседания", peakBinding(\.peakSquat5RM, fallback: profile.squat5RM))
                         peakField("Жим лёжа", peakBinding(\.peakBench5RM, fallback: profile.bench5RM))
                         peakField("Становая тяга", peakBinding(\.peakDeadlift5RM, fallback: profile.deadlift5RM))
@@ -963,20 +963,20 @@ struct PeakingView: View {
                         Text(profile.peakingActive
                              ? L("«Сегодня» и «План» показывают пиковый цикл. Отметки основной программы сохранены отдельно и вернутся после отмены.")
                              : L("После запуска «Сегодня» и «План» переключатся на пиковый цикл."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.strain(.caption)).foregroundStyle(.secondary)
                     }
                     .appearIn(1)
 
                     ForEach(Array(plan.weeks.enumerated()), id: \.element.id) { index, week in
                         CardView {
-                            Text(L("Неделя \(week.number)")).font(.headline)
+                            Text(L("Неделя \(week.number)")).font(.strain(.headline))
                             ForEach(week.days) { day in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(day.title)
-                                        .font(.caption.weight(.bold))
+                                        .font(.strain(.caption, weight: .bold))
                                         .foregroundStyle(Theme.accentGradient)
                                     Text(day.exercises.map { "\($0.name) · \($0.load.displayText)" }.joined(separator: "\n"))
-                                        .font(.caption)
+                                        .font(.strain(.caption))
                                         .foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1015,7 +1015,7 @@ struct PeakingView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Готово")) { dismiss() }.font(.body.weight(.semibold))
+                    Button(L("Готово")) { dismiss() }.font(.strain(.body, weight: .semibold))
                 }
             }
         }
@@ -1023,7 +1023,7 @@ struct PeakingView: View {
 
     private func peakField(_ title: String, _ value: Binding<Double>) -> some View {
         HStack {
-            Text(title).font(.subheadline)
+            Text(title).font(.strain(.subheadline))
             Spacer()
             TextField(L("кг"), value: Binding(
                 get: { value.wrappedValue },
@@ -1034,9 +1034,9 @@ struct PeakingView: View {
             ), format: .number)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
-                .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                 .frame(width: 80)
-            Text(L("кг")).font(.caption).foregroundStyle(.secondary)
+            Text(L("кг")).font(.strain(.caption)).foregroundStyle(.secondary)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)

@@ -53,7 +53,7 @@ struct SupplementsCard: View {
                 NutritionCaption(text: "Добавки")
                 if state.required > 0 {
                     Text(state.isComplete ? L("Всё выпито") : L("Выпито \(state.taken) из \(state.required)"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(state.isComplete ? Theme.success : .ink)
                         .contentTransition(.numericText())
                 }
@@ -65,7 +65,7 @@ struct SupplementsCard: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Theme.accent)
                     Text("\(streak) " + RuPlural.word(streak, L("день"), L("дня"), L("дней")))
-                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(.ink)
                 }
@@ -90,7 +90,7 @@ struct SupplementsCard: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Креатин, омега-3, витамины — отмечай в одно касание, а напоминание не даст забыть."))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.7))
                 .fixedSize(horizontal: false, vertical: true)
             NutritionButton(title: "Добавить добавку", systemImage: "plus") { adding = true }
@@ -123,11 +123,11 @@ struct SupplementsCard: View {
                 .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.strain(size: 16, weight: .semibold))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                     Text(detail(item, intake: intake))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                         .lineLimit(1)
                 }
@@ -135,7 +135,7 @@ struct SupplementsCard: View {
                 if let reminder = item.reminder {
                     HStack(spacing: 3) {
                         Image(systemName: "bell.fill").font(.system(size: 10, weight: .bold))
-                        Text(reminder.text).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                        Text(reminder.text).font(.strain(size: 12, weight: .semibold)).monospacedDigit()
                     }
                     .foregroundStyle(Color.ink.opacity(0.4))
                 }
@@ -176,7 +176,7 @@ struct SupplementsCard: View {
                 let isSelected = calendar.isDate(state.day, inSameDayAs: day)
                 VStack(spacing: 6) {
                     Text(RuDate.short(weekday: calendar.component(.weekday, from: state.day)))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.strain(size: 11, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(isSelected ? 0.9 : 0.4))
                     ZStack {
                         Circle().fill(state.isComplete ? Theme.accent : Color.tone(0.14))
@@ -287,7 +287,7 @@ struct SupplementSheet: View {
                             if onDelete() { dismiss() } else { saveFailed = true }
                         } label: {
                             Text(L("Удалить добавку"))
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.strain(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.record)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 48)
@@ -310,7 +310,7 @@ struct SupplementSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Сохранить"), action: save)
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(trimmedName.isEmpty ? Color.ink.opacity(0.3) : Theme.accent)
                         .disabled(trimmedName.isEmpty)
                 }
@@ -333,7 +333,7 @@ struct SupplementSheet: View {
                         slot = preset.slot
                     } label: {
                         Text(preset.name)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.strain(size: 14, weight: .semibold))
                             .foregroundStyle(selected ? Color.canvas : Color.ink)
                             .padding(.horizontal, 14)
                             .frame(height: 36)
@@ -360,7 +360,7 @@ struct SupplementSheet: View {
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
         TextField(L(placeholder), text: text)
             .focused($typing)
-            .font(.system(size: 17, weight: .semibold))
+            .font(.strain(size: 17, weight: .semibold))
             .foregroundStyle(.ink)
             .padding(.horizontal, 14)
             .frame(height: 50)
@@ -379,7 +379,7 @@ struct SupplementSheet: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: option.systemImage).font(.system(size: 14, weight: .bold))
-                            Text(option.title).font(.system(size: 14, weight: .bold))
+                            Text(option.title).font(.strain(size: 14, weight: .bold))
                             Spacer(minLength: 0)
                         }
                         .foregroundStyle(selected ? Color.canvas : Color.ink)
@@ -392,7 +392,7 @@ struct SupplementSheet: View {
             }
             if slot == .workout {
                 Text(L("В дни без тренировки её не ждём — серия не рвётся."))
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.4))
             }
         }
@@ -404,10 +404,10 @@ struct SupplementSheet: View {
             Toggle(isOn: $remind.animation(Motion.snappy)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Напоминание"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                     Text(L("Каждый день, пока не отметишь"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
             }

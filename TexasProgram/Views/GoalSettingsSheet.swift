@@ -45,7 +45,7 @@ struct GoalSettingsSheet: View {
                                     }
                                 } label: {
                                     Text(item.label)
-                                        .font(.subheadline.weight(.bold))
+                                        .font(.strain(.subheadline, weight: .bold))
                                         .foregroundStyle(isSelected ? .ink : Color.ink.opacity(0.65))
                                         .frame(maxWidth: .infinity)
                                         .frame(minHeight: weekdayWidth)
@@ -62,7 +62,7 @@ struct GoalSettingsSheet: View {
                         Text(isReady
                              ? L("\(need) \(RuPlural.word(need, "тренировка", "тренировки", "тренировок")) в неделю — столько же дней в программе.")
                              : L("Выбери \(need) \(RuPlural.word(need, "день", "дня", "дней")) — столько тренировок в неделе программы. Сейчас \(selectedDays.count)."))
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(isReady ? Color.ink.opacity(0.45) : Theme.warning)
                             .fixedSize(horizontal: false, vertical: true)
                             .animation(.easeOut(duration: 0.15), value: isReady)
@@ -88,7 +88,7 @@ struct GoalSettingsSheet: View {
                                         Text(TrainingGoal.monthsTitle(goalMonths))
                                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
                                     }
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.strain(size: 15, weight: .semibold))
                                     .foregroundStyle(Color.ink.opacity(0.85))
                                 }
                             }
@@ -96,7 +96,7 @@ struct GoalSettingsSheet: View {
                         .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         if let term = termLine {
                             Text(term)
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Color.ink.opacity(0.45))
                         }
                     }
@@ -116,7 +116,7 @@ struct GoalSettingsSheet: View {
                                         Text(ownTimes ? L("Своё у каждого дня") : L("Одинаковое"))
                                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
                                     }
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.strain(size: 15, weight: .semibold))
                                     .foregroundStyle(Color.ink.opacity(0.85))
                                 }
                             }
@@ -144,7 +144,7 @@ struct GoalSettingsSheet: View {
                         sectionTitle("НАПОМИНАНИЯ")
                         VStack(spacing: 0) {
                             Toggle(L("Напоминать"), isOn: $reminderEnabled.animation(Motion.snappy))
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.strain(size: 16, weight: .semibold))
                                 .foregroundStyle(.ink)
                                 .tint(Theme.accent)
                                 .padding(.horizontal, 16)
@@ -163,7 +163,7 @@ struct GoalSettingsSheet: View {
                                     } label: {
                                         HStack {
                                             Text(TrainingGoal.offsetTitle(offset))
-                                                .font(.system(size: 16, weight: .semibold))
+                                                .font(.strain(size: 16, weight: .semibold))
                                                 .foregroundStyle(.ink)
                                             Spacer()
                                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -182,7 +182,7 @@ struct GoalSettingsSheet: View {
                         .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         if reminderEnabled {
                             Text("\(offsets.count) " + RuPlural.word(offsets.count, L("напоминание"), L("напоминания"), L("напоминаний")) + L(" на тренировку, до трёх."))
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Color.ink.opacity(0.45))
                         }
                     }
@@ -194,7 +194,7 @@ struct GoalSettingsSheet: View {
                         saveGoal()
                     } label: {
                         Text(L("СОХРАНИТЬ ЦЕЛЬ"))
-                            .font(.system(size: 16, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 16, weight: .bold, design: Theme.fontDesign))
                             .tracking(1.0)
                             .foregroundStyle(isReady ? .canvas : Color.ink.opacity(0.4))
                             .frame(maxWidth: .infinity)
@@ -256,7 +256,7 @@ struct GoalSettingsSheet: View {
     private func row<Trailing: View>(_ title: String, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.strain(size: 16, weight: .semibold))
                 .foregroundStyle(.ink)
             Spacer()
             trailing()
@@ -290,7 +290,7 @@ struct GoalSettingsSheet: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .bold))
+            .font(.strain(size: 12, weight: .bold))
             .tracking(1.2)
             .foregroundStyle(Color.ink.opacity(0.45))
     }

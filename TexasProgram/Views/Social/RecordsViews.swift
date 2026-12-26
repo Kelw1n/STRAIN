@@ -17,13 +17,13 @@ struct ProfileRecordsCard: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text(L("РЕКОРДЫ"))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .tracking(1.4)
                         .foregroundStyle(Color.ink.opacity(0.5))
                     Spacer()
                     if !records.isEmpty {
                         Text(L("Все \(records.count)"))
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.strain(size: 14, weight: .bold))
                             .foregroundStyle(Color.ink.opacity(0.6))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 12, weight: .bold))
@@ -32,7 +32,7 @@ struct ProfileRecordsCard: View {
                 }
                 if records.isEmpty {
                     Text(isMe ? L("Рекорды появятся после первой тренировки с весами") : L("Рекордов пока нет"))
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 8)
@@ -62,24 +62,24 @@ private struct RecordTile: View {
     var body: some View {
         VStack(spacing: 4) {
             Text(lift.title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.strain(size: 12, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .lineLimit(1)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(record.map { WeightFormat.plain($0.estimate) } ?? "—")
-                    .font(.system(size: 24, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 24, weight: .heavy, design: Theme.fontDesign))
                     .monospacedDigit()
                     .foregroundStyle(record == nil ? Color.ink.opacity(0.3) : .ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if record != nil {
                     Text(L("кг"))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.strain(size: 11, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                 }
             }
             Text(record?.setText ?? L("нет подходов"))
-                .font(.system(size: 11, weight: .semibold))
+                .font(.strain(size: 11, weight: .semibold))
                 .foregroundStyle(record == nil ? Color.ink.opacity(0.3) : Theme.accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -102,16 +102,16 @@ private struct RecordTotalLine: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Theme.accent)
             Text(L("Сумма троеборья"))
-                .font(.system(size: 14, weight: .semibold))
+                .font(.strain(size: 14, weight: .semibold))
                 .foregroundStyle(.ink)
             Spacer(minLength: 6)
             Text(L("≈ \(WeightFormat.plain(total)) кг"))
-                .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
             if let bodyWeight, bodyWeight > 0 {
                 Text("· ×\(ChallengeScoring.decimal(total / bodyWeight))")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
         }
@@ -149,7 +149,7 @@ struct RecordsSheet: View {
                     }
                     .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     Text(L("Число справа — расчётный максимум на один раз по лучшему подходу (формула Эпли). Сумма троеборья — по приседу, жиму лёжа и становой."))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.4))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -164,7 +164,7 @@ struct RecordsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -191,7 +191,7 @@ struct RecordsSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(record.name)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -202,12 +202,12 @@ struct RecordsSheet: View {
                     }
                 }
                 Text(detail(record))
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
             Spacer(minLength: 8)
             Text("≈ \(WeightFormat.plain(record.estimate))")
-                .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 16, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(Theme.accent)
             if opens {

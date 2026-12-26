@@ -139,12 +139,11 @@ struct GradientButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.strain(.headline, weight: .bold))
             .foregroundStyle(.white)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity)
-            .background(gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: glow.opacity(configuration.isPressed ? 0.15 : 0.35), radius: 16, y: 8)
+            .background(gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
             .animation(Motion.maybe(configuration.isPressed ? Motion.press : Motion.release, reduce: reduceMotion), value: configuration.isPressed)
     }
@@ -233,7 +232,7 @@ struct TagBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             if let systemImage { Image(systemName: systemImage).font(.caption2.weight(.bold)) }
-            Text(text).font(.caption.weight(.semibold))
+            Text(text).font(.strain(.caption, weight: .semibold))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -248,7 +247,7 @@ struct OutlineBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.caption.weight(.semibold))
+            .font(.strain(.caption, weight: .semibold))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .foregroundStyle(tint)
@@ -267,13 +266,13 @@ struct ScreenHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(eyebrow.uppercased())
-                .font(.caption.weight(.bold))
+                .font(.strain(.caption, weight: .bold))
                 .tracking(1.4)
-                .foregroundStyle(Theme.accentGradient)
+                .foregroundStyle(Color.ink.opacity(0.5))
             Text(title)
-                .font(.system(size: 32, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 32, weight: .heavy, design: Theme.fontDesign))
             if let subtitle {
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                Text(subtitle).font(.strain(.subheadline)).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -434,7 +434,7 @@ struct WorkoutHubView: View {
                     updateLayout { compactCards = next.sorted().joined(separator: ",") }
                 } label: {
                     Text(L(isCompact ? "Компактная" : "Подробная"))
-                        .font(.caption.weight(.semibold))
+                        .font(.strain(.caption, weight: .semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
                         .background(Color.ink.opacity(0.08), in: Capsule())
@@ -443,7 +443,7 @@ struct WorkoutHubView: View {
                 .accessibilityHint(L("Изменить размер карточки"))
             } else {
                 Text(L("План на сегодня"))
-                    .font(.caption.weight(.semibold))
+                    .font(.strain(.caption, weight: .semibold))
                     .padding(.leading, 8)
             }
             Spacer(minLength: 0)
@@ -453,7 +453,7 @@ struct WorkoutHubView: View {
                 .frame(width: 44, height: 44)
                 .accessibilityLabel(L("Перетащить"))
         }
-        .font(.subheadline.weight(.semibold))
+        .font(.strain(.subheadline, weight: .semibold))
         .buttonStyle(.borderless)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L(card.title))
@@ -508,25 +508,25 @@ struct WorkoutHubView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(headerLabel)
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.strain(size: 11, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(Theme.accent)
                     Text(L(workout.fullTitle))
-                        .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                 }
                 Spacer()
                 HStack(spacing: 6) {
                     if profile.deloadWeek == workout.week {
                         Text(L("Разгрузка −20%"))
-                            .font(.system(size: 11, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 11, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(.canvas)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
                             .background(Theme.warning, in: Capsule())
                     }
                     Text(L("~\(estMinutes) мин"))
-                        .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 12, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(Color.ink.opacity(0.65))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -548,18 +548,18 @@ struct WorkoutHubView: View {
                     HStack(spacing: 12) {
                         Image(systemName: ex.supersetID == nil ? "dumbbell.fill" : "link")
                             .font(.system(size: 13))
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(Color.ink.opacity(0.45))
                             .frame(width: 24)
 
                         Text(verbatim: ex.name)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.strain(size: 14, weight: .semibold))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
 
                         Spacer(minLength: 8)
 
                         Text(targetWeight.map { "\(setsLabel) · \($0)" } ?? setsLabel)
-                            .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(Color.ink.opacity(0.65))
                             .lineLimit(1)
                     }
@@ -567,7 +567,7 @@ struct WorkoutHubView: View {
                 }
                 if hiddenCount > 0 {
                     Text(L("+ ещё \(hiddenCount)"))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.leading, 36)
@@ -580,7 +580,7 @@ struct WorkoutHubView: View {
                     onStartWorkout(workout)
                 } label: {
                     Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
-                        .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                         .tracking(1.1)
                         .foregroundStyle(.canvas)
                         .frame(maxWidth: .infinity, minHeight: 46)
@@ -597,7 +597,7 @@ struct WorkoutHubView: View {
                         WorkoutSessionManager.shared.startEmpty(profile: profile)
                     } label: {
                         Text(L("Свободная тренировка"))
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.strain(size: 12.5, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.65))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 5)
@@ -614,7 +614,7 @@ struct WorkoutHubView: View {
                         recoveryWorkout = workout
                     } label: {
                         Text(L("Не смог пойти / Пауза"))
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.strain(size: 12.5, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.65))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 5)
@@ -642,23 +642,23 @@ struct WorkoutHubView: View {
                     }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("ПАУЗА") + (reason.map { " · \(L($0.title))" } ?? ""))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.strain(size: 11, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(Theme.accent)
                     Text(L("Серия недель заморожена"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                 }
             }
             Text(L("Напоминания о тренировках временно отключены. Когда будешь готов вернуться — нажми кнопку ниже."))
-                .font(.system(size: 12.5))
+                .font(.strain(size: 12.5))
                 .foregroundStyle(Color.ink.opacity(0.55))
             Button {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 showingResumeConfirm = true
             } label: {
                 Text(L("Я ВЕРНУЛСЯ В СТРОЙ"))
-                    .font(.system(size: 14, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 14, weight: .black, design: Theme.fontDesign))
                     .tracking(1.0)
                     .foregroundStyle(.canvas)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -676,12 +676,12 @@ struct WorkoutHubView: View {
         VStack(spacing: 10) {
             Image(systemName: "moon.zzz.fill")
                 .font(.system(size: 28))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Color.ink.opacity(0.65))
             Text(L("Сегодня отдых"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             Text(L("Восстановление — неотъемлемая часть прогресса."))
-                .font(.system(size: 12.5))
+                .font(.strain(size: 12.5))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .multilineTextAlignment(.center)
         }
@@ -738,12 +738,12 @@ private struct WorkoutHubWidget: View {
             HStack(spacing: 10) {
                 Image(systemName: card.icon)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Color.ink.opacity(0.8))
                     .frame(width: 28, height: 28)
-                    .background(Theme.accent.opacity(0.11), in: Circle())
+                    .background(Color.ink.opacity(0.08), in: Circle())
                     .accessibilityHidden(true)
                 Text(L(card.title))
-                    .font(.system(size: titleSize, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: titleSize, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                 Spacer(minLength: 4)
                 if !editing {
@@ -849,7 +849,7 @@ private struct WorkoutHubWidget: View {
     private func metric(_ value: String, detail: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .font(.system(
+                .font(.strain(
                     size: compact ? detailSize : (card == .streak ? streakSize : titleSize),
                     weight: compact ? .regular : (card == .streak ? .black : .bold),
                     design: Theme.fontDesign
@@ -858,7 +858,7 @@ private struct WorkoutHubWidget: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(detail)
-                    .font(.system(size: detailSize, design: Theme.fontDesign))
+                    .font(.strain(size: detailSize, design: Theme.fontDesign))
                     .foregroundStyle(Color.ink.opacity(0.58))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -985,12 +985,12 @@ private struct WorkoutStreakHeroCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L("Серия активностей"))
-                    .font(.system(size: 15.5, weight: .bold))
+                    .font(.strain(size: 15.5, weight: .bold))
                     .foregroundStyle(.ink)
                 Spacer()
                 HStack(spacing: 4) {
                     Text(L("Этот месяц"))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.strain(size: 12.5, weight: .medium))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
                 }
@@ -1004,7 +1004,7 @@ private struct WorkoutStreakHeroCard: View {
                             .fill(weeks > 0 ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.ink.opacity(0.09)))
                             .frame(width: 48, height: 58)
                         Text("\(weeks)")
-                            .font(.system(size: 22, weight: .black, design: Theme.fontDesign))
+                            .font(.strain(size: 22, weight: .black, design: Theme.fontDesign))
                             .monospacedDigit()
                             .foregroundStyle(weeks > 0 ? Color.white : Color.ink.opacity(0.35))
                             .contentTransition(.numericText())
@@ -1012,7 +1012,7 @@ private struct WorkoutStreakHeroCard: View {
                             .offset(y: 7)
                     }
                     Text(L(RuPlural.word(weeks, "неделя", "недели", "недель")))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .foregroundStyle(weeks > 0 ? .ink : Color.ink.opacity(0.65))
                 }
                 .frame(minWidth: 76)
@@ -1038,7 +1038,7 @@ private struct WorkoutStreakHeroCard: View {
 
             if weeks == 0 {
                 Text(L("Запиши тренировку, чтобы начать серию"))
-                    .font(.system(size: 12.5))
+                    .font(.strain(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.45))
             }
         }
@@ -1060,7 +1060,7 @@ private struct WorkoutHubBentoTile: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(L(card.title))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
@@ -1128,11 +1128,11 @@ private struct WorkoutHubBentoTile: View {
             let goal = profile.weekGoal()
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("На этой неделе"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(L("\(goal.done) из \(goal.target) \(RuPlural.word(goal.target, "тренировки", "тренировок", "тренировок"))"))
-                    .font(.system(size: 12.5))
+                    .font(.strain(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -1141,11 +1141,11 @@ private struct WorkoutHubBentoTile: View {
         case .program:
             VStack(alignment: .leading, spacing: 2) {
                 Text(L(profile.programKind.rawValue))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(schedule.focus.map { L("Неделя \($0.week)") } ?? L("План тренировок"))
-                    .font(.system(size: 12.5))
+                    .font(.strain(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
@@ -1153,14 +1153,14 @@ private struct WorkoutHubBentoTile: View {
             let templates = profile.workoutTemplates
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("\(templates.count) \(RuPlural.word(templates.count, "шаблон", "шаблона", "шаблонов"))"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: templates.count)
                     .lineLimit(1)
                 Text(templates.max(by: { $0.createdAt < $1.createdAt })?.name ?? L("Свои и каталог"))
-                    .font(.system(size: 12.5))
+                    .font(.strain(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }
@@ -1168,14 +1168,14 @@ private struct WorkoutHubBentoTile: View {
             let count = profile.exerciseLibrary.count
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("\(count) \(RuPlural.word(count, "упражнение", "упражнения", "упражнений"))"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: count)
                     .lineLimit(1)
                 Text(L("Техника и мышцы"))
-                    .font(.system(size: 12.5))
+                    .font(.strain(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .lineLimit(1)
             }

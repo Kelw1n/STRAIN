@@ -59,7 +59,7 @@ private struct UpdateCard: View {
                 if !changes.isEmpty { toggle } else { Spacer() }
                 Button(action: action.1) {
                     Text(action.0)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(.canvas)
                         .padding(.horizontal, 16)
                         .frame(height: 36)
@@ -72,7 +72,7 @@ private struct UpdateCard: View {
                     ChangesList(changes: changes)
                     if let hint {
                         Text(hint)
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.5))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -97,11 +97,11 @@ private struct UpdateCard: View {
                 .background(Theme.accent, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(verbatim: AppUpdater.summary(changes, fallback: fallback))
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.65))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -127,7 +127,7 @@ private struct UpdateCard: View {
         } label: {
             HStack(spacing: 4) {
                 Text(L("Что нового"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .bold))
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
@@ -173,7 +173,7 @@ struct ChangesList: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(showOlder ? L("Скрыть прошлые версии") : L("Прошлые версии (\(older.count))"))
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.strain(size: 12, weight: .bold))
                         Image(systemName: showOlder ? "chevron.up" : "chevron.down")
                             .font(.system(size: 10, weight: .bold))
                     }
@@ -198,12 +198,12 @@ struct ChangesList: View {
                 .compactMap { $0 }.joined(separator: " · ")
             if !header.isEmpty {
                 Text(header)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.strain(size: 11, weight: .bold))
                     .foregroundStyle(highlight ? Theme.accent : Color.ink.opacity(0.45))
             }
             let points = change.points
             if points.isEmpty {
-                Text(L("Исправления и улучшения")).font(.system(size: 13)).foregroundStyle(.ink)
+                Text(L("Исправления и улучшения")).font(.strain(size: 13)).foregroundStyle(.ink)
             }
             ForEach(points.indices, id: \.self) { index in
                 let parts = splitHeadline(points[index])
@@ -215,17 +215,17 @@ struct ChangesList: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let headline = parts.headline {
                             Text(verbatim: headline)
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                                 .foregroundStyle(.ink)
                             if !parts.body.isEmpty {
                                 Text(verbatim: parts.body)
-                                    .font(.system(size: 12))
+                                    .font(.strain(size: 12))
                                     .foregroundStyle(Color.ink.opacity(0.68))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         } else {
                             Text(verbatim: parts.body)
-                                .font(.system(size: 13))
+                                .font(.strain(size: 13))
                                 .foregroundStyle(.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -264,7 +264,7 @@ struct AppVersionRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Версия \(AppUpdater.installedName)"))
                 Text(status)
-                    .font(.footnote)
+                    .font(.strain(.footnote))
                     .foregroundStyle(.secondary)
             }
             Spacer()

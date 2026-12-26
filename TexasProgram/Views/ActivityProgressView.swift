@@ -142,7 +142,7 @@ struct ActivityProgressView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(L(selectedPeriod))
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.strain(size: 14, weight: .bold))
                                 .foregroundStyle(Color.ink.opacity(0.9))
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 11, weight: .bold))
@@ -271,12 +271,12 @@ struct ActivityProgressView: View {
         HStack(spacing: 13) {
             Image(systemName: symbol)
                 .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .foregroundStyle(Color.ink.opacity(0.85))
+                .frame(width: 34, height: 34)
+                .background(Color.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.ink)
-                Text(subtitle).font(.system(size: 12)).foregroundStyle(Color.ink.opacity(0.45))
+                Text(title).font(.strain(size: 15, weight: .semibold)).foregroundStyle(.ink)
+                Text(subtitle).font(.strain(size: 12)).foregroundStyle(Color.ink.opacity(0.45))
             }
             Spacer(minLength: 6)
             Image(systemName: "chevron.right")
@@ -322,11 +322,11 @@ struct ActivityProgressView: View {
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("Время, объём и тренировки"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.strain(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
                 if let key = selectedVolumeBar, let idx = Int(key), recent.indices.contains(idx) {
                     Text("\(RuDate.shortDayMonth(recent[idx].0.date)) · \(WeightFormat.tonnage(recent[idx].1))")
-                        .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 12, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(Theme.accent)
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -335,7 +335,7 @@ struct ActivityProgressView: View {
                     Text(records.isEmpty
                          ? (profile.completionLog.isEmpty ? L("Появятся после первой тренировки") : L("За этот период тренировок нет"))
                          : (selectedPeriod == "Всё время" ? L("За всё время") : L("За \(selectedPeriod)")))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
             }
@@ -357,7 +357,7 @@ struct ActivityProgressView: View {
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                             .annotation(position: .top, alignment: .trailing, spacing: 2) {
                                 Text(L("ср. \(WeightFormat.tonnage(average))"))
-                                    .font(.system(size: 10, weight: .semibold, design: Theme.fontDesign))
+                                    .font(.strain(size: 10, weight: .semibold, design: Theme.fontDesign))
                                     .monospacedDigit()
                                     .foregroundStyle(Color.ink.opacity(0.42))
                             }
@@ -374,7 +374,7 @@ struct ActivityProgressView: View {
                         .annotation(position: .top, spacing: 4) {
                             if isPeak && selectedVolumeBar == nil && chartRevealed {
                                 Text(WeightFormat.tonnage(item.1))
-                                    .font(.system(size: 10, weight: .bold, design: Theme.fontDesign))
+                                    .font(.strain(size: 10, weight: .bold, design: Theme.fontDesign))
                                     .monospacedDigit()
                                     .foregroundStyle(Theme.accent)
                             }
@@ -390,7 +390,7 @@ struct ActivityProgressView: View {
                         AxisValueLabel {
                             if let raw = value.as(String.self), let idx = Int(raw), idx < recent.count {
                                 Text(RuDate.shortDayMonth(recent[idx].0.date))
-                                    .font(.system(size: 10, weight: .semibold, design: Theme.fontDesign))
+                                    .font(.strain(size: 10, weight: .semibold, design: Theme.fontDesign))
                                     .foregroundStyle(Color.ink.opacity(0.45))
                             }
                         }
@@ -426,7 +426,7 @@ struct ActivityProgressView: View {
     private func periodStat(_ value: String, _ title: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
                 .lineLimit(1)
@@ -434,7 +434,7 @@ struct ActivityProgressView: View {
                 .contentTransition(.numericText())
                 .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: value)
             Text(title)
-                .font(.system(size: 11))
+                .font(.strain(size: 11))
                 .foregroundStyle(Color.ink.opacity(0.45))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -459,7 +459,7 @@ struct ActivityProgressView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(L("Замеры веса"))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(.ink)
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -499,20 +499,20 @@ struct ActivityProgressView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if let weight = profile.latestBodyWeight {
                         Text(WeightFormat.kilogramsPrecise(weight))
-                            .font(.system(size: 20, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 20, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                             .monospacedDigit()
                             .contentTransition(.numericText())
                             .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: weight)
                         Text(L("Текущий вес"))
-                            .font(.system(size: 11))
+                            .font(.strain(size: 11))
                             .foregroundStyle(Color.ink.opacity(0.45))
                     } else {
                         Text(L("— кг"))
-                            .font(.system(size: 20, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 20, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                         Text(L("Нужен первый замер"))
-                            .font(.system(size: 11))
+                            .font(.strain(size: 11))
                             .foregroundStyle(Color.ink.opacity(0.45))
                     }
                 }
@@ -535,7 +535,7 @@ struct ActivityProgressView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(L("Группы мышц"))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(.ink)
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -559,7 +559,7 @@ struct ActivityProgressView: View {
                 .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: radarRevealed)
 
                 Text(L("Баланс нагрузки"))
-                    .font(.system(size: 11))
+                    .font(.strain(size: 11))
                     .foregroundStyle(Color.ink.opacity(0.45))
             }
             .padding(16)
@@ -578,24 +578,24 @@ struct ActivityProgressView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(L("Подходы за неделю"))
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(.ink)
                 Spacer()
                 Text(L("\(total) подх."))
-                    .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(total > 0 ? Theme.accent : Color.ink.opacity(0.45))
             }
 
             if total == 0 {
                 Text(L("Завершённых тренировок за последние 7 дней пока нет — здесь появится распределение рабочих подходов по группам мышц."))
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.5))
             } else {
                 VStack(spacing: 9) {
                     ForEach(rows) { row in
                         HStack(spacing: 10) {
                             Text(L(row.title))
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.strain(size: 13, weight: .semibold))
                                 .foregroundStyle(.ink)
                                 .frame(width: 72, alignment: .leading)
                             GeometryReader { geo in
@@ -610,7 +610,7 @@ struct ActivityProgressView: View {
                             }
                             .frame(height: 6)
                             Text("\(row.sets)")
-                                .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                                 .foregroundStyle(row.sets > 0 ? .ink : Color.ink.opacity(0.35))
                                 .monospacedDigit()
                                 .frame(width: 28, alignment: .trailing)
@@ -630,16 +630,16 @@ struct ActivityProgressView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(L("Сила"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.strain(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
                 Spacer()
                 HStack(spacing: 4) {
                     Image(systemName: "medal.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(Color.yellow)
+                        .foregroundStyle(Color.ink.opacity(0.65))
                     Text(L("Рекорды"))
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color.ink.opacity(0.85))
+                        .font(.strain(size: 13, weight: .bold))
+                        .foregroundStyle(Color.ink.opacity(0.75))
                 }
             }
 
@@ -668,17 +668,17 @@ struct ActivityProgressView: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                     .foregroundStyle(.ink)
                 Text(best == nil ? L("максимум из настроек") : L("лучший подход"))
-                    .font(.system(size: 11))
+                    .font(.strain(size: 11))
                     .foregroundStyle(Color.ink.opacity(0.4))
             }
 
             Spacer()
 
             Text(best.map { "\(WeightFormat.kilogramsPrecise($0.weight)) × \($0.reps)" } ?? WeightFormat.kilogramsPrecise(fallback))
-                .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(Theme.accentGradient)
         }
@@ -701,7 +701,7 @@ struct MuscleGroupsDetailSheet: View {
                     CardView(padding: 20) {
                         VStack(spacing: 16) {
                             Text(L("Баланс распределения нагрузки"))
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
 
                             ZStack {
@@ -718,7 +718,7 @@ struct MuscleGroupsDetailSheet: View {
                             .padding(.vertical, 8)
 
                             Text(data.subtitle)
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Color.ink.opacity(0.6))
                                 .multilineTextAlignment(.center)
                         }
@@ -738,10 +738,10 @@ struct MuscleGroupsDetailSheet: View {
 
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(group.category.rawValue)
-                                            .font(.system(size: 15, weight: .bold))
+                                            .font(.strain(size: 15, weight: .bold))
                                             .foregroundStyle(.ink)
                                         Text(group.exercises)
-                                            .font(.system(size: 11))
+                                            .font(.strain(size: 11))
                                             .foregroundStyle(Color.ink.opacity(0.45))
                                             .lineLimit(1)
                                     }
@@ -750,10 +750,10 @@ struct MuscleGroupsDetailSheet: View {
 
                                     VStack(alignment: .trailing, spacing: 2) {
                                         Text("\(group.percentage)%")
-                                            .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                                            .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                                             .foregroundStyle(Theme.accent)
                                         Text(L("\(group.sets) подх."))
-                                            .font(.system(size: 11))
+                                            .font(.strain(size: 11))
                                             .foregroundStyle(Color.ink.opacity(0.45))
                                     }
                                 }
@@ -786,7 +786,7 @@ struct MuscleGroupsDetailSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }

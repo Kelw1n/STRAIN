@@ -102,19 +102,19 @@ struct BetaBody: View {
                 AnatomicalBodyView(side: side, mode: .recovery(snapshot, selected: muscle), glowIntensity: 0.6, onSelect: { muscle = $0 })
                     .frame(maxWidth: 170).frame(height: 296)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: muscle.title).font(.title3.bold())
-                    Text("\(selected.recoveryPercent)%").font(.system(size: 36, weight: .heavy, design: .rounded)).foregroundStyle(Theme.accent).minimumScaleFactor(0.6).lineLimit(1)
-                    Text("Восстановление").font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: muscle.title).font(.strain(.title3, weight: .bold))
+                    Text("\(selected.recoveryPercent)%").font(.strain(size: 36, weight: .heavy, design: .rounded)).foregroundStyle(Theme.accent).minimumScaleFactor(0.6).lineLimit(1)
+                    Text("Восстановление").font(.strain(.caption)).foregroundStyle(.secondary)
                     Divider()
-                    Text("\(selected.weeklySetsRounded) подх.").font(.title3.bold())
-                    Text("За 7 дней").font(.caption).foregroundStyle(.secondary)
+                    Text("\(selected.weeklySetsRounded) подх.").font(.strain(.title3, weight: .bold))
+                    Text("За 7 дней").font(.strain(.caption)).foregroundStyle(.secondary)
                     if selected.weeklySets < Double(muscle.optimalWeeklyRange.lowerBound) && !selected.inTodayPlan && !profile.completionLog.isEmpty {
-                        Text("Мало нагрузки. Если это приоритет, добавь упражнение.").font(.caption)
+                        Text("Мало нагрузки. Если это приоритет, добавь упражнение.").font(.strain(.caption))
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             Button { map = true } label: {
-                Label("Вся карта мышц", systemImage: "figure.arms.open").font(.subheadline.bold()).padding().betaGlass()
+                Label("Вся карта мышц", systemImage: "figure.arms.open").font(.strain(.subheadline, weight: .bold)).padding().betaGlass()
             }
             .zoomSource("map", in: bodyZoom)
         }.betaPanel()
@@ -126,7 +126,7 @@ struct BetaBody: View {
         let items = profile.bodyMeasurementSeries
         let values = items.compactMap { $0[keyPath: fields[measureIndex]] }
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Мои замеры").font(.title2.bold())
+            Text("Мои замеры").font(.strain(.title2, weight: .bold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(titles.indices, id: \.self) { i in
@@ -134,9 +134,9 @@ struct BetaBody: View {
                             measureIndex = i
                         } label: {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(verbatim: titles[i]).font(.caption.bold())
+                                Text(verbatim: titles[i]).font(.strain(.caption, weight: .bold))
                                 let v = items.compactMap { $0[keyPath: fields[i]] }.last
-                                Text(verbatim: v.map { BetaFormat.number($0) + " см" } ?? "—").font(.headline)
+                                Text(verbatim: v.map { BetaFormat.number($0) + " см" } ?? "—").font(.strain(.headline))
                             }.frame(minWidth: 76, alignment: .leading).padding(14)
                                 .background(measureIndex == i ? Theme.accent : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
                                 .foregroundStyle(measureIndex == i ? Color.black : Color.primary)
@@ -151,7 +151,7 @@ struct BetaBody: View {
     }
     private var photos: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Фото формы").font(.title2.bold())
+            Text("Фото формы").font(.strain(.title2, weight: .bold))
             HStack {
                 PhotosPicker(selection: $first, matching: .images) { photoTile("До", before) }
                 PhotosPicker(selection: $second, matching: .images) { photoTile("После", after) }
@@ -183,7 +183,7 @@ struct BetaBody: View {
                     if before != nil && after != nil { Slider(value: $split).accessibilityLabel("Разделитель фото") }
                     Button("Удалить все снимки", role: .destructive) { deleting = true }
                 }
-            Text("Снимки хранятся на устройстве. Нажми миниатюру, чтобы выбрать фото для сравнения.").font(.footnote).foregroundStyle(.secondary)
+            Text("Снимки хранятся на устройстве. Нажми миниатюру, чтобы выбрать фото для сравнения.").font(.strain(.footnote)).foregroundStyle(.secondary)
             if !problem.isEmpty { Text(verbatim: problem) }
         }.betaPanel(.secondary)
     }
@@ -194,7 +194,7 @@ struct BetaBody: View {
                     Image(uiImage: photo).resizable().scaledToFill().frame(width: geo.size.width, height: 110).clipped()
                 }
             }
-            Label(label, systemImage: "plus").font(.subheadline.bold()).padding(10).betaGlass()
+            Label(label, systemImage: "plus").font(.strain(.subheadline, weight: .bold)).padding(10).betaGlass()
         }.frame(maxWidth: .infinity).frame(height: 110).background(Color.secondary.opacity(0.1)).clipShape(RoundedRectangle(cornerRadius: 16))
     }
     @ViewBuilder private var history: some View {
@@ -204,7 +204,7 @@ struct BetaBody: View {
                 ForEach(items.reversed()) { entry in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: BetaFormat.date(entry.date)).bold()
-                        Text(verbatim: details(entry)).font(.subheadline)
+                        Text(verbatim: details(entry)).font(.strain(.subheadline))
                         if let a = entry.shoulders, let b = entry.waist, b > 0 {
                             Text(verbatim: "Плечи / талия   " + BetaFormat.number(a / b)).foregroundStyle(Theme.accent)
                         }

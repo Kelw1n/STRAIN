@@ -28,7 +28,7 @@ struct NutritionGuideView: View {
                         "Для метода точность не главное: если каждый день считать одинаково, среднее за неделю всё равно найдёт поддержку."
                     ])
                     Text(L("Метод — Лимар, @freedom_limar. Приложение просто ведёт записи и считает за тебя."))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.4))
                         .padding(.horizontal, 4)
                 }
@@ -43,7 +43,7 @@ struct NutritionGuideView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -64,16 +64,16 @@ struct NutritionGuideView: View {
     private func step(_ number: Int, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
-                .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.canvas)
                 .frame(width: 28, height: 28)
                 .background(Theme.accent, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(.ink)
                 Text(text)
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -90,7 +90,7 @@ struct NutritionGuideView: View {
                         .frame(width: 5, height: 5)
                         .padding(.top, 8)
                     Text(line)
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.75))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -127,7 +127,7 @@ struct GeminiKeySheet: View {
                 if !intro.isEmpty {
                     Section {
                         Text(L(intro))
-                            .font(.subheadline)
+                            .font(.strain(.subheadline))
                             .foregroundStyle(.secondary)
                     }
                 }

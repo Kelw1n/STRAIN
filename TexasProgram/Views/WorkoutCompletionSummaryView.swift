@@ -115,7 +115,7 @@ struct WorkoutCompletionSummaryView: View {
 
                 ToolbarItem(placement: .principal) {
                     Text(L("Итоги тренировки"))
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.strain(size: 17, weight: .bold))
                         .foregroundStyle(.ink)
                 }
             }
@@ -195,7 +195,7 @@ struct WorkoutCompletionSummaryView: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Theme.accent)
                     Text(L("Тренировка выполнена"))
-                        .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 16, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                 }
                 Spacer()
@@ -204,7 +204,7 @@ struct WorkoutCompletionSummaryView: View {
                         Image(systemName: "trophy.fill")
                             .font(.system(size: 11, weight: .bold))
                         Text(L("\(prSets.count) PR"))
-                            .font(.system(size: 12, weight: .heavy, design: Theme.fontDesign))
+                            .font(.strain(size: 12, weight: .heavy, design: Theme.fontDesign))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
@@ -228,7 +228,7 @@ struct WorkoutCompletionSummaryView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
                             Text(formatDuration(shownDuration))
-                                .font(.system(size: 22, weight: .heavy, design: Theme.fontDesign))
+                                .font(.strain(size: 22, weight: .heavy, design: Theme.fontDesign))
                                 .foregroundStyle(.ink)
                                 .monospacedDigit()
                                 .contentTransition(.numericText())
@@ -239,7 +239,7 @@ struct WorkoutCompletionSummaryView: View {
                                 .foregroundStyle(Theme.accent)
                         }
                         Text(L("Время"))
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.strain(size: 11, weight: .medium))
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -251,14 +251,14 @@ struct WorkoutCompletionSummaryView: View {
 
             if sessionManager.isStale() {
                 Label(L("Время посчитано по последнему подходу"), systemImage: "clock.arrow.circlepath")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.6))
             }
 
             if let delta, abs(delta) >= 5 {
                 let sign = delta > 0 ? "+" : "−"
                 Text(L("\(sign)\(WeightFormat.kilograms(abs(delta))) к прошлой тренировке"))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(delta > 0 ? Theme.success : Color.ink.opacity(0.55))
             }
 
@@ -270,7 +270,7 @@ struct WorkoutCompletionSummaryView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(Theme.accent)
                             Text("\(item.name) · \(WeightFormat.kilogramsPrecise(item.weight)) × \(item.reps)")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.strain(size: 13, weight: .semibold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                         }
@@ -291,14 +291,14 @@ struct WorkoutCompletionSummaryView: View {
     private func heroMetric(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 22, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 22, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title)
-                .font(.system(size: 11, weight: .medium))
+                .font(.strain(size: 11, weight: .medium))
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -367,7 +367,7 @@ struct WorkoutCompletionSummaryView: View {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .bold))
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
             }
             .foregroundStyle(selected ? .canvas : (highlighted ? Theme.accent : .ink.opacity(0.85)))
             .padding(.horizontal, 14)
@@ -393,7 +393,7 @@ struct WorkoutCompletionSummaryView: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Theme.accent)
                 Text(L("Опубликовать в ленте STRAIN"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                     .foregroundStyle(.ink)
             }
         }
@@ -423,7 +423,7 @@ struct WorkoutCompletionSummaryView: View {
     private var photoVideoSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("ФОТО (\(selectedImages.count)/5)"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .padding(.leading, 4)
 
@@ -431,10 +431,10 @@ struct WorkoutCompletionSummaryView: View {
                 if selectedImages.isEmpty {
                     VStack(spacing: 4) {
                         Text(L("Добавь фото к тренировке"))
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                         Text(L("до 5 штук · первое ляжет на карточку для сторис"))
-                            .font(.system(size: 13))
+                            .font(.strain(size: 13))
                             .foregroundStyle(Color.ink.opacity(0.50))
                     }
                     .padding(.top, 6)
@@ -515,7 +515,7 @@ struct WorkoutCompletionSummaryView: View {
                 .font(.system(size: large ? 22 : 18, weight: .semibold))
                 .foregroundStyle(.ink.opacity(0.9))
             Text(title)
-                .font(.system(size: large ? 14 : 11, weight: .bold))
+                .font(.strain(size: large ? 14 : 11, weight: .bold))
                 .foregroundStyle(.ink.opacity(large ? 0.9 : 0.6))
         }
         .frame(maxWidth: large ? .infinity : 80)
@@ -528,7 +528,7 @@ struct WorkoutCompletionSummaryView: View {
     private var publishSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("ЛЕНТА"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .padding(.leading, 4)
             VStack(alignment: .leading, spacing: 6) {
@@ -536,10 +536,10 @@ struct WorkoutCompletionSummaryView: View {
                     Toggle(isOn: $publishToFeed) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L("Опубликовать в ленте STRAIN"))
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
                             Text(L("Фото, время, объём и все подходы с весами. Друзья смогут поставить лайк и написать комментарий."))
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Color.ink.opacity(0.5))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -551,7 +551,7 @@ struct WorkoutCompletionSummaryView: View {
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(Theme.accent)
                         Text(L("Создай профиль во вкладке «Профиль» — и тренировки можно будет публиковать в ленту."))
-                            .font(.system(size: 13))
+                            .font(.strain(size: 13))
                             .foregroundStyle(Color.ink.opacity(0.6))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -571,14 +571,14 @@ struct WorkoutCompletionSummaryView: View {
     private var friendsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(recipients.isEmpty ? L("ОТПРАВИТЬ ДРУГУ") : L("ОТПРАВИТЬ ДРУГУ · \(recipients.count)"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .padding(.leading, 4)
                 .contentTransition(.numericText())
                 .animation(Motion.snappy, value: recipients.count)
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("Отметь друзей — тренировка уйдёт им в переписку карточкой со всеми подходами."))
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.5))
                     .fixedSize(horizontal: false, vertical: true)
                 WorkoutRecipientsPicker(selected: $recipients)
@@ -627,7 +627,7 @@ struct WorkoutCompletionSummaryView: View {
             // Название тренировки
             HStack(spacing: 12) {
                 TextField(L("Название тренировки"), text: $workoutTitle)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.strain(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
 
                 Image(systemName: "pencil")
@@ -644,14 +644,14 @@ struct WorkoutCompletionSummaryView: View {
                 ZStack(alignment: .topLeading) {
                     if sessionManager.noteText.isEmpty {
                         Text(L("Описание"))
-                            .font(.system(size: 15, weight: .regular))
+                            .font(.strain(size: 15, weight: .regular))
                             .foregroundStyle(Color.ink.opacity(0.35))
                             .padding(.top, 8)
                             .padding(.leading, 4)
                     }
 
                     TextEditor(text: $sessionManager.noteText)
-                        .font(.system(size: 15, weight: .regular))
+                        .font(.strain(size: 15, weight: .regular))
                         .foregroundStyle(.ink)
                         .frame(minHeight: 70)
                         .scrollContentBackground(.hidden)
@@ -677,7 +677,7 @@ struct WorkoutCompletionSummaryView: View {
     private var effortSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("УСИЛИЕ"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .padding(.leading, 4)
             EffortSlider(score: $effortScore)
@@ -697,7 +697,7 @@ struct WorkoutCompletionSummaryView: View {
     private var shareSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("ПОДЕЛИТЬСЯ"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .padding(.leading, 4)
 
@@ -711,7 +711,7 @@ struct WorkoutCompletionSummaryView: View {
                             }
                         } label: {
                             Text(L(preset.title))
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                                 .foregroundStyle(selected ? Color.canvas : Color.ink.opacity(0.8))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
@@ -739,10 +739,10 @@ struct WorkoutCompletionSummaryView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L(sharePreset == .sticker ? "Прозрачный стикер" : "Карточка для сторис"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                     Text(shareSubtitle)
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -754,7 +754,7 @@ struct WorkoutCompletionSummaryView: View {
                             }
                         } label: {
                             Label(L("Поделиться"), systemImage: "square.and.arrow.up")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
@@ -772,7 +772,7 @@ struct WorkoutCompletionSummaryView: View {
                             }
                         } label: {
                             Label(L(copiedSticker ? "Скопировано" : "PNG"), systemImage: copiedSticker ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                                 .foregroundStyle(copiedSticker ? Theme.success : .ink)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 9)
@@ -824,7 +824,7 @@ struct WorkoutCompletionSummaryView: View {
             handleComplete()
         } label: {
             Text(L("ГОТОВО"))
-                .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 16, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.canvas)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
@@ -841,7 +841,7 @@ struct WorkoutCompletionSummaryView: View {
         NavigationStack {
             VStack(spacing: 20) {
                 Text(L("Укажи фактическую длительность тренировки"))
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.strain(size: 15, weight: .medium))
                     .foregroundStyle(Color.ink.opacity(0.70))
                     .multilineTextAlignment(.center)
                     .padding(.top, 16)
@@ -872,7 +872,7 @@ struct WorkoutCompletionSummaryView: View {
                     showingDurationPicker = false
                 } label: {
                     Text(L("Применить"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.canvas)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)

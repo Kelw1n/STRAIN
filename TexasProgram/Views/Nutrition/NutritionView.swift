@@ -72,7 +72,7 @@ struct NutritionView: View {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 12, weight: .bold))
                             Text(L("ИИ"))
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                         }
                         .foregroundStyle(hasAI ? Theme.accent : Color.ink.opacity(0.9))
                         .padding(.horizontal, 10)
@@ -165,10 +165,10 @@ struct NutritionView: View {
         VStack(alignment: .leading, spacing: 12) {
             NutritionCaption(text: "Метод Лимара", color: Theme.accent)
             Text(L("Найди свою норму калорий"))
-                .font(.system(size: 24, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 24, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
             Text(L("Без формул. Неделю ешь как обычно и записывай всё, что съел, и вес утром натощак. Средние калории при стоящем весе — твоя поддержка."))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.7))
                 .fixedSize(horizontal: false, vertical: true)
             NutritionButton(title: "Начать неделю наблюдения", systemImage: "play.fill") {
@@ -195,7 +195,7 @@ struct NutritionView: View {
                 }
                 weekDots(week.start)
                 Text(L("Ничего не меняй в питании — просто записывай еду и вес натощак каждое утро. Норма калорий рассчитается сама после недели наблюдения."))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(
@@ -203,14 +203,14 @@ struct NutritionView: View {
                         ? L("Записано: еда — \(week.foodDays) дн., вес — \(week.weightDays) дн. · осталось минимум \(daysLeft) дн.")
                         : L("Записано: еда — \(week.foodDays) дн., вес — \(week.weightDays) дн. · данных уже хватает")
                 )
-                .font(.system(size: 12, weight: .semibold))
+                .font(.strain(size: 12, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.48))
                 Button {
                     showingManualGoal = true
                 } label: {
                     HStack(spacing: 6) {
                         Text(L("Уже знаю норму — задать цель"))
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.strain(size: 13, weight: .bold))
                         Image(systemName: "arrow.right")
                             .font(.system(size: 11, weight: .bold))
                     }
@@ -224,7 +224,7 @@ struct NutritionView: View {
             VStack(alignment: .leading, spacing: 12) {
                 NutritionCaption(text: "Неделя прошла", color: Theme.warning)
                 Text(L("Записано мало: еда — \(week.foodDays) из 7 дней, вес — \(week.weightDays) из 7. Чтобы среднее не врало, нужно хотя бы \(LimarMethod.minimumDays) дней того и другого."))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.75))
                     .fixedSize(horizontal: false, vertical: true)
                 NutritionButton(title: "Начать неделю заново", systemImage: "arrow.clockwise") {
@@ -245,16 +245,16 @@ struct NutritionView: View {
             NutritionCaption(text: "Твоя поддержка", color: Theme.accent)
             kcalHeadline(maintenance.kcal)
             Text(NutritionFormat.macros(maintenance))
-                .font(.system(size: 14, weight: .semibold))
+                .font(.strain(size: 14, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.75))
             if let weight = week.weight {
                 Text(L("Средний вес \(WeightFormat.decimal((weight * 10).rounded() / 10)) кг · записано \(week.foodDays) дн."))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.45))
             }
             if let shift {
                 Text(L("За неделю вес сдвинулся на \(NutritionFormat.change(shift)) — значит, это ещё не совсем поддержка. Можно понаблюдать ещё неделю или начать так: недельные проверки поправят норму."))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -268,10 +268,10 @@ struct NutritionView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(goal.title)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
                             Text(goal.explanation)
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Color.ink.opacity(0.5))
                         }
                         Spacer()
@@ -301,14 +301,14 @@ struct NutritionView: View {
             if let target = plan.target {
                 kcalHeadline(target.kcal)
                 Text(NutritionFormat.macros(target))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.75))
             }
             if let check = LimarMethod.check(plan, weights: profile.bodyWeightLog) {
                 checkBlock(check, goal: plan.goal ?? .hold)
             } else {
                 Text(nextCheckLine(plan))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.45))
             }
         }
@@ -330,15 +330,15 @@ struct NutritionView: View {
         VStack(alignment: .leading, spacing: 10) {
             NutritionCaption(text: "Неделя прошла")
             Text(changeLine(check.change))
-                .font(.system(size: 15, weight: .bold))
+                .font(.strain(size: 15, weight: .bold))
                 .foregroundStyle(.ink)
             Text(adviceLine(check, goal: goal))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.75))
                 .fixedSize(horizontal: false, vertical: true)
             if check.lowFat {
                 Text(L("Жиров станет \(NutritionFormat.grams(check.proposed.fat)) г — меньше \(WeightFormat.decimal(LimarMethod.fatFloorPerKg)) г на кило веса. Ниже лучше не опускаться."))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -446,12 +446,12 @@ struct NutritionView: View {
     private func kcalHeadline(_ kcal: Double) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(NutritionFormat.kcal(kcal))
-                .font(.system(size: 44, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 44, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
                 .contentTransition(.numericText())
             Text(L("ккал"))
-                .font(.system(size: 18, weight: .bold))
+                .font(.strain(size: 18, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
     }
@@ -472,7 +472,7 @@ struct NutritionView: View {
                 let isToday = calendar.isDateInToday(date)
                 VStack(spacing: 6) {
                     Text(RuDate.short(weekday: calendar.component(.weekday, from: date)))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.strain(size: 11, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(isToday ? 0.9 : 0.4))
                     ZStack {
                         Circle()
@@ -503,7 +503,7 @@ struct NutritionView: View {
                 .accessibilityLabel(L("Предыдущий день"))
             Spacer()
             Text(NutritionFormat.dayTitle(day))
-                .font(.system(size: 17, weight: .bold))
+                .font(.strain(size: 17, weight: .bold))
                 .foregroundStyle(.ink)
                 .contentTransition(.opacity)
             Spacer()
@@ -535,7 +535,7 @@ struct NutritionView: View {
     private var dayCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(L("Съедено"))
-                .font(.system(size: 13, weight: .semibold))
+                .font(.strain(size: 13, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.48))
             HStack(alignment: .firstTextBaseline) {
                 kcalHeadline(eaten.kcal)
@@ -543,10 +543,10 @@ struct NutritionView: View {
                 if let target {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(L("из \(NutritionFormat.kcal(target.kcal))"))
-                            .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(Color.ink.opacity(0.75))
                         Text(leftLine(target))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.strain(size: 12, weight: .semibold))
                             .foregroundStyle(eaten.kcal > target.kcal ? Theme.warning : Color.ink.opacity(0.45))
                             .contentTransition(.numericText())
                             .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: eaten.kcal)
@@ -587,13 +587,13 @@ struct NutritionView: View {
     private func macroTile(_ title: String, _ value: Double, _ goal: Double?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.strain(size: 12, weight: .medium))
                 .foregroundStyle(Color.ink.opacity(0.48))
                 .lineLimit(1)
             // Норма — строкой ниже: на узком iPhone рядом с числом она не влезала,
             // и «100» переносилось на две строки.
             Text(NutritionFormat.grams(value) + (goal == nil ? L(" г") : ""))
-                .font(.system(size: 19, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 19, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
                 .lineLimit(1)
@@ -602,7 +602,7 @@ struct NutritionView: View {
                 .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: value)
             if let goal {
                 Text(L("из \(NutritionFormat.grams(goal)) г"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.strain(size: 11, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.42))
                     .lineLimit(1)
             }
@@ -623,7 +623,7 @@ struct NutritionView: View {
                 Spacer()
                 if let dayWeight {
                     Text(WeightFormat.kilogramsPrecise(dayWeight.weight))
-                        .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(Theme.success)
                         .contentTransition(.numericText())
                         .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: dayWeight.weight)
@@ -633,7 +633,7 @@ struct NutritionView: View {
                 TextField(dayWeight == nil ? L("Утром, кг") : L("Поправить, кг"), text: $weightInput)
                     .keyboardType(.decimalPad)
                     .focused($typingWeight)
-                    .font(.system(size: 18, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 18, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 50)
@@ -642,7 +642,7 @@ struct NutritionView: View {
                     .animation(.easeOut(duration: 0.15), value: typingWeight)
                 Button(action: recordWeight) {
                     Text(L("Записать"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(parsedWeight == nil ? Color.ink.opacity(0.4) : .canvas)
                         .padding(.horizontal, 18)
                         .frame(height: 50)
@@ -652,7 +652,7 @@ struct NutritionView: View {
                 .disabled(parsedWeight == nil)
             }
             Text(L("Попадает в «Замеры веса». Взвешивайся каждое утро натощак — так средний вес недели честный."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -687,7 +687,7 @@ struct NutritionView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "camera.fill").font(.system(size: 15, weight: .bold))
-                    Text(L("Сфоткать еду")).font(.system(size: 15, weight: .bold))
+                    Text(L("Сфоткать еду")).font(.strain(size: 15, weight: .bold))
                 }
                 .foregroundStyle(.canvas)
                 .frame(maxWidth: .infinity)
@@ -699,7 +699,7 @@ struct NutritionView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.pencil").font(.system(size: 15, weight: .bold))
-                    Text(L("Вручную")).font(.system(size: 15, weight: .bold))
+                    Text(L("Вручную")).font(.strain(size: 15, weight: .bold))
                 }
                 .foregroundStyle(.ink)
                 .frame(maxWidth: .infinity)
@@ -766,22 +766,22 @@ struct NutritionView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.strain(size: 15, weight: .semibold))
                     .foregroundStyle(.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(entryDetail(entry))
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.45))
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
                 Text(L("\(NutritionFormat.kcal(entry.nutrients.kcal)) ккал"))
-                    .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                     .monospacedDigit()
                     .foregroundStyle(.ink)
                 Text(NutritionFormat.macros(entry.nutrients))
-                    .font(.system(size: 11))
+                    .font(.strain(size: 11))
                     .foregroundStyle(Color.ink.opacity(0.4))
             }
         }
@@ -805,10 +805,10 @@ struct NutritionView: View {
                     .foregroundStyle(Theme.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Как работает метод"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
                     Text(L("Почему не формулы и как найти свою норму"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
                 Spacer()
@@ -854,10 +854,10 @@ private struct ManualNutritionGoalSheet: View {
                                 HStack(spacing: 12) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(L(item.title))
-                                            .font(.system(size: 16, weight: .bold))
+                                            .font(.strain(size: 16, weight: .bold))
                                             .foregroundStyle(.ink)
                                         Text(L(item.explanation))
-                                            .font(.system(size: 12))
+                                            .font(.strain(size: 12))
                                             .foregroundStyle(Color.ink.opacity(0.55))
                                     }
                                     Spacer()
@@ -884,7 +884,7 @@ private struct ManualNutritionGoalSheet: View {
                             TextField("2400", text: $kcalText)
                                 .keyboardType(.numberPad)
                                 .focused($kcalFocused)
-                                .font(.system(size: 24, weight: .heavy, design: Theme.fontDesign))
+                                .font(.strain(size: 24, weight: .heavy, design: Theme.fontDesign))
                                 .monospacedDigit()
                                 .foregroundStyle(.ink)
                                 .onChange(of: kcalText) { _, next in
@@ -894,7 +894,7 @@ private struct ManualNutritionGoalSheet: View {
                                     }
                                 }
                             Text(L("ккал"))
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(Color.ink.opacity(0.45))
                         }
                         .padding(.horizontal, 14)
@@ -914,7 +914,7 @@ private struct ManualNutritionGoalSheet: View {
                                         kcalText = String(preset)
                                     } label: {
                                         Text("\(preset)")
-                                            .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                            .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                                             .foregroundStyle(active ? Color.canvas : Color.ink.opacity(0.85))
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 8)
@@ -929,13 +929,13 @@ private struct ManualNutritionGoalSheet: View {
                             let preview = NutritionStore.balancedNorm(kcal: kcal, weightKg: latestWeight)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(L("Примерное распределение БЖУ"))
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.strain(size: 12, weight: .semibold))
                                     .foregroundStyle(Color.ink.opacity(0.5))
                                 Text(NutritionFormat.macros(preview))
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.strain(size: 15, weight: .bold))
                                     .foregroundStyle(Theme.accent)
                                 Text(L("Дальше недельные проверки будут корректировать норму по твоему утреннему весу."))
-                                    .font(.system(size: 12))
+                                    .font(.strain(size: 12))
                                     .foregroundStyle(Color.ink.opacity(0.5))
                             }
                             .padding(14)
@@ -943,7 +943,7 @@ private struct ManualNutritionGoalSheet: View {
                             .background(Color.tone(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         } else {
                             Text(L("Введи значение от 1000 до 8000 ккал"))
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.strain(size: 12, weight: .semibold))
                                 .foregroundStyle(Theme.warning)
                         }
                     }

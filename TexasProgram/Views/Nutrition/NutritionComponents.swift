@@ -63,7 +63,7 @@ struct NutritionCaption: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 12, weight: .bold))
+            .font(.strain(size: 12, weight: .bold))
             .tracking(1.2)
             .foregroundStyle(color)
     }
@@ -80,7 +80,7 @@ struct NutritionButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let systemImage { Image(systemName: systemImage).font(.system(size: 15, weight: .bold)) }
-                Text(title).font(.system(size: 15, weight: .bold))
+                Text(title).font(.strain(size: 15, weight: .bold))
             }
             .foregroundStyle(primary ? Color.canvas : Color.ink)
             .frame(maxWidth: .infinity)
@@ -106,7 +106,7 @@ struct AmountField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold))
+                .font(.strain(size: 10, weight: .bold))
                 .tracking(0.8)
                 .foregroundStyle(Color.ink.opacity(0.45))
             HStack(spacing: 3) {
@@ -119,11 +119,11 @@ struct AmountField: View {
                 }))
                     .keyboardType(.decimalPad)
                     .focused($focused)
-                    .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                     .monospacedDigit()
                     .foregroundStyle(.ink)
                 Text(unit)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.4))
             }
             .padding(.horizontal, 10)

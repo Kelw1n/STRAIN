@@ -22,13 +22,13 @@ struct HistoryCard: View {
         if !shown.isEmpty {
             CardView {
                 HStack {
-                    Text(L("Последние тренировки")).font(.title3.weight(.bold))
+                    Text(L("Последние тренировки")).font(.strain(.title3, weight: .bold))
                     Spacer()
                     if sorted.count > 8 {
                         Button(expanded ? L("Свернуть") : L("Все (\(sorted.count))")) {
                             withAnimation(Motion.snappy) { expanded.toggle() }
                         }
-                        .font(.caption.weight(.bold))
+                        .font(.strain(.caption, weight: .bold))
                         .foregroundStyle(Theme.accent)
                     }
                 }
@@ -47,17 +47,17 @@ struct HistoryCard: View {
         let isProgram = record.week != ProgramProfile.freeWeek
         return HStack(spacing: 10) {
             Text(RuDate.short(weekday: Calendar.current.component(.weekday, from: record.date)).uppercased())
-                .font(.caption2.weight(.black))
+                .font(.strain(.caption2, weight: .black))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 24, alignment: .leading)
             Text(isProgram
                  ? L("Неделя \(record.week) · день \(record.day)")
                  : (freeTitles[record.day] ?? L("Своя тренировка")))
-                .font(.caption)
+                .font(.strain(.caption))
                 .lineLimit(1)
             Spacer(minLength: 4)
             Text(RuDate.dayMonth(record.date))
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.strain(.caption2)).foregroundStyle(.secondary)
             Image(systemName: "pencil")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -147,7 +147,7 @@ struct WorkoutEditSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(workoutTitle.uppercased())
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .tracking(1.1)
                             .foregroundStyle(Theme.accent)
 
@@ -158,13 +158,13 @@ struct WorkoutEditSheet: View {
 
                         HStack {
                             Text(L("Длительность (мин)"))
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.strain(size: 15, weight: .medium))
                                 .foregroundStyle(.ink)
                             Spacer()
                             TextField("60", text: $durationText)
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.trailing)
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 10)
@@ -176,7 +176,7 @@ struct WorkoutEditSheet: View {
 
                         TextField(L("Заметка о тренировке"), text: $note, axis: .vertical)
                             .lineLimit(2...5)
-                            .font(.system(size: 15))
+                            .font(.strain(size: 15))
                             .foregroundStyle(.ink)
                             .padding(10)
                             .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -188,56 +188,56 @@ struct WorkoutEditSheet: View {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 8) {
                                 Text(exercise.name)
-                                    .font(.system(size: 16, weight: .bold))
+                                    .font(.strain(size: 16, weight: .bold))
                                     .foregroundStyle(.ink)
                                     .lineLimit(2)
                                 Spacer()
                                 let tonnage = exercise.sets.compactMap { $0.toEntry()?.tonnage }.reduce(0, +)
                                 if tonnage > 0 {
                                     Text("\(Int(tonnage.rounded())) \(L("кг"))")
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.strain(size: 12, weight: .bold))
                                         .foregroundStyle(Color.ink.opacity(0.5))
                                 }
                             }
 
                             if exercise.sets.isEmpty {
                                 Text(L("Подходы не записаны"))
-                                    .font(.caption)
+                                    .font(.strain(.caption))
                                     .foregroundStyle(Color.ink.opacity(0.45))
                             }
 
                             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, _ in
                                 HStack(spacing: 8) {
                                     Text("\(index + 1)")
-                                        .font(.caption.weight(.bold))
+                                        .font(.strain(.caption, weight: .bold))
                                         .foregroundStyle(Color.ink.opacity(0.45))
                                         .frame(width: 18, alignment: .leading)
                                     TextField("0", text: $exercise.sets[index].weightText)
                                         .keyboardType(.decimalPad)
                                         .multilineTextAlignment(.center)
-                                        .font(.system(size: 15, weight: .bold))
+                                        .font(.strain(size: 15, weight: .bold))
                                         .foregroundStyle(.ink)
                                         .padding(.vertical, 8)
                                         .padding(.horizontal, 8)
                                         .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                         .frame(maxWidth: 84)
                                     Text(L("кг"))
-                                        .font(.caption)
+                                        .font(.strain(.caption))
                                         .foregroundStyle(Color.ink.opacity(0.5))
                                     Text("×")
-                                        .font(.caption.weight(.bold))
+                                        .font(.strain(.caption, weight: .bold))
                                         .foregroundStyle(Color.ink.opacity(0.5))
                                     TextField("8", text: $exercise.sets[index].repsText)
                                         .keyboardType(.numberPad)
                                         .multilineTextAlignment(.center)
-                                        .font(.system(size: 15, weight: .bold))
+                                        .font(.strain(size: 15, weight: .bold))
                                         .foregroundStyle(.ink)
                                         .padding(.vertical, 8)
                                         .padding(.horizontal, 8)
                                         .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                         .frame(maxWidth: 62)
                                     Text(L("повт."))
-                                        .font(.caption)
+                                        .font(.strain(.caption))
                                         .foregroundStyle(Color.ink.opacity(0.5))
                                     Spacer(minLength: 0)
                                     Button {
@@ -261,7 +261,7 @@ struct WorkoutEditSheet: View {
                                 exercise.sets.append(DraftSet(weight: weight, reps: reps))
                             } label: {
                                 Label(L("Добавить подход"), systemImage: "plus.circle.fill")
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.strain(size: 14, weight: .bold))
                                     .foregroundStyle(Theme.accent)
                                     .padding(.top, 2)
                             }
@@ -275,7 +275,7 @@ struct WorkoutEditSheet: View {
                         if addingExercise {
                             HStack(spacing: 10) {
                                 TextField(L("Название упражнения"), text: $newExerciseName)
-                                    .font(.system(size: 15))
+                                    .font(.strain(size: 15))
                                     .foregroundStyle(.ink)
                                     .padding(10)
                                     .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -286,7 +286,7 @@ struct WorkoutEditSheet: View {
                                     newExerciseName = ""
                                     addingExercise = false
                                 }
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.strain(size: 14, weight: .bold))
                                 .foregroundStyle(Theme.accent)
                                 .disabled(newExerciseName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             }
@@ -298,7 +298,7 @@ struct WorkoutEditSheet: View {
                                     Image(systemName: "plus")
                                     Text(L("Добавить упражнение"))
                                 }
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .foregroundStyle(Theme.accent)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -315,7 +315,7 @@ struct WorkoutEditSheet: View {
                             Image(systemName: "trash")
                             Text(L("Удалить тренировку"))
                         }
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(Theme.record)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)

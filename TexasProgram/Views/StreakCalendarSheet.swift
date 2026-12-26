@@ -23,7 +23,7 @@ struct StreakCalendarSheet: View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
                 Text(Self.monthTitle(month, calendar: calendar))
-                    .font(.title2.weight(.heavy))
+                    .font(.strain(.title2, weight: .heavy))
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.ink)
                     .contentTransition(.opacity)
@@ -48,7 +48,7 @@ struct StreakCalendarSheet: View {
                 HStack(spacing: 0) {
                     ForEach(["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"], id: \.self) { title in
                         Text(title)
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.strain(size: 12, weight: .bold))
                             .foregroundStyle(Color.ink.opacity(0.4))
                             .frame(maxWidth: .infinity)
                     }
@@ -79,17 +79,17 @@ struct StreakCalendarSheet: View {
             if !frozenWeeks.isEmpty {
                 HStack(spacing: 8) {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color.blue.opacity(0.28))
-                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.blue.opacity(0.65), lineWidth: 1))
+                        .fill(Color.ink.opacity(0.14))
+                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.ink.opacity(0.42), lineWidth: 1))
                         .frame(width: 14, height: 14)
                     Text(L("Неделя заморожена паузой — серия сохранена"))
-                        .font(.footnote.weight(.medium))
+                        .font(.strain(.footnote, weight: .medium))
                         .foregroundStyle(Color.ink.opacity(0.7))
                 }
             }
 
             Text(L("Неделя засчитана, если в ней была хотя бы одна тренировка. Начатая неделя серию не обрывает: у тебя есть время до воскресенья."))
-                .font(.footnote)
+                .font(.strain(.footnote))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -113,10 +113,10 @@ struct StreakCalendarSheet: View {
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.subheadline.weight(.medium))
+                .font(.strain(.subheadline, weight: .medium))
                 .foregroundStyle(Color.ink.opacity(0.55))
             Text(value)
-                .font(.title2.weight(.heavy))
+                .font(.strain(.title2, weight: .heavy))
                 .foregroundStyle(.ink)
                 .contentTransition(.numericText())
         }
@@ -194,7 +194,7 @@ private struct DayCell: View {
         ZStack {
             background
             Text("\(number)")
-                .font(.system(size: 17, weight: isToday ? .heavy : .semibold, design: Theme.fontDesign))
+                .font(.strain(size: 17, weight: isToday ? .heavy : .semibold, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(textColor)
             if isToday {
@@ -220,8 +220,8 @@ private struct DayCell: View {
             Circle().strokeBorder(Theme.accent, lineWidth: 2.5)
         } else if isFrozen {
             Circle()
-                .fill(Color.blue.opacity(0.18))
-                .overlay(Circle().strokeBorder(Color.blue.opacity(0.45), lineWidth: 1.2))
+                .fill(Color.ink.opacity(0.14))
+                .overlay(Circle().strokeBorder(Color.ink.opacity(0.42), lineWidth: 1.2))
         } else if isPast {
             Circle().fill(Color.ink.opacity(0.12))
         } else if isTrainingDay {

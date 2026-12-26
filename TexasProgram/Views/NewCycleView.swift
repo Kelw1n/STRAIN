@@ -40,7 +40,7 @@ struct NewCycleView: View {
             Form {
                 Section {
                     Text(L("Цикл \(profile.cycleNumber) закрыт. Отметки начнутся заново, а история и графики останутся сквозными — будет видно, как ты рос от цикла к циклу."))
-                        .font(.footnote)
+                        .font(.strain(.footnote))
                         .foregroundStyle(.secondary)
                 }
 

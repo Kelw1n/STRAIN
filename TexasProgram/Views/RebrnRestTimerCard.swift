@@ -24,14 +24,14 @@ struct RebrnRestTimerCard: View {
                             .frame(width: 14, height: 14)
 
                         Text(L("отдых"))
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.strain(size: 13, weight: .bold))
                             .foregroundStyle(Theme.accent)
                     }
 
                     Spacer()
 
                     Text(timer.elapsedText)
-                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink.opacity(0.85))
                         .monospacedDigit()
                         .contentTransition(.numericText(countsDown: false))
@@ -44,7 +44,7 @@ struct RebrnRestTimerCard: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(timer.exerciseName ?? L("Отдых между подходами"))
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
 
@@ -66,7 +66,7 @@ struct RebrnRestTimerCard: View {
 
                             if let details = timer.setDetails, !details.isEmpty {
                                 Text(details)
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.strain(size: 13, weight: .medium))
                                     .foregroundStyle(.ink.opacity(0.70))
                             }
                         }
@@ -92,7 +92,7 @@ struct RebrnRestTimerCard: View {
                     Spacer()
 
                     Text(timer.remainingText)
-                        .font(.system(size: 30, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 30, weight: .black, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(Theme.accent)
                         .lineLimit(1)
@@ -120,7 +120,7 @@ struct RebrnRestTimerCard: View {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     } label: {
                         Text(L("Пропустить"))
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.strain(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)

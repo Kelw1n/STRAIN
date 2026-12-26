@@ -35,7 +35,7 @@ struct ExerciseLibraryView: View {
                             .padding(.bottom, 10)
                         Button { scanning = true } label: {
                             Label(L("Что за тренажёр?"), systemImage: "camera.viewfinder")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                                 .background(Color.tone(0.11), in: RoundedRectangle(cornerRadius: 14))
@@ -50,7 +50,7 @@ struct ExerciseLibraryView: View {
                         }
                         ForEach(sections, id: \.group.id) { section in
                             Text(section.group.title.uppercased())
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.strain(size: 12, weight: .bold))
                                 .tracking(1.2)
                                 .foregroundStyle(Color.ink.opacity(0.45))
                                 .padding(.top, 12)
@@ -77,7 +77,7 @@ struct ExerciseLibraryView: View {
                         dismiss()
                     } label: {
                         Text("\(pickTitle.uppercased()) · \(picked.count)")
-                            .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
+                            .font(.strain(size: 16, weight: .black, design: Theme.fontDesign))
                             .tracking(1.2)
                             .foregroundStyle(.canvas)
                             .frame(maxWidth: .infinity)
@@ -128,7 +128,7 @@ struct ExerciseLibraryView: View {
                 .foregroundStyle(Color.ink.opacity(0.45))
             TextField(L("Поиск упражнения"), text: $query)
                 .focused($searching)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.strain(size: 16, weight: .semibold))
                 .foregroundStyle(.ink)
                 .submitLabel(.search)
             if !query.isEmpty {
@@ -168,7 +168,7 @@ struct ExerciseLibraryView: View {
         } label: {
             HStack {
                 Text(options.first { $0.id == value }?.title ?? title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(value == nil ? Color.ink.opacity(0.85) : Theme.accent)
                     .lineLimit(1)
                 Spacer(minLength: 4)
@@ -189,10 +189,10 @@ struct ExerciseLibraryView: View {
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.3))
             Text(L("Ничего не нашлось"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             Button(L("Создать «\(query.isEmpty ? "своё" : query)»")) { creating = true }
-                .font(.system(size: 15, weight: .semibold))
+                .font(.strain(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.accent)
         }
         .frame(maxWidth: .infinity)
@@ -216,12 +216,12 @@ struct ExerciseLibraryView: View {
                     ExerciseThumb(name: item.name, size: 60)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.name)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.strain(size: 16, weight: .semibold))
                             .foregroundStyle(.ink)
                             .multilineTextAlignment(.leading)
                             .lineLimit(2)
                         Text(ExerciseLibrary.groupTitle(item.group) + (item.isCustom ? L(" · своё") : ""))
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.45))
                     }
                     Spacer(minLength: 6)
@@ -324,7 +324,7 @@ struct ExerciseDetailView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.55))
                         Text(ExerciseLibrary.equipmentTitle(exercise.equipment))
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.strain(size: 15, weight: .semibold))
                             .foregroundStyle(.ink)
                     }
                 }
@@ -336,12 +336,12 @@ struct ExerciseDetailView: View {
                                 .fill(Theme.accent)
                                 .frame(width: 7, height: 7)
                             Text(ExerciseLibrary.groupTitle(exercise.group))
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .foregroundStyle(Theme.accent)
                         }
                         if !exercise.secondary.isEmpty {
                             Text(exercise.secondary.map(ExerciseLibrary.groupTitle).joined(separator: " · "))
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.strain(size: 13, weight: .medium))
                                 .foregroundStyle(Color.ink.opacity(0.58))
                                 .multilineTextAlignment(.trailing)
                         }
@@ -354,18 +354,18 @@ struct ExerciseDetailView: View {
             if !exercise.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("Как выполнять"))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.52))
                         .padding(.bottom, 6)
                     ForEach(Array(exercise.steps.enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text("\(index + 1)")
-                                .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                                .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.accent)
                                 .frame(width: 18, alignment: .leading)
                             Text(step)
-                                .font(.system(size: 16))
+                                .font(.strain(size: 16))
                                 .foregroundStyle(.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -377,7 +377,7 @@ struct ExerciseDetailView: View {
                 }
             } else if exercise.isCustom {
                 Text(L("Своё упражнение — техники здесь нет."))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
         }
@@ -386,7 +386,7 @@ struct ExerciseDetailView: View {
     private func metadataRow<Content: View>(label: String, @ViewBuilder value: () -> Content) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(.system(size: 14, weight: .medium))
+                .font(.strain(size: 14, weight: .medium))
                 .foregroundStyle(Color.ink.opacity(0.48))
             Spacer(minLength: 12)
             value()
@@ -399,7 +399,7 @@ struct ExerciseDetailView: View {
         return VStack(alignment: .leading, spacing: 14) {
             if points.isEmpty {
                 Text(L("Ещё не делал. Сделаешь в тренировке — здесь появятся лучший вес и история."))
-                    .font(.system(size: 15))
+                    .font(.strain(size: 15))
                     .foregroundStyle(Color.ink.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -413,7 +413,7 @@ struct ExerciseDetailView: View {
                 } label: {
                     HStack {
                         Text(L("Вся история"))
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.strain(size: 15, weight: .bold))
                             .foregroundStyle(.ink)
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -431,10 +431,10 @@ struct ExerciseDetailView: View {
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.5))
             Text(value)
-                .font(.system(size: 17, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 17, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

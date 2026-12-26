@@ -115,7 +115,7 @@ struct WorkoutShareCard: View {
                 }
 
                 Text(summary.title.uppercased())
-                    .font(.system(size: preset == .minimal ? 30 : 26, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: preset == .minimal ? 30 : 26, weight: .black, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
@@ -125,7 +125,7 @@ struct WorkoutShareCard: View {
                         Image(systemName: "trophy.fill")
                             .font(.system(size: 12, weight: .bold))
                         Text("\(summary.records) \(RuPlural.word(summary.records, "рекорд", "рекорда", "рекордов"))")
-                            .font(.system(size: 13, weight: .heavy))
+                            .font(.strain(size: 13, weight: .heavy))
                     }
                     .foregroundStyle(.canvas)
                     .padding(.horizontal, 12)
@@ -199,7 +199,7 @@ struct WorkoutShareCard: View {
             }
             Spacer()
             Text(RuDate.dayMonth(summary.date))
-                .font(.system(size: 13, weight: .semibold))
+                .font(.strain(size: 13, weight: .semibold))
                 .foregroundStyle(.ink.opacity(0.75))
         }
     }
@@ -224,13 +224,13 @@ struct WorkoutShareCard: View {
     private func stat(_ value: String, _ title: String) -> some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 20, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(title)
-                .font(.system(size: 11, weight: .medium))
+                .font(.strain(size: 11, weight: .medium))
                 .foregroundStyle(.ink.opacity(0.55))
         }
         .frame(maxWidth: .infinity)
@@ -243,11 +243,11 @@ struct WorkoutShareCard: View {
                     ExerciseThumb(name: line.name, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(line.name)
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.strain(size: 14, weight: .bold))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
                         Text(RuPlural.sets(line.doneSets))
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.strain(size: 11, weight: .medium))
                             .foregroundStyle(.ink.opacity(0.5))
                     }
                     Spacer(minLength: 6)
@@ -257,14 +257,14 @@ struct WorkoutShareCard: View {
                             .foregroundStyle(Theme.accent)
                     }
                     Text(line.best)
-                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(.ink.opacity(0.9))
                 }
             }
             if hiddenLinesCount > 0 {
                 Text(L("и ещё \(RuPlural.exercises(hiddenLinesCount))"))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.strain(size: 12, weight: .medium))
                     .foregroundStyle(.ink.opacity(0.5))
             }
         }

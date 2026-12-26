@@ -1,4 +1,111 @@
+import CoreText
 import SwiftUI
+import UIKit
+
+// MARK: - Единая типографика (Onest)
+
+enum AppFont {
+    private static let fontNames = [
+        "Onest-Regular",
+        "Onest-Medium",
+        "Onest-SemiBold",
+        "Onest-Bold",
+        "Onest-ExtraBold",
+        "Onest-Black"
+    ]
+
+    private static var didRegister = false
+
+    static func registerIfNeeded() {
+        guard !didRegister else { return }
+        didRegister = true
+        for name in fontNames {
+            let url = Bundle.main.url(forResource: name, withExtension: "ttf")
+                ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
+                ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Resources/Fonts")
+            if let url {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+    }
+
+    static func postScriptName(for weight: Font.Weight) -> String {
+        switch weight {
+        case .black: return "Onest-Black"
+        case .heavy: return "Onest-ExtraBold"
+        case .bold: return "Onest-Bold"
+        case .semibold: return "Onest-SemiBold"
+        case .medium: return "Onest-Medium"
+        default: return "Onest-Regular"
+        }
+    }
+
+    static func uiFont(size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        registerIfNeeded()
+        let name: String
+        switch weight {
+        case .black: name = "Onest-Black"
+        case .heavy: name = "Onest-ExtraBold"
+        case .bold: name = "Onest-Bold"
+        case .semibold: name = "Onest-SemiBold"
+        case .medium: name = "Onest-Medium"
+        default: name = "Onest-Regular"
+        }
+        return UIFont(name: name, size: size) ?? UIFont.systemFont(ofSize: size, weight: weight)
+    }
+
+    static func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        registerIfNeeded()
+        return .custom(postScriptName(for: weight), size: size)
+    }
+
+    static func baseSize(for style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .largeTitle: return 34
+        case .title: return 28
+        case .title2: return 22
+        case .title3: return 20
+        case .headline: return 17
+        case .body: return 17
+        case .callout: return 16
+        case .subheadline: return 15
+        case .footnote: return 13
+        case .caption: return 12
+        case .caption2: return 11
+        @unknown default: return 15
+        }
+    }
+
+    static func defaultWeight(for style: Font.TextStyle) -> Font.Weight {
+        switch style {
+        case .largeTitle, .title, .title2, .title3: return .bold
+        case .headline: return .semibold
+        default: return .regular
+        }
+    }
+
+    static func style(_ style: Font.TextStyle, weight: Font.Weight? = nil) -> Font {
+        registerIfNeeded()
+        let resolved = weight ?? defaultWeight(for: style)
+        return .custom(postScriptName(for: resolved), size: baseSize(for: style), relativeTo: style)
+    }
+}
+
+extension Font {
+    static func strain(size: CGFloat, weight: Font.Weight? = nil, design: Font.Design? = nil) -> Font {
+        if design == .monospaced {
+            return .system(size: size, weight: weight, design: .monospaced)
+        }
+        return AppFont.font(size, weight: weight ?? .regular)
+    }
+
+    static func strain(_ style: Font.TextStyle, design: Font.Design? = nil, weight: Font.Weight? = nil) -> Font {
+        if design == .monospaced {
+            return .system(style, design: .monospaced, weight: weight)
+        }
+        return AppFont.style(style, weight: weight)
+    }
+}
 
 // MARK: - Палитра
 
@@ -20,10 +127,10 @@ enum Theme {
     static let warning = Color(red: 1.0, green: 0.65, blue: 0.20)
     static let record = Color(red: 1.0, green: 0.32, blue: 0.32)
 
-    static let accentGradient = LinearGradient(colors: [accent, accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let deepGradient = LinearGradient(colors: [accentDeep, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let successGradient = LinearGradient(colors: [success, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let recordGradient = LinearGradient(colors: [warning, record], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let accentGradient = LinearGradient(colors: [accent, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let deepGradient = LinearGradient(colors: [accent, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let successGradient = LinearGradient(colors: [success, success], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let recordGradient = LinearGradient(colors: [record, record], startPoint: .topLeading, endPoint: .bottomTrailing)
 
     /// Карточки держатся на контрасте с чёрным фоном, без обводки.
     static func hairline(_ scheme: ColorScheme) -> LinearGradient {

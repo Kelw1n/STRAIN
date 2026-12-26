@@ -15,8 +15,11 @@ struct RestActivityAttributes: ActivityAttributes {
         var completedSets: Int = 0
         var totalSets: Int = 0
         /// Картинка упражнения в общем контейнере. Необязательная: без неё
-        /// остров показывает значок, а старые состояния по-прежнему читаются.
+        /// остров берёт встроенную иконку по `artKey`.
         var imageFile: String?
+        /// Ключ встроенной иконки упражнения (`squat`, `incline`, …): работает
+        /// в Dynamic Island даже без App Group (например, при установке через Sideloadly).
+        var artKey: String? = nil
 
         var range: ClosedRange<Date> { startedAt...max(endsAt, startedAt.addingTimeInterval(1)) }
     }

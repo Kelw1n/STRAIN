@@ -68,7 +68,7 @@ struct ExerciseArtSheet: View {
                 .padding(.top, 10)
 
             Text(name)
-                .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 20, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
@@ -84,7 +84,7 @@ struct ExerciseArtSheet: View {
                 .transition(.scale(scale: 0.92).combined(with: .opacity))
 
             Text(L("Стандартная иллюстрация подбирается по названию. Можно поставить свою — она будет у этого упражнения во всех тренировках."))
-                .font(.footnote)
+                .font(.strain(.footnote))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 28)
@@ -92,7 +92,7 @@ struct ExerciseArtSheet: View {
             VStack(spacing: 10) {
                 PhotosPicker(selection: $pick, matching: .images) {
                     Label(L("Выбрать из галереи"), systemImage: "photo.on.rectangle")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.canvas)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -105,7 +105,7 @@ struct ExerciseArtSheet: View {
                         withAnimation(Motion.snappy) { art.removeCustomImage(for: name) }
                     } label: {
                         Text(L("Вернуть стандартную"))
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.strain(size: 15, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
                     }

@@ -13,11 +13,11 @@ struct TogetherInviteBanner: View {
             AvatarView(imageId: invite.partner.avatar, username: invite.partner.username, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text("@\(invite.partner.username)")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 Text(L("зовёт на тренировку"))
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.65))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -33,7 +33,7 @@ struct TogetherInviteBanner: View {
             .accessibilityLabel(L("Отказаться"))
             Button { respond(accept: true) } label: {
                 Text(L("Принять"))
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.strain(size: 14, weight: .bold))
                     .foregroundStyle(.canvas)
                     .padding(.horizontal, 14)
                     .frame(height: 36)
@@ -73,13 +73,13 @@ struct PartnerStatus: View {
                 .overlay(Circle().strokeBorder(together.partnerLive != nil ? Theme.success : Color.ink.opacity(0.2), lineWidth: 2).padding(-3))
             VStack(alignment: .leading, spacing: 2) {
                 Text(L("Вместе с @\(together.partner.username)"))
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.strain(size: 14, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     if together.partnerLive != nil { LivePulse(size: 6) }
                     Text(line)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.strain(size: 13, weight: .semibold))
                         .foregroundStyle(together.partnerLive != nil ? Theme.success : Color.ink.opacity(0.5))
                         .lineLimit(1)
                 }
@@ -104,17 +104,17 @@ struct TogetherCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("СОВМЕСТНАЯ ТРЕНИРОВКА"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(Color.ink.opacity(0.5))
             HStack(spacing: 10) {
                 PartnerStatus(together: together)
                 Button(L("Выйти")) { confirmLeave = true }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.6))
             }
             Text(L("Начни тренировку как обычно — друг увидит твои подходы, а пост выйдет на двоих."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -175,10 +175,10 @@ struct InviteBubble: View {
                         .background(Theme.success.opacity(0.85), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(message.fromMe ? L("Ты зовёшь @\(username)") : L("Тренируемся вместе?"))
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.strain(size: 15, weight: .bold))
                             .foregroundStyle(.ink)
                         Text(invite.statusText)
-                            .font(.system(size: 13))
+                            .font(.strain(size: 13))
                             .foregroundStyle(invite.status == "accepted" ? Theme.success : Color.ink.opacity(0.6))
                     }
                 }
@@ -193,7 +193,7 @@ struct InviteBubble: View {
                     }
                 }
                 if let error {
-                    Text(error).font(.system(size: 12)).foregroundStyle(Theme.warning)
+                    Text(error).font(.strain(size: 12)).foregroundStyle(Theme.warning)
                 }
             }
             .padding(12)
@@ -208,7 +208,7 @@ struct InviteBubble: View {
     private func action(_ title: String, primary: Bool, _ perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             Text(title)
-                .font(.system(size: 14, weight: .bold))
+                .font(.strain(size: 14, weight: .bold))
                 .foregroundStyle(primary ? Color.canvas : Color.ink)
                 .frame(maxWidth: .infinity)
                 .frame(height: 38)
@@ -257,7 +257,7 @@ struct InviteButton: View {
                             .font(.system(size: 16, weight: .bold))
                     }
                     Text(L("Тренироваться вместе"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                 }
                 .foregroundStyle(.ink)
                 .frame(maxWidth: .infinity)
@@ -268,7 +268,7 @@ struct InviteButton: View {
             .buttonStyle(.pressable)
             .disabled(busy)
             if let error {
-                Text(error).font(.system(size: 12)).foregroundStyle(Theme.warning)
+                Text(error).font(.strain(size: 12)).foregroundStyle(Theme.warning)
             }
         }
     }

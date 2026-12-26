@@ -67,7 +67,7 @@ struct PostCardView: View {
 
             if let error {
                 Text(error)
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Theme.warning)
             }
         }
@@ -129,14 +129,14 @@ struct PostHeader<MenuContent: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(post.partner.map { L("@\(post.author.username) и @\($0.username)") } ?? "@\(post.author.username)")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                             LevelChip(level: post.author.level)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
                         Text(post.edited ? "\(SocialFormat.ago(post.date)) · \(L("изм."))" : SocialFormat.ago(post.date))
-                            .font(.system(size: 13))
+                            .font(.strain(size: 13))
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
                 }
@@ -161,12 +161,12 @@ struct PostTitleBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(post.title)
-                .font(.system(size: 22, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 22, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
                 .multilineTextAlignment(.leading)
             if !post.description.isEmpty {
                 Text(verbatim: post.description)
-                    .font(.system(size: 15))
+                    .font(.strain(size: 15))
                     .foregroundStyle(Color.ink.opacity(0.6))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -218,18 +218,18 @@ struct PostStatsRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                     .monospacedDigit()
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 if let unit {
                     Text(unit)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                 }
             }
             Text(title)
-                .font(.system(size: 13))
+                .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
     }
@@ -244,7 +244,7 @@ struct PostWorkoutSummary: View {
         VStack(alignment: .leading, spacing: 0) {
             if workout.exercises.isEmpty {
                 Text(L("Без записанных подходов"))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.5))
                     .padding(16)
             }
@@ -257,17 +257,17 @@ struct PostWorkoutSummary: View {
                         .background((exercise.hasRecord ? Theme.warning : Theme.accent).opacity(0.14), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(exercise.name)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.strain(size: 15, weight: .semibold))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
                         Text("\(exercise.sets.count) \(RuPlural.word(exercise.sets.count, "подход", "подхода", "подходов"))")
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.45))
                     }
                     Spacer()
                     if exercise.hasRecord {
                         Text("PR")
-                            .font(.system(size: 10, weight: .black, design: Theme.fontDesign))
+                            .font(.strain(size: 10, weight: .black, design: Theme.fontDesign))
                             .foregroundStyle(.canvas)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -275,7 +275,7 @@ struct PostWorkoutSummary: View {
                     }
                     if let best = exercise.best {
                         Text(best.text)
-                            .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                             .monospacedDigit()
                     }
@@ -288,7 +288,7 @@ struct PostWorkoutSummary: View {
             }
             if workout.exercises.count > limit {
                 Text(L("и ещё \(workout.exercises.count - limit)"))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.45))
                     .padding(.horizontal, 14)
                     .padding(.bottom, 12)
@@ -318,7 +318,7 @@ struct PostActions: View {
                         .contentTransition(.symbolEffect(.replace))
                     if post.likes > 0 {
                         Text("\(post.likes)")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                     }
@@ -336,7 +336,7 @@ struct PostActions: View {
                         .foregroundStyle(.ink)
                     if post.comments > 0 {
                         Text("\(post.comments)")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                     }
@@ -455,17 +455,17 @@ struct PostEditSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L("ПОСТ"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .tracking(1.1)
                             .foregroundStyle(Color.ink.opacity(0.45))
                         TextField(L("Название тренировки"), text: $title)
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .padding(12)
                             .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         TextField(L("Описание"), text: $descriptionText, axis: .vertical)
                             .lineLimit(3...8)
-                            .font(.system(size: 15))
+                            .font(.strain(size: 15))
                             .foregroundStyle(.ink)
                             .padding(12)
                             .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -475,7 +475,7 @@ struct PostEditSheet: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L("УСИЛИЕ (RPE)"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .tracking(1.1)
                             .foregroundStyle(Color.ink.opacity(0.45))
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -484,7 +484,7 @@ struct PostEditSheet: View {
                                     effort = nil
                                 } label: {
                                     Text(L("Нет"))
-                                        .font(.caption.weight(.bold))
+                                        .font(.strain(.caption, weight: .bold))
                                         .foregroundStyle(effort == nil ? Color.canvas : .ink)
                                         .padding(.horizontal, 12)
                                         .frame(height: 34)
@@ -496,7 +496,7 @@ struct PostEditSheet: View {
                                         effort = level
                                     } label: {
                                         Text("\(level)")
-                                            .font(.caption.weight(.bold))
+                                            .font(.strain(.caption, weight: .bold))
                                             .foregroundStyle(effort == level ? Color.canvas : .ink)
                                             .frame(width: 34, height: 34)
                                             .background(effort == level ? Theme.accent : Color.tone(0.14), in: Circle())
@@ -512,7 +512,7 @@ struct PostEditSheet: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L("ФОТО (\(photos.count)/6)"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .tracking(1.1)
                             .foregroundStyle(Color.ink.opacity(0.45))
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -553,7 +553,7 @@ struct PostEditSheet: View {
                                             Image(systemName: "plus")
                                                 .font(.system(size: 20, weight: .bold))
                                             Text(L("Фото"))
-                                                .font(.caption2.weight(.semibold))
+                                                .font(.strain(.caption2, weight: .semibold))
                                         }
                                         .foregroundStyle(Theme.accent)
                                         .frame(width: 84, height: 84)
@@ -569,7 +569,7 @@ struct PostEditSheet: View {
 
                     if let error {
                         Text(error)
-                            .font(.caption)
+                            .font(.strain(.caption))
                             .foregroundStyle(Theme.warning)
                             .padding(.horizontal, 4)
                     }
@@ -823,7 +823,7 @@ private struct PostPhotoViewer: View {
         HStack {
             if photos.count > 1 {
                 Text("\(index + 1) / \(photos.count)")
-                    .font(.system(size: 14, weight: .bold).monospacedDigit())
+                    .font(.strain(size: 14, weight: .bold).monospacedDigit())
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -934,7 +934,7 @@ struct PostWorkoutSlide: View {
         VStack(alignment: .leading, spacing: 12) {
             if workout.exercises.isEmpty {
                 Text(L("Без записанных подходов"))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
             ForEach(Array(workout.exercises.prefix(limit).enumerated()), id: \.offset) { _, exercise in
@@ -943,7 +943,7 @@ struct PostWorkoutSlide: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(exercise.name)
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(2)
                             if exercise.hasRecord {
@@ -953,7 +953,7 @@ struct PostWorkoutSlide: View {
                             }
                         }
                         Text(subtitle(exercise))
-                            .font(.system(size: 14))
+                            .font(.strain(size: 14))
                             .foregroundStyle(Color.ink.opacity(0.5))
                             .lineLimit(1)
                     }
@@ -963,7 +963,7 @@ struct PostWorkoutSlide: View {
             if workout.exercises.count > limit {
                 let rest = workout.exercises.count - limit
                 Text(L("ещё \(rest) \(RuPlural.word(rest, "упражнение", "упражнения", "упражнений"))"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.5))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
@@ -986,7 +986,7 @@ struct PostWorkoutSets: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(workout.program.map { L("ТРЕНИРОВКА · \($0.uppercased())") } ?? L("ТРЕНИРОВКА"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(Color.ink.opacity(0.45))
             ForEach(Array(workout.exercises.enumerated()), id: \.offset) { _, exercise in
@@ -994,22 +994,22 @@ struct PostWorkoutSets: View {
                     HStack(spacing: 12) {
                         ExerciseThumb(name: exercise.name, size: 40)
                         Text(exercise.name)
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                     }
                     ForEach(Array(exercise.sets.enumerated()), id: \.offset) { index, set in
                         HStack {
                             Text("\(index + 1)")
-                                .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                                 .foregroundStyle(Color.ink.opacity(0.4))
                                 .frame(width: 22, alignment: .leading)
                             Text(set.text)
-                                .font(.system(size: 15, weight: .semibold, design: Theme.fontDesign))
+                                .font(.strain(size: 15, weight: .semibold, design: Theme.fontDesign))
                                 .foregroundStyle(.ink)
                                 .monospacedDigit()
                             if set.record {
                                 Label(L("рекорд"), systemImage: "trophy.fill")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.strain(size: 11, weight: .bold))
                                     .foregroundStyle(Theme.warning)
                             }
                             Spacer()
@@ -1167,14 +1167,14 @@ struct PostDetailView: View {
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(comments.isEmpty ? L("КОММЕНТАРИИ") : L("КОММЕНТАРИИ · \(comments.count)"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(Color.ink.opacity(0.45))
             if loading && comments.isEmpty {
                 ProgressView().tint(.ink).frame(maxWidth: .infinity)
             } else if comments.isEmpty {
                 Text(L("Пока тихо. Напиши первым — поддержи или спроси про технику."))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
             ForEach(SocialComment.threads(comments)) { thread in
@@ -1185,7 +1185,7 @@ struct PostDetailView: View {
                 }
             }
             if let error {
-                Text(error).font(.system(size: 12)).foregroundStyle(Theme.warning)
+                Text(error).font(.strain(size: 12)).foregroundStyle(Theme.warning)
             }
         }
         .padding(.top, 6)
@@ -1201,13 +1201,13 @@ struct PostDetailView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text("@\(comment.author.username)")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
                     Text(SocialFormat.ago(comment.date))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.4))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -1216,12 +1216,12 @@ struct PostDetailView: View {
                     + Text(verbatim: comment.text).foregroundColor(Color.ink.opacity(0.88))
                 if social.isSignedIn {
                     Button(L("Ответить")) { compose(replyTo: comment) }
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .padding(.top, 2)
                 }
             }
-            .font(.system(size: 15))
+            .font(.strain(size: 15))
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -1247,7 +1247,7 @@ struct PostDetailView: View {
 
     private var composeButton: some View {
         Text(L("Создай профиль, чтобы комментировать"))
-            .font(.subheadline)
+            .font(.strain(.subheadline))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -1260,11 +1260,11 @@ struct PostDetailView: View {
                     Rectangle().fill(Theme.accent).frame(width: 3)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Ответ @\(replyingTo.author.username)"))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.strain(.subheadline, weight: .semibold))
                             .foregroundStyle(Theme.accent)
                             .lineLimit(1)
                         Text(verbatim: replyingTo.text)
-                            .font(.caption)
+                            .font(.strain(.caption))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -1284,7 +1284,7 @@ struct PostDetailView: View {
                 TextField(replyingTo == nil ? L("Написать комментарий…") : L("Твой ответ"), text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($typing)
-                    .font(.body)
+                    .font(.strain(.body))
                     .textInputAutocapitalization(.sentences)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
@@ -1306,7 +1306,7 @@ struct PostDetailView: View {
                 .accessibilityLabel(L("Отправить"))
             }
             if let composerError {
-                Text(composerError).font(.caption).foregroundStyle(Theme.warning)
+                Text(composerError).font(.strain(.caption)).foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

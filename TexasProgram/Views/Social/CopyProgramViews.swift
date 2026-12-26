@@ -73,7 +73,7 @@ struct CopyProgramButton: View {
                         .font(.system(size: 15, weight: .bold))
                 }
                 Text(L("Скопировать к себе"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
             }
             .foregroundStyle(.canvas)
             .frame(maxWidth: .infinity)

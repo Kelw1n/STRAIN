@@ -7,14 +7,14 @@ struct RunningDay: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(L("В ЗАЛЕ"))
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.strain(size: 11, weight: .bold))
                     .tracking(1.1)
                     .foregroundStyle(Theme.accent)
                 Spacer()
                 SessionClock(size: 20)
             }
             Text(verbatim: manager.activeWorkout?.fullTitle ?? L("Тренировка"))
-                .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
             let finished = manager.exercises.filter { !$0.sets.isEmpty && $0.sets.allSatisfy(\.isDone) }.count
             HStack {
@@ -22,24 +22,24 @@ struct RunningDay: View {
                 Spacer()
                 Text(L("Подходы \(manager.totalCompletedSets)/\(manager.totalSetsCount)"))
             }
-            .font(.system(size: 13, weight: .semibold, design: Theme.fontDesign))
+            .font(.strain(size: 13, weight: .semibold, design: Theme.fontDesign))
             .monospacedDigit()
             .foregroundStyle(Color.ink.opacity(0.65))
             ProgressView(value: Double(manager.totalCompletedSets), total: Double(max(1, manager.totalSetsCount)))
                 .tint(Theme.accent)
             if manager.totalTonnage > 0 {
                 Text(verbatim: L("Тоннаж") + " · " + WeightFormat.kilograms(manager.totalTonnage))
-                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
             }
             if let next = manager.exercises.first(where: { $0.sets.contains { !$0.isDone } }) {
                 Text(verbatim: L("Дальше") + " · " + next.prescription.name)
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.55))
             }
             Button { manager.expand() } label: {
                 Text(L("ПРОДОЛЖИТЬ ТРЕНИРОВКУ"))
-                    .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                     .tracking(1.1)
                     .foregroundStyle(.canvas)
                     .frame(maxWidth: .infinity, minHeight: 46)
@@ -72,20 +72,20 @@ struct FinishedDay: View {
         let records = newRecords(logs, names, keys)
         return VStack(alignment: .leading, spacing: 13) {
             Label("Сегодня выполнено · \(today.count)", systemImage: "checkmark.circle.fill")
-                .font(.headline).foregroundStyle(Theme.success)
+                .font(.strain(.headline)).foregroundStyle(Theme.success)
             Text(verbatim: "\(BetaFormat.number(tonnage)) кг  ·  \(seconds / 60) мин")
-                .font(.title.bold()).minimumScaleFactor(0.7).lineLimit(1)
+                .font(.strain(.title, weight: .bold)).minimumScaleFactor(0.7).lineLimit(1)
             if let latest = today.last, let prior = profile.completionLog.filter({ $0.date < latest.date && $0.key != latest.key }).max(by: { $0.date < $1.date }) {
                 let previous = profile.tonnage(forDayKey: prior.key)
                 let current = profile.tonnage(forDayKey: latest.key)
                 if previous > 0 && current > 0 {
                     let change = current - previous
                     Text(verbatim: "Последняя тренировка к предыдущей  " + (change > 0 ? "+" : "") + BetaFormat.number(change) + " кг")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.strain(.footnote)).foregroundStyle(.secondary)
                 }
             }
             if !records.isEmpty {
-                Label(records.joined(separator: " · "), systemImage: "trophy.fill").font(.subheadline.bold()).foregroundStyle(Theme.accent)
+                Label(records.joined(separator: " · "), systemImage: "trophy.fill").font(.strain(.subheadline, weight: .bold)).foregroundStyle(Theme.accent)
             }
             if !groups.primary.isEmpty || !groups.secondary.isEmpty {
                 Button(action: openBody) {
@@ -93,8 +93,8 @@ struct FinishedDay: View {
                         AnatomicalBodyView(side: .front, mode: .worked(primary: groups.primary, secondary: groups.secondary)).frame(width: 56, height: 108)
                         AnatomicalBodyView(side: .back, mode: .worked(primary: groups.primary, secondary: groups.secondary)).frame(width: 56, height: 108)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Нагрузка").font(.headline)
-                            Text(verbatim: groups.primary.map(\.title).sorted().joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                            Text("Нагрузка").font(.strain(.headline))
+                            Text(verbatim: groups.primary.map(\.title).sorted().joined(separator: ", ")).font(.strain(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)

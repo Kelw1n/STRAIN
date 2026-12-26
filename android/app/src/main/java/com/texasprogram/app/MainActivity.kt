@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
             val colorScheme = remember(light) { materialColors(light) }
             // Заставка — один раз на запуск, не на каждый поворот экрана.
             var revealed by rememberSaveable { mutableStateOf(false) }
-            MaterialTheme(colorScheme = colorScheme) {
+            MaterialTheme(colorScheme = colorScheme, typography = Theme.typography) {
                 Box(Modifier.fillMaxSize()) {
                     AppBackground { AppRoot(store, timer) }
                     if (!revealed) LaunchReveal { revealed = true }

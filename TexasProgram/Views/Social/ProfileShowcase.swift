@@ -289,7 +289,7 @@ struct ShowcaseEditor: View {
     ]
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(L("Витрина атлета")).font(.headline).foregroundStyle(.ink)
+            Text(L("Витрина атлета")).font(.strain(.headline)).foregroundStyle(.ink)
             HStack(spacing: 12) {
                 ForEach(["orange", "violet", "blue", "mint", "gold"], id: \.self) { key in
                     Button { accent = key } label: {
@@ -300,7 +300,7 @@ struct ShowcaseEditor: View {
                     .accessibilityLabel(L("Цвет профиля: \(["orange": "Оранжевый", "violet": "Фиолетовый", "blue": "Голубой", "mint": "Мятный", "gold": "Золотой"][key] ?? key)"))
                 }
             }
-            Text(L("Тема обложки")).font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
+            Text(L("Тема обложки")).font(.strain(.subheadline, weight: .semibold)).foregroundStyle(.ink)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(coverPresets, id: \.title) { preset in
@@ -311,7 +311,7 @@ struct ShowcaseEditor: View {
                                     .fill(LinearGradient(colors: ProfileCover.presetColors(preset.id ?? ""), startPoint: .topLeading, endPoint: .bottomTrailing))
                                     .frame(width: 20, height: 20)
                                 Text(L(preset.title))
-                                    .font(.caption.weight(.bold))
+                                    .font(.strain(.caption, weight: .bold))
                             }
                             .foregroundStyle(.ink)
                             .padding(.horizontal, 12)
@@ -323,8 +323,8 @@ struct ShowcaseEditor: View {
                     }
                 }
             }.scrollIndicators(.hidden)
-            Text(L("Награды рядом с аватаркой · \(selected.count)/3")).font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
-            if badges.isEmpty { Text(L("Полученные награды появятся здесь.")).font(.footnote).foregroundStyle(.secondary) }
+            Text(L("Награды рядом с аватаркой · \(selected.count)/3")).font(.strain(.subheadline, weight: .semibold)).foregroundStyle(.ink)
+            if badges.isEmpty { Text(L("Полученные награды появятся здесь.")).font(.strain(.footnote)).foregroundStyle(.secondary) }
             ScrollView(.horizontal) {
                 HStack(spacing: 10) {
                     ForEach(badges.filter { $0.level > 0 }, id: \.id) { badge in
@@ -334,7 +334,7 @@ struct ShowcaseEditor: View {
                         } label: {
                             VStack(spacing: 6) {
                                 MedalView(kind: AchievementKind(rawValue: badge.id), level: badge.level, size: 48)
-                                Text(AchievementKind(rawValue: badge.id)?.title ?? badge.id).font(.caption2).lineLimit(2).frame(width: 76)
+                                Text(AchievementKind(rawValue: badge.id)?.title ?? badge.id).font(.strain(.caption2)).lineLimit(2).frame(width: 76)
                             }
                             .foregroundStyle(.ink).padding(10)
                             .background(selected.contains(badge.id) ? Color.showcase(accent).opacity(0.15) : Color.tone(0.10), in: RoundedRectangle(cornerRadius: 16))
@@ -345,8 +345,8 @@ struct ShowcaseEditor: View {
                     }
                 }
             }.scrollIndicators(.hidden)
-            if !selected.isEmpty { Text(L("Удерживай пузырёк награды в шапке и перетаскивай рядом с аватаркой.")).font(.footnote).foregroundStyle(.secondary) }
-            Text(L("Для аватарки и обложки можно выбрать GIF или видео. Видео обрежется до первых 6 секунд и будет без звука.")).font(.footnote).foregroundStyle(.secondary)
+            if !selected.isEmpty { Text(L("Удерживай пузырёк награды в шапке и перетаскивай рядом с аватаркой.")).font(.strain(.footnote)).foregroundStyle(.secondary) }
+            Text(L("Для аватарки и обложки можно выбрать GIF или видео. Видео обрежется до первых 6 секунд и будет без звука.")).font(.strain(.footnote)).foregroundStyle(.secondary)
         }
         .padding(16)
         .background(Color.tone(0.086), in: RoundedRectangle(cornerRadius: 22))

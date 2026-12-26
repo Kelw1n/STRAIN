@@ -53,12 +53,12 @@ struct ProfileHeatmapCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(L("ГОД ТРЕНИРОВОК"))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
                     .tracking(1.4)
                     .foregroundStyle(Color.ink.opacity(0.5))
                 Spacer()
                 Text("\(workouts) \(RuPlural.word(workouts, "день", "дня", "дней"))")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.strain(size: 14, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.75))
             }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -88,7 +88,7 @@ struct ProfileHeatmapCard: View {
         return Canvas { context, _ in
             for label in labels {
                 context.draw(
-                    Text(label.text).font(.system(size: 10, weight: .semibold)).foregroundColor(Color.ink.opacity(0.45)),
+                    Text(label.text).font(.strain(size: 10, weight: .semibold)).foregroundColor(Color.ink.opacity(0.45)),
                     at: CGPoint(x: CGFloat(label.column) * step, y: 0),
                     anchor: .topLeading
                 )
@@ -126,7 +126,7 @@ struct ProfileHeatmapCard: View {
             HStack(alignment: .top, spacing: 6) {
                 RoundedRectangle(cornerRadius: 3).fill(Self.color(cells[selected])).frame(width: 12, height: 12)
                 Text("\(Self.dayFormatter.string(from: date)) — \(Self.word(cells[selected]))")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -135,10 +135,10 @@ struct ProfileHeatmapCard: View {
                     Calendar.current.isDate($0.date, inSameDayAs: date)
                 }
                 Text(L("По истории завершённых тренировок"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.strain(.caption)).foregroundStyle(.secondary)
                 if records.count == 1, let only = records.first {
                     Button(L("Редактировать тренировку")) { editing = only }
-                        .font(.caption.weight(.semibold))
+                        .font(.strain(.caption, weight: .semibold))
                 } else if records.count > 1 {
                     Menu(L("Редактировать тренировку")) {
                         ForEach(records) { record in
@@ -148,20 +148,20 @@ struct ProfileHeatmapCard: View {
                             Button(label) { editing = record }
                         }
                     }
-                    .font(.caption.weight(.semibold))
+                    .font(.strain(.caption, weight: .semibold))
                 }
             }
             }
         } else {
             HStack(spacing: 4) {
                 Text(L("Меньше"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.strain(size: 11, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.45))
                 ForEach(0..<5, id: \.self) { level in
                     RoundedRectangle(cornerRadius: 3).fill(Self.color(level)).frame(width: 12, height: 12)
                 }
                 Text(L("Больше"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.strain(size: 11, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.45))
             }
         }

@@ -35,7 +35,7 @@ struct WorkoutRecoverySheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Закрыть")) { dismiss() }
-                        .font(.body.weight(.semibold))
+                        .font(.strain(.body, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -46,10 +46,10 @@ struct WorkoutRecoverySheet: View {
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L(workout.fullTitle))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             Text(L("Выбери причину и удобный способ продолжить программу без потери прогресса и серии."))
-                .font(.system(size: 13))
+                .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.55))
         }
         .padding(16)
@@ -60,7 +60,7 @@ struct WorkoutRecoverySheet: View {
     private var reasonPickerSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("ПОЧЕМУ НЕ ПОЛУЧИЛОСЬ"))
-                .font(.system(size: 11, weight: .bold))
+                .font(.strain(size: 11, weight: .bold))
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.45))
 
@@ -76,7 +76,7 @@ struct WorkoutRecoverySheet: View {
                             Image(systemName: item.icon)
                                 .font(.system(size: 19, weight: .semibold))
                             Text(L(item.title))
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.strain(size: 11, weight: .bold))
                                 .lineLimit(2)
                                 .multilineTextAlignment(.center)
                         }
@@ -94,7 +94,7 @@ struct WorkoutRecoverySheet: View {
     private var actionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("ЧТО СДЕЛАТЬ С ТРЕНИРОВКОЙ"))
-                .font(.system(size: 11, weight: .bold))
+                .font(.strain(size: 11, weight: .bold))
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.45))
 
@@ -119,10 +119,10 @@ struct WorkoutRecoverySheet: View {
                 Toggle(isOn: $holdWeights) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Не повышать веса на следующей неделе"))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.strain(size: 13, weight: .semibold))
                             .foregroundStyle(.ink)
                         Text(L("Поможет спокойно втянуться после перерыва"))
-                            .font(.system(size: 11))
+                            .font(.strain(size: 11))
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
                 }
@@ -173,7 +173,7 @@ struct WorkoutRecoverySheet: View {
     private var deloadSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("ВОССТАНОВЛЕНИЕ"))
-                .font(.system(size: 11, weight: .bold))
+                .font(.strain(size: 11, weight: .bold))
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.45))
 
@@ -189,10 +189,10 @@ struct WorkoutRecoverySheet: View {
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Неделя разгрузки (−20% весов)"))
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.strain(size: 15, weight: .bold))
                             .foregroundStyle(.ink)
                         Text(L("Снижает рабочие веса текущей недели на 20%, чтобы восстановиться без потери техники и серии."))
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.55))
                     }
                 }
@@ -211,11 +211,11 @@ struct WorkoutRecoverySheet: View {
                 .frame(width: 30)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.ink)
                     .multilineTextAlignment(.leading)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .multilineTextAlignment(.leading)
             }

@@ -145,7 +145,7 @@ struct TemplatesView: View {
                     withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { tab = item }
                 } label: {
                     Text(L(item.rawValue))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(tab == item ? Color.ink : Color.ink.opacity(0.5))
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
@@ -164,7 +164,7 @@ struct TemplatesView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.45))
             TextField(tab == .community ? L("Поиск программы") : L("Поиск тренировки"), text: $query)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.strain(size: 16, weight: .semibold))
                 .foregroundStyle(.ink)
             if !query.isEmpty {
                 Button {
@@ -194,10 +194,10 @@ struct TemplatesView: View {
                     .font(.system(size: 30, weight: .semibold))
                     .foregroundStyle(Theme.accent)
                 Text(L("Своих тренировок пока нет"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.strain(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
                 Text(L("Собери тренировку из упражнений библиотеки или возьми готовую в «Каталоге». Программа при этом не меняется."))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -235,7 +235,7 @@ struct TemplatesView: View {
             Button { start(WorkoutTemplate(name: "Тренировка")) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
-                    Text(L("Пустая тренировка")).font(.system(size: 15, weight: .bold))
+                    Text(L("Пустая тренировка")).font(.strain(size: 15, weight: .bold))
                 }
                 .foregroundStyle(.ink)
                 .frame(maxWidth: .infinity)
@@ -263,11 +263,11 @@ struct TemplatesView: View {
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Собрать на свежие мышцы"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                     Text(summary)
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Theme.success)
                         .lineLimit(1)
                 }
@@ -348,7 +348,7 @@ struct TemplatesView: View {
 
     private func message(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 14))
+            .font(.strain(size: 14))
             .foregroundStyle(Color.ink.opacity(0.55))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
@@ -364,12 +364,12 @@ struct TemplatesView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(title.isEmpty ? L("Без названия") : title)
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
                         if let badge {
                             Text(badge)
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.strain(size: 10, weight: .bold))
                                 .foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -377,7 +377,7 @@ struct TemplatesView: View {
                         }
                     }
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                         .lineLimit(1)
                 }
@@ -422,10 +422,10 @@ struct TemplatePreviewView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(template.name.isEmpty ? L("Без названия") : template.name)
-                            .font(.system(size: 26, weight: .heavy, design: Theme.fontDesign))
+                            .font(.strain(size: 26, weight: .heavy, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                         Text([author.map { "@\($0)" }, template.summary].compactMap { $0 }.joined(separator: " · "))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.strain(size: 13, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
                     VStack(spacing: 0) {
@@ -434,11 +434,11 @@ struct TemplatePreviewView: View {
                                 ExerciseThumb(name: exercise.name, size: 48)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(exercise.name)
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(.strain(size: 15, weight: .semibold))
                                         .foregroundStyle(.ink)
                                         .lineLimit(2)
                                     Text(detail(exercise))
-                                        .font(.system(size: 12))
+                                        .font(.strain(size: 12))
                                         .foregroundStyle(Color.ink.opacity(0.45))
                                 }
                                 Spacer()

@@ -37,7 +37,7 @@ struct FoodEntrySheet: View {
                             if onDelete() { dismiss() } else { saveFailed = true }
                         } label: {
                             Text(L("Удалить запись"))
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.strain(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.record)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 48)
@@ -60,7 +60,7 @@ struct FoodEntrySheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Сохранить"), action: save)
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(effectiveKcal > 0 ? Theme.accent : Color.ink.opacity(0.3))
                         .disabled(effectiveKcal <= 0 || saved)
                 }
@@ -74,7 +74,7 @@ struct FoodEntrySheet: View {
         VStack(alignment: .leading, spacing: 10) {
             NutritionCaption(text: "Что съел")
             TextField(L("Например, гречка с курицей"), text: $name)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.strain(size: 17, weight: .semibold))
                 .foregroundStyle(.ink)
                 .padding(.horizontal, 14)
                 .frame(height: 50)
@@ -95,7 +95,7 @@ struct FoodEntrySheet: View {
                 AmountField(title: "Углеводы", value: $carbs)
             }
             Text(L("Не вписал калории — они посчитаются по Б/Ж/У: 4 ккал в грамме белка и углеводов, 9 — в грамме жира. Порцию можно не писать."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -111,16 +111,16 @@ struct FoodEntrySheet: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.name)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.strain(size: 15, weight: .semibold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                             Text(NutritionFormat.macros(entry.nutrients))
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Color.ink.opacity(0.45))
                         }
                         Spacer()
                         Text(L("\(NutritionFormat.kcal(entry.nutrients.kcal)) ккал"))
-                            .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(Color.ink.opacity(0.8))
                     }
                     .padding(.vertical, 8)

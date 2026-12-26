@@ -71,12 +71,12 @@ struct EffortSlider: View {
             if let score {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text("\(score)")
-                        .font(.system(size: 30, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 30, weight: .heavy, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(.ink)
                         .contentTransition(.numericText(value: Double(score)))
                     Text("/10")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.strain(size: 13, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.35))
                 }
             } else {
@@ -87,7 +87,7 @@ struct EffortSlider: View {
             }
             Spacer()
             Text(score.flatMap { EffortScale.titles[$0].map(L) } ?? L("Можно пропустить"))
-                .font(.system(size: 14, weight: score == nil ? .medium : .semibold))
+                .font(.strain(size: 14, weight: score == nil ? .medium : .semibold))
                 .foregroundStyle(score.map { EffortScale.color($0) } ?? Color.ink.opacity(0.4))
                 .contentTransition(.opacity)
         }
@@ -144,7 +144,7 @@ struct EffortSlider: View {
     private func zoneLabel(_ text: String, color: Color, on: Bool) -> some View {
         let light = scheme == .light
         return Text(L(text))
-            .font(.system(size: 10, weight: .heavy))
+            .font(.strain(size: 10, weight: .heavy))
             .tracking(0.4)
             .foregroundStyle(light ? Self.darker(color) : color)
             .opacity(on ? 1 : (light ? 0.6 : 0.35))

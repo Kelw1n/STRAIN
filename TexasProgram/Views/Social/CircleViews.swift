@@ -111,7 +111,7 @@ struct CircleRecordOverlay: View {
                             dot.opacity(dim ? 0.3 : 1)
                         } animation: { _ in .easeInOut(duration: 0.55) }
                     Text(SocialVoice.format(recorder.elapsed))
-                        .font(.system(size: 16, weight: .bold).monospacedDigit())
+                        .font(.strain(size: 16, weight: .bold).monospacedDigit())
                         .foregroundStyle(screenFlashActive ? Color.black : Color.white)
                 }
                 .padding(.horizontal, 14)
@@ -224,7 +224,7 @@ struct CircleRecordOverlay: View {
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
                 } else {
                     Text(L("↑ замок · ← отмена"))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.strain(size: 13, weight: .semibold))
                         .foregroundStyle(screenFlashActive ? Color.black.opacity(0.6) : Color.white.opacity(0.85))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
@@ -351,7 +351,7 @@ struct CircleMessageContent: View {
                         HStack(spacing: 5) {
                             let shown = active ? player.currentTime(of: circle.id) : circle.duration
                             Text(SocialVoice.format(shown))
-                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .font(.strain(size: 11, weight: .bold).monospacedDigit())
                                 .foregroundStyle(.white)
                             if !heard && !isLocal {
                                 Circle()

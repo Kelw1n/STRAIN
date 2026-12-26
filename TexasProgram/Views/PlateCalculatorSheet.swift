@@ -56,7 +56,7 @@ struct PlateCalculatorSheet: View {
                             dismiss()
                         } label: {
                             Text(L("Поставить вес") + " · \(WeightFormat.kilogramsPrecise(breakdown.actual))")
-                                .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
+                                .font(.strain(size: 16, weight: .black, design: Theme.fontDesign))
                                 .foregroundStyle(.canvas)
                                 .frame(maxWidth: .infinity, minHeight: 50)
                                 .background(invalid ? Color.tone(0.25) : Theme.accent, in: Capsule())
@@ -77,7 +77,7 @@ struct PlateCalculatorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -93,7 +93,7 @@ struct PlateCalculatorSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             if let exerciseName, !exerciseName.isEmpty {
                 Text(exerciseName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.accent)
             }
             HStack(spacing: 10) {
@@ -103,7 +103,7 @@ struct PlateCalculatorSheet: View {
                         .keyboardType(.decimalPad)
                         .focused($editingWeight)
                         .multilineTextAlignment(.center)
-                        .font(.system(size: 32, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 32, weight: .black, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                         .onChange(of: weightText) { _, value in
                             let cleaned = value.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
@@ -112,7 +112,7 @@ struct PlateCalculatorSheet: View {
                             }
                         }
                     Text(L("кг"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                 }
                 .frame(maxWidth: .infinity)
@@ -134,7 +134,7 @@ struct PlateCalculatorSheet: View {
             editingWeight = false
         } label: {
             Text(label)
-                .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                 .foregroundStyle(delta > 0 ? Theme.accent : .ink)
                 .frame(width: 66, height: 54)
                 .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -146,11 +146,11 @@ struct PlateCalculatorSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(L("На каждую сторону:"))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.6))
                 Spacer()
                 Text(PlateCalculator.formatPerSide(breakdown.perSide))
-                    .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 15, weight: .heavy, design: Theme.fontDesign))
                     .foregroundStyle(Theme.accent)
             }
 
@@ -161,11 +161,11 @@ struct PlateCalculatorSheet: View {
 
             if abs(breakdown.remainder) > 0.05 {
                 Text(L("Ближайший возможный вес:") + " \(WeightFormat.kilogramsPrecise(breakdown.actual))")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.warning)
             } else {
                 Text(L("Итого на штанге:") + " \(WeightFormat.kilogramsPrecise(breakdown.actual))")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.55))
             }
         }
@@ -176,7 +176,7 @@ struct PlateCalculatorSheet: View {
     private var barAndPlatesConfigCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Гриф"))
-                .font(.system(size: 13, weight: .bold))
+                .font(.strain(size: 13, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.6))
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
@@ -188,7 +188,7 @@ struct PlateCalculatorSheet: View {
                             PlateCalculator.savedBarWeight = option.weight
                         } label: {
                             Text(L(option.title))
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.strain(size: 12, weight: .bold))
                                 .foregroundStyle(selected ? .canvas : .ink)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
@@ -201,7 +201,7 @@ struct PlateCalculatorSheet: View {
             .scrollIndicators(.hidden)
 
             Text(L("Доступные блины в зале"))
-                .font(.system(size: 13, weight: .bold))
+                .font(.strain(size: 13, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .padding(.top, 4)
 
@@ -220,7 +220,7 @@ struct PlateCalculatorSheet: View {
                         PlateCalculator.savedEnabledPlates = next
                     } label: {
                         Text(WeightFormat.plain(plate))
-                            .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 12, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(active ? .canvas : Color.ink.opacity(0.55))
                             .frame(maxWidth: .infinity, minHeight: 36)
                             .background(active ? plateColor(plate) : Color.tone(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -236,20 +236,20 @@ struct PlateCalculatorSheet: View {
     private var warmupCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Разминка по блинам"))
-                .font(.system(size: 14, weight: .bold))
+                .font(.strain(size: 14, weight: .bold))
                 .foregroundStyle(.ink)
             ForEach(warmups) { step in
                 HStack(spacing: 8) {
                     Text(L(step.label))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .frame(width: 84, alignment: .leading)
                     Text(WeightFormat.kilogramsPrecise(step.weight))
-                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     Spacer()
                     Text(PlateCalculator.formatPerSide(step.perSide))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                 }
                 .padding(.vertical, 4)
@@ -315,7 +315,7 @@ private struct BarbellVisualView: View {
                 }
                 if perSide.isEmpty {
                     Text(L("Только гриф"))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .padding(.leading, 8)
                 } else {
@@ -325,7 +325,7 @@ private struct BarbellVisualView: View {
                             .frame(width: plateWidth(plate), height: plateHeight(plate))
                             .overlay {
                                 Text(WeightFormat.plain(plate))
-                                    .font(.system(size: 9, weight: .black, design: Theme.fontDesign))
+                                    .font(.strain(size: 9, weight: .black, design: Theme.fontDesign))
                                     .foregroundStyle(plate >= 5 && plate < 10 ? .black : .white)
                                     .rotationEffect(.degrees(-90))
                                     .fixedSize()

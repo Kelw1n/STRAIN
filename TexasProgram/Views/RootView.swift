@@ -178,13 +178,13 @@ private struct OnboardingScheduleView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L("ШАГ 3 ИЗ 3"))
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.strain(size: 12, weight: .bold))
                             .tracking(1.2)
                             .foregroundStyle(Theme.accent)
                         Text(L("Дни тренировок"))
-                            .font(.system(size: 30, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 30, weight: .bold, design: Theme.fontDesign))
                         Text(L("Выбери \(need) \(RuPlural.word(need, "день", "дня", "дней")) недели. Поменять график можно в любой момент."))
-                            .font(.subheadline)
+                            .font(.strain(.subheadline))
                             .foregroundStyle(.secondary)
                     }
 
@@ -200,7 +200,7 @@ private struct OnboardingScheduleView: View {
                                     }
                                 } label: {
                                     Text(RuDate.short(weekday: day).uppercased())
-                                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                        .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                                         .foregroundStyle(selected ? .canvas : .ink)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .background(selected ? Theme.accent : Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -210,7 +210,7 @@ private struct OnboardingScheduleView: View {
                         }
                         if !ready {
                             Text(L("Выбрано \(weekdays.count) из \(need)"))
-                                .font(.caption)
+                                .font(.strain(.caption))
                                 .foregroundStyle(Theme.warning)
                         }
                     }
@@ -219,11 +219,11 @@ private struct OnboardingScheduleView: View {
 
                     VStack(alignment: .leading, spacing: 12) {
                         Toggle(L("Напоминать о тренировке"), isOn: $reminders)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.strain(.subheadline, weight: .semibold))
                             .tint(Theme.accent)
                         if reminders {
                             DatePicker(L("Время напоминания"), selection: $reminderTime, displayedComponents: .hourAndMinute)
-                                .font(.subheadline)
+                                .font(.strain(.subheadline))
                         }
                     }
                     .padding(16)
@@ -286,15 +286,14 @@ struct ProgramSelectionView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 14) {
                         Image(systemName: "figure.strengthtraining.traditional")
-                            .font(.system(size: 40, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 78, height: 78)
-                            .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                            .shadow(color: Theme.accent.opacity(0.35), radius: 18, y: 10)
-                            .scaleEffect(breathe ? 1.05 : 1)
+                            .font(.system(size: 36, weight: .bold))
+                            .foregroundStyle(.ink)
+                            .frame(width: 72, height: 72)
+                            .background(Color.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .scaleEffect(breathe ? 1.03 : 1)
                         VStack(alignment: .leading, spacing: 8) {
                             Text(L("Выбери программу"))
-                                .font(.system(size: 34, weight: .bold, design: Theme.fontDesign))
+                                .font(.strain(size: 34, weight: .bold, design: Theme.fontDesign))
                             Text(switchingProgram
                                  ? L("Новый план начнётся с первой недели. Питание и история останутся в этом профиле.")
                                  : L("После выбора введи свои максимумы."))
@@ -367,10 +366,10 @@ struct ProgramSelectionView: View {
                     .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("Есть резервная копия?"))
-                        .font(.headline)
+                        .font(.strain(.headline))
                         .foregroundStyle(.primary)
                     Text(restoreError ?? L("Восстанови профили, отметки и замеры из файла STRAIN — с iPhone или Android."))
-                        .font(.footnote)
+                        .font(.strain(.footnote))
                         .foregroundStyle(restoreError == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.warning))
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -435,10 +434,10 @@ struct ProgramOptionCard: View {
                     .background(gradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 6) {
                     Text(kind.rawValue)
-                        .font(.title3.weight(.bold))
+                        .font(.strain(.title3, weight: .bold))
                         .foregroundStyle(.primary)
                     Text(kind.subtitle)
-                        .font(.subheadline)
+                        .font(.strain(.subheadline))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if kind == .upperLower {
@@ -488,35 +487,35 @@ struct SetupView: View {
                     .appearIn(0)
 
                     CardView {
-                        Text(L("Твои 5ПМ")).font(.title3.weight(.bold))
+                        Text(L("Твои 5ПМ")).font(.strain(.title3, weight: .bold))
                         NumberField(title: "Приседания", text: $squat)
                         NumberField(title: "Жим лёжа", text: $bench)
                         NumberField(title: "Становая тяга", text: $deadlift)
-                        Text(L("Шаг округления: 2,5 кг")).font(.caption).foregroundStyle(.secondary)
+                        Text(L("Шаг округления: 2,5 кг")).font(.strain(.caption)).foregroundStyle(.secondary)
                     }
                     .appearIn(1)
 
                     if !isProTexas {
                         CardView {
-                            Text(L("Уровень пикирования")).font(.title3.weight(.bold))
+                            Text(L("Уровень пикирования")).font(.strain(.title3, weight: .bold))
                             Picker(L("Уровень"), selection: $level) {
                                 ForEach(TrainingLevel.allCases) { Text($0.rawValue).tag($0) }
                             }
                             .pickerStyle(.segmented)
                             Text(L("Для первого прохождения рекомендуется «Начальный»."))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.strain(.caption)).foregroundStyle(.secondary)
                         }
                         .appearIn(2)
                     }
 
                     CardView {
                         HStack {
-                            Text(L("Дополнительные упражнения")).font(.title3.weight(.bold))
+                            Text(L("Дополнительные упражнения")).font(.strain(.title3, weight: .bold))
                             Spacer()
                             Button(showAllOptions ? L("Скрыть") : L("Выбрать")) {
                                 withAnimation(Motion.card) { showAllOptions.toggle() }
                             }
-                            .font(.subheadline.weight(.semibold))
+                            .font(.strain(.subheadline, weight: .semibold))
                         }
                         if showAllOptions {
                             ForEach(AdditionalExerciseCategory.allCases) { category in
@@ -528,7 +527,7 @@ struct SetupView: View {
                             .transition(.opacity.combined(with: .offset(y: -8)))
                         } else {
                             Text(L("Необязательные упражнения можно добавить сейчас или позже в настройках."))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.strain(.subheadline)).foregroundStyle(.secondary)
                         }
                     }
                     .appearIn(3)
@@ -546,7 +545,7 @@ struct SetupView: View {
                             press: selection[.press]
                         ))
                     } label: {
-                        Label(L("Построить программу"), systemImage: "sparkles")
+                        Label(L("Построить программу"), systemImage: "arrow.right")
                     }
                     .buttonStyle(.gradientProminent)
                     .disabled(!validMaxes)
@@ -598,12 +597,12 @@ struct UpperLowerSetupView: View {
                     .appearIn(0)
 
                     CardView {
-                        Text(L("Твои 1ПМ")).font(.title3.weight(.bold))
+                        Text(L("Твои 1ПМ")).font(.strain(.title3, weight: .bold))
                         NumberField(title: "Приседания", text: $squat)
                         NumberField(title: "Жим лёжа", text: $bench)
                         NumberField(title: "Становая тяга", text: $deadlift)
                         Text(L("Рабочие веса округляются к 5 кг, как в исходной таблице."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.strain(.caption)).foregroundStyle(.secondary)
                     }
                     .appearIn(1)
 
@@ -615,23 +614,23 @@ struct UpperLowerSetupView: View {
                                 .frame(width: 42, height: 42)
                                 .background(Theme.recordGradient, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(L("Жим 14")).font(.headline)
+                                Text(L("Жим 14")).font(.strain(.headline))
                                 Text(L("Отдельный раздел с волной жима и своим прогрессом."))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.strain(.caption)).foregroundStyle(.secondary)
                             }
                         }
                         Divider().opacity(0.4)
                         Label(L("7 недель · 28 тренировок"), systemImage: "calendar")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.strain(.subheadline, weight: .semibold))
                         Text(L("Понедельник — тяжёлый верх, вторник — тяжёлый низ, четверг — объёмный верх, пятница — объёмный низ. Дни недели можно поменять в настройках."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.strain(.caption)).foregroundStyle(.secondary)
                     }
                     .appearIn(2)
 
                     Button {
                         onSave(UpperLowerInput(squat1RM: value(squat), bench1RM: value(bench), deadlift1RM: value(deadlift)))
                     } label: {
-                        Label(L("Построить программу"), systemImage: "sparkles")
+                        Label(L("Построить программу"), systemImage: "arrow.right")
                     }
                     .buttonStyle(.gradientProminent)
                     .disabled(!validMaxes)
@@ -674,16 +673,16 @@ struct NumberField: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(title).font(.subheadline.weight(.medium))
+            Text(title).font(.strain(.subheadline, weight: .medium))
             Spacer(minLength: 4)
             stepButton("minus", delta: -step)
             HStack(spacing: 3) {
                 TextField("0", text: $text)
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
-                    .font(.system(size: 18, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 18, weight: .bold, design: Theme.fontDesign))
                     .frame(width: 62)
-                Text(L("кг")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(L("кг")).font(.strain(.caption, weight: .semibold)).foregroundStyle(.secondary)
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 10)
@@ -726,7 +725,7 @@ struct ExercisePicker: View {
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(.secondary)
             }
-            .font(.subheadline)
+            .font(.strain(.subheadline))
             .padding(.vertical, 10)
             .padding(.horizontal, 12)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))

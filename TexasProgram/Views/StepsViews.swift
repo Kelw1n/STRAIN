@@ -31,11 +31,11 @@ struct StepsPreviewCard: View {
                                 progressRing
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(L("Шаги за день"))
-                                        .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                                        .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                                         .foregroundStyle(.ink)
                                         .lineLimit(1)
                                     Text(L("Работает с датчиком iPhone"))
-                                        .font(.system(size: 12))
+                                        .font(.strain(size: 12))
                                         .foregroundStyle(Color.ink.opacity(0.55))
                                         .lineLimit(1)
                                 }
@@ -50,7 +50,7 @@ struct StepsPreviewCard: View {
                             service.requestAccessAndStart()
                         } label: {
                             Text(L("Включить"))
-                                .font(.system(size: 12.5, weight: .bold))
+                                .font(.strain(size: 12.5, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 13)
                                 .frame(height: 32)
@@ -82,20 +82,20 @@ struct StepsPreviewCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Text(L("Шаги"))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
                     .foregroundStyle(Theme.accent)
                 Spacer(minLength: 4)
                 switch service.authorization {
                 case .authorized:
                     Text("\(percent)%")
-                        .font(.system(size: 12.5, weight: .bold).monospacedDigit())
+                        .font(.strain(size: 12.5, weight: .bold).monospacedDigit())
                         .foregroundStyle(service.todaySteps >= service.dailyGoal ? Theme.accent : Color.ink.opacity(0.55))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.35))
                 case .notDetermined:
                     Text(L("Не включены"))
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.strain(size: 11, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 case .denied, .unavailable:
                     Image(systemName: "chevron.right")
@@ -119,14 +119,14 @@ struct StepsPreviewCard: View {
             case .authorized:
                 VStack(alignment: .leading, spacing: 2) {
                     Text(StepsAnalytics.formatSteps(service.todaySteps))
-                        .font(.system(size: 22, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 22, weight: .black, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(.ink)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Text(L("из \(StepsAnalytics.formatSteps(service.dailyGoal)) · \(StepsAnalytics.formatKm(service.todayDistanceKm)) км"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .monospacedDigit()
                         .lineLimit(1)
@@ -136,11 +136,11 @@ struct StepsPreviewCard: View {
             case .notDetermined:
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Шаги за день"))
-                        .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                     Text(L("Работает с датчиком iPhone"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .lineLimit(1)
                 }
@@ -148,11 +148,11 @@ struct StepsPreviewCard: View {
             case .denied:
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Доступ к движению выключен"))
-                        .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                     Text(L("Нажми, чтобы открыть настройки"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .lineLimit(1)
                 }
@@ -160,11 +160,11 @@ struct StepsPreviewCard: View {
             case .unavailable:
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Датчик шагов недоступен"))
-                        .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                     Text(L("На этом устройстве нет шагомера"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .lineLimit(1)
                 }
@@ -260,7 +260,7 @@ struct StepsScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -281,10 +281,10 @@ struct StepsScreen: View {
                     .foregroundStyle(service.authorization == .unavailable ? Theme.warning : Theme.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(permissionTitle)
-                        .font(.system(size: 16, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 16, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     Text(permissionSubtitle)
-                        .font(.system(size: 12.5))
+                        .font(.strain(size: 12.5))
                         .foregroundStyle(Color.ink.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -296,7 +296,7 @@ struct StepsScreen: View {
                     service.requestAccessAndStart()
                 } label: {
                     Text(L("Включить шаги"))
-                        .font(.system(size: 14.5, weight: .bold))
+                        .font(.strain(size: 14.5, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
@@ -310,7 +310,7 @@ struct StepsScreen: View {
                     }
                 } label: {
                     Text(L("Открыть Настройки"))
-                        .font(.system(size: 14.5, weight: .bold))
+                        .font(.strain(size: 14.5, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
@@ -364,12 +364,12 @@ struct StepsScreen: View {
                         .animation(Motion.maybe(Motion.smooth, reduce: reduceMotion), value: progress)
                     VStack(spacing: 0) {
                         Text("\(pct)%")
-                            .font(.system(size: 20, weight: .black, design: Theme.fontDesign))
+                            .font(.strain(size: 20, weight: .black, design: Theme.fontDesign))
                             .monospacedDigit()
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                         Text(L("ЦЕЛИ"))
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.strain(size: 8.5, weight: .bold))
                             .tracking(0.8)
                             .foregroundStyle(Color.ink.opacity(0.48))
                     }
@@ -378,18 +378,18 @@ struct StepsScreen: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("СЕГОДНЯ"))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.strain(size: 11, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(ringColor)
                     Text(StepsAnalytics.formatSteps(steps))
-                        .font(.system(size: 34, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 34, weight: .black, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(.ink)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                     Text(L("из \(StepsAnalytics.formatSteps(goal)) шагов"))
-                        .font(.system(size: 13))
+                        .font(.strain(size: 13))
                         .foregroundStyle(Color.ink.opacity(0.56))
                         .monospacedDigit()
                 }
@@ -420,12 +420,12 @@ struct StepsScreen: View {
     private func statTile(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 9.5, weight: .bold))
+                .font(.strain(size: 9.5, weight: .bold))
                 .tracking(0.6)
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 14.5, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 14.5, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
                 .lineLimit(1)
@@ -461,11 +461,11 @@ struct StepsScreen: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("АКТИВНОСТЬ"))
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.strain(size: 10.5, weight: .bold))
                         .tracking(1.0)
                         .foregroundStyle(Color.ink.opacity(0.45))
                     Text(subtitle)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.strain(size: 13, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(.ink)
                         .lineLimit(1)
@@ -556,7 +556,7 @@ struct StepsScreen: View {
             }
         } label: {
             Text(title)
-                .font(.system(size: 11.5, weight: .bold))
+                .font(.strain(size: 11.5, weight: .bold))
                 .foregroundStyle(active ? .white : Color.ink.opacity(0.65))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -571,7 +571,7 @@ struct StepsScreen: View {
             HStack(spacing: 10) {
                 ForEach(data) { point in
                     Text(shortWeekday(point.date))
-                        .font(.system(size: 10.5, weight: point.isToday ? .bold : .medium))
+                        .font(.strain(size: 10.5, weight: point.isToday ? .bold : .medium))
                         .foregroundStyle(point.isToday ? .ink : Color.ink.opacity(0.45))
                         .frame(maxWidth: .infinity)
                 }
@@ -582,7 +582,7 @@ struct StepsScreen: View {
                 ForEach(Array(indices.enumerated()), id: \.offset) { pos, idx in
                     if data.indices.contains(idx) {
                         Text(shortDate(data[idx].date))
-                            .font(.system(size: 10.5, weight: idx == data.count - 1 ? .bold : .medium))
+                            .font(.strain(size: 10.5, weight: idx == data.count - 1 ? .bold : .medium))
                             .foregroundStyle(idx == data.count - 1 ? .ink : Color.ink.opacity(0.45))
                     }
                     if pos < indices.count - 1 {
@@ -600,11 +600,11 @@ struct StepsScreen: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("ДНЕВНАЯ ЦЕЛЬ"))
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.strain(size: 10.5, weight: .bold))
                         .tracking(1.0)
                         .foregroundStyle(Color.ink.opacity(0.45))
                     Text(L("\(StepsAnalytics.formatSteps(service.dailyGoal)) шагов"))
-                        .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(.ink)
                         .contentTransition(.numericText())
@@ -639,7 +639,7 @@ struct StepsScreen: View {
                         }
                     } label: {
                         Text(StepsAnalytics.formatGoalShort(preset))
-                            .font(.system(size: 12.5, weight: .bold))
+                            .font(.strain(size: 12.5, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(active ? .white : Color.ink.opacity(0.75))
                             .frame(maxWidth: .infinity)
@@ -688,10 +688,10 @@ struct StepsScreen: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Вечернее напоминание"))
-                        .font(.system(size: 15.5, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 15.5, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     Text(L("Тихо напомнит, если цель не закрыта"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.55))
                 }
                 Spacer(minLength: 8)
@@ -710,7 +710,7 @@ struct StepsScreen: View {
             if service.reminderPermissionDenied {
                 HStack(spacing: 8) {
                     Text(L("Уведомления выключены в настройках iPhone"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Theme.warning)
                     Spacer()
                     Button(L("Настройки")) {
@@ -718,7 +718,7 @@ struct StepsScreen: View {
                             UIApplication.shared.open(url)
                         }
                     }
-                    .font(.system(size: 12.5, weight: .bold))
+                    .font(.strain(size: 12.5, weight: .bold))
                     .foregroundStyle(Theme.accent)
                 }
             }
@@ -734,7 +734,7 @@ struct StepsScreen: View {
                             service.setReminderTime(hour: preset.hour, minute: preset.minute)
                         } label: {
                             Text(StepsReminders.formatTime(hour: preset.hour, minute: preset.minute))
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.strain(size: 12, weight: .bold))
                                 .monospacedDigit()
                                 .foregroundStyle(active ? .white : Color.ink.opacity(0.75))
                                 .frame(maxWidth: .infinity)
@@ -747,7 +747,7 @@ struct StepsScreen: View {
 
                 HStack {
                     Text(L("Точное время"))
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.strain(size: 13, weight: .medium))
                         .foregroundStyle(Color.ink.opacity(0.65))
                     Spacer()
                     DatePicker("", selection: reminderTimeBinding, displayedComponents: .hourAndMinute)
@@ -757,11 +757,11 @@ struct StepsScreen: View {
 
                 if remaining == 0 {
                     Label(L("Цель на сегодня закрыта — вечером тишина"), systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.success)
                 } else {
                     Text(L("Сегодня в \(timeText): осталось \(StepsAnalytics.formatSteps(remaining)) \(RuPlural.word(remaining, "шаг", "шага", "шагов"))"))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.58))
                         .monospacedDigit()
                 }

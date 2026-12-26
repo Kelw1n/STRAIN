@@ -65,7 +65,7 @@ struct CustomProgramBuilderView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(exercise.name).foregroundStyle(.primary)
-                                    Text(exercise.detail).font(.caption).foregroundStyle(.secondary)
+                                    Text(exercise.detail).font(.strain(.caption)).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -84,7 +84,7 @@ struct CustomProgramBuilderView: View {
                         HStack {
                             Text(L("День \(day.number)"))
                             Spacer()
-                            if !day.exercises.isEmpty { EditButton().font(.footnote) }
+                            if !day.exercises.isEmpty { EditButton().font(.strain(.footnote)) }
                         }
                     }
                 }

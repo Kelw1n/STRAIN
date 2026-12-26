@@ -28,16 +28,16 @@ struct TrainingRecapEntryCard: View {
                         HStack(spacing: 10) {
                             Image(systemName: "flame.fill")
                                 .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(Color.ink.opacity(0.85))
                                 .frame(width: 34, height: 34)
-                                .background(Theme.accent.opacity(0.15), in: Circle())
+                                .background(Color.ink.opacity(0.08), in: Circle())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L("Итоги"))
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.strain(size: 14, weight: .bold))
                                     .foregroundStyle(.ink)
                                     .lineLimit(1)
                                 Text(periods[0].title)
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(.strain(size: 11, weight: .medium))
                                     .foregroundStyle(Color.ink.opacity(0.5))
                                     .lineLimit(1)
                             }
@@ -54,11 +54,11 @@ struct TrainingRecapEntryCard: View {
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {
-                            Image(systemName: "sparkles")
+                            Image(systemName: "flame.fill")
                                 .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(Color.ink.opacity(0.75))
                             Text(L("Итоги"))
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                                 .foregroundStyle(Color.ink.opacity(0.55))
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -70,10 +70,10 @@ struct TrainingRecapEntryCard: View {
                                     } label: {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(period.isYear ? L("Год") : L("Месяц"))
-                                                .font(.system(size: 11, weight: .bold))
+                                                .font(.strain(size: 11, weight: .bold))
                                                 .foregroundStyle(Color.ink.opacity(0.75))
                                             Text(period.title)
-                                                .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
+                                                .font(.strain(size: 16, weight: .heavy, design: Theme.fontDesign))
                                                 .foregroundStyle(.ink)
                                                 .lineLimit(1)
                                         }
@@ -235,7 +235,7 @@ struct TrainingRecapView: View {
                 }
                 HStack {
                     Text(recap.period.title.uppercased())
-                        .font(.system(size: 12, weight: .heavy))
+                        .font(.strain(size: 12, weight: .heavy))
                         .tracking(1.2)
                         .foregroundStyle(Color.ink.opacity(0.8))
                     Spacer()
@@ -302,48 +302,48 @@ struct TrainingRecapView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Spacer()
                 Text(L("Твой \(recap.period.name)"))
-                    .font(.system(size: 44, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 44, weight: .black, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                     .minimumScaleFactor(0.6)
                     .lineLimit(2)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     CountUpText(value: Double(recap.workouts)) { "\(Int($0.rounded()))" }
-                        .font(.system(size: 96, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 96, weight: .black, design: Theme.fontDesign))
                     Text(RuPlural.word(recap.workouts, L("тренировка"), L("тренировки"), L("тренировок")))
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.strain(size: 24, weight: .bold))
                 }
                 .foregroundStyle(.ink)
                 if recap.previousWorkouts > 0 {
                     Text(changeLine(now: recap.workouts, before: recap.previousWorkouts, noun: L("тренировок")))
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.strain(size: 17, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.85))
                 }
                 Spacer()
                 Label(L("Нажми, чтобы листать"), systemImage: "hand.tap.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.7))
             }
         case .time:
             VStack(alignment: .leading, spacing: 16) {
                 Spacer()
                 Text(L("Время в зале"))
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.strain(size: 22, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.85))
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     CountUpText(value: Double(recap.hours)) { "\(Int($0.rounded()))" }
-                        .font(.system(size: 88, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 88, weight: .black, design: Theme.fontDesign))
                     Text(L("ч"))
-                        .font(.system(size: 30, weight: .heavy))
+                        .font(.strain(size: 30, weight: .heavy))
                     CountUpText(value: Double(recap.minutes)) { "\(Int($0.rounded()))" }
-                        .font(.system(size: 56, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 56, weight: .black, design: Theme.fontDesign))
                     Text(L("мин"))
-                        .font(.system(size: 24, weight: .heavy))
+                        .font(.strain(size: 24, weight: .heavy))
                 }
                 .foregroundStyle(.ink)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
                 Text(L("\(RuPlural.sets(recap.sets)) и \(SocialFormat.grouped(Double(recap.reps))) \(RuPlural.word(recap.reps, "повтор", "повтора", "повторов")) \(recap.period.inPhrase)"))
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.strain(size: 17, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.85))
                 RecapBars(values: recap.buckets, labels: barLabels)
                     .frame(height: 150)
@@ -354,25 +354,25 @@ struct TrainingRecapView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Spacer()
                 Text(L("Поднято \(recap.period.inPhrase)"))
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.strain(size: 22, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.85))
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     CountUpText(value: recap.volumeKg / 1000) { L10n.decimal(String(format: "%.1f", $0)) }
-                        .font(.system(size: 96, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 96, weight: .black, design: Theme.fontDesign))
                     Text(L("т"))
-                        .font(.system(size: 36, weight: .heavy))
+                        .font(.strain(size: 36, weight: .heavy))
                 }
                 .foregroundStyle(.ink)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 if let comparison = recap.volumeComparison {
                     Text(L("Это \(comparison) 🐘"))
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.strain(size: 20, weight: .bold))
                         .foregroundStyle(.ink)
                 }
                 if let change = recap.volumeChange {
                     Text(change >= 0 ? L("На \(change)% больше, чем \(previousPhrase)") : L("На \(-change)% меньше, чем \(previousPhrase)"))
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.strain(size: 17, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.85))
                 }
                 Spacer()
@@ -387,23 +387,23 @@ struct TrainingRecapView: View {
                 if recap.records > 0 {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         CountUpText(value: Double(recap.records)) { "\(Int($0.rounded()))" }
-                            .font(.system(size: 96, weight: .black, design: Theme.fontDesign))
+                            .font(.strain(size: 96, weight: .black, design: Theme.fontDesign))
                         Text(RuPlural.word(recap.records, L("рекорд"), L("рекорда"), L("рекордов")))
-                            .font(.system(size: 26, weight: .bold))
+                            .font(.strain(size: 26, weight: .bold))
                     }
                     .foregroundStyle(.ink)
                 } else {
                     Text(L("Рекордов не было — значит, всё впереди"))
-                        .font(.system(size: 26, weight: .heavy))
+                        .font(.strain(size: 26, weight: .heavy))
                         .foregroundStyle(.ink)
                 }
                 if let heaviest = recap.heaviest {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("Самый тяжёлый подход"))
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.strain(size: 15, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.8))
                         Text("\(heaviest.name) · \(WeightFormat.kilogramsPrecise(heaviest.bestWeight)) × \(heaviest.bestReps)")
-                            .font(.system(size: 24, weight: .heavy, design: Theme.fontDesign))
+                            .font(.strain(size: 24, weight: .heavy, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                     }
                     .padding(16)
@@ -416,19 +416,19 @@ struct TrainingRecapView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Spacer()
                 Text(L("Любимое упражнение"))
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.strain(size: 22, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.85))
                 if let favorite = recap.favorite {
                     HStack(spacing: 16) {
                         ExerciseThumb(name: favorite.name, size: 74)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(favorite.name)
-                                .font(.system(size: 30, weight: .black, design: Theme.fontDesign))
+                                .font(.strain(size: 30, weight: .black, design: Theme.fontDesign))
                                 .foregroundStyle(.ink)
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.7)
                             Text("\(favorite.sessions) \(RuPlural.word(favorite.sessions, "тренировка", "тренировки", "тренировок"))")
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.strain(size: 17, weight: .semibold))
                                 .foregroundStyle(Color.ink.opacity(0.85))
                         }
                     }
@@ -436,20 +436,20 @@ struct TrainingRecapView: View {
                 if !recap.topByVolume.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L("БОЛЬШЕ ВСЕГО ПОДНЯТО"))
-                            .font(.system(size: 12, weight: .heavy))
+                            .font(.strain(size: 12, weight: .heavy))
                             .tracking(1.1)
                             .foregroundStyle(Color.ink.opacity(0.7))
                         ForEach(Array(recap.topByVolume.enumerated()), id: \.offset) { index, stat in
                             HStack {
                                 Text("\(index + 1)")
-                                    .font(.system(size: 18, weight: .black, design: Theme.fontDesign))
+                                    .font(.strain(size: 18, weight: .black, design: Theme.fontDesign))
                                     .frame(width: 24, alignment: .leading)
                                 Text(stat.name)
-                                    .font(.system(size: 17, weight: .bold))
+                                    .font(.strain(size: 17, weight: .bold))
                                     .lineLimit(1)
                                 Spacer()
                                 Text(L("\(SocialFormat.grouped(stat.volumeKg)) кг"))
-                                    .font(.system(size: 16, weight: .heavy, design: Theme.fontDesign))
+                                    .font(.strain(size: 16, weight: .heavy, design: Theme.fontDesign))
                                     .monospacedDigit()
                             }
                             .foregroundStyle(.ink)
@@ -469,20 +469,20 @@ struct TrainingRecapView: View {
                     .symbolEffect(.bounce, value: page)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     CountUpText(value: Double(recap.longestWeekStreak)) { "\(Int($0.rounded()))" }
-                        .font(.system(size: 96, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 96, weight: .black, design: Theme.fontDesign))
                     Text(RuPlural.word(recap.longestWeekStreak, L("неделя"), L("недели"), L("недель")) + L(" подряд"))
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.strain(size: 24, weight: .bold))
                 }
                 .foregroundStyle(.ink)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
                 Text(L("Самая длинная серия: каждую неделю — хотя бы одна тренировка. Всего недель с тренировками — \(recap.activeWeeks)."))
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.strain(size: 17, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
                 if let weekday = recap.busiestWeekday {
                     Text(L("Чаще всего ты тренировался(-ась) по \(Self.weekdayDative[weekday])"))
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.strain(size: 20, weight: .bold))
                         .foregroundStyle(.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -501,7 +501,7 @@ struct TrainingRecapView: View {
                     if let image = TrainingRecapCard.render(recap) { shareImage = ShareImage(image: image) }
                 } label: {
                     Label(L("Поделиться в сторис"), systemImage: "square.and.arrow.up")
-                        .font(.system(size: 16, weight: .heavy))
+                        .font(.strain(size: 16, weight: .heavy))
                         .foregroundStyle(.canvas)
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
@@ -509,7 +509,7 @@ struct TrainingRecapView: View {
                 }
                 .buttonStyle(.pressable)
                 Button(L("Сначала")) { go(-page) }
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.strain(size: 15, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.85))
                 Spacer(minLength: 0)
             }
@@ -610,7 +610,7 @@ struct RecapBars: View {
                 VStack(spacing: 6) {
                     if values[index] > 0 {
                         Text("\(values[index])")
-                            .font(.system(size: 12, weight: .heavy))
+                            .font(.strain(size: 12, weight: .heavy))
                             .foregroundStyle(.ink)
                     }
                     GeometryReader { proxy in
@@ -622,7 +622,7 @@ struct RecapBars: View {
                         }
                     }
                     Text(labels.indices.contains(index) ? labels[index] : "")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.strain(size: 10, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.7))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -650,16 +650,16 @@ struct TrainingRecapCard: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Text("STRAIN")
-                    .font(.system(size: 18, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 18, weight: .black, design: Theme.fontDesign))
                     .tracking(2)
                 Spacer()
                 Text(recap.period.isYear ? L("ИТОГИ ГОДА") : L("ИТОГИ МЕСЯЦА"))
-                    .font(.system(size: 11, weight: .heavy))
+                    .font(.strain(size: 11, weight: .heavy))
                     .tracking(1.2)
                     .foregroundStyle(Color.ink.opacity(0.75))
             }
             Text(recap.period.title)
-                .font(.system(size: 38, weight: .black, design: Theme.fontDesign))
+                .font(.strain(size: 38, weight: .black, design: Theme.fontDesign))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -695,11 +695,11 @@ struct TrainingRecapCard: View {
     private func tile(_ value: String, _ title: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 26, weight: .black, design: Theme.fontDesign))
+                .font(.strain(size: 26, weight: .black, design: Theme.fontDesign))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.strain(size: 13, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.75))
         }
         .padding(14)
@@ -710,11 +710,11 @@ struct TrainingRecapCard: View {
     private func row(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title.uppercased())
-                .font(.system(size: 11, weight: .heavy))
+                .font(.strain(size: 11, weight: .heavy))
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.7))
             Text(value)
-                .font(.system(size: 18, weight: .heavy))
+                .font(.strain(size: 18, weight: .heavy))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }

@@ -56,7 +56,7 @@ struct BetaLink: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Theme.accent)
                     Text(verbatim: page.rawValue)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.strain(size: 14, weight: .semibold))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
@@ -145,23 +145,23 @@ private struct BetaGoalEditor: View {
     }
     @ViewBuilder private func hero(_ g: BetaGoal, _ value: Double, _ progress: Double) -> some View {
     VStack(spacing: 20) {
-        Text(verbatim: g.kind.rawValue).font(.title2.bold())
+        Text(verbatim: g.kind.rawValue).font(.strain(.title2, weight: .bold))
         ZStack {
             Circle().trim(from: 0, to: 0.76).stroke(Color.secondary.opacity(0.18), style: StrokeStyle(lineWidth: 17, lineCap: .round)).rotationEffect(.degrees(133))
             Circle().trim(from: 0, to: progress * 0.76)
-                .stroke(Theme.accentGradient, style: StrokeStyle(lineWidth: 17, lineCap: .round))
-                .rotationEffect(.degrees(133)).shadow(color: Theme.accent.opacity(0.3), radius: 8)
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                .rotationEffect(.degrees(133))
             VStack(spacing: 4) {
-                Text(verbatim: BetaFormat.number(value)).font(.system(size: 52, weight: .heavy, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1)
+                Text(verbatim: BetaFormat.number(value)).font(.strain(size: 52, weight: .heavy)).minimumScaleFactor(0.5).lineLimit(1)
                 Text(verbatim: "из \(BetaFormat.number(g.target)) \(g.kind.unit)").foregroundStyle(.secondary)
-                Text("\(Int(progress * 100))% пути").font(.caption.bold()).foregroundStyle(Theme.accent)
+                Text("\(Int(progress * 100))% пути").font(.strain(.caption, weight: .bold)).foregroundStyle(Theme.accent)
             }.padding(.horizontal, 28)
         }.frame(maxWidth: 240).aspectRatio(1, contentMode: .fit)
         HStack {
             Text(verbatim: "Старт  " + BetaFormat.number(g.initial))
             Spacer()
             Text(verbatim: "Цель  " + BetaFormat.number(g.target))
-        }.font(.caption.bold()).foregroundStyle(.secondary)
+        }.font(.strain(.caption, weight: .bold)).foregroundStyle(.secondary)
         HStack(spacing: 5) {
             ForEach(0..<8, id: \.self) { i in
                 Capsule().fill(progress * 8 >= Double(i+1) ? Theme.accent : Color.secondary.opacity(0.22)).frame(height: 7)
@@ -191,7 +191,7 @@ private struct BetaGoalEditor: View {
                 if progress < 1 {
                     if let eta = g.forecast(value, at: .now) {
                         Text(verbatim: "При текущем темпе · " + BetaFormat.date(eta))
-                    } else { Text("Для прогноза нужна хотя бы неделя с прогрессом.").font(.footnote).foregroundStyle(.secondary) }
+                    } else { Text("Для прогноза нужна хотя бы неделя с прогрессом.").font(.strain(.footnote)).foregroundStyle(.secondary) }
                 }
                 if g.kind != .meet {
                     HStack {
@@ -214,7 +214,7 @@ private struct BetaGoalEditor: View {
                 }
                 Button("Выбрать другую цель") { editing = true }.foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 46)
             } else {
-                Text("К чему идём?").font(.largeTitle.bold())
+                Text("К чему идём?").font(.strain(.largeTitle, weight: .bold))
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     ForEach(BetaGoal.Kind.allCases, id: \.self) { option in
                         Button {
@@ -224,7 +224,7 @@ private struct BetaGoalEditor: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 12) {
                                 Image(systemName: option == .bench ? "dumbbell.fill" : option == .mass ? "scalemass.fill" : option == .pull ? "figure.strengthtraining.traditional" : "flag.checkered")
-                                Text(verbatim: option.rawValue).font(.subheadline.bold()).lineLimit(2).minimumScaleFactor(0.75)
+                                Text(verbatim: option.rawValue).font(.strain(.subheadline, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
                             }.frame(maxWidth: .infinity, minHeight: 78, alignment: .leading).padding(14)
                                 .background(kind == option ? Theme.accent : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 20))
                                 .foregroundStyle(kind == option ? Color.black : Color.primary)
@@ -243,7 +243,7 @@ private struct BetaGoalEditor: View {
                     store(BetaGoal(kind: kind, initial: initial, target: target, start: .now, deadline: kind == .meet ? Calendar.current.startOfDay(for: date) : nil))
                 } label: { Text("Сохранить цель").betaAction() }.disabled(initial < 0 || target <= 0 || target == initial || (kind != .mass && initial > target) || (kind == .mass && initial == 0) || ((kind == .pull || kind == .meet) && (target.rounded() != target || initial.rounded() != initial)))
                 if editing { Button("Отмена") { editing = false } }
-                Text("Результаты обновляются по записям после начала цели. Для веса тела можно задать набор или снижение.").font(.footnote)
+                Text("Результаты обновляются по записям после начала цели. Для веса тела можно задать набор или снижение.").font(.strain(.footnote))
             }
         }
     }

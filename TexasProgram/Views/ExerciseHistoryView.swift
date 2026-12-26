@@ -54,9 +54,9 @@ private struct ExerciseHistoryContent: View {
     private var empty: some View {
         CardView {
             Text(L("Здесь пока пусто"))
-                .font(.headline)
+                .font(.strain(.headline))
             Text(L("Нажми на счётчик подходов справа в карточке упражнения — или удерживай кружок. Ещё быстрее: «Всё прошло по плану» под таймером отдыха закрывает день плановыми весами."))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.strain(.footnote)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -69,22 +69,22 @@ private struct ExerciseHistoryContent: View {
         return HighlightCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text(L("ЛУЧШИЙ ПОДХОД"))
-                    .font(.caption2.weight(.bold)).tracking(1.3)
+                    .font(.strain(.caption2, weight: .bold)).tracking(1.3)
                     .foregroundStyle(Theme.accentGradient)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(WeightFormat.kilogramsPrecise(last))
-                        .font(.system(size: 38, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 38, weight: .bold, design: Theme.fontDesign))
                         .contentTransition(.numericText())
                     if delta != 0 {
                         Text((delta > 0 ? "+" : "") + WeightFormat.kilogramsPrecise(delta))
-                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .font(.strain(.subheadline, weight: .bold).monospacedDigit())
                             .foregroundStyle(delta > 0 ? Theme.success : Theme.record)
                     }
                 }
                 Text(delta > 0
                      ? L("было \(WeightFormat.kilogramsPrecise(first)) — за \(points.count) \(workoutWord(points.count))")
                      : L("записано \(points.count) \(workoutWord(points.count))"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.strain(.caption)).foregroundStyle(.secondary)
 
                 HStack(spacing: 18) {
                     stat("Всего подходов", "\(points.reduce(0) { $0 + $1.entries.count })")
@@ -98,8 +98,8 @@ private struct ExerciseHistoryContent: View {
 
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.subheadline.weight(.bold).monospacedDigit())
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.strain(.subheadline, weight: .bold).monospacedDigit())
+            Text(title).font(.strain(.caption2)).foregroundStyle(.secondary)
         }
     }
 
@@ -111,7 +111,7 @@ private struct ExerciseHistoryContent: View {
             if let picked {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(WeightFormat.kilogramsPrecise(picked.point.best))
-                        .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 20, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(Theme.accent)
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -119,13 +119,13 @@ private struct ExerciseHistoryContent: View {
                     Text(picked.point.archiveKey == nil
                          ? profile.historyTitle(week: picked.point.week, day: picked.point.day)
                          : L("Прошлый цикл · Неделя \(picked.point.week), день \(picked.point.day)"))
-                        .font(.caption.weight(.semibold))
+                        .font(.strain(.caption, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
                 }
             } else {
-                Text(L("Вес по тренировкам")).font(.title3.weight(.bold))
+                Text(L("Вес по тренировкам")).font(.strain(.title3, weight: .bold))
             }
             Chart {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
@@ -183,7 +183,7 @@ private struct ExerciseHistoryContent: View {
                     AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
                     AxisValueLabel {
                         if let weight = value.as(Double.self) {
-                            Text(WeightFormat.kilogramsPrecise(weight)).font(.caption2)
+                            Text(WeightFormat.kilogramsPrecise(weight)).font(.strain(.caption2))
                         }
                     }
                 }
@@ -193,7 +193,7 @@ private struct ExerciseHistoryContent: View {
                     AxisValueLabel {
                         if let session = value.as(Int.self), points.indices.contains(session - 1) {
                             let label = acrossCycles ? "\(session)" : "\(points[session - 1].week)"
-                            Text(label).font(.caption2)
+                            Text(label).font(.strain(.caption2))
                         }
                     }
                 }
@@ -209,7 +209,7 @@ private struct ExerciseHistoryContent: View {
     private func legend(color: AnyShapeStyle, text: String) -> some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(.caption2).foregroundStyle(.secondary)
+            Text(text).font(.strain(.caption2)).foregroundStyle(.secondary)
         }
     }
 
@@ -219,19 +219,19 @@ private struct ExerciseHistoryContent: View {
                 Text(point.archiveKey == nil
                      ? profile.historyTitle(week: point.week, day: point.day)
                      : L("Прошлый цикл · Неделя \(point.week), день \(point.day)"))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.strain(.subheadline, weight: .semibold))
                 Spacer(minLength: 8)
                 Text(WeightFormat.kilogramsPrecise(point.best))
-                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .font(.strain(.subheadline, weight: .bold).monospacedDigit())
                     .foregroundStyle(Theme.accentGradient)
             }
             Text(point.entries.map { "\($0.reps)×\(WeightFormat.kilogramsPrecise($0.weight))" }.joined(separator: "   "))
-                .font(.footnote.monospacedDigit())
+                .font(.strain(.footnote).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let planned = point.planned, planned != point.best {
                 Text(L("по плану было \(WeightFormat.kilogramsPrecise(planned))"))
-                    .font(.caption2)
+                    .font(.strain(.caption2))
                     .foregroundStyle(point.best < planned ? Theme.warning : Theme.success)
             }
         }
@@ -261,16 +261,16 @@ struct ExerciseHistoryList: View {
                 }
                 if let filledMessage {
                     Text(filledMessage)
-                        .font(.footnote)
+                        .font(.strain(.footnote))
                         .foregroundStyle(Theme.success)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)
                 }
                 if names.isEmpty {
                     CardView {
-                        Text(L("Записей пока нет")).font(.headline)
+                        Text(L("Записей пока нет")).font(.strain(.headline))
                         Text(L("Нажми на счётчик подходов в карточке упражнения и впиши, сколько получилось. Как появятся записи, движения соберутся сюда."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.strain(.footnote)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .appearIn(0)
@@ -280,9 +280,9 @@ struct ExerciseHistoryList: View {
                         CardView(padding: 15, spacing: 6) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(name).font(.subheadline.weight(.semibold))
+                                    Text(name).font(.strain(.subheadline, weight: .semibold))
                                         .foregroundStyle(.primary)
-                                    Text(subtitles[name] ?? "нет записей").font(.caption).foregroundStyle(.secondary)
+                                    Text(subtitles[name] ?? "нет записей").font(.strain(.caption)).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.right")
@@ -326,15 +326,15 @@ struct ExerciseHistoryList: View {
         HighlightCard {
             VStack(alignment: .leading, spacing: 10) {
                 Label(L("Есть отмеченные тренировки"), systemImage: "clock.arrow.circlepath")
-                    .font(.subheadline.weight(.bold))
+                    .font(.strain(.subheadline, weight: .bold))
                 Text(L("\(pending) \(workoutWord(pending)) отмечено, но веса в них не записаны. Можно проставить плановые — история посчитается задним числом."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.strain(.footnote)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button {
                     confirming = true
                 } label: {
                     Text(L("Заполнить по отметкам"))
-                        .font(.subheadline.weight(.semibold))
+                        .font(.strain(.subheadline, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)

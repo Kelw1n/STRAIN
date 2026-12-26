@@ -44,12 +44,12 @@ struct LevelRing: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: -2) {
                 Text("\(level)")
-                    .font(.system(size: size * 0.36, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: size * 0.36, weight: .black, design: Theme.fontDesign))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .foregroundStyle(.ink)
                 Text(L("УР."))
-                    .font(.system(size: max(9, size * 0.13), weight: .heavy))
+                    .font(.strain(size: max(9, size * 0.13), weight: .heavy))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
         }
@@ -142,7 +142,7 @@ struct LevelChip: View {
                         .font(.system(size: large ? 9 : 7, weight: .heavy))
                 }
             }
-            .font(.system(size: large ? 13 : 10, weight: .heavy, design: .rounded))
+            .font(.strain(size: large ? 13 : 10, weight: .heavy, design: .rounded))
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, large ? 10 : 5)
             .padding(.vertical, large ? 4 : 2)
@@ -173,14 +173,14 @@ struct LevelCard: View {
                 LevelRing(level: level.level, fraction: level.fraction)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(level.title)
-                        .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 20, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     XPBar(fraction: level.fraction)
                     Text(ProgressionText.toNext(level))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                     Text(ProgressionText.month(month.workouts, next: month.next))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(month.next == nil ? Progression.MonthTier.gold.color : Theme.accent)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -233,7 +233,7 @@ struct LevelSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -244,7 +244,7 @@ struct LevelSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             LevelCaption(text: "Награды месяцев")
             Text(ProgressionText.month(month.workouts, next: month.next))
-                .font(.system(size: 15, weight: .bold))
+                .font(.strain(size: 15, weight: .bold))
                 .foregroundStyle(.ink)
             HStack(spacing: 8) {
                 ForEach([Progression.MonthTier.bronze, .silver, .gold], id: \.rawValue) { tier in
@@ -254,10 +254,10 @@ struct LevelSheet: View {
                             .font(.system(size: 20))
                             .foregroundStyle(reached ? tier.color : Color.ink.opacity(0.18))
                         Text(tier.title)
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.strain(size: 12, weight: .bold))
                             .foregroundStyle(reached ? .ink : Color.ink.opacity(0.45))
                         Text(L("\(tier.workouts) трен."))
-                            .font(.system(size: 11))
+                            .font(.strain(size: 11))
                             .foregroundStyle(Color.ink.opacity(0.4))
                     }
                     .frame(maxWidth: .infinity)
@@ -266,7 +266,7 @@ struct LevelSheet: View {
                 }
             }
             Text(L("Награду месяца можно взять только в этом месяце — потом она остаётся в коллекции."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
             if !awards.isEmpty {
@@ -278,12 +278,12 @@ struct LevelSheet: View {
                                 .foregroundStyle(award.tier.color)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(award.title)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.strain(size: 13, weight: .bold))
                                     .foregroundStyle(.ink)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
                                 Text(L("\(award.tier.title) · \(award.workouts) трен."))
-                                    .font(.system(size: 11))
+                                    .font(.strain(size: 11))
                                     .foregroundStyle(Color.ink.opacity(0.5))
                             }
                             Spacer(minLength: 0)
@@ -331,7 +331,7 @@ struct UserLevelSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -360,24 +360,24 @@ private struct LevelHeroCard: View {
             LevelRing(level: level, fraction: progress?.fraction ?? 0, size: 120, lineWidth: 10)
             if let caption {
                 Text(caption)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.7))
             }
             Text(Progression.title(for: level))
-                .font(.system(size: 26, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 26, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
             if let progress {
                 Text(ProgressionText.experience(progress.xp))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.6))
                 XPBar(fraction: progress.fraction, height: 8)
                     .padding(.horizontal, 24)
                 Text(ProgressionText.toNext(progress))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.45))
             } else {
                 Text(L("Уровень \(level)"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.6))
             }
         }
@@ -404,10 +404,10 @@ private struct LevelComparisonCard: View {
             LevelRing(level: mine, fraction: 1, size: 48, lineWidth: 4)
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("Ты — \(Progression.title(for: mine))"))
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(.ink)
                 Text(verdict)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(theirs > mine ? Theme.accent : Color.ink.opacity(0.55))
             }
             Spacer(minLength: 0)
@@ -437,7 +437,7 @@ private struct LevelRulesCard: View {
             rule("Серия недель подряд", "до +50%")
             rule("Место в челлендже", "до +300")
             Text(L("Каждая следующая неделя с тренировкой даёт +10% ко всему опыту недели. Пропустил неделю — серия начинается заново, опыт остаётся."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -449,11 +449,11 @@ private struct LevelRulesCard: View {
     private func rule(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.strain(size: 15, weight: .semibold))
                 .foregroundStyle(.ink)
             Spacer()
             Text(value)
-                .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(Theme.accent)
         }
     }
@@ -487,11 +487,11 @@ private struct LevelTitlesCard: View {
                 let reached = level >= item.from
                 HStack {
                     Text(item.title)
-                        .font(.system(size: 15, weight: current ? .heavy : .semibold))
+                        .font(.strain(size: 15, weight: current ? .heavy : .semibold))
                         .foregroundStyle(current ? Theme.accent : (reached ? .ink : Color.ink.opacity(0.4)))
                     Spacer()
                     Text(L("ур. \(item.levels)"))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.4))
                     if reached {
                         Image(systemName: current ? "location.fill" : "checkmark")
@@ -516,7 +516,7 @@ private struct LevelCaption: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 12, weight: .bold))
+            .font(.strain(size: 12, weight: .bold))
             .tracking(1.2)
             .foregroundStyle(Color.ink.opacity(0.45))
     }
@@ -564,24 +564,24 @@ struct LevelUpOverlay: View {
                 }
                 .frame(height: 140)
                 Text(L("+\(shownXP) опыта"))
-                    .font(.system(size: 32, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 32, weight: .black, design: Theme.fontDesign))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .foregroundStyle(.ink)
                 if let reachedLevel {
                     VStack(spacing: 4) {
                         Text(L("НОВЫЙ УРОВЕНЬ"))
-                            .font(.system(size: 12, weight: .heavy))
+                            .font(.strain(size: 12, weight: .heavy))
                             .tracking(1.4)
                             .foregroundStyle(Theme.accent)
                         Text("\(reachedLevel) · \(Progression.title(for: reachedLevel))")
-                            .font(.system(size: 24, weight: .heavy, design: Theme.fontDesign))
+                            .font(.strain(size: 24, weight: .heavy, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                     }
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
                 } else {
                     Text(ProgressionText.toNext(end))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.strain(size: 13, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.55))
                 }
                 HStack(spacing: 10) {
@@ -590,7 +590,7 @@ struct LevelUpOverlay: View {
                             if let image = LevelShareCard.render(end) { shareImage = ShareImage(image: image) }
                         } label: {
                             Label(L("Поделиться"), systemImage: "square.and.arrow.up")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 50)
@@ -600,7 +600,7 @@ struct LevelUpOverlay: View {
                     }
                     Button(action: onClose) {
                         Text(L("Отлично"))
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.strain(size: 15, weight: .bold))
                             .foregroundStyle(.canvas)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
@@ -691,11 +691,11 @@ struct LevelShareCard: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Text("STRAIN")
-                    .font(.system(size: 18, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 18, weight: .black, design: Theme.fontDesign))
                     .tracking(2)
                 Spacer()
                 Text(L("НОВЫЙ УРОВЕНЬ"))
-                    .font(.system(size: 11, weight: .heavy))
+                    .font(.strain(size: 11, weight: .heavy))
                     .tracking(1.4)
                     .foregroundStyle(Color.ink.opacity(0.8))
             }
@@ -704,14 +704,14 @@ struct LevelShareCard: View {
                 .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("Уровень \(level.level)"))
-                    .font(.system(size: 20, weight: .heavy))
+                    .font(.strain(size: 20, weight: .heavy))
                     .foregroundStyle(Color.ink.opacity(0.8))
                 Text(level.title)
-                    .font(.system(size: 44, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 44, weight: .black, design: Theme.fontDesign))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Text(ProgressionText.experience(level.xp))
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.strain(size: 16, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.75))
             }
             Spacer(minLength: 0)

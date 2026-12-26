@@ -1,26 +1,65 @@
 import ActivityKit
+import CoreText
 import SwiftUI
 import UIKit
 import WidgetKit
 
-// MARK: - Палитра виджета (Фирменный стиль REBRN)
+// MARK: - Шрифт и палитра виджета (Фирменный стиль REBRN)
+
+enum WidgetFont {
+    private static let registered: Void = {
+        let names = ["Onest-Regular", "Onest-Medium", "Onest-SemiBold", "Onest-Bold", "Onest-ExtraBold", "Onest-Black"]
+        for name in names {
+            let url = Bundle.main.url(forResource: name, withExtension: "ttf")
+                ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
+            if let url {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+    }()
+
+    static func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        _ = registered
+        let name: String
+        switch weight {
+        case .black: name = "Onest-Black"
+        case .heavy: name = "Onest-ExtraBold"
+        case .bold: name = "Onest-Bold"
+        case .semibold: name = "Onest-SemiBold"
+        case .medium: name = "Onest-Medium"
+        default: name = "Onest-Regular"
+        }
+        return .custom(name, size: size)
+    }
+}
 
 private enum WidgetPalette {
     static let accent = Color(red: 1.0, green: 0.376, blue: 0.161) // #FF6029
     static let done = Color(red: 0.18, green: 0.835, blue: 0.45) // #2ED573
     static let bg = Color(red: 0.05, green: 0.05, blue: 0.06)
+    static let tile = Color(white: 0.13)
     static let control = Color(white: 0.18)
 }
 
-/// Картинка упражнения: приложение кладёт её в общий контейнер при старте отдыха.
-/// Нет контейнера или файла — показываем значок.
-private func restArtwork(_ file: String?) -> UIImage? {
-    guard let file,
-          let url = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: WidgetStore.appGroup)?
-            .appendingPathComponent(file)
-    else { return nil }
-    return UIImage(contentsOfFile: url.path)
+/// Картинка упражнения: сначала пробуем файл из общего контейнера (для своих фото),
+/// иначе берём встроенную 3D-иконку из бандла виджета — работает даже без App Group.
+private func restArtwork(file: String?, artKey: String?) -> (image: UIImage, isCustom: Bool)? {
+    if let file,
+       let url = FileManager.default
+           .containerURL(forSecurityApplicationGroupIdentifier: WidgetStore.appGroup)?
+           .appendingPathComponent(file),
+       let image = UIImage(contentsOfFile: url.path) {
+        return (image, file.contains("-custom-"))
+    }
+    if let artKey, !artKey.isEmpty {
+        let id = "ex_" + artKey
+        let path = Bundle.main.path(forResource: id, ofType: "png", inDirectory: "Exercises")
+            ?? Bundle.main.path(forResource: id, ofType: "png")
+        if let path, let image = UIImage(contentsOfFile: path) {
+            return (image, false)
+        }
+    }
+    return nil
 }
 
 // MARK: - Живая активность (Live Activity & Dynamic Island)
@@ -64,7 +103,7 @@ struct RestLiveActivity: Widget {
                         .foregroundStyle(WidgetPalette.done)
                 } else {
                     Text(timerInterval: state.range, countsDown: true, showsHours: false)
-                        .font(.system(size: 13, weight: .heavy))
+                        .font(WidgetFont.font(13, weight: .heavy))
                         .monospacedDigit()
                         .foregroundStyle(WidgetPalette.accent)
                         .multilineTextAlignment(.trailing)
@@ -99,7 +138,7 @@ private struct RestBadge: View {
         HStack(spacing: 6) {
             RestRing(done: done, size: 15)
             Text(WidgetText.t(done ? "ГОТОВО" : "ОТДЫХ"))
-                .font(.system(size: 13, weight: .heavy))
+                .font(WidgetFont.font(13, weight: .heavy))
                 .tracking(0.6)
                 .foregroundStyle(done ? WidgetPalette.done : WidgetPalette.accent)
         }
@@ -123,7 +162,7 @@ private struct ElapsedText: View {
                     .foregroundStyle(.white)
             }
         }
-        .font(.system(size: size, weight: .bold))
+        .font(WidgetFont.font(size, weight: .bold))
         .multilineTextAlignment(.trailing)
         .frame(width: 70, alignment: .trailing)
     }
@@ -136,27 +175,35 @@ private struct ExerciseLine: View {
     var title: CGFloat = 16
 
     var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                if let image = restArtwork(state.imageFile) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
+        let corner = thumb * 0.24
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        return HStack(spacing: 12) {
+            ZStack {
+                WidgetPalette.tile
+                if let art = restArtwork(file: state.imageFile, artKey: state.artKey) {
+                    if art.isCustom {
+                        Image(uiImage: art.image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Image(uiImage: art.image)
+                            .resizable()
+                            .scaledToFit()
+                            .padding(2)
+                    }
                 } else {
-                    Color(white: 0.85)
-                        .overlay {
-                            Image(systemName: "dumbbell.fill")
-                                .font(.system(size: thumb * 0.42, weight: .semibold))
-                                .foregroundStyle(Color(white: 0.4))
-                        }
+                    Image(systemName: "dumbbell.fill")
+                        .font(.system(size: thumb * 0.42, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.42))
                 }
             }
             .frame(width: thumb, height: thumb)
-            .clipShape(RoundedRectangle(cornerRadius: thumb * 0.24, style: .continuous))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(state.exerciseName.isEmpty ? WidgetText.t("Отдых между подходами") : state.exerciseName)
-                    .font(.system(size: title, weight: .bold))
+                    .font(WidgetFont.font(title, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
@@ -168,7 +215,7 @@ private struct ExerciseLine: View {
                     }
                     if !state.setDetails.isEmpty {
                         Text(state.setDetails)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(WidgetFont.font(13, weight: .medium))
                             .foregroundStyle(.white.opacity(0.6))
                             .padding(.leading, 3)
                     }
@@ -214,7 +261,7 @@ private struct ControlsLine: View {
                     Text(timerInterval: state.range, countsDown: true, showsHours: false)
                 }
             }
-            .font(.system(size: timerSize, weight: .heavy))
+            .font(WidgetFont.font(timerSize, weight: .heavy))
             .monospacedDigit()
             .foregroundStyle(WidgetPalette.accent)
             .multilineTextAlignment(.center)
@@ -232,7 +279,7 @@ private struct ControlsLine: View {
 
             Link(destination: URL(string: "strain://timer/stop")!) {
                 Text(WidgetText.t("Пропустить"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(WidgetFont.font(15, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20)
                     .frame(height: button + 2)

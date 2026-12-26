@@ -73,7 +73,7 @@ struct BenchWaveView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     if let onClose {
-                        Button(L("Готово"), action: onClose).font(.body.weight(.semibold))
+                        Button(L("Готово"), action: onClose).font(.strain(.body, weight: .semibold))
                     }
                 }
             }
@@ -145,23 +145,23 @@ struct BenchWaveView: View {
             HStack(alignment: .center, spacing: 18) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("ВОЛНОВАЯ ПРОГРЕССИЯ"))
-                        .font(.caption2.weight(.bold))
+                        .font(.strain(.caption2, weight: .bold))
                         .tracking(1.3)
                         .foregroundStyle(Theme.accentGradient)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(completed.count)")
-                            .font(.system(size: 38, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 38, weight: .bold, design: Theme.fontDesign))
                             .contentTransition(.numericText())
                         Text(L("из \(sessions.count) тренировок"))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.strain(.subheadline)).foregroundStyle(.secondary)
                     }
                     if let nextSession {
                         Text(L("Следующая — №\(nextSession)"))
-                            .font(.footnote.weight(.semibold))
+                            .font(.strain(.footnote, weight: .semibold))
                             .foregroundStyle(.secondary)
                     } else {
                         Text(L("Волна пройдена полностью"))
-                            .font(.footnote.weight(.semibold))
+                            .font(.strain(.footnote, weight: .semibold))
                             .foregroundStyle(Theme.success)
                     }
                 }
@@ -185,9 +185,9 @@ struct BenchWaveView: View {
 
     private func benchStat(title: String, value: Double, gradient: LinearGradient = Theme.accentGradient) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(title).font(.strain(.caption2)).foregroundStyle(.secondary)
             Text(WeightFormat.kilograms(value))
-                .font(.system(size: 19, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 19, weight: .bold, design: Theme.fontDesign))
                 .foregroundStyle(gradient)
                 .contentTransition(.numericText())
         }
@@ -202,7 +202,7 @@ struct BenchWaveView: View {
     private var chartCard: some View {
         CardView(padding: 16, spacing: 12) {
             Text(L("Верхний вес по тренировкам"))
-                .font(.subheadline.weight(.semibold))
+                .font(.strain(.subheadline, weight: .semibold))
             BenchWaveChart(
                 sessions: sessions,
                 completed: completed,
@@ -219,7 +219,7 @@ struct BenchWaveView: View {
             ForEach([BenchSetKind.negative, .test, .record], id: \.self) { kind in
                 HStack(spacing: 5) {
                     Image(systemName: kind.systemImage).font(.caption2.weight(.bold)).foregroundStyle(kind.tint)
-                    Text(kind.rawValue.capitalized).font(.caption2).foregroundStyle(.secondary)
+                    Text(kind.rawValue.capitalized).font(.strain(.caption2)).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6)
@@ -275,7 +275,7 @@ struct BenchWaveChart: View {
                             value: grown
                         )
                         Text("\(session.id)")
-                            .font(.system(size: 9, weight: isSelected ? .heavy : .medium, design: Theme.fontDesign))
+                            .font(.strain(size: 9, weight: isSelected ? .heavy : .medium, design: Theme.fontDesign))
                             .foregroundStyle(isSelected ? session.accentColor : Color.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -330,23 +330,23 @@ struct BenchSessionCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(L("Тренировка \(session.id)"))
-                            .font(.headline)
+                            .font(.strain(.headline))
                             .foregroundStyle(.primary)
                         if let highlight = session.highlight {
                             OutlineBadge(text: highlight.rawValue, tint: highlight.tint)
                         }
                     }
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.strain(.caption))
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(session.topWeightText)
-                        .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(session.accent)
                     Text(L("\(session.sets.count) подх."))
-                        .font(.caption2)
+                        .font(.strain(.caption2))
                         .foregroundStyle(.secondary)
                 }
                 Image(systemName: "chevron.down")
@@ -367,7 +367,7 @@ struct BenchSessionCard: View {
                 if let highlight = session.highlight {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.caption2)
-                        Text(highlight.hint).font(.caption)
+                        Text(highlight.hint).font(.strain(.caption))
                     }
                     .foregroundStyle(highlight.tint)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -382,7 +382,7 @@ struct BenchSessionCard: View {
                             .symbolEffect(.bounce, value: doneTrigger)
                         Text(isDone ? L("Жим выполнен") : L("Отметить жим"))
                     }
-                    .font(.subheadline.weight(.semibold))
+                    .font(.strain(.subheadline, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
@@ -396,7 +396,7 @@ struct BenchSessionCard: View {
 
                 Button(action: onSetCurrent) {
                     Label(L("Начать отсюда"), systemImage: "flag.checkered")
-                        .font(.footnote.weight(.semibold))
+                        .font(.strain(.footnote, weight: .semibold))
                         .foregroundStyle(session.accentColor)
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity)
@@ -425,7 +425,7 @@ struct BenchSessionCard: View {
                     .transition(.scale.combined(with: .opacity))
             } else {
                 Text("\(session.id)")
-                    .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(session.accent)
             }
         }
@@ -440,22 +440,22 @@ struct BenchSetRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text("\(set.id)")
-                .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 12, weight: .bold, design: Theme.fontDesign))
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
             Text(set.weightText)
-                .font(.system(size: 16, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 16, weight: .bold, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(set.kind.isSpecial ? AnyShapeStyle(set.kind.gradient) : AnyShapeStyle(Color.primary))
             Text("×\(set.reps)")
-                .font(.subheadline.weight(.semibold))
+                .font(.strain(.subheadline, weight: .semibold))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 4)
             if set.kind.isSpecial {
                 TagBadge(text: set.kind.rawValue, systemImage: set.kind.systemImage, gradient: set.kind.gradient)
             } else {
                 Text(set.percentText)
-                    .font(.caption.weight(.medium))
+                    .font(.strain(.caption, weight: .medium))
                     .foregroundStyle(.tertiary)
             }
         }

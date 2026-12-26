@@ -49,7 +49,7 @@ struct SetDotsView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "square.and.pencil").font(.system(size: 10, weight: .bold))
                     Text("\(tracker.done) / \(total)")
-                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .font(.strain(.caption2, weight: .semibold).monospacedDigit())
                 }
                 .foregroundStyle(tracker.done >= total ? Theme.success : Theme.accent)
             }
@@ -57,7 +57,7 @@ struct SetDotsView: View {
             .accessibilityLabel(L("Записать подход"))
         } else {
             Text("\(tracker.done) / \(total)")
-                .font(.caption2.weight(.semibold).monospacedDigit())
+                .font(.strain(.caption2, weight: .semibold).monospacedDigit())
                 .foregroundStyle(tracker.done >= total ? Theme.success : .secondary)
         }
     }
@@ -120,7 +120,7 @@ struct RestTimerLauncher: View {
         CardView(padding: 16, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "hourglass").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                Text(L("Отдых между подходами")).font(.subheadline.weight(.semibold))
+                Text(L("Отдых между подходами")).font(.strain(.subheadline, weight: .semibold))
             }
             HStack(spacing: 8) {
                 ForEach(RestTimer.presets, id: \.self) { preset in
@@ -132,7 +132,7 @@ struct RestTimerLauncher: View {
                         timer.start(preset)
                     } label: {
                         Text(label(for: preset))
-                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .font(.strain(.subheadline, weight: .bold).monospacedDigit())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
                             .background(Theme.accent.opacity(selected ? 0.26 : 0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -148,8 +148,8 @@ struct RestTimerLauncher: View {
             HStack(spacing: 10) {
                 stepButton("minus") { change(-15) }
                 VStack(spacing: 1) {
-                    Text(timeText).font(.title3.weight(.bold).monospacedDigit())
-                    Text(L("своё время")).font(.caption2).foregroundStyle(.tertiary)
+                    Text(timeText).font(.strain(.title3, weight: .bold).monospacedDigit())
+                    Text(L("своё время")).font(.strain(.caption2)).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity)
                 stepButton("plus") { change(15) }
@@ -166,7 +166,7 @@ struct RestTimerLauncher: View {
             }
 
             Text(L("Отмеченный подход запускает отдых сам — выбранной здесь длительности."))
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.strain(.caption2)).foregroundStyle(.tertiary)
         }
     }
 

@@ -40,7 +40,7 @@ struct LiveBadge: View {
         HStack(spacing: 7) {
             LivePulse()
             Text(live.line.isEmpty ? L("Тренируется") : L("Тренируется · \(live.line)"))
-                .font(.system(size: 13, weight: .bold))
+                .font(.strain(size: 13, weight: .bold))
                 .foregroundStyle(Theme.success)
                 .lineLimit(1)
         }
@@ -66,10 +66,10 @@ struct LiveFriendsStrip: View {
                 HStack(spacing: 7) {
                     LivePulse(size: 7)
                     Text(L("СЕЙЧАС ТРЕНИРУЮТСЯ"))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.strain(size: 12, weight: .bold))
                         .tracking(1.2)
                     Text(verbatim: "\(friends.count)")
-                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .font(.strain(size: 13, weight: .medium).monospacedDigit())
                     Spacer()
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
@@ -106,32 +106,32 @@ struct LiveFriendsStrip: View {
                             .overlay(Circle().strokeBorder(Theme.success, lineWidth: 2).padding(-3))
                         VStack(alignment: .leading, spacing: 1) {
                             Text("@\(friend.user.username)")
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.strain(size: 14, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                             // Минуты с начала тренировки тикают сами.
                             TimelineView(.periodic(from: .now, by: 30)) { context in
                                 Text(SocialFormat.duration(Int(max(0, context.date.timeIntervalSince(live.startDate)))))
-                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                    .font(.strain(size: 12, weight: .semibold).monospacedDigit())
                                     .foregroundStyle(Theme.success)
                             }
                         }
                     }
                     Text(live.exercise.isEmpty ? live.title : live.exercise)
-                        .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 15, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                     if live.total > 0 {
                         HStack(spacing: 8) {
                             SetDots(done: live.done, total: live.total)
                             Text("\(live.done)/\(live.total)")
-                                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                .font(.strain(size: 12, weight: .bold).monospacedDigit())
                                 .foregroundStyle(Color.ink.opacity(0.6))
                         }
                     }
                     if !live.title.isEmpty && !live.exercise.isEmpty {
                         Text(live.title)
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.45))
                             .lineLimit(1)
                     }
@@ -160,7 +160,7 @@ struct LiveFriendsStrip: View {
                     Image(systemName: cheered ? "checkmark.circle.fill" : "bolt.fill")
                         .font(.system(size: 11, weight: .bold))
                     Text(cheered ? L("Отправлено") : L("Подбодрить"))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.strain(size: 12, weight: .bold))
                 }
                 .foregroundStyle(cheered ? Theme.success : Theme.accent)
                 .padding(.horizontal, 10)
@@ -238,10 +238,10 @@ struct ActivityView: View {
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.35))
             Text(L("Пока тихо"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             Text(L("Здесь появятся лайки, комментарии, ответы и новые подписчики."))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.55))
                 .multilineTextAlignment(.center)
         }
@@ -293,7 +293,7 @@ struct ActivityRow: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(SocialFormat.ago(item.date))
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.4))
                     }
                     Spacer(minLength: 0)
@@ -312,7 +312,7 @@ struct ActivityRow: View {
 
     private var line: Text {
         Text("\(Text(verbatim: "@\(item.actor.username)").bold()) \(L(item.action))")
-            .font(.system(size: 15))
+            .font(.strain(size: 15))
     }
 
     private var kindIcon: some View {
@@ -435,7 +435,7 @@ struct LeaderboardView: View {
                     ForEach(LeaderboardMetric.allCases) { item in
                         Button { withAnimation(Motion.snappy) { metric = item } } label: {
                             Text(item.rawValue)
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.strain(size: 14, weight: .bold))
                                 .foregroundStyle(metric == item ? Color.canvas : Color.ink)
                                 .padding(.horizontal, 14)
                                 .frame(height: 34)
@@ -449,13 +449,13 @@ struct LeaderboardView: View {
 
             HStack {
                 Text(Self.weekTitle())
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.strain(size: 12, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(Color.ink.opacity(0.45))
                 Spacer()
                 Button { showingWinners = true } label: {
                     Label(L("Победители"), systemImage: "crown.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .foregroundStyle(ChallengePlace.color(1))
                 }
                 .buttonStyle(.pressable)
@@ -478,12 +478,12 @@ struct LeaderboardView: View {
                 .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 if entries.count < 2 {
                     Text(L("Подпишись на друзей — и меряйтесь тоннажем, тренировками и рекордами каждую неделю."))
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.5))
                 }
             }
             Text(L("Считаются все тренировки в приложении, а не только опубликованные. Неделя — с понедельника. Корона — тому, у кого за прошлую неделю больше всех тренировок."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.35))
         }
         .task { await reload() }
@@ -519,7 +519,7 @@ struct LeaderboardRow: View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
                 Text("\(place)")
-                    .font(.system(size: 16, weight: .black, design: Theme.fontDesign).monospacedDigit())
+                    .font(.strain(size: 16, weight: .black, design: Theme.fontDesign).monospacedDigit())
                     .foregroundStyle(placeColor)
                     .frame(width: 30)
                 AvatarView(imageId: entry.user.avatar, username: entry.user.username, size: 42)
@@ -531,7 +531,7 @@ struct LeaderboardRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(entry.user.isMe ? L("Ты") : "@\(entry.user.username)")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.strain(size: 15, weight: .bold))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
                         // Корона — победителю прошлой недели.
@@ -544,13 +544,13 @@ struct LeaderboardRow: View {
                         LevelChip(level: entry.user.level ?? entry.stats.level)
                     }
                     Text(secondary)
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Text(metric.format(entry.stats))
-                    .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign).monospacedDigit())
+                    .font(.strain(size: 15, weight: .heavy, design: Theme.fontDesign).monospacedDigit())
                     .foregroundStyle(metric.value(entry.stats) > 0 ? Color.ink : Color.ink.opacity(0.35))
             }
             .padding(.horizontal, 14)

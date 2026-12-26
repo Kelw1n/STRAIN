@@ -307,7 +307,7 @@ struct AvatarView: View {
                 ZStack {
                     LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
                     Text(String(username.prefix(1)).uppercased())
-                        .font(.system(size: size * 0.42, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: size * 0.42, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.white)
                 }
             }
@@ -579,11 +579,11 @@ struct SocialStat: View {
     var body: some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.system(size: 22, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 22, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
                 .contentTransition(.numericText())
             Text(title)
-                .font(.system(size: 13, weight: .medium))
+                .font(.strain(size: 13, weight: .medium))
                 .foregroundStyle(Color.ink.opacity(0.55))
         }
         .frame(maxWidth: .infinity)
@@ -601,7 +601,7 @@ struct FollowButton: View {
             action()
         }) {
             Text(isFollowing ? L("Вы подписаны") : L("Подписаться"))
-                .font(.system(size: compact ? 13 : 16, weight: .bold))
+                .font(.strain(size: compact ? 13 : 16, weight: .bold))
                 .foregroundStyle(isFollowing ? Color.ink : Color.canvas)
                 .padding(.horizontal, compact ? 14 : 0)
                 .frame(maxWidth: compact ? nil : .infinity)
@@ -625,13 +625,13 @@ struct SocialErrorCard: View {
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.5))
             Text(message)
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.65))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let retry {
                 Button(L("Повторить"), action: retry)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(Theme.accent)
             }
         }

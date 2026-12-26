@@ -41,7 +41,7 @@ struct FullBodySetupView: View {
                                     .padding(.top, 2)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(item.rawValue).foregroundStyle(.primary)
-                                    Text(item.subtitle).font(.caption).foregroundStyle(.secondary)
+                                    Text(item.subtitle).font(.strain(.caption)).foregroundStyle(.secondary)
                                 }
                             }
                         }

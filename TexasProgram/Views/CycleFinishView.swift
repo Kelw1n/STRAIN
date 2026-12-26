@@ -12,10 +12,10 @@ struct ProgramFinishedCard: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("Программа пройдена"))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.strain(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.accent)
                         Text(L("\(recap.weeks) \(RuPlural.word(recap.weeks, "неделя", "недели", "недель")) позади"))
-                            .font(.system(size: 20, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 20, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                     }
                     Spacer()
@@ -32,7 +32,7 @@ struct ProgramFinishedCard: View {
                 }
                 HStack {
                     Text(L("Что дальше"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                     Spacer()
                     Image(systemName: "arrow.right")
                         .font(.system(size: 14, weight: .bold))
@@ -52,12 +52,12 @@ struct ProgramFinishedCard: View {
     private func stat(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 17, weight: .bold))
+                .font(.strain(size: 17, weight: .bold))
                 .foregroundStyle(.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(caption)
-                .font(.system(size: 11.5))
+                .font(.strain(size: 11.5))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .lineLimit(1)
         }
@@ -150,12 +150,12 @@ struct CycleFinishView: View {
     private func tile(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .font(.system(size: 22, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 22, weight: .bold, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(caption)
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
         .padding(14)
@@ -180,17 +180,17 @@ struct CycleFinishView: View {
     private func row(_ item: CycleGrowth) -> some View {
         HStack(spacing: 10) {
             Text(item.name)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.strain(size: 15, weight: .semibold))
                 .foregroundStyle(.ink)
                 .lineLimit(1)
             Spacer(minLength: 8)
             Text("\(WeightFormat.short(item.from)) → \(WeightFormat.kilograms(item.to))")
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .monospacedDigit()
             if item.delta != 0 {
                 Text((item.delta > 0 ? "+" : "−") + WeightFormat.short(abs(item.delta)))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
                     .foregroundStyle(item.delta > 0 ? Theme.accent : Color.ink.opacity(0.5))
                     .monospacedDigit()
                     .frame(minWidth: 44, alignment: .trailing)
@@ -215,10 +215,10 @@ struct CycleFinishView: View {
                             .foregroundStyle(feel == option ? Theme.accent : Color.ink.opacity(0.3))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(option.title)
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.strain(size: 16, weight: .semibold))
                                 .foregroundStyle(.ink)
                             Text(option.caption)
-                                .font(.system(size: 13))
+                                .font(.strain(size: 13))
                                 .foregroundStyle(Color.ink.opacity(0.55))
                         }
                         Spacer(minLength: 0)
@@ -235,7 +235,7 @@ struct CycleFinishView: View {
             }
             if let hint {
                 Text(hint.text)
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .padding(.horizontal, 4)
             }
@@ -249,13 +249,13 @@ struct CycleFinishView: View {
             sectionTitle(isCustom ? "Цикл \(nextNumber) начнётся с" : "Новые максимумы")
             if let feel {
                 Text(feel.outcome)
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.7))
                     .padding(.horizontal, 4)
             }
             if next.changes.isEmpty {
                 Text(L("В программе нет упражнений с прибавкой веса — стартовые веса останутся прежними."))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .padding(.horizontal, 4)
             } else {
@@ -270,7 +270,7 @@ struct CycleFinishView: View {
             }
             if !isCustom {
                 Text(L("Это прикидка от весов, до которых ты дошёл. Если есть возможность — проверь \(profile.maximumLabel) на первой тяжёлой тренировке и поправь числа."))
-                    .font(.system(size: 12.5))
+                    .font(.strain(size: 12.5))
                     .foregroundStyle(Color.ink.opacity(0.5))
                     .padding(.horizontal, 4)
             }
@@ -286,7 +286,7 @@ struct CycleFinishView: View {
                 start()
             } label: {
                 Text(feel == nil ? L("Выбери ответ выше") : L("Начать цикл \(nextNumber)"))
-                    .font(.system(size: 16, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 16, weight: .black, design: Theme.fontDesign))
                     .foregroundStyle(.canvas)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 17)
@@ -320,7 +320,7 @@ struct CycleFinishView: View {
     private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.strain(size: 15, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.68))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 11)
@@ -331,7 +331,7 @@ struct CycleFinishView: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+            .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
             .foregroundStyle(.ink)
             .padding(.horizontal, 4)
     }

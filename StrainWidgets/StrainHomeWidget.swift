@@ -4,12 +4,7 @@ import WidgetKit
 /// Цвета REBRN, как в приложении: раньше здесь оставалась бирюза старой темы.
 private enum HomePalette {
     static let accent = Color(red: 1.0, green: 0.38, blue: 0.16)
-    static let accentDeep = Color(red: 0.88, green: 0.28, blue: 0.10)
     static let record = Color(red: 1.0, green: 0.32, blue: 0.32)
-
-    static var gradient: LinearGradient {
-        LinearGradient(colors: [accent, accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
 }
 
 /// Виджет со следующей тренировкой: домашний экран и экран блокировки.
@@ -76,14 +71,14 @@ private struct StrainWidgetView: View {
             Spacer(minLength: 0)
             if let snapshot {
                 Text(snapshot.weekText)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(WidgetFont.font(15, weight: .bold))
                 Text(snapshot.title)
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(WidgetFont.font(10, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 if let session = snapshot.benchSession {
                     Text(WidgetText.bench(session))
-                        .font(.system(size: 10, weight: .bold))
+                        .font(WidgetFont.font(10, weight: .bold))
                         .foregroundStyle(HomePalette.record)
                 }
             } else {
@@ -101,9 +96,9 @@ private struct StrainWidgetView: View {
                 Spacer(minLength: 0)
                 if let snapshot {
                     Text(snapshot.weekText)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(WidgetFont.font(20, weight: .bold))
                     Text(snapshot.title)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(WidgetFont.font(11, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 } else {
@@ -114,17 +109,18 @@ private struct StrainWidgetView: View {
                 VStack(alignment: .trailing, spacing: 6) {
                     if let session = snapshot.benchSession {
                         Text(WidgetText.bench(session))
-                            .font(.system(size: 13, weight: .bold))
+                            .font(WidgetFont.font(13, weight: .bold))
                             .foregroundStyle(HomePalette.record)
                         if let top = snapshot.benchTopWeight {
                             Text(WidgetText.upTo(top))
-                                .font(.system(size: 11))
+                                .font(WidgetFont.font(11))
                                 .foregroundStyle(.secondary)
                         }
                     }
                     Spacer(minLength: 0)
                     Text("\(snapshot.doneDays) / \(snapshot.totalDays)")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(WidgetFont.font(13, weight: .bold))
+                        .monospacedDigit()
                         .foregroundStyle(HomePalette.accent)
                 }
             }
@@ -139,7 +135,7 @@ private struct StrainWidgetView: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(HomePalette.accent)
             Text(snapshot.map { "\($0.relative(on: date)) · \($0.dateText)" } ?? "STRAIN")
-                .font(.system(size: 10, weight: .bold))
+                .font(WidgetFont.font(10, weight: .bold))
                 .foregroundStyle(HomePalette.accent)
                 .lineLimit(1)
         }
@@ -148,10 +144,10 @@ private struct StrainWidgetView: View {
     private var placeholderText: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("STRAIN")
-                .font(.system(size: 14, weight: .black))
+                .font(WidgetFont.font(14, weight: .black))
                 .tracking(1.2)
             Text(WidgetText.t("Открой приложение, чтобы виджет наполнился"))
-                .font(.system(size: 9))
+                .font(WidgetFont.font(9))
                 .foregroundStyle(.secondary)
         }
     }
@@ -166,7 +162,7 @@ private struct StrainWidgetView: View {
                     Image(systemName: "figure.strengthtraining.traditional")
                         .font(.system(size: 11, weight: .bold))
                     Text(snapshot.compactLine)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(WidgetFont.font(11, weight: .bold))
                         .minimumScaleFactor(0.7)
                 }
             } else {
@@ -180,15 +176,15 @@ private struct StrainWidgetView: View {
         VStack(alignment: .leading, spacing: 1) {
             if let snapshot {
                 Text("\(snapshot.relative(on: date)) · \(snapshot.dateText)")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(WidgetFont.font(11, weight: .bold))
                 Text(snapshot.weekText)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(WidgetFont.font(13, weight: .semibold))
                 Text(snapshot.title)
-                    .font(.system(size: 11))
+                    .font(WidgetFont.font(11))
                     .lineLimit(1)
             } else {
-                Text("STRAIN").font(.system(size: 13, weight: .bold))
-                Text(WidgetText.t("Открой приложение")).font(.system(size: 11))
+                Text("STRAIN").font(WidgetFont.font(13, weight: .bold))
+                Text(WidgetText.t("Открой приложение")).font(WidgetFont.font(11))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

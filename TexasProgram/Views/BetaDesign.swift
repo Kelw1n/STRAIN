@@ -18,10 +18,7 @@ struct BetaCanvas<Content: View>: View {
                 .padding(.horizontal, 16).padding(.vertical, 12).padding(.bottom, 30)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background {
-            RadialGradient(colors: [Theme.accent.opacity(0.14), .clear], center: .topTrailing, startRadius: 0, endRadius: 370)
-                .background(Color.canvas).ignoresSafeArea()
-        }
+        .background(Color.canvas.ignoresSafeArea())
         .buttonStyle(.plain)
     }
 }
@@ -29,16 +26,11 @@ struct BetaCanvas<Content: View>: View {
 extension View {
     func betaPanel(_ color: Color = Theme.accent) -> some View {
         self.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 26).fill(Color.primary.opacity(0.055))
-                    .overlay(RoundedRectangle(cornerRadius: 26).fill(
-                        LinearGradient(colors: [color.opacity(0.11), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            }
-            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(Color.primary.opacity(0.085)))
+            .background(Color.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
     func betaAction() -> some View {
-        self.font(.headline).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
-            .background(Theme.accent, in: Capsule()).foregroundStyle(Color.black)
+        self.font(.strain(.headline, weight: .bold)).frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle())
+            .background(Color.ink, in: Capsule()).foregroundStyle(Color.canvas)
     }
     func betaField() -> some View {
         self.padding(.horizontal, 15).frame(minHeight: 50)
@@ -66,7 +58,7 @@ struct BetaTrend: View {
         let pad = max(1, (high - low) * 0.2)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Динамика").font(.headline)
+                Text("Динамика").font(.strain(.headline))
                 Spacer()
                 let delta = (values.last ?? 0) - (values.first ?? 0)
                 Text(verbatim: (delta > 0 ? "+" : "") + BetaFormat.number(delta) + " " + unit)
@@ -82,7 +74,7 @@ struct BetaTrend: View {
                         .foregroundStyle(Theme.accent).symbolSize(i == values.count - 1 ? 60 : 16)
                 }.chartXAxis(.hidden).chartYScale(domain: (low-pad)...(high+pad)).frame(height: 126)
             } else {
-                Text("График появится после второго замера.").font(.subheadline).foregroundStyle(.secondary)
+                Text("График появится после второго замера.").font(.strain(.subheadline)).foregroundStyle(.secondary)
             }
         }.betaPanel()
     }

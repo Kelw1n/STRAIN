@@ -114,7 +114,8 @@ final class RestTimer {
             setDetails: setDetails ?? "",
             completedSets: completedSets,
             totalSets: totalSets,
-            imageFile: exerciseName.flatMap { ExerciseArt.shared.publishForLiveActivity(name: $0) }
+            imageFile: exerciseName.flatMap { ExerciseArt.shared.publishForLiveActivity(name: $0) },
+            artKey: exerciseName.map { ExerciseArt.key(for: $0) }
         )
         persist()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -217,7 +218,8 @@ final class RestTimer {
         setDetails: String,
         completedSets: Int,
         totalSets: Int,
-        imageFile: String?
+        imageFile: String?,
+        artKey: String?
     ) {
         endActivity()
         activityIssue = nil
@@ -234,7 +236,8 @@ final class RestTimer {
             setDetails: L(setDetails),
             completedSets: completedSets,
             totalSets: totalSets,
-            imageFile: imageFile
+            imageFile: imageFile,
+            artKey: artKey
         )
         do {
             activity = try Activity.request(
@@ -256,7 +259,8 @@ final class RestTimer {
             setDetails: setDetails.map(L) ?? activity.content.state.setDetails,
             completedSets: completedSets,
             totalSets: totalSets,
-            imageFile: activity.content.state.imageFile
+            imageFile: activity.content.state.imageFile,
+            artKey: exerciseName.map { ExerciseArt.key(for: $0) } ?? activity.content.state.artKey
         )
         Task {
             await activity.update(ActivityContent(state: state, staleDate: end))

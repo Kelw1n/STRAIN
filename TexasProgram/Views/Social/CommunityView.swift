@@ -113,7 +113,7 @@ struct CommunityView: View {
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                     Text(L("Создай профиль, чтобы подписываться на друзей"))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.strain(size: 14, weight: .semibold))
                         .foregroundStyle(.ink)
                         .multilineTextAlignment(.leading)
                     Spacer()
@@ -128,7 +128,7 @@ struct CommunityView: View {
         }
 
         Text(query.isEmpty ? L("НЕДАВНО ТРЕНИРОВАЛИСЬ") : L("НАЙДЕНО"))
-            .font(.system(size: 12, weight: .bold))
+            .font(.strain(size: 12, weight: .bold))
             .tracking(1.2)
             .foregroundStyle(Color.ink.opacity(0.45))
             .padding(.top, 6)
@@ -137,7 +137,7 @@ struct CommunityView: View {
             SocialErrorCard(message: error) { Task { await search() } }
         } else if people.isEmpty && !loading {
             Text(query.isEmpty ? L("Пока никого. Позови друзей в STRAIN — их юзернеймы появятся здесь.") : L("Никого с таким юзернеймом"))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .padding(.vertical, 12)
         }
@@ -167,7 +167,7 @@ struct CommunityView: View {
             TextField(L("Найти по юзернейму"), text: $query)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .font(.system(size: 16))
+                .font(.strain(size: 16))
                 .foregroundStyle(.ink)
             if !query.isEmpty {
                 Button { query = "" } label: {
@@ -215,14 +215,14 @@ struct PersonRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("@\(person.username)")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                             LevelChip(level: person.level)
                         }
                         if !person.bio.isEmpty {
                             Text(verbatim: person.bio)
-                                .font(.system(size: 13))
+                                .font(.strain(size: 13))
                                 .foregroundStyle(Color.ink.opacity(0.5))
                                 .lineLimit(1)
                         }
@@ -275,7 +275,7 @@ struct PeopleListView: View {
                     SocialErrorCard(message: error) { Task { await reload() } }.padding(16)
                 } else if people.isEmpty && !loading {
                     Text(L("Пока никого"))
-                        .font(.system(size: 15))
+                        .font(.strain(size: 15))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .padding(30)
                 }

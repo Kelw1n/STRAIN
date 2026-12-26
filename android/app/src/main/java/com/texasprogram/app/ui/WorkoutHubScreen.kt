@@ -758,8 +758,8 @@ private fun WorkoutHubWidget(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(Modifier.size(28.dp).background(Theme.accent.copy(alpha = 0.11f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(card.icon, null, Modifier.size(16.dp), tint = Theme.accent)
+            Box(Modifier.size(28.dp).background(Theme.ink.copy(alpha = 0.08f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(card.icon, null, Modifier.size(16.dp), tint = Theme.ink.copy(alpha = 0.8f))
             }
             Text(card.title, Modifier.weight(1f), color = Theme.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             if (!editing) Icon(Icons.Filled.ChevronRight, null, Modifier.size(15.dp), tint = Theme.textSecondary)
@@ -957,7 +957,7 @@ private fun TodaysWorkoutPreviewCard(
                     Icon(
                         imageVector = Icons.Filled.FitnessCenter,
                         contentDescription = null,
-                        tint = Theme.accent,
+                        tint = Theme.ink.copy(alpha = 0.45f),
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(10.dp))
@@ -1124,7 +1124,7 @@ private fun RestDayCard() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(Icons.Filled.Bedtime, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(28.dp))
+        Icon(Icons.Filled.Bedtime, contentDescription = null, tint = Theme.ink.copy(alpha = 0.65f), modifier = Modifier.size(28.dp))
         Text(
             text = "Сегодня отдых",
             color = Theme.ink,

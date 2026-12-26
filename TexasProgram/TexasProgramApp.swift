@@ -26,10 +26,15 @@ struct TexasProgramApp: App {
     @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system.rawValue
 
     init() {
+        AppFont.registerIfNeeded()
         // Крупные заголовки экранов плотные и тяжёлые, как у REBRN.
         let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 34, weight: .heavy)]
-        bar.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .bold)]
+        bar.largeTitleTextAttributes = [.font: AppFont.uiFont(size: 34, weight: .heavy)]
+        bar.titleTextAttributes = [.font: AppFont.uiFont(size: 17, weight: .bold)]
+        UISegmentedControl.appearance().setTitleTextAttributes(
+            [.font: AppFont.uiFont(size: 13, weight: .semibold)],
+            for: .normal
+        )
         // Фото ленты по одному адресу не меняются: пусть лежат в кэше,
         // а не качаются заново при каждой прокрутке.
         URLCache.shared = URLCache(memoryCapacity: 40 * 1024 * 1024, diskCapacity: 300 * 1024 * 1024)
@@ -46,6 +51,7 @@ struct TexasProgramApp: App {
             ZStack {
                 RootView()
                     .id(language)
+                    .font(.strain(size: 15))
                     .navigationSwipeBack()
                     .environment(\.locale, (AppLanguage(rawValue: language) ?? .system).locale)
                     .environment(restTimer)

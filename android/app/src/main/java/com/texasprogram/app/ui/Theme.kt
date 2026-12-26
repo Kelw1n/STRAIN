@@ -23,10 +23,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.Typography
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.texasprogram.app.R
 import kotlin.math.PI
 
 /// Две темы — тёмная REBRN (чистый OLED-чёрный, графитовые карточки) и светлая
@@ -36,6 +41,36 @@ import kotlin.math.PI
 /// `canvas` — фон экрана, `tone` — серые ступени тёмной темы, которые в светлой
 /// зеркалятся.
 object Theme {
+    /// Единый геометрический гротеск (Onest) — плотная кириллица и цифры, как на iOS.
+    val fontFamily = FontFamily(
+        Font(R.font.onest_regular, FontWeight.Normal),
+        Font(R.font.onest_medium, FontWeight.Medium),
+        Font(R.font.onest_semibold, FontWeight.SemiBold),
+        Font(R.font.onest_bold, FontWeight.Bold),
+        Font(R.font.onest_extrabold, FontWeight.ExtraBold),
+        Font(R.font.onest_black, FontWeight.Black)
+    )
+
+    val typography: Typography = Typography().let { base ->
+        Typography(
+            displayLarge = base.displayLarge.copy(fontFamily = fontFamily),
+            displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
+            displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
+            headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily),
+            headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily),
+            headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
+            titleLarge = base.titleLarge.copy(fontFamily = fontFamily),
+            titleMedium = base.titleMedium.copy(fontFamily = fontFamily),
+            titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
+            bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
+            bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily),
+            bodySmall = base.bodySmall.copy(fontFamily = fontFamily),
+            labelLarge = base.labelLarge.copy(fontFamily = fontFamily),
+            labelMedium = base.labelMedium.copy(fontFamily = fontFamily),
+            labelSmall = base.labelSmall.copy(fontFamily = fontFamily)
+        )
+    }
+
     val accent = Color(0xFFFF6029)
     val accentDeep = Color(0xFFE0471A)
     val success = Color(0xFF2ED573)
@@ -83,14 +118,14 @@ object Theme {
 
     val hairlineGradient: Brush
         get() = Brush.linearGradient(
-            listOf(ink.copy(alpha = if (isLight) 0.08f else 0.16f), ink.copy(alpha = 0.04f)),
+            listOf(Color.Transparent, Color.Transparent),
             Offset.Zero,
             Offset.Infinite
         )
-    val accentGradient = Brush.linearGradient(listOf(accent, accentDeep), Offset.Zero, Offset.Infinite)
-    val deepGradient = Brush.linearGradient(listOf(accentDeep, accent), Offset.Zero, Offset.Infinite)
-    val successGradient = Brush.linearGradient(listOf(success, accent), Offset.Zero, Offset.Infinite)
-    val recordGradient = Brush.linearGradient(listOf(warning, record), Offset.Zero, Offset.Infinite)
+    val accentGradient = Brush.linearGradient(listOf(accent, accent), Offset.Zero, Offset.Infinite)
+    val deepGradient = Brush.linearGradient(listOf(accent, accent), Offset.Zero, Offset.Infinite)
+    val successGradient = Brush.linearGradient(listOf(success, success), Offset.Zero, Offset.Infinite)
+    val recordGradient = Brush.linearGradient(listOf(record, record), Offset.Zero, Offset.Infinite)
 
     /// Серый тёмной темы (`0xFF161617`) и его пара в светлой. Фон (почти чёрный)
     /// становится светло-серым, карточки (графит) — белыми, а поля и кнопки на

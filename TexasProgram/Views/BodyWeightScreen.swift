@@ -50,7 +50,7 @@ struct BodyWeightScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -67,17 +67,17 @@ struct BodyWeightScreen: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L("ТЕКУЩИЙ ВЕС"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(Color.ink.opacity(0.45))
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(profile.latestBodyWeight.map { WeightFormat.decimal($0) } ?? "—")
-                    .font(.system(size: 54, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 54, weight: .heavy, design: Theme.fontDesign))
                     .monospacedDigit()
                     .foregroundStyle(.ink)
                     .contentTransition(.numericText())
                 Text(L("кг"))
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.strain(size: 20, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.5))
                 Spacer()
                 if let change = change(days: 30) {
@@ -85,7 +85,7 @@ struct BodyWeightScreen: View {
                 }
             }
             Text(lastLine)
-                .font(.system(size: 13))
+                .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
         .padding(20)
@@ -104,10 +104,10 @@ struct BodyWeightScreen: View {
     private func deltaChip(_ value: Double, caption: String) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
             Text((value > 0 ? "+" : value < 0 ? "−" : "") + WeightFormat.decimal(abs(value)) + L(" кг"))
-                .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                 .foregroundStyle(value == 0 ? Color.ink.opacity(0.7) : Theme.accent)
             Text(caption)
-                .font(.system(size: 11))
+                .font(.strain(size: 11))
                 .foregroundStyle(Color.ink.opacity(0.4))
         }
     }
@@ -126,13 +126,13 @@ struct BodyWeightScreen: View {
     private var entryCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Новый замер"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             HStack(spacing: 10) {
                 TextField(L("Сегодня, кг"), text: $input)
                     .keyboardType(.decimalPad)
                     .focused($typing)
-                    .font(.system(size: 18, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 18, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 50)
@@ -155,7 +155,7 @@ struct BodyWeightScreen: View {
 
                 Button(action: record) {
                     Text(L("Записать"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(parsed == nil ? Color.ink.opacity(0.4) : .canvas)
                         .padding(.horizontal, 18)
                         .frame(height: 50)
@@ -165,7 +165,7 @@ struct BodyWeightScreen: View {
                 .disabled(parsed == nil)
             }
             Text(L("Второй замер за день заменяет первый. Лучше взвешиваться утром, натощак."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -182,25 +182,25 @@ struct BodyWeightScreen: View {
                 if let picked {
                     HStack(spacing: 8) {
                         Text(WeightFormat.kilogramsPrecise(picked.weight))
-                            .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                            .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                             .foregroundStyle(Theme.accent)
                             .monospacedDigit()
                             .contentTransition(.numericText())
                             .animation(Motion.snappy, value: picked.weight)
                         Text(RuDate.shortDayMonth(picked.date))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.strain(size: 12, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.65))
                     }
                 } else {
                     Text(L("Динамика"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                 }
                 Spacer()
                 if picked == nil, let first = series.first, let last = series.last {
                     let total = last.weight - first.weight
                     Text((total > 0 ? "+" : total < 0 ? "−" : "") + WeightFormat.decimal(abs(total)) + L(" кг с первого замера"))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                 }
             }
@@ -237,7 +237,7 @@ struct BodyWeightScreen: View {
                     AxisGridLine().foregroundStyle(Color.ink.opacity(0.08))
                     AxisValueLabel {
                         if let weight = value.as(Double.self) {
-                            Text(WeightFormat.plain(weight)).font(.caption2).foregroundStyle(Color.ink.opacity(0.45))
+                            Text(WeightFormat.plain(weight)).font(.strain(.caption2)).foregroundStyle(Color.ink.opacity(0.45))
                         }
                     }
                 }
@@ -246,7 +246,7 @@ struct BodyWeightScreen: View {
                 AxisMarks(values: .automatic(desiredCount: 4)) { value in
                     AxisValueLabel {
                         if let date = value.as(Date.self) {
-                            Text(RuDate.shortDayMonth(date)).font(.caption2).foregroundStyle(Color.ink.opacity(0.45))
+                            Text(RuDate.shortDayMonth(date)).font(.strain(.caption2)).foregroundStyle(Color.ink.opacity(0.45))
                         }
                     }
                 }
@@ -262,7 +262,7 @@ struct BodyWeightScreen: View {
     private var ratioCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Сила к своему весу"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             HStack(spacing: 10) {
                 ratio("Присед", profile.squat5RM)
@@ -270,7 +270,7 @@ struct BodyWeightScreen: View {
                 ratio("Тяга", profile.deadlift5RM)
             }
             Text(L("Отношение \(profile.maximumLabel) к весу тела. Держится при похудении — значит, сила осталась, а лишнее ушло."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -281,11 +281,11 @@ struct BodyWeightScreen: View {
     private func ratio(_ title: String, _ maximum: Double) -> some View {
         VStack(spacing: 4) {
             Text(profile.relativeStrength(maximum).map { L10n.decimal(String(format: "%.2f", $0)) } ?? "—")
-                .font(.system(size: 22, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 22, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(.ink)
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.strain(size: 12, weight: .medium))
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
         .frame(maxWidth: .infinity)
@@ -299,7 +299,7 @@ struct BodyWeightScreen: View {
         let items = Array(series.reversed())
         return VStack(alignment: .leading, spacing: 4) {
             Text(L("Все замеры"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
                 .padding(.bottom, 6)
             ForEach(Array(items.enumerated()), id: \.element.date) { index, entry in
@@ -307,18 +307,18 @@ struct BodyWeightScreen: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(RuDate.dayMonth(entry.date))
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.strain(size: 15, weight: .semibold))
                             .foregroundStyle(.ink)
                         if let previous {
                             let diff = entry.weight - previous.weight
                             Text(diff == 0 ? L("без изменений") : (diff > 0 ? "+" : "−") + WeightFormat.decimal(abs(diff)) + L(" кг"))
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Color.ink.opacity(0.45))
                         }
                     }
                     Spacer()
                     Text(WeightFormat.kilogramsPrecise(entry.weight))
-                        .font(.system(size: 16, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 16, weight: .bold, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(.ink)
                     Menu {
@@ -354,7 +354,7 @@ struct BodyWeightScreen: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(L("Обхваты тела"))
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(.ink)
                 Spacer()
                 Button {
@@ -366,7 +366,7 @@ struct BodyWeightScreen: View {
                     showingMeasurements = true
                 } label: {
                     Text(latest == nil ? L("Записать") : L("Обновить"))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .foregroundStyle(.canvas)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -384,11 +384,11 @@ struct BodyWeightScreen: View {
                     measurementTile("Плечи", latest.shoulders, prev?.shoulders)
                 }
                 Text(L("Последний замер: \(RuDate.dayMonth(latest.date))"))
-                    .font(.system(size: 11))
+                    .font(.strain(size: 11))
                     .foregroundStyle(Color.ink.opacity(0.45))
             } else {
                 Text(L("Отслеживай талию, грудь, бицепс и бедро — на сушке и наборе обхваты виднее весов."))
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
         }
@@ -401,15 +401,15 @@ struct BodyWeightScreen: View {
         let delta = (value != nil && previous != nil) ? (value! - previous!) : nil
         return VStack(alignment: .leading, spacing: 3) {
             Text(L(title))
-                .font(.system(size: 11, weight: .semibold))
+                .font(.strain(size: 11, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.5))
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value.map { "\(WeightFormat.decimal($0)) см" } ?? "—")
-                    .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                 if let delta, abs(delta) >= 0.1 {
                     Text((delta > 0 ? "+" : "−") + WeightFormat.decimal(abs(delta)))
-                        .font(.system(size: 11, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 11, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -448,7 +448,7 @@ struct BodyWeightScreen: View {
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                         showingMeasurements = false
                     }
-                    .font(.body.weight(.bold))
+                    .font(.strain(.body, weight: .bold))
                     .disabled([waistInput, chestInput, bicepsInput, thighInput, shouldersInput].allSatisfy { parseCm($0) == nil })
                 }
                 ToolbarItemGroup(placement: .keyboard) {

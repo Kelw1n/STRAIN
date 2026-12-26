@@ -193,7 +193,7 @@ struct FeedView: View {
                         .font(.system(size: 11, weight: .bold))
                 }
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
             }
             .foregroundStyle(active ? Color.canvas : Color.ink.opacity(0.72))
             .padding(.horizontal, 14)
@@ -223,7 +223,7 @@ struct FeedView: View {
         } label: {
             HStack(spacing: 6) {
                 Text(scope == .all ? L("Главное") : (scope == .following ? L("Подписки") : L("Сохранённое")))
-                    .font(.system(size: 30, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 30, weight: .heavy, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                 // Без профиля подписок нет — и выбирать нечего.
                 if social.isSignedIn {
@@ -250,11 +250,11 @@ struct FeedView: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(social.isFlushing ? L("Публикую тренировку…") : L("Тренировка ждёт отправки"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
                     if let message = social.outboxError, !social.isFlushing {
                         Text(message)
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.55))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -263,12 +263,12 @@ struct FeedView: View {
                 if !social.isFlushing {
                     VStack(alignment: .trailing, spacing: 8) {
                         Button(L("Отправить")) { social.flushOutbox(confirmLegacy: true) }
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.strain(size: 14, weight: .bold))
                             .foregroundStyle(Theme.accent)
                         // Сервер отказал — пост не застрянет в очереди навсегда.
                         if social.outboxError != nil {
                             Button(L("Удалить")) { confirmDiscard = true }
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.strain(size: 13, weight: .semibold))
                                 .foregroundStyle(Color.ink.opacity(0.5))
                         }
                     }
@@ -291,17 +291,17 @@ struct FeedView: View {
     private var signUpTeaser: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Делись тренировками"))
-                .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 20, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
             Text(L("Создай профиль: в конце тренировки сделаешь фото — и оно появится здесь вместе с весами и подходами. Друзья поставят лайк или напишут комментарий."))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 if account != nil { path.append(AccountRoute.profile) } else { onCreateProfile() }
             } label: {
                 Text(L("Создать профиль"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.canvas)
                     .padding(.horizontal, 18)
                     .frame(height: 44)
@@ -325,7 +325,7 @@ struct FeedView: View {
                  : (scope == .following
                     ? L("Здесь появятся тренировки тех, на кого ты подписан")
                     : L("Сохранённых постов пока нет")))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
                 .multilineTextAlignment(.center)
             Text(scope == .all
@@ -333,12 +333,12 @@ struct FeedView: View {
                  : (scope == .following
                     ? L("Найди друзей по юзернейму и подпишись.")
                     : L("Нажми на флажок под любым постом в ленте — он появится здесь.")))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.55))
                 .multilineTextAlignment(.center)
             if scope == .following {
                 Button(L("Найти людей"), action: onFindPeople)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(Theme.accent)
                     .padding(.top, 4)
             }

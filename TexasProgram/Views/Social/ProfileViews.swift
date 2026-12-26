@@ -56,7 +56,7 @@ struct ProfileTabView: View {
                             primaryAction: {
                                 Button { showingEdit = true } label: {
                                     Text(L("Редактировать"))
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(.strain(size: 16, weight: .bold))
                                         .foregroundStyle(.ink)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 50)
@@ -279,7 +279,7 @@ struct UserProfileView: View {
                                         .disabled(busy)
                                     Button { path.append(FeedRoute.chat(user.username)) } label: {
                                         Text(L("Написать"))
-                                            .font(.system(size: 16, weight: .bold))
+                                            .font(.strain(size: 16, weight: .bold))
                                             .foregroundStyle(.ink)
                                             .frame(maxWidth: .infinity)
                                             .frame(height: 50)
@@ -398,7 +398,7 @@ struct ProfileContent<Action: View>: View {
         LazyVStack(spacing: 0) {
             VStack(spacing: 18) {
                 header
-                if let badgeSaveError { Text(badgeSaveError).font(.footnote).foregroundStyle(Theme.warning) }
+                if let badgeSaveError { Text(badgeSaveError).font(.strain(.footnote)).foregroundStyle(Theme.warning) }
                 HStack {
                     SocialStat(value: "\(user.workouts)", title: "Опубликовано")
                     Button { path.append(FeedRoute.followers(user.username)) } label: {
@@ -458,7 +458,7 @@ struct ProfileContent<Action: View>: View {
             .padding(.bottom, 58)
 
             Text("@\(user.username)")
-                .font(.system(size: 28, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 28, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(.ink)
             if let level = localLevel ?? user.level {
                 Button {
@@ -473,7 +473,7 @@ struct ProfileContent<Action: View>: View {
             }
             if user.challengeWins > 0 {
                 Label(L("\(user.challengeWins) \(RuPlural.word(user.challengeWins, "победа", "победы", "побед")) в челленджах"), systemImage: "trophy.fill")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
                     .foregroundStyle(ChallengePlace.color(1))
             }
             if let live = user.live {
@@ -481,12 +481,12 @@ struct ProfileContent<Action: View>: View {
             }
             if let body = user.bodyLine {
                 Text(body)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.strain(size: 15, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.55))
             }
             if !user.bio.isEmpty {
                 Text(verbatim: user.bio)
-                    .font(.system(size: 15))
+                    .font(.strain(size: 15))
                     .foregroundStyle(Color.ink.opacity(0.75))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -564,12 +564,12 @@ struct ProfileContent<Action: View>: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Text(L("ДОСТИЖЕНИЯ"))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .tracking(1.4)
                         .foregroundStyle(Color.ink.opacity(0.5))
                     Spacer()
                     Text(L("Все \(achievedCount)"))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.6))
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .bold))
@@ -577,7 +577,7 @@ struct ProfileContent<Action: View>: View {
                 }
                 if badges.isEmpty {
                     Text(L("Первая медаль — за первую тренировку"))
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 8)
@@ -587,7 +587,7 @@ struct ProfileContent<Action: View>: View {
                             VStack(spacing: 8) {
                                 MedalView(kind: AchievementKind(rawValue: badge.id), level: badge.level, size: 62)
                                 Text(AchievementKind(rawValue: badge.id)?.title ?? badge.id)
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.strain(size: 12, weight: .semibold))
                                     .foregroundStyle(Color.ink.opacity(0.65))
                                     .lineLimit(1)
                             }
@@ -608,7 +608,7 @@ struct ProfileContent<Action: View>: View {
             SocialErrorCard(message: postsError)
         } else if posts.isEmpty && !loadingPosts {
             Text(user.isMe ? L("Опубликуй тренировку в конце занятия — она появится здесь.") : L("Тренировок пока нет"))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .multilineTextAlignment(.center)
                 .padding(.vertical, 20)
@@ -646,7 +646,7 @@ struct ProfileContent<Action: View>: View {
     private var programsList: some View {
         if programs.isEmpty {
             Text(L("Программа не выбрана"))
-                .font(.system(size: 14))
+                .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .padding(.vertical, 20)
         }
@@ -658,16 +658,16 @@ struct ProfileContent<Action: View>: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(day.title)
-                                .font(.system(size: 19, weight: .heavy, design: Theme.fontDesign))
+                                .font(.strain(size: 19, weight: .heavy, design: Theme.fontDesign))
                                 .foregroundStyle(.ink)
                                 .multilineTextAlignment(.leading)
                             if !day.groups.isEmpty {
                                 Text(day.groups.joined(separator: " · "))
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(.strain(size: 15, weight: .medium))
                                     .foregroundStyle(Color.ink.opacity(0.6))
                             }
                             Text("\(day.exercises.count) \(RuPlural.word(day.exercises.count, "упражнение", "упражнения", "упражнений")) · \(day.setCount) \(RuPlural.word(day.setCount, "подход", "подхода", "подходов"))")
-                                .font(.system(size: 14))
+                                .font(.strain(size: 14))
                                 .foregroundStyle(Color.ink.opacity(0.4))
                         }
                         Spacer()
@@ -735,7 +735,7 @@ struct ProfileCover: View {
             VStack(alignment: .trailing, spacing: -14) {
                 ForEach(0..<4, id: \.self) { row in
                     Text("STRAINSTRAIN")
-                        .font(.system(size: 64, weight: .black, design: .default))
+                        .font(.strain(size: 64, weight: .black, design: .default))
                         .italic()
                         .foregroundStyle(
                             LinearGradient(
@@ -773,27 +773,27 @@ struct SignUpView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .overlay(alignment: .bottomLeading) {
                         Text(L("Профиль STRAIN"))
-                            .font(.system(size: 30, weight: .heavy, design: Theme.fontDesign))
+                            .font(.strain(size: 30, weight: .heavy, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                             .padding(18)
                     }
 
                 Text(L("Публикуй тренировки с фото, подписывайся на друзей, ставь лайки и пиши комментарии. Свои веса и программа видны в профиле."))
-                    .font(.system(size: 15))
+                    .font(.strain(size: 15))
                     .foregroundStyle(Color.ink.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("ЮЗЕРНЕЙМ"))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.strain(size: 12, weight: .bold))
                         .tracking(1.2)
                         .foregroundStyle(Color.ink.opacity(0.45))
                     HStack(spacing: 4) {
-                        Text("@").font(.system(size: 18, weight: .bold)).foregroundStyle(Color.ink.opacity(0.4))
+                        Text("@").font(.strain(size: 18, weight: .bold)).foregroundStyle(Color.ink.opacity(0.4))
                         TextField("kelw1n", text: $username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .font(.system(size: 18, weight: .bold))
+                            .font(.strain(size: 18, weight: .bold))
                             .foregroundStyle(.ink)
                             .submitLabel(.done)
                             .onSubmit(register)
@@ -802,7 +802,7 @@ struct SignUpView: View {
                     .frame(height: 54)
                     .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     Text(L("Латиница, цифры, точка и подчёркивание, от 3 до 24 символов. Поменять можно потом."))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
 
@@ -811,7 +811,7 @@ struct SignUpView: View {
                         if busy { ProgressView().tint(.canvas) }
                         Text(L("Создать профиль"))
                     }
-                    .font(.system(size: 17, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 17, weight: .heavy, design: Theme.fontDesign))
                     .foregroundStyle(.canvas)
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
@@ -823,7 +823,7 @@ struct SignUpView: View {
 
                 if let error {
                     Text(error)
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Theme.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -831,17 +831,17 @@ struct SignUpView: View {
                 DisclosureGroup(isExpanded: $showingCode) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(L("Код входа есть в настройках профиля на старом телефоне («Редактировать» → «Код входа»). Он же лежит в резервной копии STRAIN."))
-                            .font(.system(size: 13))
+                            .font(.strain(size: 13))
                             .foregroundStyle(Color.ink.opacity(0.55))
                             .fixedSize(horizontal: false, vertical: true)
                         TextField(L("Код входа"), text: $code)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .font(.system(size: 14, design: .monospaced))
+                            .font(.strain(size: 14, design: .monospaced))
                             .padding(12)
                             .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         Button(L("Войти по коду"), action: signIn)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.strain(size: 15, weight: .bold))
                             .foregroundStyle(Theme.accent)
                             .disabled(busy || code.isEmpty)
                             .opacity(busy || code.isEmpty ? 0.4 : 1)
@@ -849,7 +849,7 @@ struct SignUpView: View {
                     .padding(.top, 10)
                 } label: {
                     Text(L("У меня уже есть профиль"))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.strain(size: 15, weight: .semibold))
                         .foregroundStyle(.ink)
                 }
                 .tint(.ink)
@@ -934,7 +934,7 @@ struct EditProfileView: View {
                     fields
                     account
                     if let error {
-                        Text(error).font(.system(size: 14)).foregroundStyle(Theme.warning)
+                        Text(error).font(.strain(size: 14)).foregroundStyle(Theme.warning)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -1010,7 +1010,7 @@ struct EditProfileView: View {
                 .overlay(alignment: .topTrailing) {
                     PhotosPicker(selection: $coverItem, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
                         Label(L("Изменить обложку"), systemImage: "photo")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.strain(size: 14, weight: .bold))
                             .foregroundStyle(.ink)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
@@ -1069,9 +1069,9 @@ struct EditProfileView: View {
             Toggle(isOn: $showBody) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Показывать рост и вес"))
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.strain(size: 16, weight: .semibold))
                     Text(L("В шапке профиля. Сила к весу в достижениях видна всегда."))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
             }
@@ -1082,9 +1082,9 @@ struct EditProfileView: View {
             Toggle(isOn: Binding(get: { social.sharesLive }, set: { social.sharesLive = $0 })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Показывать, что я тренируюсь"))
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.strain(size: 16, weight: .semibold))
                     Text(L("Подписчики увидят упражнение и подходы, пока идёт тренировка."))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
             }
@@ -1100,7 +1100,7 @@ struct EditProfileView: View {
             Button { withAnimation(Motion.snappy) { showingCode.toggle() } } label: {
                 HStack {
                     Image(systemName: "key.fill").foregroundStyle(Theme.accent).frame(width: 26)
-                    Text(L("Код входа на другом телефоне")).font(.system(size: 16, weight: .semibold)).foregroundStyle(.ink)
+                    Text(L("Код входа на другом телефоне")).font(.strain(size: 16, weight: .semibold)).foregroundStyle(.ink)
                     Spacer()
                     Image(systemName: showingCode ? "chevron.up" : "chevron.down")
                         .font(.system(size: 12, weight: .bold))
@@ -1112,7 +1112,7 @@ struct EditProfileView: View {
             if showingCode, let token = social.token {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(token)
-                        .font(.system(size: 13, design: .monospaced))
+                        .font(.strain(size: 13, design: .monospaced))
                         .foregroundStyle(.ink)
                         .textSelection(.enabled)
                     Button {
@@ -1120,11 +1120,11 @@ struct EditProfileView: View {
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                     } label: {
                         Label(L("Скопировать"), systemImage: "doc.on.doc")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.strain(size: 14, weight: .bold))
                             .foregroundStyle(Theme.accent)
                     }
                     Text(L("С этим кодом в профиль может войти кто угодно — не публикуй его. Он также сохраняется в резервной копии."))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.45))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1133,13 +1133,13 @@ struct EditProfileView: View {
             }
             divider
             Button { confirmSignOut = true } label: {
-                Text(L("Выйти из профиля")).font(.system(size: 16, weight: .semibold)).foregroundStyle(.ink)
+                Text(L("Выйти из профиля")).font(.strain(size: 16, weight: .semibold)).foregroundStyle(.ink)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
             .buttonStyle(PressableStyle(scale: 0.985))
             divider
             Button { confirmDelete = true } label: {
-                Text(L("Удалить профиль")).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.record)
+                Text(L("Удалить профиль")).font(.strain(size: 16, weight: .semibold)).foregroundStyle(Theme.record)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
             .buttonStyle(PressableStyle(scale: 0.985))
@@ -1157,9 +1157,9 @@ struct EditProfileView: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .frame(width: 26)
-            Text(title).font(.system(size: 16, weight: .semibold))
+            Text(title).font(.strain(size: 16, weight: .semibold))
             Spacer(minLength: 12)
-            content().font(.system(size: 16)).foregroundStyle(.ink)
+            content().font(.strain(size: 16)).foregroundStyle(.ink)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -1319,14 +1319,14 @@ struct AchievementsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(progress.filter { $0.level > 0 }.count)")
-                        .font(.system(size: 52, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 52, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     Text(L("из \(progress.count)"))
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.strain(size: 20, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                     Spacer()
                     Text(L("ВЗЯТО"))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .tracking(1.6)
                         .foregroundStyle(Color.ink.opacity(0.4))
                 }
@@ -1338,12 +1338,12 @@ struct AchievementsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(group.rawValue)
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                                 .tracking(1.4)
                                 .foregroundStyle(Color.ink.opacity(0.5))
                             Spacer()
                             Text("\(items.filter { $0.level > 0 }.count)/\(items.count)")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.strain(size: 13, weight: .bold))
                                 .foregroundStyle(Color.ink.opacity(0.5))
                         }
                         VStack(spacing: 0) {
@@ -1376,16 +1376,16 @@ struct AchievementRow: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(item.kind.title)
-                        .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(item.level > 0 ? .ink : Color.ink.opacity(0.6))
                     Spacer()
                     Text(item.level > 0 ? "\(item.level)/\(item.kind.thresholds.count)" : "—")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.7))
                 }
                 LevelTrack(levels: item.kind.thresholds.count, reached: item.level, fraction: item.segmentFraction)
                 Text(item.caption)
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.45))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1434,10 +1434,10 @@ struct BadgeListView: View {
                     VStack(spacing: 8) {
                         MedalView(kind: AchievementKind(rawValue: badge.id), level: badge.level, size: 76)
                         Text(AchievementKind(rawValue: badge.id)?.title ?? badge.id)
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.strain(size: 14, weight: .bold))
                             .foregroundStyle(.ink)
                         Text(L("Уровень \(badge.level)"))
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
                 }
@@ -1467,7 +1467,7 @@ struct ProgramDayView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !day.groups.isEmpty {
                     Text(day.groups.joined(separator: " · "))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.strain(size: 15, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.6))
                 }
                 VStack(spacing: 0) {
@@ -1476,15 +1476,15 @@ struct ProgramDayView: View {
                             ExerciseThumb(name: exercise.name, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(exercise.name)
-                                    .font(.system(size: 16, weight: .bold))
+                                    .font(.strain(size: 16, weight: .bold))
                                     .foregroundStyle(.ink)
                                 Text("\(exercise.sets) × \(exercise.reps)")
-                                    .font(.system(size: 13))
+                                    .font(.strain(size: 13))
                                     .foregroundStyle(Color.ink.opacity(0.5))
                             }
                             Spacer()
                             Text(exercise.load)
-                                .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                                .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                                 .foregroundStyle(.ink)
                                 .multilineTextAlignment(.trailing)
                         }

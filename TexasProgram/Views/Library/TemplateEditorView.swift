@@ -33,7 +33,7 @@ struct TemplateEditorView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     TextField(L("Название тренировки"), text: $draft.name)
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.strain(size: 20, weight: .bold))
                         .foregroundStyle(.ink)
                         .padding(.horizontal, 16)
                         .frame(height: 56)
@@ -47,7 +47,7 @@ struct TemplateEditorView: View {
                     Button { picking = true } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "plus").font(.system(size: 15, weight: .bold))
-                            Text(L("Добавить упражнения")).font(.system(size: 15, weight: .bold))
+                            Text(L("Добавить упражнения")).font(.strain(size: 15, weight: .bold))
                         }
                         .foregroundStyle(draft.exercises.isEmpty ? Color.canvas : Color.ink)
                         .frame(maxWidth: .infinity)
@@ -76,7 +76,7 @@ struct TemplateEditorView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Сохранить"), action: save)
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(canSave ? Theme.accent : Color.ink.opacity(0.3))
                         .disabled(!canSave)
                 }
@@ -132,7 +132,7 @@ struct TemplateEditorView: View {
                 .disabled(ExerciseLibrary.find(named: exercise.name, custom: profile.customExercises) == nil)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(2)
                     Menu {
@@ -151,7 +151,7 @@ struct TemplateEditorView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "timer").font(.system(size: 11, weight: .bold))
-                            Text(L("Отдых ") + RestFormat.text(exercise.restSeconds)).font(.system(size: 12, weight: .semibold))
+                            Text(L("Отдых ") + RestFormat.text(exercise.restSeconds)).font(.strain(size: 12, weight: .semibold))
                             Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                         }
                         .foregroundStyle(Theme.accent)
@@ -187,7 +187,7 @@ struct TemplateEditorView: View {
                 Text(L("ПОВТ")).frame(maxWidth: .infinity)
                 Color.clear.frame(width: 30)
             }
-            .font(.system(size: 11, weight: .bold))
+            .font(.strain(size: 11, weight: .bold))
             .tracking(1)
             .foregroundStyle(Color.ink.opacity(0.4))
 
@@ -203,7 +203,7 @@ struct TemplateEditorView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "plus").font(.system(size: 12, weight: .bold))
-                    Text(L("Подход")).font(.system(size: 14, weight: .bold))
+                    Text(L("Подход")).font(.strain(size: 14, weight: .bold))
                 }
                 .foregroundStyle(.ink)
                 .frame(maxWidth: .infinity)
@@ -219,7 +219,7 @@ struct TemplateEditorView: View {
     private func setRow(exercise: Int, set: Int) -> some View {
         HStack {
             Text("\(set + 1)")
-                .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                 .foregroundStyle(Color.ink.opacity(0.7))
                 .frame(width: 64, alignment: .leading)
             TemplateNumberField(value: weightBinding(exercise, set), placeholder: "—", decimal: true)
@@ -284,7 +284,7 @@ private struct TemplateNumberField: View {
             .keyboardType(decimal ? .decimalPad : .numberPad)
             .focused($focused)
             .multilineTextAlignment(.center)
-            .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+            .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
             .foregroundStyle(.ink)
             .frame(maxWidth: .infinity)
             .frame(height: 40)

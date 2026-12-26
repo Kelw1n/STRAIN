@@ -100,7 +100,7 @@ struct ActiveWorkoutSessionView: View {
                                         .foregroundStyle(Theme.accent)
                                         .padding(.top, 1)
                                     Text(L("↓ сверху сворачивает тренировку без потери прогресса · ⇄ заменяет занятый тренажёр · … — суперсеты и заметки"))
-                                        .font(.system(size: 12.5, weight: .medium))
+                                        .font(.strain(size: 12.5, weight: .medium))
                                         .foregroundStyle(Color.ink.opacity(0.78))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -129,11 +129,11 @@ struct ActiveWorkoutSessionView: View {
                                         .font(.system(size: 14, weight: .semibold))
                                         .foregroundStyle(Theme.accent)
                                     Text(L("Прошло больше 2 часов с последнего подхода"))
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.strain(size: 13, weight: .semibold))
                                         .foregroundStyle(.ink)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     Button(L("Завершить")) { handleFinishTapped() }
-                                        .font(.system(size: 13, weight: .bold))
+                                        .font(.strain(size: 13, weight: .bold))
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
@@ -274,14 +274,14 @@ struct ActiveWorkoutSessionView: View {
         return VStack(spacing: 6) {
             HStack {
                 Text(L("\(done) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.strain(size: 12, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.65))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: done)
                 Spacer()
                 Text(tonnage > 0 ? WeightFormat.kilograms(tonnage) : L("0 кг"))
-                    .font(.system(size: 12, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 12, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(tonnage > 0 ? Theme.accent : Color.ink.opacity(0.45))
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -340,7 +340,7 @@ struct ActiveWorkoutSessionView: View {
         Button { addingExercises = true } label: {
             HStack(spacing: 8) {
                 Image(systemName: "plus").font(.system(size: 15, weight: .bold))
-                Text(L("Добавить упражнение")).font(.system(size: 15, weight: .bold))
+                Text(L("Добавить упражнение")).font(.strain(size: 15, weight: .bold))
             }
             .foregroundStyle(sessionManager.exercises.isEmpty ? Color.canvas : Color.ink)
             .frame(maxWidth: .infinity)
@@ -402,7 +402,7 @@ struct ActiveWorkoutSessionView: View {
                     if editingNumbers { dismissNumberKeyboard() } else { handleFinishTapped() }
                 } label: {
                     Text(editingNumbers ? L("Готово") : L("Завершить"))
-                        .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.canvas)
                         .padding(.horizontal, 18)
                         .frame(height: 36)
@@ -431,13 +431,13 @@ struct ActiveWorkoutSessionView: View {
                     Button("−\(WeightFormat.plain(step))") {
                         adjustFocusedWeight(target, delta: -step)
                     }
-                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
 
                     Button("+\(WeightFormat.plain(step))") {
                         adjustFocusedWeight(target, delta: step)
                     }
-                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(Theme.accent)
 
                     Button {
@@ -454,7 +454,7 @@ struct ActiveWorkoutSessionView: View {
                                 Image(systemName: "circle.grid.cross")
                                     .font(.system(size: 12.5, weight: .semibold))
                                 Text(plateHint)
-                                    .font(.system(size: 12.5, weight: .semibold, design: Theme.fontDesign))
+                                    .font(.strain(size: 12.5, weight: .semibold, design: Theme.fontDesign))
                                     .monospacedDigit()
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.72)
@@ -462,20 +462,20 @@ struct ActiveWorkoutSessionView: View {
                             .foregroundStyle(.ink)
                         } else {
                             Label(L("Блины"), systemImage: "circle.grid.cross")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.strain(size: 14, weight: .semibold))
                         }
                     }
                 } else {
                     Button("−1") {
                         adjustFocusedReps(target, delta: -1)
                     }
-                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
 
                     Button("+1") {
                         adjustFocusedReps(target, delta: 1)
                     }
-                    .font(.system(size: 14, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(Theme.accent)
                 }
             }
@@ -510,13 +510,13 @@ struct ActiveWorkoutSessionView: View {
                     .background(Theme.accent, in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     Text(L("Новый рекорд"))
-                        .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 14, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     let details = record.reps > 0
                         ? "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight)) × \(record.reps)"
                         : "\(record.exercise) · \(WeightFormat.kilogramsPrecise(record.weight))"
                     Text(details)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.strain(size: 12, weight: .medium))
                         .foregroundStyle(.ink.opacity(0.65))
                         .lineLimit(1)
                 }
@@ -525,8 +525,8 @@ struct ActiveWorkoutSessionView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(Color.tone(0.12), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.6), lineWidth: 1))
-            .shadow(color: Theme.accent.opacity(0.35), radius: 16, y: 6)
+            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
             .padding(.horizontal, 24)
             .padding(.top, 4)
             .id(record.id)
@@ -559,15 +559,15 @@ struct ActiveWorkoutSessionView: View {
             let preset = cheer.presetValue
             HStack(spacing: 10) {
                 Text(preset.emoji)
-                    .font(.system(size: 16))
+                    .font(.strain(size: 16))
                     .frame(width: 30, height: 30)
                     .background(Theme.success.opacity(0.2), in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     Text("@\(cheer.sender.username)")
-                        .font(.system(size: 14, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 14, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     Text(L(preset.title))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.strain(size: 12, weight: .medium))
                         .foregroundStyle(.ink.opacity(0.7))
                         .lineLimit(1)
                 }
@@ -576,8 +576,8 @@ struct ActiveWorkoutSessionView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(Color.tone(0.12), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.success.opacity(0.55), lineWidth: 1))
-            .shadow(color: Theme.success.opacity(0.3), radius: 14, y: 6)
+            .overlay(Capsule().strokeBorder(Color.ink.opacity(0.16), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
             .padding(.horizontal, 24)
             .padding(.top, 4)
             .id(cheer.id)
@@ -615,12 +615,12 @@ struct ActiveWorkoutSessionView: View {
                     .padding(.top, 8)
 
                 Text(sessionManager.totalCompletedSets == 0 ? L("Ни одного подхода не отмечено") : L("Отменить тренировку?"))
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.strain(size: 20, weight: .bold))
                     .foregroundStyle(.ink)
                     .multilineTextAlignment(.center)
 
                 Text(L("Тренировка удалится вместе с введёнными значениями и счётчиком времени."))
-                    .font(.system(size: 14))
+                    .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.65))
                     .multilineTextAlignment(.center)
                     .lineSpacing(3)
@@ -637,7 +637,7 @@ struct ActiveWorkoutSessionView: View {
                     sessionManager.showingZeroSetsAlert = false
                 } label: {
                     Text(L("Вернуться к тренировке"))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.strain(size: 15, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.85))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
@@ -678,7 +678,7 @@ struct ActiveWorkoutSessionView: View {
                     Button(L("Готово")) {
                         sessionManager.showingNoteSheet = false
                     }
-                    .font(.body.weight(.bold))
+                    .font(.strain(.body, weight: .bold))
                 }
             }
         }
@@ -865,16 +865,16 @@ private struct ExerciseSessionCard: View {
     }
     private func adviceCard(_ advice: LoadAdvice) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Прогрессия · только сегодня", systemImage: "chart.line.uptrend.xyaxis").font(.caption.bold()).foregroundStyle(Theme.accent)
+            Label("Прогрессия · только сегодня", systemImage: "chart.line.uptrend.xyaxis").font(.strain(.caption, weight: .bold)).foregroundStyle(Theme.accent)
             Text(verbatim: "\(BetaFormat.number(advice.base)) → \(BetaFormat.number(advice.proposed)) кг")
-                .font(.title2.bold()).monospacedDigit()
+                .font(.strain(.title2, weight: .bold)).monospacedDigit()
             Text(verbatim: "Три тренировки с выполненными подходами." + (advice.easing ? " По твоим оценкам тренировки стали легче." : ""))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.strain(.footnote)).foregroundStyle(.secondary)
             Button {
                 adviceFailed = !manager.toggleAdvice(id: exercise.id, expected: advice, profile: profile)
             } label: {
                 Text(verbatim: advice.accepted ? "Отменить прибавку" : "Применить ко всем подходам")
-                    .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 46)
+                    .font(.strain(.subheadline, weight: .bold)).frame(maxWidth: .infinity, minHeight: 46)
                     .background(Theme.accent.opacity(0.18), in: Capsule()).contentShape(Rectangle())
             }.buttonStyle(.plain)
         }
@@ -1008,11 +1008,11 @@ private struct ExerciseSessionCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.prescription.name)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.9))
                     .lineLimit(1)
                 Text(bestSetSummary)
-                    .font(.system(size: 13, weight: .medium, design: Theme.fontDesign))
+                    .font(.strain(size: 13, weight: .medium, design: Theme.fontDesign))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .monospacedDigit()
             }
@@ -1054,13 +1054,13 @@ private struct ExerciseSessionCard: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise.prescription.name)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(compact ? 1 : 2)
                         .minimumScaleFactor(0.85)
                     if exercise.prescription.supersetID != nil && !compact {
                         Label(groupLabel, systemImage: "link")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.strain(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.accent)
                     }
                     if !compact {
@@ -1078,7 +1078,7 @@ private struct ExerciseSessionCard: View {
                                     Image(systemName: "note.text")
                                         .font(.system(size: 11, weight: .semibold))
                                     Text(stickyNote)
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(.strain(size: 12, weight: .medium))
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
                                 }
@@ -1091,7 +1091,7 @@ private struct ExerciseSessionCard: View {
                     if compact {
                         // После «из» — родительный падеж: «из 3 подходов», а не «из 3 подхода».
                         Text(L("\(doneCount) из \(exercise.sets.count) \(RuPlural.word(exercise.sets.count, "подхода", "подходов", "подходов"))"))
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.strain(size: 12, weight: .medium))
                             .foregroundStyle(Color.ink.opacity(0.45))
                             .transition(.opacity)
                     }
@@ -1187,7 +1187,7 @@ private struct ExerciseSessionCard: View {
                 Image(systemName: "timer")
                     .font(.system(size: 12, weight: .bold))
                 Text(String(format: "%02d:%02d", exercise.restSeconds / 60, exercise.restSeconds % 60))
-                    .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                    .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                     .monospacedDigit()
             }
             .foregroundStyle(Color.ink.opacity(0.85))
@@ -1340,7 +1340,7 @@ private struct ExerciseSessionCard: View {
                     Image(systemName: "plus")
                         .font(.system(size: 13, weight: .bold))
                     Text(L("Добавить подход"))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.strain(size: 14, weight: .semibold))
                 }
                 .foregroundStyle(Color.ink.opacity(0.85))
                 .frame(maxWidth: .infinity)
@@ -1352,7 +1352,7 @@ private struct ExerciseSessionCard: View {
 
             if showsDeleteHint {
                 Text(L("Лишний подход? Смахни его влево или нажми на номер"))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.strain(size: 12, weight: .medium))
                     .foregroundStyle(Color.ink.opacity(0.55))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -1373,7 +1373,7 @@ private struct ExerciseSessionCard: View {
 
     private func columnTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .bold))
+            .font(.strain(size: 11, weight: .bold))
             .foregroundStyle(Color.ink.opacity(0.4))
     }
 }
@@ -1494,8 +1494,8 @@ private struct SetRowView: View {
                 VStack(spacing: 8) {
                     HStack(spacing: 12) { numberMenu; previousButton; Spacer(); checkButton }
                     HStack(spacing: 8) {
-                        VStack { Text(L("Вес, кг")).font(.caption).foregroundStyle(.secondary); weightInput }
-                        VStack { Text(L("Повторы")).font(.caption).foregroundStyle(.secondary); repsInput }
+                        VStack { Text(L("Вес, кг")).font(.strain(.caption)).foregroundStyle(.secondary); weightInput }
+                        VStack { Text(L("Повторы")).font(.strain(.caption)).foregroundStyle(.secondary); repsInput }
                     }
                 }
             } else {
@@ -1510,7 +1510,7 @@ private struct SetRowView: View {
             withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
         } label: {
             Text(set.previousText)
-                .font(.system(size: 12, weight: .medium, design: Theme.fontDesign))
+                .font(.strain(size: 12, weight: .medium, design: Theme.fontDesign))
                 .foregroundStyle(Color.ink.opacity(set.previous == nil ? 0.25 : 0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -1562,7 +1562,7 @@ private struct SetRowView: View {
                 Image(systemName: "trash.fill")
                     .font(.system(size: 14, weight: .bold))
                 Text(L("Удалить"))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -1648,7 +1648,7 @@ private struct SetRowView: View {
             }
         } label: {
             Text("\(position + 1)")
-                .font(.system(size: 15, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(set.isRecord ? .canvas : (isCurrent ? Theme.accent : .ink))
                 .frame(width: 34, height: 34)
@@ -1745,7 +1745,7 @@ struct SessionClock: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let seconds = WorkoutSessionManager.shared.elapsed(at: context.date)
             Text(Self.format(seconds))
-                .font(.system(size: size, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: size, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .contentTransition(.numericText(countsDown: false))
@@ -1779,12 +1779,12 @@ struct MinimizedWorkoutBar: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(workout.weekdayName.localizedCapitalized + " · " + workout.day.title)
-                            .font(.system(size: 13, weight: .semibold, design: Theme.fontDesign))
+                            .font(.strain(size: 13, weight: .semibold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                             .lineLimit(2)
 
                         Text(L("\(sessionManager.totalCompletedSets) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.strain(size: 11, weight: .medium))
                             .foregroundStyle(Color.ink.opacity(0.55))
                             .contentTransition(.numericText())
                     }
@@ -1860,7 +1860,7 @@ private struct WarmUpRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("Разминка"))
-                .font(.system(size: 12, weight: .semibold))
+                .font(.strain(size: 12, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.45))
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
@@ -1888,7 +1888,7 @@ private struct WarmUpRow: View {
                         .font(.system(size: 10, weight: .heavy))
                 }
                 Text("\(WeightFormat.plain(step.weight))×\(step.reps)")
-                    .font(.system(size: 12.5, weight: .semibold, design: Theme.fontDesign))
+                    .font(.strain(size: 12.5, weight: .semibold, design: Theme.fontDesign))
                     .monospacedDigit()
             }
             .foregroundStyle(isDone ? Theme.accent : Color.ink.opacity(0.62))
@@ -1936,7 +1936,7 @@ private struct SetNumberField: View {
         }))
             .keyboardType(isDecimal ? .decimalPad : .numberPad)
             .multilineTextAlignment(.center)
-            .font(.body.weight(.bold))
+            .font(.strain(.body, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(isDone || isCurrent || focused ? Color.ink : Color.ink.opacity(0.55))
             .focused($focused)
@@ -2246,10 +2246,10 @@ private struct QuickExerciseHistorySheet: View {
                                 .font(.system(size: 30, weight: .semibold))
                                 .foregroundStyle(Color.ink.opacity(0.35))
                             Text(L("Пока нет истории"))
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
                             Text(L("После первых записанных подходов здесь появятся твои прошлые веса и личный рекорд."))
-                                .font(.system(size: 14))
+                                .font(.strain(size: 14))
                                 .foregroundStyle(Color.ink.opacity(0.55))
                                 .multilineTextAlignment(.center)
                         }
@@ -2258,7 +2258,7 @@ private struct QuickExerciseHistorySheet: View {
                         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     } else {
                         Text(L("ПОСЛЕДНИЕ ТРЕНИРОВКИ"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .tracking(1.1)
                             .foregroundStyle(Color.ink.opacity(0.45))
                             .padding(.top, 4)
@@ -2269,12 +2269,12 @@ private struct QuickExerciseHistorySheet: View {
                                     Text(point.week == ProgramProfile.freeWeek
                                          ? L("Своя тренировка")
                                          : L("Неделя \(point.week) · день \(point.day)"))
-                                        .font(.system(size: 14, weight: .bold))
+                                        .font(.strain(size: 14, weight: .bold))
                                         .foregroundStyle(.ink)
                                     Spacer()
                                     if point.tonnage > 0 {
                                         Text("\(Int(point.tonnage.rounded())) \(L("кг"))")
-                                            .font(.system(size: 12, weight: .bold))
+                                            .font(.strain(size: 12, weight: .bold))
                                             .foregroundStyle(Color.ink.opacity(0.5))
                                     }
                                 }
@@ -2305,11 +2305,11 @@ private struct QuickExerciseHistorySheet: View {
     private func statTile(title: String, value: String, accent: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.strain(size: 11, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 17, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 17, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(accent ? Theme.accent : .ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -2339,7 +2339,7 @@ private struct FlowSetsWrap: View {
             HStack(spacing: 6) {
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                     Text(label(entry))
-                        .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                        .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                         .monospacedDigit()
                         .padding(.horizontal, 10)

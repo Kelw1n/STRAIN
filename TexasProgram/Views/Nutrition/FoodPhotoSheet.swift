@@ -73,7 +73,7 @@ struct FoodPhotoSheet: View {
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                         dismiss()
                     }
-                    .font(.body.weight(.bold))
+                    .font(.strain(.body, weight: .bold))
                     .foregroundStyle(canAdd ? Theme.accent : Color.ink.opacity(0.3))
                     .disabled(!canAdd || added)
                 }
@@ -97,7 +97,7 @@ struct FoodPhotoSheet: View {
         HStack(spacing: 8) {
             ProgressView().tint(.ink)
             Text(L("ИИ разбирает фото…"))
-                .font(.system(size: 13, weight: .semibold))
+                .font(.strain(size: 13, weight: .semibold))
                 .foregroundStyle(.ink)
         }
         .padding(.horizontal, 12)
@@ -109,7 +109,7 @@ struct FoodPhotoSheet: View {
     private func failureCard(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(message)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.strain(size: 15, weight: .semibold))
                 .foregroundStyle(.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if needsKey {
@@ -130,25 +130,25 @@ struct FoodPhotoSheet: View {
                 NutritionCaption(text: "Всего на фото")
                 Spacer()
                 Text(L("точность: \(confidence)"))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(confidence == "низкая" ? Theme.warning : Color.ink.opacity(0.45))
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(NutritionFormat.kcal(total.kcal))
-                    .font(.system(size: 40, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 40, weight: .heavy, design: Theme.fontDesign))
                     .monospacedDigit()
                     .foregroundStyle(.ink)
                     .contentTransition(.numericText())
                 Text(L("ккал"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.strain(size: 17, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
             Text(NutritionFormat.macros(total))
-                .font(.system(size: 14, weight: .semibold))
+                .font(.strain(size: 14, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.75))
             if !comment.isEmpty {
                 Text(comment)
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.45))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -162,7 +162,7 @@ struct FoodPhotoSheet: View {
             HStack(spacing: 10) {
                 TextField(L("Например: там 200 г риса, курица без кожи"), text: $note, axis: .vertical)
                     .lineLimit(1...4)
-                    .font(.system(size: 15))
+                    .font(.strain(size: 15))
                     .foregroundStyle(.ink)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 13)
@@ -182,7 +182,7 @@ struct FoodPhotoSheet: View {
                 .accessibilityLabel(L("Пересчитать"))
             }
             Text(L("ИИ оценивает порцию на глаз и может ошибиться на 20–30%. Для метода это не страшно: главное — считать одинаково каждый день."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.4))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -277,7 +277,7 @@ private struct RecognizedFoodEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 TextField(L("Продукт"), text: $item.name)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(.ink)
                 Button(action: onRemove) {
                     Image(systemName: "trash")

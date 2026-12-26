@@ -29,16 +29,16 @@ struct AutoregulationCard: View {
             CardView(padding: 16, spacing: 14) {
                 HStack(spacing: 8) {
                     Image(systemName: "dial.medium").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                    Text(L("Как прошёл тяжёлый подход")).font(.subheadline.weight(.semibold))
+                    Text(L("Как прошёл тяжёлый подход")).font(.strain(.subheadline, weight: .semibold))
                 }
 
                 ForEach(lifts, id: \.lift) { item in
                     VStack(alignment: .leading, spacing: 7) {
                         HStack {
-                            Text(item.lift.rawValue).font(.footnote.weight(.semibold))
+                            Text(item.lift.rawValue).font(.strain(.footnote, weight: .semibold))
                             Spacer(minLength: 6)
                             Text(WeightFormat.kilogramsPrecise(item.weight))
-                                .font(.footnote.weight(.bold).monospacedDigit())
+                                .font(.strain(.footnote, weight: .bold).monospacedDigit())
                                 .foregroundStyle(Theme.accentGradient)
                         }
                         Picker(L(item.lift.rawValue), selection: binding(for: item.lift)) {
@@ -47,14 +47,14 @@ struct AutoregulationCard: View {
                         .pickerStyle(.segmented)
                         if let outcome = profile.report(lift: item.lift, week: week)?.outcome {
                             Text(hint(for: outcome, lift: item.lift, weight: item.weight))
-                                .font(.caption2)
+                                .font(.strain(.caption2))
                                 .foregroundStyle(outcome.isFailure ? Theme.warning : .secondary)
                         }
                     }
                 }
 
                 Text(L("Ответ меняет вес только этого движения на следующую неделю. Без ответа неделя идёт с обычной прибавкой."))
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.strain(.caption2)).foregroundStyle(.tertiary)
             }
         }
     }
@@ -86,10 +86,10 @@ struct StallNotice: View {
         if !stalled.isEmpty {
             CardView(padding: 16, spacing: 8) {
                 Label(L("Прогресс встал"), systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline.weight(.bold))
+                    .font(.strain(.subheadline, weight: .bold))
                     .foregroundStyle(Theme.warning)
                 Text(stalled.map(\.rawValue).joined(separator: ", ") + L(" — два раза подряд не добрал повторения. Линейная прибавка здесь кончилась: имеет смысл начать новый цикл с пересчитанных максимумов."))
-                    .font(.caption)
+                    .font(.strain(.caption))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -110,21 +110,21 @@ struct WorkoutNoteCard: View {
         CardView(padding: 16, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "note.text").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                Text(L("Заметка")).font(.subheadline.weight(.semibold))
+                Text(L("Заметка")).font(.strain(.subheadline, weight: .semibold))
                 Spacer(minLength: 6)
                 // Заметка многострочная, поэтому Return переносит строку и убрать
                 // клавиатуру им нельзя. Кнопка рядом с заголовком закрывает её
                 // одним касанием, не заставляя листать экран.
                 if typing {
                     Button(L("Готово")) { typing = false }
-                        .font(.footnote.weight(.semibold))
+                        .font(.strain(.footnote, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                         .buttonStyle(.pressable)
                 }
             }
             TextField(L("Как прошло, что болело, как спал"), text: $text, axis: .vertical)
                 .lineLimit(2...6)
-                .font(.footnote)
+                .font(.strain(.footnote))
                 .focused($typing)
                 .onChange(of: text) { _, value in
                     profile.setNote(value, week: week, day: day)
@@ -137,7 +137,7 @@ struct WorkoutNoteCard: View {
                     }
                 }
             Text(L("Через месяц по этой строке будет понятно, почему неделя вышла такой."))
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.strain(.caption2)).foregroundStyle(.tertiary)
         }
         .task(id: "\(profile.profileID)-\(week)-\(day)-\(profile.note(week: week, day: day))") {
             guard !typing else { return }

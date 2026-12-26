@@ -108,8 +108,8 @@ fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(Theme.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(17.dp))
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Theme.ink.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(17.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("ИИ-тренер", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -141,8 +141,8 @@ fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(Modifier.size(46.dp).clip(CircleShape).background(Theme.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(22.dp))
+                Box(Modifier.size(46.dp).clip(CircleShape).background(Theme.ink.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("ИИ-тренер", color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)

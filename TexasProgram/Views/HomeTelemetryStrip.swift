@@ -298,13 +298,13 @@ private struct TelemetryPillView: View {
 
             VStack(alignment: .leading, spacing: 0.5) {
                 Text(value)
-                    .font(.system(size: 13.5, weight: .black, design: Theme.fontDesign))
+                    .font(.strain(size: 13.5, weight: .black, design: Theme.fontDesign))
                     .monospacedDigit()
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(label)
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.strain(size: 8.5, weight: .bold))
                     .tracking(0.6)
                     .foregroundStyle(Color.ink.opacity(0.48))
                     .lineLimit(1)
@@ -353,7 +353,7 @@ struct HomeTelemetryPickerSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(L("ПРЕДПРОСМОТР"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .tracking(1.0)
                             .foregroundStyle(Color.ink.opacity(0.45))
                         HStack(spacing: 8) {
@@ -379,13 +379,13 @@ struct HomeTelemetryPickerSheet: View {
                             }
                         }
                         Text(L("Выбрано место №\(selectedPosition + 1) — нажми на показатель ниже, чтобы поставить его сюда."))
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(L("ПОКАЗАТЕЛИ"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .tracking(1.0)
                             .foregroundStyle(Color.ink.opacity(0.45))
 
@@ -414,17 +414,17 @@ struct HomeTelemetryPickerSheet: View {
                                             )
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(L(option.fullTitle))
-                                                .font(.system(size: 15, weight: .semibold))
+                                                .font(.strain(size: 15, weight: .semibold))
                                                 .foregroundStyle(.ink)
                                             Text(data.value)
-                                                .font(.system(size: 12, weight: .medium))
+                                                .font(.strain(size: 12, weight: .medium))
                                                 .monospacedDigit()
                                                 .foregroundStyle(Color.ink.opacity(0.52))
                                         }
                                         Spacer()
                                         if let pos = assignedPos {
                                             Text("\(pos + 1)")
-                                                .font(.system(size: 12, weight: .black))
+                                                .font(.strain(size: 12, weight: .black))
                                                 .foregroundStyle(pos == selectedPosition ? .white : Theme.accent)
                                                 .frame(width: 24, height: 24)
                                                 .background(pos == selectedPosition ? Theme.accent : Theme.accent.opacity(0.14), in: Circle())
@@ -452,7 +452,7 @@ struct HomeTelemetryPickerSheet: View {
                             }
                         } label: {
                             Text(L("Сбросить по умолчанию"))
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.strain(size: 14, weight: .semibold))
                                 .foregroundStyle(Color.ink.opacity(0.65))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 44)
@@ -472,7 +472,7 @@ struct HomeTelemetryPickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }

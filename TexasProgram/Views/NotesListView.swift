@@ -36,9 +36,9 @@ struct NotesListView: View {
             LazyVStack(spacing: 12) {
                 if notes.isEmpty {
                     CardView {
-                        Text(L("Заметок пока нет")).font(.headline)
+                        Text(L("Заметок пока нет")).font(.strain(.headline))
                         Text(L("Поле для заметки есть на каждой тренировке — под списком упражнений. Через месяц по ним будет понятно, почему неделя вышла такой."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.strain(.footnote)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .appearIn(0)
@@ -63,7 +63,7 @@ struct NotesListView: View {
         return CardView(padding: 15, spacing: 7) {
             HStack {
                 Text(header)
-                    .font(.caption.weight(.bold))
+                    .font(.strain(.caption, weight: .bold))
                     .foregroundStyle(Theme.accentGradient)
                 Spacer(minLength: 8)
                 Button {
@@ -76,7 +76,7 @@ struct NotesListView: View {
                 .buttonStyle(.pressable)
             }
             Text(verbatim: note.text)
-                .font(.footnote)
+                .font(.strain(.footnote))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -451,7 +451,7 @@ struct TodayView: View {
                                     Image(systemName: "play.fill")
                                         .font(.system(size: 14, weight: .bold))
                                     Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
-                                        .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                                        .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                                         .tracking(1.0)
                                 }
                                 .foregroundStyle(.canvas)
@@ -579,8 +579,8 @@ struct TodayView: View {
                     .frame(width: 42, height: 42)
                     .background(gradient, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.subheadline.weight(.bold))
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(.strain(.subheadline, weight: .bold))
+                    Text(subtitle).font(.strain(.caption)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -590,7 +590,7 @@ struct TodayView: View {
     private func overdueCard(_ items: [ScheduledWorkout]) -> some View {
         CardView(padding: 16, spacing: 10) {
             Label(L("Пропущено на этой неделе"), systemImage: "exclamationmark.arrow.circlepath")
-                .font(.subheadline.weight(.bold))
+                .font(.strain(.subheadline, weight: .bold))
                 .foregroundStyle(Theme.warning)
             ForEach(items) { item in
                 NavigationLink {
@@ -598,16 +598,16 @@ struct TodayView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Text(item.shortWeekday.uppercased())
-                            .font(.caption.weight(.black))
+                            .font(.strain(.caption, weight: .black))
                             .foregroundStyle(Theme.warning)
                             .frame(width: 26, alignment: .leading)
                         Text(item.day.title)
-                            .font(.caption.weight(.semibold))
+                            .font(.strain(.caption, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         Text(RuDate.dayMonth(item.date))
-                            .font(.caption2)
+                            .font(.strain(.caption2))
                             .foregroundStyle(.secondary)
                         Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                     }
@@ -625,19 +625,19 @@ struct TodayView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text((schedule.relativeTitle(for: workout) + " · " + RuDate.dayMonth(workout.date)).uppercased())
-                        .font(.caption2.weight(.bold))
+                        .font(.strain(.caption2, weight: .bold))
                         .tracking(1.3)
                         .foregroundStyle(Theme.accentGradient)
                     HStack(spacing: 8) {
                         Text(L("Неделя \(workout.week)"))
-                            .font(.system(size: 34, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 34, weight: .bold, design: Theme.fontDesign))
                             .contentTransition(.numericText())
                         if profile.isPeaking {
                             TagBadge(text: "Пик", systemImage: "mountain.2.fill", gradient: Theme.recordGradient)
                         }
                     }
                     Text(workout.fullTitle)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.strain(.subheadline, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -645,9 +645,9 @@ struct TodayView: View {
                 RingProgress(value: overallProgress, lineWidth: 9) {
                     VStack(spacing: 0) {
                         Text("\(profile.completedDayCount)")
-                            .font(.system(size: 20, weight: .bold, design: Theme.fontDesign))
+                            .font(.strain(size: 20, weight: .bold, design: Theme.fontDesign))
                             .contentTransition(.numericText())
-                        Text(L("из \(profile.totalDays)")).font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text(L("из \(profile.totalDays)")).font(.strain(size: 10)).foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 76, height: 76)
@@ -666,9 +666,9 @@ struct TodayView: View {
                     Image(systemName: "calendar.badge.clock")
                         .font(.system(size: 44))
                         .foregroundStyle(Theme.accent)
-                    Text(L("В плане пока пусто")).font(.title3.weight(.bold))
+                    Text(L("В плане пока пусто")).font(.strain(.title3, weight: .bold))
                     Text(L("Добавь тренировки в программу, и они появятся здесь."))
-                        .font(.subheadline)
+                        .font(.strain(.subheadline))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -698,14 +698,14 @@ struct TodayWorkoutPreviewCard: View {
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Theme.accent)
                     Text(L("План на сегодня"))
-                        .font(.headline)
+                        .font(.strain(.headline))
                         .foregroundStyle(.primary)
                 }
 
                 Spacer()
 
                 Text(RuPlural.exercises(exercises.count))
-                    .font(.caption.weight(.semibold))
+                    .font(.strain(.caption, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -763,11 +763,11 @@ struct TodayWorkoutPreviewCard: View {
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(exercise.name)
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.strain(size: 15, weight: .semibold))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Text(exercise.sets > 0 ? "\(RuPlural.sets(exercise.sets)) × \(exercise.reps)" : exercise.reps)
-                                    .font(.caption)
+                                    .font(.strain(.caption))
                                     .foregroundStyle(.secondary)
                             }
 
@@ -777,7 +777,7 @@ struct TodayWorkoutPreviewCard: View {
                             if let weight = hint?.weight {
                                 // Через WeightFormat: подпись «кг» была вшита и не менялась на фунты.
                                 Text(WeightFormat.kilogramsPrecise(weight))
-                                    .font(.system(size: 13, weight: .bold, design: Theme.fontDesign))
+                                    .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                                     .monospacedDigit()
                                     .foregroundStyle(.ink)
                                     .padding(.horizontal, 10)
@@ -785,7 +785,7 @@ struct TodayWorkoutPreviewCard: View {
                                     .background(Color.ink.opacity(0.08), in: Capsule())
                             } else {
                                 Text(exercise.load.displayText)
-                                    .font(.system(size: 12, weight: .semibold, design: Theme.fontDesign))
+                                    .font(.strain(size: 12, weight: .semibold, design: Theme.fontDesign))
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
@@ -835,15 +835,15 @@ struct BenchTeaser: View {
                                     in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("Жим 14 · тренировка \(session) из \(UpperLowerCalculator.benchSessionCount)"))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.strain(.subheadline, weight: .semibold))
                             .foregroundStyle(.primary)
                         if isDone {
                             Text(L("Уже отмечена в разделе «Жим 14»"))
-                                .font(.caption)
+                                .font(.strain(.caption))
                                 .foregroundStyle(Theme.success)
                         } else if let plan {
                             Text(L("Верх до \(plan.topWeightText) · \(plan.sets.count) подходов"))
-                                .font(.caption)
+                                .font(.strain(.caption))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -885,13 +885,13 @@ struct PlanView: View {
                 VStack(spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L(profile.customProgram?.name ?? profile.programKind.rawValue))
-                            .font(.headline)
+                            .font(.strain(.headline))
                         Button(L("Сменить программу")) { switchingProgram = true }
                             .disabled(WorkoutSessionManager.shared.isRunning)
                             .buttonStyle(.bordered)
                         if WorkoutSessionManager.shared.isRunning {
                             Text(L("Заверши текущую тренировку, чтобы сменить программу."))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.strain(.footnote)).foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1009,7 +1009,7 @@ struct PlanView: View {
             withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { selectedWeek = week.number }
         } label: {
             VStack(spacing: 3) {
-                Text("\(week.number)").font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                Text("\(week.number)").font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                 if done {
                     Image(systemName: "checkmark").font(.system(size: 8, weight: .black))
                 } else {
@@ -1070,16 +1070,16 @@ struct DaySummaryCard: View {
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
-                        .font(.subheadline.weight(.bold))
+                        .font(.strain(.subheadline, weight: .bold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
-                        Text(L("\(day.exercises.count) упражнений")).font(.caption).foregroundStyle(.secondary)
+                        Text(L("\(day.exercises.count) упражнений")).font(.strain(.caption)).foregroundStyle(.secondary)
                         if let scheduled {
-                            Text("· \(RuDate.dayMonth(scheduled.date))").font(.caption).foregroundStyle(.secondary)
+                            Text("· \(RuDate.dayMonth(scheduled.date))").font(.strain(.caption)).foregroundStyle(.secondary)
                         } else if isMissed {
-                            Text(L("· Пропущено")).font(.caption).foregroundStyle(.secondary)
+                            Text(L("· Пропущено")).font(.strain(.caption)).foregroundStyle(.secondary)
                         }
                         if let benchSession {
                             OutlineBadge(text: "Жим №\(benchSession)")
@@ -1140,7 +1140,7 @@ struct DayDetailView: View {
                         Image(systemName: "play.fill")
                             .font(.system(size: 14, weight: .bold))
                         Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
-                            .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                            .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                             .tracking(1.0)
                     }
                     .foregroundStyle(.canvas)
@@ -1295,7 +1295,7 @@ struct AsPlannedButton: View {
             Button { confirming = true } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "checklist.checked").font(.footnote.weight(.bold))
-                    Text(L("Всё прошло по плану")).font(.subheadline.weight(.semibold))
+                    Text(L("Всё прошло по плану")).font(.strain(.subheadline, weight: .semibold))
                 }
                 .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity)
@@ -1378,11 +1378,11 @@ struct ExerciseCard: View {
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(exercise.name)
-                        .font(.headline)
+                        .font(.strain(.headline))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(setsText)
-                        .font(.caption)
+                        .font(.strain(.caption))
                         .foregroundStyle(.secondary)
                 }
 
@@ -1415,7 +1415,7 @@ struct ExerciseCard: View {
             if isBenchLink {
                 HStack(spacing: 8) {
                     Text(exercise.load.displayText)
-                        .font(.footnote.weight(.semibold).monospacedDigit())
+                        .font(.strain(.footnote, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Theme.accentGradient)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -1428,7 +1428,7 @@ struct ExerciseCard: View {
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(hint.isDeload ? Theme.warning : hint.isStepUp ? Theme.success : Theme.accent)
                     Text(hint.text)
-                        .font(.caption2)
+                        .font(.strain(.caption2))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -1442,7 +1442,7 @@ struct ExerciseCard: View {
                         if hint.canDismissStall, let onKeepWeight {
                             Button(action: onKeepWeight) {
                                 Text(L("Не сбрасывать"))
-                                    .font(.caption2.weight(.semibold))
+                                    .font(.strain(.caption2, weight: .semibold))
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
@@ -1471,11 +1471,11 @@ struct ExerciseCard: View {
     private func weightChip(_ weight: Double, stepUp: Bool) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(WeightFormat.kilogramsPrecise(weight))
-                .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(stepUp ? AnyShapeStyle(Theme.success) : AnyShapeStyle(Theme.accentGradient))
             Text(exercise.load.displayText)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.strain(size: 9, weight: .semibold))
                 .foregroundStyle(.tertiary)
         }
     }
@@ -1485,7 +1485,7 @@ struct ExerciseCard: View {
         switch exercise.load {
         case .kilograms:
             Text(exercise.load.displayText)
-                .font(.system(size: 17, weight: .bold, design: Theme.fontDesign))
+                .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(Theme.accentGradient)
         case .testOneRepMax:
@@ -1515,7 +1515,7 @@ struct WeightStepMenu: View {
                 Image(systemName: "scalemass")
                     .font(.system(size: 10, weight: .bold))
                 Text(L("Шаг \(WeightFormat.kilogramsPrecise(step))"))
-                    .font(.caption2.weight(.semibold))
+                    .font(.strain(.caption2, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
@@ -1575,7 +1575,7 @@ struct SkipButton: View {
         VStack(alignment: .leading, spacing: 8) {
             if profile.isSkipped(week: week, day: day) {
                 Label(L("Тренировка отмечена пропущенной"), systemImage: "calendar.badge.exclamationmark")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.strain(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.warning)
             } else {
                 Button {
@@ -1585,7 +1585,7 @@ struct SkipButton: View {
                         Image(systemName: "calendar.badge.minus")
                         Text(L("Не пришёл на тренировку"))
                     }
-                    .font(.subheadline.weight(.semibold))
+                    .font(.strain(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.warning)
                 }
                 .buttonStyle(.pressable)
@@ -1593,7 +1593,7 @@ struct SkipButton: View {
 
             if held > 0 {
                 Text(L("Прогрессия задержана на \(held) нед.: веса не растут, пока не закроешь пропущенное."))
-                    .font(.caption)
+                    .font(.strain(.caption))
                     .foregroundStyle(.secondary)
             }
         }

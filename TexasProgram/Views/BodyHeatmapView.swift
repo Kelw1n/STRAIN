@@ -741,7 +741,7 @@ struct BodyRecoverySheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -768,12 +768,12 @@ struct BodyRecoverySheet: View {
                         .animation(Motion.maybe(Motion.smooth, reduce: reduceMotion), value: snap.readinessScore)
                     VStack(spacing: 0) {
                         Text("\(snap.readinessScore)")
-                            .font(.system(size: 24, weight: .black, design: Theme.fontDesign))
+                            .font(.strain(size: 24, weight: .black, design: Theme.fontDesign))
                             .monospacedDigit()
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
                         Text(L("ИЗ 100"))
-                            .font(.system(size: 8.5, weight: .bold))
+                            .font(.strain(size: 8.5, weight: .bold))
                             .tracking(0.8)
                             .foregroundStyle(Color.ink.opacity(0.5))
                     }
@@ -782,14 +782,14 @@ struct BodyRecoverySheet: View {
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(L("ГОТОВНОСТЬ ДНЯ"))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.strain(size: 11, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(ringColor)
                     Text(L(snap.readinessLabel))
-                        .font(.system(size: 19, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 19, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     Text(L("Восстановлено групп: \(snap.readyCount) из \(BodyRegion.allCases.count)"))
-                        .font(.system(size: 12.5))
+                        .font(.strain(size: 12.5))
                         .foregroundStyle(Color.ink.opacity(0.58))
                 }
                 Spacer(minLength: 0)
@@ -799,7 +799,7 @@ struct BodyRecoverySheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(L("Как самочувствие сегодня?"))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.65))
                 HStack(spacing: 8) {
                     ForEach(ReadinessMood.allCases) { mood in
@@ -815,9 +815,9 @@ struct BodyRecoverySheet: View {
                         } label: {
                             VStack(spacing: 3) {
                                 Text(mood.emoji)
-                                    .font(.system(size: 19))
+                                    .font(.strain(size: 19))
                                 Text(L(mood.title))
-                                    .font(.system(size: 10.5, weight: active ? .bold : .medium))
+                                    .font(.strain(size: 10.5, weight: active ? .bold : .medium))
                                     .foregroundStyle(active ? Color.white : Color.ink.opacity(0.75))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
@@ -851,7 +851,7 @@ struct BodyRecoverySheet: View {
                     )
                     .frame(height: 268)
                     Text(L("СПЕРЕДИ"))
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.strain(size: 10, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
@@ -867,7 +867,7 @@ struct BodyRecoverySheet: View {
                     )
                     .frame(height: 268)
                     Text(L("СЗАДИ"))
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.strain(size: 10, weight: .bold))
                         .tracking(1.1)
                         .foregroundStyle(Color.ink.opacity(0.45))
                 }
@@ -879,7 +879,7 @@ struct BodyRecoverySheet: View {
                 legendDot(Theme.warning, label: L("Восстановление"))
                 legendDot(Theme.success.opacity(0.65), label: L("Готова"))
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(.strain(size: 11, weight: .medium))
             .foregroundStyle(Color.ink.opacity(0.62))
         }
         .padding(16)
@@ -909,11 +909,11 @@ struct BodyRecoverySheet: View {
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Собрать тренировку на свежие"))
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                     Text(summary)
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Theme.success)
                         .lineLimit(1)
                 }
@@ -944,27 +944,27 @@ struct BodyRecoverySheet: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L(state.region.title))
-                        .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                        .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                         .foregroundStyle(.ink)
                     Text(lastLabel)
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.56))
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(state.recoveryPercent)%")
-                        .font(.system(size: 22, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 22, weight: .black, design: Theme.fontDesign))
                         .monospacedDigit()
                         .foregroundStyle(color)
                     Text(L(state.statusTitle))
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.strain(size: 10.5, weight: .bold))
                         .foregroundStyle(color)
                 }
             }
 
             if state.inTodayPlan {
                 Label(L("В ближайшей запланированной тренировке"), systemImage: "bolt.fill")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.strain(size: 11.5, weight: .semibold))
                     .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -974,11 +974,11 @@ struct BodyRecoverySheet: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text(L("Объём за 7 дней"))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.65))
                     Spacer()
                     Text("\(state.weeklySetsRounded) / \(state.region.optimalWeeklyRange.lowerBound)–\(state.region.optimalWeeklyRange.upperBound) \(L("подх."))")
-                        .font(.system(size: 12, weight: .bold).monospacedDigit())
+                        .font(.strain(size: 12, weight: .bold).monospacedDigit())
                         .foregroundStyle(.ink)
                 }
                 GeometryReader { geo in
@@ -993,7 +993,7 @@ struct BodyRecoverySheet: View {
 
             if !state.recentExercises.isEmpty {
                 Text(L("Недавно: ") + state.recentExercises.joined(separator: ", "))
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.6))
                     .lineLimit(2)
             }
@@ -1005,7 +1005,7 @@ struct BodyRecoverySheet: View {
     private func allMusclesList(_ snap: BodyRecoverySnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("ВСЕ ГРУППЫ МЫШЦ"))
-                .font(.system(size: 11.5, weight: .bold))
+                .font(.strain(size: 11.5, weight: .bold))
                 .tracking(1.0)
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .padding(.leading, 4)
@@ -1024,14 +1024,14 @@ struct BodyRecoverySheet: View {
                                 .fill(color)
                                 .frame(width: 9, height: 9)
                             Text(L(item.region.title))
-                                .font(.system(size: 14.5, weight: isSelected ? .bold : .semibold))
+                                .font(.strain(size: 14.5, weight: isSelected ? .bold : .semibold))
                                 .foregroundStyle(.ink)
                             Spacer()
                             Text("\(item.weeklySetsRounded) \(L("подх."))")
-                                .font(.system(size: 12).monospacedDigit())
+                                .font(.strain(size: 12).monospacedDigit())
                                 .foregroundStyle(Color.ink.opacity(0.45))
                             Text("\(item.recoveryPercent)%")
-                                .font(.system(size: 14, weight: .bold).monospacedDigit())
+                                .font(.strain(size: 14, weight: .bold).monospacedDigit())
                                 .foregroundStyle(color)
                                 .frame(width: 44, alignment: .trailing)
                         }
@@ -1087,12 +1087,12 @@ struct BodyRecoveryPreviewCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Text(L("КАРТА ТЕЛА"))
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.strain(size: 10, weight: .bold))
                                 .tracking(1.0)
                                 .foregroundStyle(Theme.accent)
                             Spacer(minLength: 4)
                             Text("\(snapshot.readinessScore)%")
-                                .font(.system(size: 11, weight: .black).monospacedDigit())
+                                .font(.strain(size: 11, weight: .black).monospacedDigit())
                                 .foregroundStyle(readyColor)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2.5)
@@ -1108,12 +1108,12 @@ struct BodyRecoveryPreviewCard: View {
                                 VStack(alignment: .leading, spacing: 2.5) {
                                     HStack {
                                         Text(L(item.region.title))
-                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .font(.strain(size: 11.5, weight: .semibold))
                                             .foregroundStyle(.ink)
                                             .lineLimit(1)
                                         Spacer()
                                         Text("\(item.recoveryPercent)%")
-                                            .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                                            .font(.strain(size: 10.5, weight: .bold).monospacedDigit())
                                             .foregroundStyle(color)
                                     }
                                     GeometryReader { geo in
@@ -1134,7 +1134,7 @@ struct BodyRecoveryPreviewCard: View {
 
             HStack(spacing: 6) {
                 Text(L("Самочувствие:"))
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.strain(size: 10.5, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.5))
                 Spacer(minLength: 2)
                 ForEach(ReadinessMood.allCases) { mood in
@@ -1148,7 +1148,7 @@ struct BodyRecoveryPreviewCard: View {
                         }
                     } label: {
                         Text(mood.emoji)
-                            .font(.system(size: 14))
+                            .font(.strain(size: 14))
                             .frame(width: 34, height: 26)
                             .background(
                                 active ? Theme.accent : Color.ink.opacity(0.07),

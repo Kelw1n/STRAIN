@@ -24,10 +24,10 @@ struct ChatListView: View {
                         .font(.system(size: 30, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.35))
                     Text(L("Сообщений пока нет"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                     Text(L("Открой профиль друга и нажми «Написать»."))
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.55))
                         .multilineTextAlignment(.center)
                 }
@@ -93,14 +93,14 @@ struct ChatRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text("@\(chat.user.username)")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
                     Spacer(minLength: 8)
                     Text(SocialFormat.ago(chat.last.date))
-                        .font(.system(size: 12))
+                        .font(.strain(size: 12))
                         .foregroundStyle(Color.ink.opacity(0.4))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -108,19 +108,19 @@ struct ChatRow: View {
                 HStack {
                     if let live = chat.live, chat.unread == 0 {
                         Text(L("Тренируется · \(live.line)"))
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.strain(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.success)
                             .lineLimit(1)
                     } else {
                         Text((chat.last.fromMe ? L("Вы: ") : "") + chat.last.preview)
-                            .font(.system(size: 14, weight: chat.unread > 0 ? .semibold : .regular))
+                            .font(.strain(size: 14, weight: chat.unread > 0 ? .semibold : .regular))
                             .foregroundStyle(Color.ink.opacity(chat.unread > 0 ? 0.9 : 0.5))
                             .lineLimit(1)
                     }
                     Spacer()
                     if chat.unread > 0 {
                         Text(chat.unread > 99 ? "99+" : "\(chat.unread)")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.strain(size: 12, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .frame(minWidth: 22, minHeight: 22)
@@ -224,7 +224,7 @@ struct ChatView: View {
                                 ProgressView().tint(.ink)
                             } else {
                                 Text(L("Ранние сообщения"))
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.strain(size: 13, weight: .semibold))
                                     .foregroundStyle(Theme.accent)
                             }
                         }
@@ -234,7 +234,7 @@ struct ChatView: View {
                         ProgressView().tint(.ink).padding(30)
                     } else if messages.isEmpty {
                         Text(L("Напиши первым — например, позови на тренировку."))
-                            .font(.system(size: 14))
+                            .font(.strain(size: 14))
                             .foregroundStyle(Color.ink.opacity(0.5))
                             .multilineTextAlignment(.center)
                             .padding(30)
@@ -245,7 +245,7 @@ struct ChatView: View {
                     ForEach(Array(snapshot.enumerated()), id: \.element.key) { index, message in
                         if index == 0 || !Calendar.current.isDate(snapshot[index - 1].date, inSameDayAs: message.date) {
                             Text(dayTitle(message.date))
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.strain(size: 12, weight: .semibold))
                                 .foregroundStyle(Color.ink.opacity(0.4))
                                 .padding(.top, 12)
                                 .padding(.bottom, 4)
@@ -346,7 +346,7 @@ struct ChatView: View {
                                 .appleBarGlass(Circle(), interactive: true)
                             if unreadWhileScrolledUp > 0 {
                                 Text(unreadWhileScrolledUp > 99 ? "99+" : "\(unreadWhileScrolledUp)")
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.strain(size: 11, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 6)
                                     .frame(minWidth: 20, minHeight: 20)
@@ -395,13 +395,13 @@ struct ChatView: View {
                             }
                         VStack(alignment: .leading, spacing: 0) {
                             Text("@\(username)")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.strain(.subheadline, weight: .semibold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             if let status {
                                 Text(status.text)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.strain(size: 11, weight: .semibold))
                                     .foregroundStyle(status.color)
                                     .lineLimit(1)
                                     .contentTransition(.opacity)
@@ -544,14 +544,14 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let error {
                 Text(error)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.warning)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .appleBarGlass(Capsule())
             } else if waitingForNetwork {
                 Label(L("Нет связи — сообщения уйдут сами, когда она появится"), systemImage: "wifi.slash")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.85))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -560,7 +560,7 @@ struct ChatView: View {
             }
             if let hint {
                 Text(hint)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(.ink)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -570,7 +570,7 @@ struct ChatView: View {
             if !hidChatHint && !isAnyRecording {
                 HStack(spacing: 8) {
                     Text(L("Удерживай 🎤/🎥 для записи · тап меняет режим · свайп влево — ответ · 2× тап — 🔥"))
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.strain(size: 11.5, weight: .medium))
                         .foregroundStyle(Color.ink.opacity(0.75))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -662,7 +662,7 @@ struct ChatView: View {
                 TextField(editing == nil ? L("Сообщение") : L("Новый текст"), text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($typing)
-                    .font(.body)
+                    .font(.strain(.body))
                     .textInputAutocapitalization(.sentences)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
@@ -717,11 +717,11 @@ struct ChatView: View {
                 .foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.strain(.subheadline, weight: .semibold))
                     .lineLimit(1)
                     .foregroundStyle(Theme.accent)
                 Text(text)
-                    .font(.caption)
+                    .font(.strain(.caption))
                     .foregroundStyle(Color.ink.opacity(0.7))
                     .lineLimit(1)
             }
@@ -1513,7 +1513,7 @@ struct MessageBubble: View {
                 if failure != nil {
                     Button(action: onFailedTap) {
                         Label(L("Не отправлено — нажми"), systemImage: "exclamationmark.circle.fill")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.strain(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.record)
                     }
                     .buttonStyle(.pressable)
@@ -1571,7 +1571,7 @@ struct MessageBubble: View {
         VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 5) {
             if let forwarded = message.forwarded {
                 Label(forwarded.title, systemImage: "arrowshape.turn.up.right.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.accent)
                     .lineLimit(1)
                     .padding(.horizontal, 10)
@@ -1605,7 +1605,7 @@ struct MessageBubble: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .font(.caption2)
+            .font(.strain(.caption2))
             .foregroundStyle(Color.ink.opacity(0.6))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -1619,7 +1619,7 @@ struct MessageBubble: View {
         BubbleStack(spacing: 4) {
             if let forwarded = message.forwarded {
                 Label(forwarded.title, systemImage: "arrowshape.turn.up.right.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.strain(size: 12, weight: .semibold))
                     .foregroundStyle(message.fromMe ? Color.white.opacity(0.8) : Theme.accent)
                     .lineLimit(1)
                     .padding(.horizontal, message.image == nil ? 0 : 9)
@@ -1646,7 +1646,7 @@ struct MessageBubble: View {
                 ChatWorkoutCard(workout: workout, fromMe: message.fromMe) { onOpenWorkout(workout) }
             } else if !message.text.isEmpty {
                 Text(verbatim: message.text)
-                    .font(.system(size: 16))
+                    .font(.strain(size: 16))
                     .foregroundStyle(message.fromMe ? Color.white : Color.ink.opacity(0.92))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1664,7 +1664,7 @@ struct MessageBubble: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .font(.caption2)
+            .font(.strain(.caption2))
             .foregroundStyle(message.fromMe ? Color.white.opacity(0.75) : Color.ink.opacity(0.55))
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -1738,12 +1738,12 @@ struct MessageBubble: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(quote.fromMe ? L("Вы") : "@\(username)")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.strain(size: 13, weight: .bold))
                     .foregroundStyle(message.fromMe ? Color.white : Theme.accent)
                     .lineLimit(1)
                 // Длинная цитата не раздувает пузырь — обрезается.
                 Text(quote.preview)
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(message.fromMe ? Color.white.opacity(0.85) : Color.ink.opacity(0.75))
                     .lineLimit(1)
                     .frame(maxWidth: 190, alignment: .leading)
@@ -1761,10 +1761,10 @@ struct MessageBubble: View {
             ForEach(message.reactions, id: \.emoji) { reaction in
                 Button { onReact(reaction.emoji) } label: {
                     HStack(spacing: 3) {
-                        Text(reaction.emoji).font(.system(size: 14))
+                        Text(reaction.emoji).font(.strain(size: 14))
                         if reaction.count > 1 {
                             Text("\(reaction.count)")
-                                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                                .font(.strain(size: 12, weight: .bold).monospacedDigit())
                                 .foregroundStyle(.ink)
                         }
                     }
@@ -1949,7 +1949,7 @@ struct VoiceMessageContent: View {
                         )
                     HStack(spacing: 6) {
                         Text(SocialVoice.format(timeShown(playing: playing)))
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .font(.strain(size: 12, weight: .medium).monospacedDigit())
                             .foregroundStyle(fromMe ? Color.white.opacity(0.85) : Color.ink.opacity(0.7))
                         if !heard && !isLocal {
                             Circle()
@@ -1962,7 +1962,7 @@ struct VoiceMessageContent: View {
                         if playing {
                             Button { player.cycleRate() } label: {
                                 Text(rateText)
-                                    .font(.system(size: 11, weight: .heavy).monospacedDigit())
+                                    .font(.strain(size: 11, weight: .heavy).monospacedDigit())
                                     .foregroundStyle(fromMe ? Theme.accent : .ink)
                                     .padding(.horizontal, 6)
                                     .frame(height: 18)
@@ -2038,7 +2038,7 @@ struct VoiceRecordingStrip: View {
                     dot.opacity(dim ? 0.3 : 1)
                 } animation: { _ in Animation.easeInOut(duration: 0.6) }
             Text(SocialVoice.format(recorder.elapsed))
-                .font(.system(size: 16, weight: .semibold).monospacedDigit())
+                .font(.strain(size: 16, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.ink)
             VoiceWaveform(levels: recorder.recentLevels, progress: 1, fromMe: false)
                 .frame(height: 22)
@@ -2049,7 +2049,7 @@ struct VoiceRecordingStrip: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .bold))
                 Text(L("отмена"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
             }
             .foregroundStyle(Color.ink.opacity(0.6))
             .opacity(1 - pulled)
@@ -2074,17 +2074,17 @@ struct CircleRecordingStrip: View {
                 .fill(Theme.record)
                 .frame(width: 10, height: 10)
             Text(SocialVoice.format(recorder.elapsed))
-                .font(.system(size: 16, weight: .semibold).monospacedDigit())
+                .font(.strain(size: 16, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.ink)
             Text(L("Кружок"))
-                .font(.system(size: 14, weight: .medium))
+                .font(.strain(size: 14, weight: .medium))
                 .foregroundStyle(Color.ink.opacity(0.65))
             Spacer(minLength: 4)
             HStack(spacing: 3) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .bold))
                 Text(L("отмена"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.strain(size: 14, weight: .semibold))
             }
             .foregroundStyle(Color.ink.opacity(0.6))
             .opacity(1 - pulled)
@@ -2145,7 +2145,7 @@ private struct VoiceLockedMeter: View {
                     dot.opacity(dim ? 0.3 : 1)
                 } animation: { _ in .easeInOut(duration: 0.55) }
             Text(SocialVoice.format(recorder.elapsed))
-                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                .font(.strain(size: 15, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.ink)
             VoiceWaveform(levels: recorder.recentLevels, progress: 1, fromMe: false)
                 .frame(height: 22)

@@ -92,7 +92,7 @@ struct DayCustomizeView: View {
                 Section {
                     Text(L("Неделя \(week) · \(day.title)"))
                     Text(L("Изменения пока в черновике. Перед сохранением покажем результат для следующих тренировок."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.strain(.footnote)).foregroundStyle(.secondary)
                     if original.isCompleted(week: week, day: day.number) {
                         Text(L("Тренировка завершена. Для изменения программы открой следующий незавершённый день."))
                             .foregroundStyle(Theme.warning)
@@ -123,7 +123,7 @@ struct DayCustomizeView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Просмотр")) { reviewing = true }
-                        .font(.body.weight(.semibold)).disabled(!changed || comparisons.isEmpty)
+                        .font(.strain(.body, weight: .semibold)).disabled(!changed || comparisons.isEmpty)
                 }
             }
             .onAppear { ordering = current }
@@ -193,16 +193,16 @@ struct DayCustomizeView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(currentEdit.flatMap { $0.name.isEmpty ? nil : $0.name } ?? exercise.name)
-                                .font(.body.weight(.medium))
+                                .font(.strain(.body, weight: .medium))
                                 .foregroundStyle(currentEdit?.kind == .hide ? .secondary : .primary)
                                 .strikethrough(currentEdit?.kind == .hide)
 
                             if let currentEdit {
                                 Text(currentEdit.summary + " · " + currentEdit.scope.rawValue.lowercased())
-                                    .font(.caption)
+                                    .font(.strain(.caption))
                                     .foregroundStyle(Theme.warning)
                             } else {
-                                Text(subtitle(of: exercise)).font(.caption).foregroundStyle(.secondary)
+                                Text(subtitle(of: exercise)).font(.strain(.caption)).foregroundStyle(.secondary)
                             }
                         }
 
@@ -257,10 +257,10 @@ struct DayCustomizeView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.name)
-                                .font(.body.weight(.medium))
+                                .font(.strain(.body, weight: .medium))
                                 .foregroundStyle(.primary)
                             Text(detail(of: item) + " · " + item.scope.rawValue.lowercased())
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.strain(.caption)).foregroundStyle(.secondary)
                         }
 
                         Spacer(minLength: 6)
@@ -283,7 +283,7 @@ struct DayCustomizeView: View {
                 draft = ExerciseDraft()
             } label: {
                 Label(L("Добавить новое упражнение"), systemImage: "plus.circle.fill")
-                    .font(.body.weight(.semibold))
+                    .font(.strain(.body, weight: .semibold))
                     .foregroundStyle(Theme.accent)
             }
         } header: {
@@ -310,7 +310,7 @@ struct DayCustomizeView: View {
             HStack {
                 Text(L("Порядок выполнения"))
                 Spacer()
-                EditButton().font(.footnote)
+                EditButton().font(.strain(.footnote))
             }
         } footer: {
             Text(L("Нажмите «Изменить» и перетащите за полоски, чтобы поменять порядок."))
@@ -342,14 +342,14 @@ struct DayCustomizeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     Text(L("Изменится тренировок: \(comparisons.count). Записанные подходы и завершённые дни сохранятся."))
-                        .font(.body).foregroundStyle(.secondary)
+                        .font(.strain(.body)).foregroundStyle(.secondary)
                     ForEach(comparisons) { item in
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(L("Неделя \(item.id) · \(day.title)")).font(.headline)
-                            Text(L("Было")).font(.subheadline.bold()).foregroundStyle(.secondary)
+                            Text(L("Неделя \(item.id) · \(day.title)")).font(.strain(.headline))
+                            Text(L("Было")).font(.strain(.subheadline, weight: .bold)).foregroundStyle(.secondary)
                             exerciseSummary(item.before)
                             Divider()
-                            Text(L("Станет")).font(.subheadline.bold()).foregroundStyle(Theme.accent)
+                            Text(L("Станет")).font(.strain(.subheadline, weight: .bold)).foregroundStyle(Theme.accent)
                             exerciseSummary(item.after)
                         }
                         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -372,8 +372,8 @@ struct DayCustomizeView: View {
             if exercises.isEmpty { Text(L("Нет упражнений")).foregroundStyle(.secondary) }
             ForEach(exercises) { exercise in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise.name).font(.body)
-                    Text(subtitle(of: exercise)).font(.caption).foregroundStyle(.secondary)
+                    Text(exercise.name).font(.strain(.body))
+                    Text(subtitle(of: exercise)).font(.strain(.caption)).foregroundStyle(.secondary)
                 }
             }
         }
@@ -528,7 +528,7 @@ private struct ExerciseFormView: View {
             Section(L("Название и повторения")) {
                 TextField(L("Название упражнения"), text: $draft.name)
                     .textInputAutocapitalization(.sentences)
-                    .font(.body.weight(.semibold))
+                    .font(.strain(.body, weight: .semibold))
 
                 Stepper(L("Подходов: \(draft.sets)"), value: $draft.sets, in: 1...15)
                 TextField(L("Повторения (например 8–12 или 5)"), text: $draft.reps)
@@ -551,7 +551,7 @@ private struct ExerciseFormView: View {
                     HStack {
                         Spacer()
                         Text(L("Сохранить изменения"))
-                            .font(.body.weight(.bold))
+                            .font(.strain(.body, weight: .bold))
                             .foregroundStyle(.white)
                         Spacer()
                     }
@@ -571,7 +571,7 @@ private struct ExerciseFormView: View {
                         HStack {
                             Spacer()
                             Label(isReplacing ? L("Убрать это упражнение из дня") : L("Удалить упражнение"), systemImage: "trash.fill")
-                                .font(.body.weight(.semibold))
+                                .font(.strain(.body, weight: .semibold))
                                 .foregroundStyle(.red)
                             Spacer()
                         }

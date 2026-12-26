@@ -14,29 +14,14 @@ struct LiquidGlassBackground: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(.ultraThinMaterial)
                     .overlay {
-                        // Глубокий темный оттенок стекла
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(scheme == .dark ? Color.black.opacity(0.65) : Color.white.opacity(0.40))
+                            .fill(scheme == .dark ? Color.black.opacity(0.68) : Color.white.opacity(0.45))
                     }
                     .overlay {
-                        // Тонкий градиентный контур (спекулярный блик)
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .white.opacity(scheme == .dark ? 0.35 : 0.70), location: 0.0),
-                                        .init(color: .white.opacity(0.10), location: 0.3),
-                                        .init(color: .clear, location: 0.6),
-                                        .init(color: .white.opacity(scheme == .dark ? 0.15 : 0.30), location: 1.0)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
+                            .strokeBorder(Color.ink.opacity(scheme == .dark ? 0.10 : 0.08), lineWidth: 1)
                     }
-                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.40 : 0.12), radius: 20, x: 0, y: 10)
-                    .shadow(color: glowColor.opacity(scheme == .dark ? glowIntensity : glowIntensity * 0.5), radius: 12, x: 0, y: 4)
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.42 : 0.10), radius: 18, x: 0, y: 8)
             }
     }
 }
@@ -273,7 +258,7 @@ struct SlideToConfirmView: View {
                 HStack {
                     Spacer(minLength: thumbWidth)
                     Text(title)
-                        .font(.system(size: 15, weight: .black, design: Theme.fontDesign))
+                        .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                         .tracking(2.0)
                         .foregroundStyle(Color.ink.opacity(0.85))
                     Spacer()

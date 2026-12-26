@@ -45,7 +45,7 @@ struct ExerciseSwapSheet: View {
                         let marked = exercise.sets.filter(\.isDone).count
                         if marked > 0 {
                             Text(L("Отмеченные подходы этого упражнения (\(marked)) снимутся — их место займёт новое."))
-                                .font(.system(size: 12))
+                                .font(.strain(size: 12))
                                 .foregroundStyle(Theme.warning)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -73,11 +73,11 @@ struct ExerciseSwapSheet: View {
             ExerciseThumb(name: exercise.prescription.name, size: 52)
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("Вместо «\(exercise.prescription.name)»"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.strain(size: 17, weight: .bold))
                     .foregroundStyle(.ink)
                     .lineLimit(2)
                 Text(L("\(RuPlural.sets(exercise.sets.count)) по \(exercise.prescription.reps) — схема остаётся"))
-                    .font(.system(size: 13))
+                    .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.5))
                 if let snap = recoverySnapshot,
                    let status = MuscleRecoveryEngine.exerciseReadiness(for: exercise.prescription.name, in: snap, custom: profile.customExercises),
@@ -86,7 +86,7 @@ struct ExerciseSwapSheet: View {
                     HStack(spacing: 5) {
                         Circle().fill(color).frame(width: 6, height: 6)
                         Text(L("\(status.region.title) · \(status.recoveryPercent)%"))
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.strain(size: 11, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(color)
                     }
@@ -102,7 +102,7 @@ struct ExerciseSwapSheet: View {
     private func section(_ title: String, _ items: [ExerciseSwap.Suggestion]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title.uppercased())
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(Color.ink.opacity(0.45))
             VStack(spacing: 0) {
@@ -112,11 +112,11 @@ struct ExerciseSwapSheet: View {
                             ExerciseThumb(name: item.name, size: 42)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.strain(size: 15, weight: .bold))
                                     .foregroundStyle(.ink)
                                     .lineLimit(2)
                                 Text(item.detail)
-                                    .font(.system(size: 12))
+                                    .font(.strain(size: 12))
                                     .foregroundStyle(item.source == .history ? Theme.accent : Color.ink.opacity(0.5))
                                     .lineLimit(2)
                             }
@@ -127,7 +127,7 @@ struct ExerciseSwapSheet: View {
                                 HStack(spacing: 4) {
                                     Circle().fill(color).frame(width: 6, height: 6)
                                     Text("\(status.recoveryPercent)%")
-                                        .font(.system(size: 11.5, weight: .bold))
+                                        .font(.strain(size: 11.5, weight: .bold))
                                         .monospacedDigit()
                                         .foregroundStyle(color)
                                 }
@@ -153,7 +153,7 @@ struct ExerciseSwapSheet: View {
     private var customField: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("СВОЁ УПРАЖНЕНИЕ"))
-                .font(.system(size: 12, weight: .bold))
+                .font(.strain(size: 12, weight: .bold))
                 .tracking(1.2)
                 .foregroundStyle(Color.ink.opacity(0.45))
             HStack(spacing: 8) {
@@ -161,13 +161,13 @@ struct ExerciseSwapSheet: View {
                     .focused($typing)
                     .submitLabel(.done)
                     .onSubmit(chooseCustom)
-                    .font(.system(size: 16))
+                    .font(.strain(size: 16))
                     .foregroundStyle(.ink)
                     .padding(.horizontal, 14)
                     .frame(height: 46)
                     .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 Button(L("Заменить"), action: chooseCustom)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.canvas)
                     .padding(.horizontal, 14)
                     .frame(height: 46)
@@ -182,7 +182,7 @@ struct ExerciseSwapSheet: View {
     private func scopePicker(_ exercise: ActiveExerciseState) -> some View {
         if profile.isProgramLift(exercise.prescription) {
             Text(L("Это основное движение программы — его меняем только на сегодня, в следующий раз оно вернётся."))
-                .font(.system(size: 12))
+                .font(.strain(size: 12))
                 .foregroundStyle(Color.ink.opacity(0.45))
                 .fixedSize(horizontal: false, vertical: true)
         } else {
@@ -192,7 +192,7 @@ struct ExerciseSwapSheet: View {
                 }
                 .pickerStyle(.segmented)
                 Text(scope.explanation)
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.45))
                     .fixedSize(horizontal: false, vertical: true)
             }

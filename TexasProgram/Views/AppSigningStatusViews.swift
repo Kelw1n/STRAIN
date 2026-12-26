@@ -77,7 +77,7 @@ struct AppSigningBadgeButton: View {
                         Image(systemName: urgency == .normal ? "signature" : "exclamationmark.triangle.fill")
                             .font(.system(size: 11, weight: .semibold))
                         Text(SigningPresentation.compactCountdown(info, at: context.date, locale: locale))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.strain(size: 12, weight: .semibold))
                             .monospacedDigit()
                             .lineLimit(1)
                     }
@@ -121,13 +121,13 @@ struct AppSigningDetailsView: View {
                         TimelineView(.periodic(from: .now, by: 60)) { context in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(SigningPresentation.countdown(info, at: context.date, locale: locale))
-                                    .font(.headline)
+                                    .font(.strain(.headline))
                                     .foregroundStyle(SigningPresentation.color(info.urgency(at: context.date), scheme: scheme))
                                     .monospacedDigit()
                                 Text(L("Действует до") + " " + info.expirationDate.formatted(
                                     .dateTime.day().month(.wide).year().hour().minute().locale(locale)
                                 ))
-                                .font(.subheadline)
+                                .font(.strain(.subheadline))
                                 .foregroundStyle(.secondary)
                             }
                             .padding(.vertical, 2)

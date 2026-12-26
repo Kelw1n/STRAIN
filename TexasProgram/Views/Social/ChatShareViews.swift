@@ -45,7 +45,7 @@ struct ChatTargetSheet: View {
                     ProgressView().tint(.ink).frame(maxWidth: .infinity).listRowBackground(Color.clear)
                 } else if shown.isEmpty {
                     Text(searching ? L("Никого не нашли") : L("Пока не с кем — найди друга по юзернейму"))
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .listRowBackground(Color.clear)
                 }
@@ -58,7 +58,7 @@ struct ChatTargetSheet: View {
                         HStack(spacing: 12) {
                             AvatarView(imageId: user.avatar, username: user.username, size: 40)
                             Text("@\(user.username)")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(.strain(size: 16, weight: .bold))
                                 .foregroundStyle(.ink)
                             Spacer()
                             Image(systemName: "paperplane.fill")
@@ -120,7 +120,7 @@ struct WorkoutRecipientsPicker: View {
         Group {
             if loaded && friends.isEmpty {
                 Text(L("Подпишись на друзей или напиши кому-нибудь — и здесь можно будет отправить им тренировку."))
-                    .font(.system(size: 12))
+                    .font(.strain(size: 12))
                     .foregroundStyle(Color.ink.opacity(0.5))
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -151,7 +151,7 @@ struct WorkoutRecipientsPicker: View {
                                         }
                                         .scaleEffect(on ? 1.04 : 1)
                                     Text("@\(friend.username)")
-                                        .font(.system(size: 11, weight: on ? .bold : .medium))
+                                        .font(.strain(size: 11, weight: on ? .bold : .medium))
                                         .foregroundStyle(on ? .ink : Color.ink.opacity(0.6))
                                         .lineLimit(1)
                                         .frame(width: 66)
@@ -199,11 +199,11 @@ struct ChatWorkoutCard: View {
                             .foregroundStyle(Theme.warning)
                     }
                 }
-                .font(.system(size: 11, weight: .bold))
+                .font(.strain(size: 11, weight: .bold))
                 .foregroundStyle(ink.opacity(0.7))
 
                 Text(workout.title)
-                    .font(.system(size: 18, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
                     .foregroundStyle(ink)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
@@ -232,13 +232,13 @@ struct ChatWorkoutCard: View {
                                         .monospacedDigit()
                                 }
                             }
-                            .font(.system(size: 13))
+                            .font(.strain(size: 13))
                             .foregroundStyle(ink.opacity(0.85))
                         }
                         if workout.workout.exercises.count > 3 {
                             let rest = workout.workout.exercises.count - 3
                             Text(L("и ещё \(rest) \(RuPlural.word(rest, "упражнение", "упражнения", "упражнений"))"))
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.strain(size: 12, weight: .semibold))
                                 .foregroundStyle(ink.opacity(0.5))
                         }
                     }
@@ -250,7 +250,7 @@ struct ChatWorkoutCard: View {
                     Text(L("Открыть"))
                     Image(systemName: "chevron.right")
                 }
-                .font(.system(size: 13, weight: .bold))
+                .font(.strain(size: 13, weight: .bold))
                 .foregroundStyle(fromMe ? Color.white : Theme.accent)
             }
             .frame(width: 236, alignment: .leading)
@@ -263,12 +263,12 @@ struct ChatWorkoutCard: View {
     private func stat(_ value: String, _ title: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value)
-                .font(.system(size: 15, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: 15, weight: .heavy, design: Theme.fontDesign))
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(title)
-                .font(.system(size: 11))
+                .font(.strain(size: 11))
                 .foregroundStyle(ink.opacity(0.55))
         }
     }
@@ -315,17 +315,17 @@ struct ChatWorkoutDetail: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value)
-                    .font(.system(size: 20, weight: .heavy, design: Theme.fontDesign))
+                    .font(.strain(size: 20, weight: .heavy, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                     .lineLimit(1)
                 if let unit {
                     Text(unit)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.strain(size: 12, weight: .semibold))
                         .foregroundStyle(Color.ink.opacity(0.5))
                 }
             }
             Text(title)
-                .font(.system(size: 13))
+                .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.5))
         }
     }
@@ -353,7 +353,7 @@ struct ChatSearchSheet: View {
             List {
                 if trimmed.isEmpty {
                     Text(L("Введи слово или фразу — найду по всей переписке с @\(username)."))
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .listRowBackground(Color.clear)
                 } else if loading && results.isEmpty {
@@ -362,12 +362,12 @@ struct ChatSearchSheet: View {
                         .listRowBackground(Color.clear)
                 } else if let error, results.isEmpty {
                     Text(error)
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Theme.warning)
                         .listRowBackground(Color.clear)
                 } else if results.isEmpty {
                     Text(L("Ничего не нашлось"))
-                        .font(.system(size: 14))
+                        .font(.strain(size: 14))
                         .foregroundStyle(Color.ink.opacity(0.5))
                         .listRowBackground(Color.clear)
                 } else {
@@ -379,15 +379,15 @@ struct ChatSearchSheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(message.fromMe ? L("Ты") : "@\(username)")
-                                        .font(.system(size: 13, weight: .bold))
+                                        .font(.strain(size: 13, weight: .bold))
                                         .foregroundStyle(message.fromMe ? Theme.accent : .ink)
                                     Spacer()
                                     Text(RuDate.shortDayMonth(message.date))
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.strain(size: 11, weight: .medium))
                                         .foregroundStyle(Color.ink.opacity(0.45))
                                 }
                                 Text(message.text)
-                                    .font(.system(size: 15))
+                                    .font(.strain(size: 15))
                                     .foregroundStyle(.ink)
                                     .lineLimit(3)
                                     .multilineTextAlignment(.leading)
@@ -408,7 +408,7 @@ struct ChatSearchSheet: View {
                                     ProgressView().tint(.ink)
                                 } else {
                                     Text(L("Загрузить ещё"))
-                                        .font(.system(size: 14, weight: .bold))
+                                        .font(.strain(size: 14, weight: .bold))
                                         .foregroundStyle(Theme.accent)
                                 }
                                 Spacer()
@@ -503,7 +503,7 @@ struct ChatMediaSheet: View {
                             .padding(40)
                     } else if let error, items.isEmpty {
                         Text(error)
-                            .font(.system(size: 14))
+                            .font(.strain(size: 14))
                             .foregroundStyle(Theme.warning)
                             .padding(32)
                     } else if items.isEmpty {
@@ -512,7 +512,7 @@ struct ChatMediaSheet: View {
                                 .font(.system(size: 30, weight: .semibold))
                                 .foregroundStyle(Color.ink.opacity(0.35))
                             Text(L("Пока пусто"))
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .foregroundStyle(.ink)
                         }
                         .frame(maxWidth: .infinity)
@@ -544,11 +544,11 @@ struct ChatMediaSheet: View {
                                         VStack(spacing: 8) {
                                             HStack {
                                                 Text(message.fromMe ? L("Ты") : "@\(username)")
-                                                    .font(.system(size: 13, weight: .bold))
+                                                    .font(.strain(size: 13, weight: .bold))
                                                     .foregroundStyle(message.fromMe ? Theme.accent : .ink)
                                                 Spacer()
                                                 Text(RuDate.shortDayMonth(message.date))
-                                                    .font(.system(size: 12))
+                                                    .font(.strain(size: 12))
                                                     .foregroundStyle(Color.ink.opacity(0.5))
                                                 Button {
                                                     onJumpToMessage(message)
@@ -576,11 +576,11 @@ struct ChatMediaSheet: View {
                                         VStack(alignment: .leading, spacing: 8) {
                                             HStack {
                                                 Text(message.fromMe ? L("Ты") : "@\(username)")
-                                                    .font(.system(size: 13, weight: .bold))
+                                                    .font(.strain(size: 13, weight: .bold))
                                                     .foregroundStyle(message.fromMe ? Theme.accent : .ink)
                                                 Spacer()
                                                 Text(RuDate.shortDayMonth(message.date))
-                                                    .font(.system(size: 12))
+                                                    .font(.strain(size: 12))
                                                     .foregroundStyle(Color.ink.opacity(0.5))
                                                 Button {
                                                     onJumpToMessage(message)
@@ -611,7 +611,7 @@ struct ChatMediaSheet: View {
                                     ProgressView().tint(.ink).padding(16)
                                 } else {
                                     Text(L("Загрузить ещё"))
-                                        .font(.system(size: 14, weight: .bold))
+                                        .font(.strain(size: 14, weight: .bold))
                                         .foregroundStyle(Theme.accent)
                                         .padding(16)
                                 }

@@ -64,7 +64,7 @@ struct SetEntrySheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(target.exercise.name).font(.headline)
+                    Text(target.exercise.name).font(.strain(.headline))
                     LabeledContent(L("По плану")) {
                         Text(plannedText).foregroundStyle(.secondary)
                     }

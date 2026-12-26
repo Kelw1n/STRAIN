@@ -25,18 +25,18 @@ struct CoachEntryCard: View {
                     opened = CoachLaunch(review: review)
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Theme.accent)
+                        Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Color.ink.opacity(0.85))
                             .frame(width: 34, height: 34)
-                            .background(Theme.accent.opacity(0.15), in: Circle())
+                            .background(Color.ink.opacity(0.08), in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L("ИИ-тренер"))
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.strain(size: 14, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
                             Text(L(review ? "Разбор недели" : "Совет и анализ"))
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.strain(size: 11, weight: .medium))
                                 .foregroundStyle(review ? Theme.accent : Color.ink.opacity(0.5))
                                 .lineLimit(1)
                         }
@@ -60,17 +60,17 @@ struct CoachEntryCard: View {
                         opened = CoachLaunch(review: false)
                     } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundStyle(Theme.accent)
+                            Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(Color.ink.opacity(0.85))
                                 .frame(width: 46, height: 46)
-                                .background(Theme.accent.opacity(0.15), in: Circle())
+                                .background(Color.ink.opacity(0.08), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(L("ИИ-тренер"))
-                                    .font(.system(size: 17, weight: .bold))
+                                    .font(.strain(size: 17, weight: .bold))
                                     .foregroundStyle(.ink)
                                 Text(L("Спроси про застой, прогресс, восстановление и питание — он видит твои тренировки."))
-                                    .font(.system(size: 13))
+                                    .font(.strain(size: 13))
                                     .foregroundStyle(Color.ink.opacity(0.5))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -88,7 +88,7 @@ struct CoachEntryCard: View {
                             opened = CoachLaunch(review: true)
                         } label: {
                             Label(L("Разбор прошлой недели"), systemImage: "calendar.badge.checkmark")
-                                .font(.system(size: 15, weight: .bold))
+                                .font(.strain(size: 15, weight: .bold))
                                 .foregroundStyle(.canvas)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -148,9 +148,9 @@ struct CoachView: View {
                             HStack(spacing: 8) {
                                 ProgressView().tint(.ink)
                                 Button(L("Отменить")) { responseTask?.cancel() }
-                                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+                                    .font(.strain(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
                                 Text(L("Тренер думает…"))
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.strain(size: 14, weight: .semibold))
                                     .foregroundStyle(Color.ink.opacity(0.6))
                             }
                             .id("thinking")
@@ -158,11 +158,11 @@ struct CoachView: View {
                         if let error {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(error)
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.strain(size: 13, weight: .semibold))
                                     .foregroundStyle(Theme.record)
                                 if let lastQuestion {
                                     Button(L("Повторить")) { Task { await ask(lastQuestion, review: lastReview, retry: true) } }
-                                        .font(.system(size: 14, weight: .bold))
+                                        .font(.strain(size: 14, weight: .bold))
                                         .foregroundStyle(Theme.accent)
                                 }
                             }
@@ -208,7 +208,7 @@ struct CoachView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
-                        .font(.body.weight(.bold))
+                        .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
                 }
             }
@@ -244,15 +244,15 @@ struct CoachView: View {
     private var keyCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Настрой источник ИИ"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
             Text(L("Выбери общий ИИ STRAIN или свой ключ RusAPIX / Google в настройках."))
-                .font(.system(size: 13))
+                .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.6))
                 .fixedSize(horizontal: false, vertical: true)
             Button { showingKey = true } label: {
                 Text(L("Настроить ИИ"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(.canvas)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -269,11 +269,11 @@ struct CoachView: View {
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.accent)
             Text(L("Привет! Я вижу твою программу, подходы за полтора месяца, вес тела и питание."))
-                .font(.system(size: 16, weight: .semibold))
+                .font(.strain(size: 16, weight: .semibold))
                 .foregroundStyle(.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text(L("Программу сам не меняю: если предложу сбросить вес или поменять шаг прибавки — появится кнопка «Применить»."))
-                .font(.system(size: 13))
+                .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -364,7 +364,7 @@ private struct CoachComposer: View {
                         ForEach(Coach.quickQuestions, id: \.self) { question in
                             Button { onAsk(L(question)) } label: {
                                 Text(L(question))
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.strain(size: 13, weight: .semibold))
                                     .foregroundStyle(.ink)
                                     .padding(.horizontal, 12)
                                     .frame(height: 32)
@@ -383,7 +383,7 @@ private struct CoachComposer: View {
                 TextField(L("Спроси тренера"), text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($focused)
-                    .font(.body)
+                    .font(.strain(.body))
                     .foregroundStyle(.ink)
                     .textInputAutocapitalization(.sentences)
                     .padding(.horizontal, 14)
@@ -434,7 +434,7 @@ private struct CoachBubble: View {
             HStack {
                 Spacer(minLength: 48)
                 Text(verbatim: message.text)
-                    .font(.system(size: 15))
+                    .font(.strain(size: 15))
                     .foregroundStyle(.canvas)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -444,13 +444,13 @@ private struct CoachBubble: View {
             VStack(alignment: .leading, spacing: 10) {
                 if message.reviewWeek != nil {
                     Label(L("Разбор недели"), systemImage: "calendar.badge.checkmark")
-                        .font(.system(size: 12, weight: .heavy))
+                        .font(.strain(size: 12, weight: .heavy))
                         .foregroundStyle(Theme.accent)
                 }
                 // Разметка Gemini — жирный и курсив; строка-ключ локализации
                 // путала бы проценты («6,3% веса») с подстановками.
                 Text(Self.rendered(message.text))
-                    .font(.system(size: 15))
+                    .font(.strain(size: 15))
                     .foregroundStyle(.ink)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -474,11 +474,11 @@ private struct CoachBubble: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(resolved?.title ?? L("Применено"))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(.ink)
                     if let detail = resolved?.detail, !applied {
                         Text(detail)
-                            .font(.system(size: 12))
+                            .font(.strain(size: 12))
                             .foregroundStyle(Color.ink.opacity(0.5))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -486,11 +486,11 @@ private struct CoachBubble: View {
                 Spacer(minLength: 8)
                 if applied {
                     Label(L("Готово"), systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.strain(size: 13, weight: .bold))
                         .foregroundStyle(Theme.success)
                 } else {
                     Button(L("Применить")) { onApply(index) }
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(.canvas)
                         .padding(.horizontal, 12)
                         .frame(height: 34)
