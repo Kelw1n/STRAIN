@@ -105,16 +105,16 @@ fun WorkoutCompletionSummaryScreen(
     val haptic = LocalHapticFeedback.current
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    var workoutTitle by remember { mutableStateOf<String>(L(workout.fullTitle)) }
+    var workoutTitle by rememberSaveable { mutableStateOf<String>(L(workout.fullTitle)) }
     val workoutDescription = WorkoutSessionManager.noteText
     /// Оценка усилия 1–10; пусто — не ставили.
-    var effortScore by remember { mutableStateOf<Int?>(null) }
+    var effortScore by rememberSaveable { mutableStateOf<Int?>(null) }
     // Фото и файл снимка переживают пересоздание экрана, пока открыта камера.
     val selectedImages = rememberSaveable(
         saver = listSaver<SnapshotStateList<Uri>, Uri>(save = { it.toList() }, restore = { it.toMutableStateList() })
     ) { mutableStateListOf() }
 
-    var durationSeconds by remember { mutableIntStateOf(WorkoutSessionManager.suggestedDurationSeconds()) }
+    var durationSeconds by rememberSaveable { mutableStateOf(WorkoutSessionManager.suggestedDurationSeconds()) }
     var showingDurationPicker by remember { mutableStateOf(false) }
     var expandedPanel by remember { mutableStateOf<SummaryPanel?>(null) }
 

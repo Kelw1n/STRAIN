@@ -19,6 +19,7 @@ struct WorkoutCompletionSummaryView: View {
     }
 
     @State private var workoutTitle: String = ""
+    @State private var initialized = false
     /// Оценка усилия 1–10; пусто — не ставили.
     @State private var effortScore: Int? = nil
 
@@ -149,16 +150,18 @@ struct WorkoutCompletionSummaryView: View {
             }
         }
         .onAppear {
+            guard !initialized else { return }
+            initialized = true
             workoutTitle = L(workout.fullTitle)
             durationSeconds = sessionManager.suggestedDurationSeconds()
             pickerHours = durationSeconds / 3600
             pickerMinutes = (durationSeconds % 3600) / 60
         }
         .task {
+            guard !revealed else { return }
             if reduceMotion {
                 revealed = true
             } else {
-                revealed = false
                 try? await Task.sleep(for: .milliseconds(80))
                 guard !Task.isCancelled else { return }
                 withAnimation(.spring(response: 0.65, dampingFraction: 0.86)) {

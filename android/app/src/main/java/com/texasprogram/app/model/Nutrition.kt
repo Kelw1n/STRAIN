@@ -36,13 +36,19 @@ data class Nutrients(
         return Nutrients(kcal / count, protein / count, fat / count, carbs / count)
     }
 
-    /// Норма со сдвигом углеводов или жиров: калории меняются вместе с граммами.
-    fun adding(carbs: Double = 0.0, fat: Double = 0.0) = Nutrients(
-        kcal = max(0.0, kcal + carbs * 4 + fat * 9),
-        protein = protein,
-        fat = max(0.0, this.fat + fat),
-        carbs = max(0.0, this.carbs + carbs)
-    )
+    /// Норма со сдвигом углеводов или жиров: калории меняются вместе с реально отложенными граммами.
+    fun adding(carbs: Double = 0.0, fat: Double = 0.0): Nutrients {
+        val nextFat = max(0.0, this.fat + fat)
+        val nextCarbs = max(0.0, this.carbs + carbs)
+        val actualDeltaFat = nextFat - this.fat
+        val actualDeltaCarbs = nextCarbs - this.carbs
+        return Nutrients(
+            kcal = max(0.0, kcal + actualDeltaCarbs * 4 + actualDeltaFat * 9),
+            protein = protein,
+            fat = nextFat,
+            carbs = nextCarbs
+        )
+    }
 
     /// Порция другого веса: всё меняется в той же пропорции.
     fun scaled(factor: Double): Nutrients {
@@ -192,10 +198,7 @@ object LimarMethod {
             .groupBy { day(it.date, zone) }
             .values
             .map(::total)
-        val measured = weights
-            .filter { it.epochDay >= start.toEpochDay() && it.epochDay < end.toEpochDay() }
-            .sortedBy { it.epochDay }
-            .map { it.weight }
+        val measured = dailyWeights(weights, start.toEpochDay(), end.toEpochDay())
         val shift = if (measured.size >= MINIMUM_DAYS) average(measured.takeLast(3)) - average(measured.take(3)) else null
         return Week(
             start = start,
@@ -293,8 +296,18 @@ object LimarMethod {
     /// Средний вес семи дней от `start`; меньше пяти замеров — не считаем.
     fun averageWeight(weights: List<BodyWeightEntry>, start: LocalDate): Double? {
         val first = start.toEpochDay()
-        val values = weights.filter { it.epochDay >= first && it.epochDay < first + WEEK_LENGTH }.map { it.weight }
+        val values = dailyWeights(weights, first, first + WEEK_LENGTH)
         return if (values.size >= MINIMUM_DAYS) average(values) else null
+    }
+
+    /// Один вес на календарный день (последний за сутки), чтобы дубли из бэкапа не завышали число замеров.
+    private fun dailyWeights(weights: List<BodyWeightEntry>, firstEpochDay: Long, endEpochDay: Long): List<Double> {
+        val byDay = LinkedHashMap<Long, BodyWeightEntry>()
+        for (entry in weights) {
+            if (entry.epochDay < firstEpochDay || entry.epochDay >= endEpochDay) continue
+            byDay[entry.epochDay] = entry
+        }
+        return byDay.entries.sortedBy { it.key }.map { it.value.weight }
     }
 
     private fun average(values: List<Double>): Double = if (values.isEmpty()) 0.0 else values.sum() / values.size

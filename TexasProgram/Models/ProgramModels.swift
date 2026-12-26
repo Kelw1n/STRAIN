@@ -1477,12 +1477,27 @@ final class ProgramProfile {
     func plannedExercises(week: Int, day: Int) -> [ExercisePrescription] {
         guard let plan = workoutPlan.weeks.first(where: { $0.number == week })?
             .days.first(where: { $0.number == day }) else { return [] }
-        return exercises(day: plan, benchSession: benchSession(week: week, day: day))
+        return exercises(day: plan, benchSession: benchSession(week: week, day: day), week: week)
     }
 
     func completeAsPlanned(week: Int, day: Int, now: Date = Date()) {
         for exercise in plannedExercises(week: week, day: day) {
             guard exercise.sets > 0 else { continue }
+            if let session = exercise.benchSession {
+                // Волна «Жим 14»: у каждого подхода свой вес и повторы (а тест может быть без числа).
+                if let rawWave = benchWave.first(where: { $0.id == session }) {
+                    let wave = (deloadWeek != nil && deloadWeek == week)
+                        ? rawWave.deloaded(step: weightStep(for: rawWave.exerciseName))
+                        : rawWave
+                    for (index, set) in wave.sets.enumerated() {
+                        if let reps = Int(set.reps.trimmingCharacters(in: .whitespacesAndNewlines)), reps > 0 {
+                            recordSet(week: week, day: day, exercise: exercise, index: index, reps: reps, weight: set.weight, now: now)
+                        }
+                    }
+                }
+                setProgress[setKey(week: week, day: day, exercise: exercise)] = exercise.sets
+                continue
+            }
             // У подсобки своего веса в плане нет — берём тот, что ведёт прогрессия.
             var weight: Double?
             if case .kilograms(let value) = exercise.load { weight = value }
@@ -1795,7 +1810,8 @@ final class ProgramProfile {
         calendar: Calendar = .current
     ) {
         let clampedDay = min(calendar.startOfDay(for: date), calendar.startOfDay(for: now))
-        if let index = completionLog.firstIndex(where: { $0.key == record.key && $0.date == record.date }) {
+        let recordIndex = completionLog.firstIndex(where: { $0.key == record.key && $0.date == record.date })
+        if let index = recordIndex {
             let newDate = calendar.isDate(record.date, inSameDayAs: clampedDay) ? record.date : clampedDay
             completionLog[index].date = newDate
             if let minutes = durationMinutes {
@@ -1856,6 +1872,25 @@ final class ProgramProfile {
                     names[finalID] = cleanedName
                     pastExerciseNames = names
                 }
+            }
+        }
+
+        // Обновляем фактические веса базовых движений в истории, чтобы графики прогресса не застревали на старых числах.
+        if record.week != Self.freeWeek, let idx = recordIndex {
+            if isOwnKey(record.key) {
+                completionLog[idx].actualSquat = actualWeight(week: record.week, day: record.day, exerciseNames: ["Приседания", "Приседания со штангой"])
+                completionLog[idx].actualBench = actualWeight(week: record.week, day: record.day, exerciseNames: ["Жим лёжа"])
+                completionLog[idx].actualDeadlift = actualWeight(week: record.week, day: record.day, exerciseNames: ["Становая тяга"])
+            } else {
+                func editedActual(_ names: Set<String>) -> Double? {
+                    exercises
+                        .filter { names.contains($0.name.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        .flatMap { $0.sets.filter { $0.weight.isFinite && $0.weight >= 0 && $0.reps > 0 }.map(\.weight) }
+                        .max()
+                }
+                completionLog[idx].actualSquat = editedActual(["Приседания", "Приседания со штангой"])
+                completionLog[idx].actualBench = editedActual(["Жим лёжа"])
+                completionLog[idx].actualDeadlift = editedActual(["Становая тяга"])
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.texasprogram.app.model.SocialVoice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -188,6 +189,7 @@ object VoicePlayer {
     private val scope = MainScope()
     private var player: MediaPlayer? = null
     private var job: Job? = null
+    private var generation = 0
     private var focus: AudioFocusRequest? = null
     private var appContext: Context? = null
     private var rateLoaded = false
@@ -253,6 +255,7 @@ object VoicePlayer {
     fun play(context: Context, voice: SocialVoice, from: Float = 0f) {
         CirclePlayer.stop()
         stop()
+        val gen = generation
         failedId = null
         val app = context.applicationContext
         appContext = app
@@ -261,13 +264,24 @@ object VoicePlayer {
             val file = File(File(app.cacheDir, "voices"), "${safeVoiceFileName(voice.id)}.m4a")
             if (!file.exists()) {
                 loadingId = voice.id
-                val loaded = withContext(Dispatchers.IO) { runCatching { download(SocialService.voiceUrl(voice.id), file) }.isSuccess }
+                val loaded = withContext(Dispatchers.IO) {
+                    try {
+                        download(SocialService.voiceUrl(voice.id), file)
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                if (gen != generation) return@launch
                 if (loadingId == voice.id) loadingId = null
                 if (!loaded) {
                     failedId = voice.id
                     return@launch
                 }
             }
+            if (gen != generation) return@launch
             var candidate: MediaPlayer? = null
             try {
                 val player = MediaPlayer().also { candidate = it }
@@ -279,6 +293,10 @@ object VoicePlayer {
                 )
                 player.setDataSource(file.path)
                 player.prepare()
+                if (gen != generation) {
+                    runCatching { player.release() }
+                    return@launch
+                }
                 player.setOnCompletionListener {
                     if (this@VoicePlayer.player === it) {
                         val id = playingId
@@ -292,8 +310,12 @@ object VoicePlayer {
                 applyRate(player)
                 this@VoicePlayer.player = player
                 playingId = voice.id
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
                 candidate?.let { runCatching { it.release() } }
+                throw e
+            } catch (_: Exception) {
+                candidate?.let { runCatching { it.release() } }
+                if (gen != generation) return@launch
                 abandonFocus(app, focus)
                 focus = null
                 file.delete()
@@ -307,6 +329,7 @@ object VoicePlayer {
     }
 
     fun stop() {
+        generation++
         job?.cancel()
         job = null
         player?.let { runCatching { it.stop() }; it.release() }

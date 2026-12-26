@@ -1,6 +1,7 @@
 package com.texasprogram.app.model
 
 import android.content.Context
+import com.texasprogram.app.service.L
 import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.min
@@ -387,7 +388,7 @@ object MuscleRecoveryEngine {
     }
 
     fun freshSummary(snapshot: BodyRecoverySnapshot, limit: Int = 3): String =
-        freshRegions(snapshot, limit).joinToString(" · ") { "${it.region.title} ${it.recoveryPercent}%" }
+        freshRegions(snapshot, limit).joinToString(" · ") { "${L(it.region.title)} ${it.recoveryPercent}%" }
 
     fun freshSwapSuggestions(
         excludingName: String,

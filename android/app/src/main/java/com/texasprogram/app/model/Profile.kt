@@ -989,12 +989,7 @@ data class ProgramProfile(
     fun plannedExercises(week: Int, day: Int): List<ExercisePrescription> {
         val plan = workoutPlan.weeks.firstOrNull { it.number == week }
             ?.days?.firstOrNull { it.number == day } ?: return emptyList()
-        val session = benchSession(week, day) ?: return plan.exercises
-        val wave = benchWave.firstOrNull { it.id == session } ?: return plan.exercises
-        return plan.exercises.map { exercise ->
-            if (exercise.benchSession == null) exercise
-            else exercise.copy(name = wave.exerciseName, sets = wave.sets.size, reps = wave.repsText)
-        }
+        return exercises(plan, benchSession(week, day), week)
     }
 
     /// Записывает все подходы дня плановыми весами.
@@ -1005,6 +1000,26 @@ data class ProgramProfile(
         var next = this
         for (exercise in plannedExercises(week, day)) {
             if (exercise.sets <= 0) continue
+            val session = exercise.benchSession
+            if (session != null) {
+                // Волна «Жим 14»: у каждого подхода свой вес и повторы (а тест может быть без числа).
+                val rawWave = benchWave.firstOrNull { it.id == session }
+                if (rawWave != null) {
+                    val wave = if (deloadWeek != null && deloadWeek == week) {
+                        rawWave.deloaded(step = weightStep(rawWave.exerciseName))
+                    } else {
+                        rawWave
+                    }
+                    wave.sets.forEachIndexed { index, set ->
+                        val reps = set.reps.trim().toIntOrNull()?.takeIf { it > 0 }
+                        if (reps != null) {
+                            next = next.recordSet(week, day, exercise, index, reps, set.weight, today)
+                        }
+                    }
+                }
+                next = next.copy(setProgress = next.setProgress + (setKey(week, day, exercise) to exercise.sets))
+                continue
+            }
             // У подсобки своего веса в плане нет — берём тот, что ведёт прогрессия.
             val weight = (exercise.load as? LoadPrescription.Kilograms)?.value
                 ?: next.accessoryHint(exercise, week, day)?.weight
@@ -1183,7 +1198,7 @@ data class ProgramProfile(
         }
 
         val nextLast = if (isOwnKey(record.key)) latestProgramCompletion(updatedLog) else lastCompletionEpochDay
-        return copy(
+        var next = copy(
             completionLog = updatedLog,
             lastCompletionEpochDay = nextLast,
             workoutNotes = updatedNotes,
@@ -1192,6 +1207,33 @@ data class ProgramProfile(
             freeWorkouts = updatedFree,
             pastExerciseNames = updatedPastNames
         )
+        // Обновляем фактические веса базовых движений в истории, чтобы графики прогресса не застревали на старых числах.
+        if (record.week != FREE_WEEK && index >= 0) {
+            val actualSquat: Double?
+            val actualBench: Double?
+            val actualDeadlift: Double?
+            if (isOwnKey(record.key)) {
+                actualSquat = next.actualWeight(record.week, record.day, listOf("Приседания", "Приседания со штангой"))
+                actualBench = next.actualWeight(record.week, record.day, listOf("Жим лёжа"))
+                actualDeadlift = next.actualWeight(record.week, record.day, listOf("Становая тяга"))
+            } else {
+                fun editedActual(vararg names: String): Double? = exercises
+                    .filter { it.name.trim() in names }
+                    .flatMap { ex -> ex.sets.filter { it.weight.isFinite() && it.weight >= 0.0 && it.reps > 0 }.map { it.weight } }
+                    .maxOrNull()
+                actualSquat = editedActual("Приседания", "Приседания со штангой")
+                actualBench = editedActual("Жим лёжа")
+                actualDeadlift = editedActual("Становая тяга")
+            }
+            val refreshedLog = next.completionLog.toMutableList()
+            refreshedLog[index] = refreshedLog[index].copy(
+                actualSquat = actualSquat,
+                actualBench = actualBench,
+                actualDeadlift = actualDeadlift
+            )
+            next = next.copy(completionLog = refreshedLog)
+        }
+        return next
     }
 
     /// Удаляет завершённую тренировку из истории, очищая её подходы и заметку.

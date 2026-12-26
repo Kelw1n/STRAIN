@@ -175,14 +175,13 @@ class ReminderReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_rest)
             .setContentTitle(L(ReminderScheduler.title(ReminderScheduler.offsetOf(intent))))
-            // Ресивер не знает режима расписания — берём общий текст, если дня нет.
-            .setContentText(L(ReminderScheduler.body(day, ScheduleMode.WEEKDAY)))
+            .setContentText(L(ReminderScheduler.body(day, profile.scheduleMode)))
             .setAutoCancel(true)
             .setContentIntent(
                 PendingIntent.getActivity(
                     context,
                     0,
-                    Intent(context, MainActivity::class.java),
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
             )

@@ -141,6 +141,7 @@ class AppStore private constructor(val context: Context) {
         profiles = profiles.filterNot { it.id == id }
         if (activeId == id) activeId = profiles.firstOrNull()?.id.orEmpty()
         synchronized(pendingDeletes) { pendingDeletes.add(id) }
+        com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(id)
         persist()
         // Профилей не осталось: раньше будильник удалённого профиля звенел и дальше.
         if (profiles.isEmpty()) {

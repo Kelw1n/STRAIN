@@ -192,6 +192,8 @@ object WorkoutSessionManager {
     const val FORGOTTEN_NOTIFICATION_ID = 4209
     const val CHANNEL_FORGOTTEN = "workout.forgotten"
     const val ACTION_FORGOTTEN = "com.texasprogram.app.WORKOUT_FORGOTTEN"
+    const val EXTRA_FORGOTTEN_TITLE = "forgotten_title"
+    const val EXTRA_FORGOTTEN_PROFILE_ID = "forgotten_profile_id"
 
     @Volatile
     private var appContext: Context? = null
@@ -283,9 +285,44 @@ object WorkoutSessionManager {
     private fun forgottenIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context,
         FORGOTTEN_NOTIFICATION_ID,
-        Intent(context, ForgottenWorkoutReceiver::class.java).setAction(ACTION_FORGOTTEN),
+        Intent(context, ForgottenWorkoutReceiver::class.java)
+            .setAction(ACTION_FORGOTTEN)
+            .putExtra(EXTRA_FORGOTTEN_TITLE, activeWorkout?.day?.title.orEmpty())
+            .putExtra(EXTRA_FORGOTTEN_PROFILE_ID, profileId.orEmpty()),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
+
+    /// Название забытой тренировки для уведомления — работает и когда процесс выгрузили.
+    internal fun forgottenWorkoutTitle(
+        context: Context,
+        intent: Intent,
+        nowMillis: Long = System.currentTimeMillis()
+    ): String? {
+        val active = activeWorkout
+        if (active != null) {
+            return if (totalCompletedSets > 0) active.day.title else null
+        }
+        val ownerId = intent.getStringExtra(EXTRA_FORGOTTEN_PROFILE_ID).orEmpty()
+        val dir = storeDirectory ?: context.filesDir
+        val saved = synchronized(storageLock) {
+            val perProfile = if (ownerId.isNotEmpty()) {
+                val filename = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(ownerId.toByteArray(Charsets.UTF_8))
+                readSession(File(File(dir, "active-workouts"), "$filename.json"))
+            } else null
+            val candidate = perProfile ?: readSession(File(dir, "active-workout.json"))
+            if (candidate != null && (ownerId.isEmpty() || candidate.profileId == ownerId)) candidate else null
+        } ?: return null
+        if (nowMillis - saved.startMillis > 24L * 3600L * 1000L) return null
+        val doneSets = saved.exercises.sumOf { ex -> ex.sets.count { it.isDone } }
+        if (doneSets <= 0) return null
+        val lastActivity = saved.lastActivityMillis ?: return null
+        if (nowMillis - lastActivity < STALE_THRESHOLD_MS - 60_000L) return null
+        val fromIntent = intent.getStringExtra(EXTRA_FORGOTTEN_TITLE).orEmpty()
+        if (fromIntent.isNotEmpty()) return fromIntent
+        val profile = com.texasprogram.app.data.AppStore.get(context).profiles.firstOrNull { it.id == saved.profileId }
+        return profile?.dayPlan(saved.week, saved.day)?.title ?: L("Тренировка")
+    }
 
     private fun scheduleForgottenAlarm(nowMillis: Long) {
         val context = appContext ?: return
@@ -1254,8 +1291,7 @@ object WorkoutSessionManager {
 /// Тихое напоминание через два часа бездействия во время активной тренировки.
 class ForgottenWorkoutReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val workout = WorkoutSessionManager.activeWorkout ?: return
-        if (WorkoutSessionManager.totalCompletedSets <= 0) return
+        val title = WorkoutSessionManager.forgottenWorkoutTitle(context, intent) ?: return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {
             manager.createNotificationChannel(
@@ -1274,7 +1310,7 @@ class ForgottenWorkoutReceiver : BroadcastReceiver() {
             .setSmallIcon(R.drawable.ic_stat_rest)
             .setColor(0xFFFF6029.toInt())
             .setContentTitle(L("Тренировка закончена?"))
-            .setContentText(L("Прошло два часа с последнего подхода (${workout.day.title}). Не забудьте завершить запись."))
+            .setContentText(L("Прошло два часа с последнего подхода ($title). Не забудьте завершить запись."))
             .setAutoCancel(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

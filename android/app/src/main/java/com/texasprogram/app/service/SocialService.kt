@@ -410,6 +410,7 @@ object SocialService {
             lastLive = null
             typingSentAt.clear()
             chatOffline = false
+            preparingClientIds.clear()
             cancelledPreparingMessages.clear()
             discardedWhileSending.clear()
             discardedDrafts.clear()
@@ -915,6 +916,7 @@ object SocialService {
     private var flushRequested = false
     /// Удалённые из очереди, пока уже летели на сервер: дошедшее удаляем и там.
     private val discardedWhileSending = mutableSetOf<String>()
+    private val preparingClientIds = mutableSetOf<String>()
     private val cancelledPreparingMessages = mutableSetOf<String>()
     private var sendingClientId: String? = null
 
@@ -937,35 +939,42 @@ object SocialService {
     fun queueCircle(context: Context, item: ChatPending, rawFile: File, poster: ByteArray?) {
         val accountToken = token ?: run { rawFile.delete(); return }
         cancelledPreparingMessages.remove(item.clientId)
+        preparingClientIds.add(item.clientId)
         pendingMessages = pendingMessages + item
         scope.launch {
-            val prepared = try {
-                CircleMediaProcessor.prepareSquareMp4(context, rawFile)
-            } catch (e: CancellationException) {
-                rawFile.delete()
-                throw e
-            } catch (_: Exception) {
-                if (rawFile.exists() && rawFile.length() <= 10 * 1024 * 1024) rawFile else null
+            var ready = false
+            try {
+                val prepared = try {
+                    CircleMediaProcessor.prepareSquareMp4(context, rawFile)
+                } catch (e: CancellationException) {
+                    rawFile.delete()
+                    throw e
+                } catch (_: Exception) {
+                    if (rawFile.exists() && rawFile.length() <= 10 * 1024 * 1024) rawFile else null
+                }
+                if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
+                    prepared?.delete()
+                    rawFile.delete()
+                    return@launch
+                }
+                if (prepared == null) {
+                    rawFile.delete()
+                    pendingFailures = pendingFailures + (item.clientId to "Не удалось подготовить кружок")
+                    return@launch
+                }
+                withContext(Dispatchers.IO) {
+                    runCatching { ChatOutboxStore.save(item, null, null, prepared, poster) }
+                    if (prepared !== rawFile) rawFile.delete()
+                }
+                if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
+                    withContext(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
+                    return@launch
+                }
+                ready = true
+            } finally {
+                preparingClientIds.remove(item.clientId)
             }
-            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
-                prepared?.delete()
-                rawFile.delete()
-                return@launch
-            }
-            if (prepared == null) {
-                rawFile.delete()
-                pendingFailures = pendingFailures + (item.clientId to "Не удалось подготовить кружок")
-                return@launch
-            }
-            withContext(Dispatchers.IO) {
-                runCatching { ChatOutboxStore.save(item, null, null, prepared, poster) }
-                if (prepared !== rawFile) rawFile.delete()
-            }
-            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
-                withContext(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
-                return@launch
-            }
-            flushMessages()
+            if (ready) flushMessages()
         }
     }
 
@@ -973,21 +982,28 @@ object SocialService {
     fun queue(context: Context, item: ChatPending, photo: Uri) {
         val accountToken = token ?: return
         cancelledPreparingMessages.remove(item.clientId)
+        preparingClientIds.add(item.clientId)
         scope.launch {
-            val data = withContext(Dispatchers.IO) { jpeg(context, photo, maxSide = 1600) }
-            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) return@launch
-            if (data == null) {
+            var ready = false
+            try {
+                val data = withContext(Dispatchers.IO) { jpeg(context, photo, maxSide = 1600) }
+                if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) return@launch
+                if (data == null) {
+                    pendingMessages = pendingMessages + item
+                    pendingFailures = pendingFailures + (item.clientId to "Не удалось открыть фото")
+                    return@launch
+                }
+                withContext(Dispatchers.IO) { runCatching { ChatOutboxStore.save(item, data, null) } }
+                if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
+                    withContext(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
+                    return@launch
+                }
                 pendingMessages = pendingMessages + item
-                pendingFailures = pendingFailures + (item.clientId to "Не удалось открыть фото")
-                return@launch
+                ready = true
+            } finally {
+                preparingClientIds.remove(item.clientId)
             }
-            withContext(Dispatchers.IO) { runCatching { ChatOutboxStore.save(item, data, null) } }
-            if (cancelledPreparingMessages.remove(item.clientId) || token != accountToken) {
-                withContext(Dispatchers.IO) { ChatOutboxStore.remove(item.clientId) }
-                return@launch
-            }
-            pendingMessages = pendingMessages + item
-            flushMessages()
+            if (ready) flushMessages()
         }
     }
 
@@ -1004,7 +1020,9 @@ object SocialService {
 
     fun discardPending(clientId: String) {
         if (sendingClientId == clientId) discardedWhileSending.add(clientId)
-        if (pendingMessages.none { it.clientId == clientId }) cancelledPreparingMessages.add(clientId)
+        if (clientId in preparingClientIds || pendingMessages.none { it.clientId == clientId }) {
+            cancelledPreparingMessages.add(clientId)
+        }
         ChatOutboxStore.remove(clientId)
         pendingMessages = pendingMessages.filter { it.clientId != clientId }
         pendingFailures = pendingFailures - clientId
@@ -1019,13 +1037,13 @@ object SocialService {
             flushRequested = true
             return
         }
-        if (pendingMessages.none { it.clientId !in pendingFailures }) return
+        if (pendingMessages.none { it.clientId !in pendingFailures && it.clientId !in preparingClientIds }) return
         flushingMessages = true
         scope.launch {
             var stalled = false
             try {
                 for (item in pendingMessages.sortedBy { it.createdAt }) {
-                    if (item.clientId in pendingFailures) continue
+                    if (item.clientId in pendingFailures || item.clientId in preparingClientIds) continue
                     // Пока отправляли предыдущие, это сообщение могли удалить.
                     if (pendingMessages.none { it.clientId == item.clientId }) continue
                     sendingClientId = item.clientId

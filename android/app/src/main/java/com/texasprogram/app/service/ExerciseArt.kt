@@ -108,10 +108,10 @@ object ExerciseArt {
         return rules.firstOrNull { it.second(text) }?.first ?: "generic"
     }
 
-    // Около 8 МБ: три десятка картинок 240×240 и свои 480×480 с запасом.
+    // Около 20 МБ: 512×512 ARGB_8888 3D-иконки весят по ~1 МБ каждая.
     // Лениво: подбор ключа по названию не должен тянуть за собой кэш картинок.
     private val cache by lazy {
-        object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        object : LruCache<String, Bitmap>(20 * 1024 * 1024) {
             override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
         }
     }
