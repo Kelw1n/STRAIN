@@ -46,6 +46,8 @@ struct ActiveWorkoutSessionView: View {
     @State private var addingExercises = false
     @State private var confirmingFinish = false
     @State private var editingNumbers = false
+    @State private var timerPicker = false
+    @State private var stopwatchOpen = false
     @State private var numberNavigation = WorkoutNumberNavigation()
     @State private var plateTarget: FocusedPlateTarget?
     @State private var plateConfigVersion = 0
@@ -93,7 +95,6 @@ struct ActiveWorkoutSessionView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 16) {
-                            liveProgressStrip
                             if !hidWorkoutHint {
                                 HStack(alignment: .top, spacing: 10) {
                                     Image(systemName: "info.circle.fill")
@@ -167,6 +168,7 @@ struct ActiveWorkoutSessionView: View {
                         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo(field, anchor: .center) }
                     }
                 }
+                .safeAreaInset(edge: .top, spacing: 0) { sessionHeader }
                 .background(Color.canvas.ignoresSafeArea())
 
                 // Карточка отдыха в стиле REBRN
@@ -196,14 +198,20 @@ struct ActiveWorkoutSessionView: View {
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: confirmingFinish)
             .overlay(alignment: .top) {
                 ZStack(alignment: .top) {
-                    recordBanner
-                    cheerBanner
+                    if !confirmingFinish && !sessionManager.showingZeroSetsAlert {
+                        recordBanner
+                        cheerBanner
+                    }
                 }
+                .padding(.top, 56)
             }
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: restTimer.isRunning && !editingNumbers)
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: sessionManager.showingZeroSetsAlert)
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .toolbar { toolbar }
+            .sheet(isPresented: $stopwatchOpen) {
+                stopwatchPanel.presentationDetents([.height(280), .medium])
+            }
             .onPreferenceChange(WorkoutNumberFocusKey.self) { editingNumbers = $0 }
             .edgeBackSheet(isPresented: $sessionManager.showingSummary, allowsCenter: false) {
                 WorkoutCompletionSummaryView(profile: profile, workout: workout)
@@ -367,65 +375,122 @@ struct ActiveWorkoutSessionView: View {
 
     // MARK: - Шапка
 
+    private var sessionHeader: some View {
+        HStack(spacing: 7) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                dismissNumberKeyboard()
+                sessionManager.minimize()
+            } label: {
+                headerIcon("chevron.down")
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel(L("Свернуть тренировку"))
+
+            Button { stopwatchOpen = true } label: {
+                SessionClock(size: 24)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+            Menu {
+                Button { timerPicker = true } label: {
+                    Label(L10n.isEnglish ? "Timer" : "Таймер", systemImage: "timer")
+                }
+                Button { stopwatchOpen = true } label: {
+                    Label(L10n.isEnglish ? "Stopwatch" : "Секундомер", systemImage: "stopwatch")
+                }
+                Button { restTimer.isSoundEnabled.toggle() } label: {
+                    Label(restTimer.isSoundEnabled
+                        ? (L10n.isEnglish ? "Mute" : "Выключить звук")
+                        : (L10n.isEnglish ? "Unmute" : "Включить звук"),
+                        systemImage: restTimer.isSoundEnabled ? "speaker.slash" : "speaker.wave.2")
+                }
+                Button { sessionManager.showingNoteSheet = true } label: {
+                    Label(L("Заметка к тренировке"), systemImage: "note.text")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    sessionManager.showingZeroSetsAlert = true
+                } label: {
+                    Label(L("Отменить тренировку"), systemImage: "trash")
+                }
+            } label: {
+                headerIcon("ellipsis")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.isEnglish ? "Menu" : "Меню")
+            .confirmationDialog(L("Время отдыха"), isPresented: $timerPicker) {
+                ForEach([60, 90, 120, 150, 180, 240], id: \.self) { duration in
+                    Button(SessionClock.format(duration)) { restTimer.start(TimeInterval(duration)) }
+                }
+            }
+            Button {
+                if editingNumbers { dismissNumberKeyboard() } else { handleFinishTapped() }
+            } label: {
+                Text(editingNumbers ? L("Готово") : L("Завершить"))
+                    .font(.strain(size: 15, weight: .bold))
+                    .foregroundStyle(.canvas)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 15)
+                    .frame(height: 38)
+                    .background(Color.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.pressable)
+            .layoutPriority(1)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 14)
+        .padding(.vertical, 6)
+        .background(Color.canvas)
+    }
+
+    private func headerIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.ink)
+            .frame(width: 38, height: 38)
+            .background(Color.ink.opacity(0.08), in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    private var stopwatchPanel: some View {
+        VStack(spacing: 18) {
+            Text(L10n.isEnglish ? "Stopwatch" : "Секундомер")
+                .font(.strain(size: 18, weight: .bold))
+            TimelineView(.animation(minimumInterval: 0.1, paused: sessionManager.stopwatchStart == nil)) { tick in
+                let elapsed = sessionManager.stopwatchBank + (sessionManager.stopwatchStart.map { max(0, tick.date.timeIntervalSince($0)) } ?? 0)
+                Text(SessionClock.format(Int(elapsed)) + "." + String(Int(elapsed * 10) % 10))
+                    .font(.strain(size: 40, weight: .bold))
+                    .monospacedDigit()
+            }
+            HStack(spacing: 20) {
+                Button(L10n.isEnglish ? "Reset" : "Сброс") {
+                    sessionManager.stopwatchBank = 0
+                    sessionManager.stopwatchStart = nil
+                }
+                Button(sessionManager.stopwatchStart == nil ? (L10n.isEnglish ? "Start" : "Старт") : (L10n.isEnglish ? "Pause" : "Пауза")) {
+                    if let start = sessionManager.stopwatchStart {
+                        sessionManager.stopwatchBank += max(0, Date().timeIntervalSince(start))
+                        sessionManager.stopwatchStart = nil
+                    } else { sessionManager.stopwatchStart = Date() }
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(Theme.accent)
+            liveProgressStrip
+        }
+        .padding(20)
+        .foregroundStyle(.ink)
+        .presentationDragIndicator(.visible)
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        // Как у REBRN: свернуть и крупный секундомер слева, действия справа.
-        ToolbarItem(placement: .topBarLeading) {
-            HStack(spacing: 12) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    dismissNumberKeyboard()
-                    sessionManager.minimize()
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.ink)
-                        .frame(width: 36, height: 36)
-                        .background(Color.ink.opacity(0.12), in: Circle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel(L("Свернуть тренировку"))
-
-                SessionClock(size: 26)
-            }
-        }
-
-        ToolbarItem(placement: .topBarTrailing) {
-            HStack(spacing: 10) {
-                Menu {
-                    Button {
-                        sessionManager.showingNoteSheet = true
-                    } label: {
-                        Label(L("Заметка к тренировке"), systemImage: "note.text")
-                    }
-
-                    Button(role: .destructive) {
-                        sessionManager.showingZeroSetsAlert = true
-                    } label: {
-                        Label(L("Отменить тренировку"), systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.ink)
-                        .frame(width: 36, height: 36)
-                        .background(Color.ink.opacity(0.12), in: Circle())
-                }
-
-                Button {
-                    if editingNumbers { dismissNumberKeyboard() } else { handleFinishTapped() }
-                } label: {
-                    Text(editingNumbers ? L("Готово") : L("Завершить"))
-                        .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
-                        .foregroundStyle(.canvas)
-                        .padding(.horizontal, 18)
-                        .frame(height: 36)
-                        .background(Color.ink, in: Capsule())
-                }
-                .buttonStyle(.pressable)
-            }
-        }
-
         ToolbarItemGroup(placement: .keyboard) {
             if let target = focusedField,
                sessionManager.exercises.indices.contains(target.exerciseIndex),
@@ -1876,7 +1941,9 @@ struct SessionClock: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let seconds = WorkoutSessionManager.shared.elapsed(at: context.date)
             Text(Self.format(seconds))
-                .font(.strain(size: size, weight: .heavy, design: Theme.fontDesign))
+                .font(.strain(size: size, weight: .bold, design: Theme.fontDesign))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .contentTransition(.numericText(value: Double(seconds)))
@@ -1894,6 +1961,7 @@ struct SessionClock: View {
 // MARK: - Свернутая панель активной тренировки
 
 struct MinimizedWorkoutBar: View {
+    @Environment(RestTimer.self) private var restTimer
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @Bindable var profile: ProgramProfile
     var systemAccessory = false
@@ -1905,14 +1973,17 @@ struct MinimizedWorkoutBar: View {
                 sessionManager.expand()
             } label: {
                 HStack(spacing: 12) {
-                    LivePulse(size: 8)
-                        .frame(width: 22, height: 22)
+                    Image(systemName: "dumbbell.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.ink)
+                        .frame(width: 30, height: 30)
+                        .background(Color.ink.opacity(0.08), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(workout.weekdayName.localizedCapitalized + " · " + workout.day.title)
                             .font(.strain(size: 13, weight: .semibold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
-                            .lineLimit(2)
+                            .lineLimit(1)
 
                         Text(L("\(sessionManager.totalCompletedSets) из \(sessionManager.totalSetsCount) \(RuPlural.word(sessionManager.totalSetsCount, "подхода", "подходов", "подходов"))"))
                             .font(.strain(size: 11, weight: .medium))
@@ -1924,9 +1995,17 @@ struct MinimizedWorkoutBar: View {
                     Spacer(minLength: 4)
 
                     HStack(spacing: 5) {
-                        Image(systemName: "timer")
-                            .font(.system(size: 11, weight: .semibold))
-                        SessionClock(size: 13, color: Theme.accent)
+                        if restTimer.isRunning {
+                            Text(L("Отдых"))
+                                .font(.strain(size: 11, weight: .bold))
+                            Text(restTimer.remainingText)
+                                .font(.strain(size: 13, weight: .bold))
+                                .monospacedDigit()
+                        } else {
+                            Image(systemName: "timer")
+                                .font(.system(size: 11, weight: .semibold))
+                            SessionClock(size: 13, color: Theme.accent)
+                        }
                     }
                     .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 10)

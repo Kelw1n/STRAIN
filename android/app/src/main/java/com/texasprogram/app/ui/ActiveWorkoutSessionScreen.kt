@@ -88,6 +88,10 @@ import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.AvTimer
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -227,16 +231,9 @@ fun formatClock(seconds: Int): String {
 // MARK: - Свёрнутая панель активной тренировки
 
 @Composable
-fun MinimizedWorkoutBar(modifier: Modifier = Modifier) {
+fun MinimizedWorkoutBar(modifier: Modifier = Modifier, timer: RestTimer? = null) {
     val workout = WorkoutSessionManager.activeWorkout ?: return
     val haptics = rememberHapticEngine()
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val phase by pulse.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
-        label = "pulsePhase"
-    )
     val total = WorkoutSessionManager.totalSetsCount
     val shape = RoundedCornerShape(20.dp)
 
@@ -264,23 +261,9 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Пульсирующая точка «идёт». Фаза читается в слое — без перекомпоновки.
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(22.dp)
-                    .graphicsLayer {
-                        val s = 0.8f + 0.35f * phase
-                        scaleX = s
-                        scaleY = s
-                        alpha = 0.8f - 0.6f * phase
-                    }
-                    .background(Theme.success.copy(alpha = 0.35f), CircleShape)
-            )
-            Box(Modifier.size(8.dp).background(Theme.success, CircleShape))
-        }
-
-        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Filled.FitnessCenter, null, tint = Theme.ink,
+            modifier = Modifier.size(30.dp).background(Theme.ink.copy(alpha = 0.08f), CircleShape).padding(6.dp))
+        Spacer(Modifier.width(10.dp))
 
         Column(Modifier.weight(1f)) {
             Text(
@@ -288,7 +271,7 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier) {
                 color = Theme.ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -296,7 +279,7 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier) {
                     RuPlural.word(total, "подхода", "подходов", "подходов"),
                 color = Theme.ink.copy(alpha = 0.55f),
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -309,8 +292,13 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(Icons.Filled.Timer, null, tint = Theme.accent, modifier = Modifier.size(12.dp))
-            SessionClock(fontSize = 13.sp, color = Theme.accent)
+            if (timer != null && timer.isRunning) {
+                Text("Отдых", color = Theme.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(timer.remainingText, color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            } else {
+                Icon(Icons.Filled.Timer, null, tint = Theme.accent, modifier = Modifier.size(12.dp))
+                SessionClock(fontSize = 13.sp, color = Theme.accent, rolling = true)
+            }
         }
 
         Spacer(Modifier.width(6.dp))
@@ -669,6 +657,7 @@ fun ActiveWorkoutSessionScreen(
     ) {
         Column(Modifier.fillMaxSize().imePadding()) {
             SessionHeader(
+                restTimer = restTimer,
                 topInset = topInset,
                 editingNumbers = keyboardVisible,
                 onMinimize = {
@@ -686,7 +675,6 @@ fun ActiveWorkoutSessionScreen(
                 }
             )
 
-            SessionProgressStrip()
 
             val workoutContext = LocalContext.current
             val hintPrefs = remember(workoutContext) { workoutContext.getSharedPreferences("strain_hints", Context.MODE_PRIVATE) }
@@ -1097,27 +1085,94 @@ private fun KeyboardChip(label: String, color: Color, onClick: () -> Unit) {
 // MARK: - Шапка
 
 @Composable
-private fun SessionHeader(topInset: Dp, editingNumbers: Boolean, onMinimize: () -> Unit, onFinish: () -> Unit) {
+private fun SessionHeader(restTimer: RestTimer, topInset: Dp, editingNumbers: Boolean, onMinimize: () -> Unit, onFinish: () -> Unit) {
+    var timerPicker by remember { mutableStateOf(false) }
+    var stopwatchOpen by remember { mutableStateOf(false) }
+    val manager = WorkoutSessionManager
+    val english = L10n.isEnglish
+    val stopwatch = if (english) "Stopwatch" else "Секундомер"
+    if (timerPicker) {
+        RestDurationDialog(onSelect = {
+            timerPicker = false
+            restTimer.start(it.toLong())
+        }, onDismiss = { timerPicker = false })
+    }
+    if (stopwatchOpen) {
+        AlertDialog(
+            onDismissRequest = { stopwatchOpen = false },
+            containerColor = Theme.tone(0xFF171717),
+            title = { Text(stopwatch, color = Theme.ink, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    StopwatchTime(manager.stopwatchStart, manager.stopwatchBank)
+                    Row {
+                        TextButton(onClick = { manager.stopwatchBank = 0L; manager.stopwatchStart = null }) {
+                            Text(if (english) "Reset" else "Сброс", color = Theme.ink)
+                        }
+                        TextButton(onClick = {
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            val previous = manager.stopwatchStart
+                            if (previous == null) manager.stopwatchStart = now else {
+                                manager.stopwatchBank += now - previous
+                                manager.stopwatchStart = null
+                            }
+                        }) {
+                            Text(if (manager.stopwatchStart == null) (if (english) "Start" else "Старт")
+                                else (if (english) "Pause" else "Пауза"), color = Theme.accent)
+                        }
+                    }
+                    SessionProgressStrip()
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { stopwatchOpen = false }) { Text("Готово", color = Theme.accent) }
+            }
+        )
+    }
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = topInset + 8.dp, start = 16.dp, end = 16.dp, bottom = 8.dp),
+            .padding(top = topInset + 4.dp, start = 11.dp, end = 14.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Как у REBRN: свернуть и крупный секундомер слева, действия справа.
         CircleIconButton(Icons.Filled.KeyboardArrowDown, "Свернуть тренировку", onMinimize)
-        Spacer(Modifier.width(12.dp))
-        SessionClock(fontSize = 26.sp, rolling = true)
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(5.dp))
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val available = maxWidth.value / LocalDensity.current.fontScale
+            val clockSize = (available / 4.25f).coerceIn(12f, 24f)
+            SessionClock(modifier = Modifier.clickable { stopwatchOpen = true }.padding(vertical = 8.dp),
+                fontSize = clockSize.sp, rolling = true)
+        }
 
         Box {
-            CircleIconButton(Icons.Filled.MoreHoriz, "Меню") { menuExpanded = true }
+            CircleIconButton(Icons.Filled.MoreHoriz, if (english) "Menu" else "Меню") { menuExpanded = true }
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
                 modifier = Modifier.background(Theme.tone(0xFF1C1C1F))
             ) {
+                DropdownMenuItem(
+                    text = { Text(if (english) "Timer" else "Таймер", color = Theme.ink) },
+                    leadingIcon = { Icon(Icons.Filled.AvTimer, null, tint = Theme.ink) },
+                    onClick = { menuExpanded = false; timerPicker = true }
+                )
+                DropdownMenuItem(
+                    text = { Text(stopwatch, color = Theme.ink) },
+                    leadingIcon = { Icon(Icons.Filled.Timer, null, tint = Theme.ink) },
+                    onClick = { menuExpanded = false; stopwatchOpen = true }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(if (restTimer.soundEnabled) (if (english) "Mute" else "Выключить звук")
+                            else (if (english) "Unmute" else "Включить звук"), color = Theme.ink)
+                    },
+                    leadingIcon = {
+                        Icon(if (restTimer.soundEnabled) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, null, tint = Theme.ink)
+                    },
+                    onClick = { menuExpanded = false; restTimer.updateSound(!restTimer.soundEnabled) }
+                )
                 DropdownMenuItem(
                     text = { Text("Заметка к тренировке", color = Theme.ink) },
                     leadingIcon = { Icon(Icons.Filled.Notes, null, tint = Theme.ink) },
@@ -1137,18 +1192,18 @@ private fun SessionHeader(topInset: Dp, editingNumbers: Boolean, onMinimize: () 
             }
         }
 
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(6.dp))
 
         Box(
             Modifier
-                .height(36.dp)
+                .height(48.dp)
                 .pressable(onClick = onFinish)
-                .background(Theme.ink, CircleShape)
-                .clip(CircleShape)
-                .padding(horizontal = 18.dp),
+                .padding(vertical = 5.dp)
+                .background(Theme.ink, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(if (editingNumbers) "Готово" else "Завершить", color = Theme.canvas, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(if (editingNumbers) "Готово" else "Завершить", color = Theme.canvas, fontSize = (15f / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -1157,14 +1212,28 @@ private fun SessionHeader(topInset: Dp, editingNumbers: Boolean, onMinimize: () 
 private fun CircleIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(36.dp)
+            .size(48.dp)
             .pressable(onClick = onClick)
-            .background(Theme.ink.copy(alpha = 0.12f), CircleShape)
+            .padding(5.dp)
+            .background(Theme.ink.copy(alpha = 0.08f), CircleShape)
             .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = description, tint = Theme.ink, modifier = Modifier.size(20.dp))
     }
+}
+
+@Composable
+private fun StopwatchTime(start: Long?, bank: Long) {
+    var elapsed by remember(start, bank) { mutableStateOf(bank + (start?.let { android.os.SystemClock.elapsedRealtime() - it } ?: 0L)) }
+    LaunchedEffect(start) {
+        if (start != null) while (true) {
+            elapsed = bank + android.os.SystemClock.elapsedRealtime() - start
+            delay(100)
+        }
+    }
+    Text(formatClock((elapsed / 1000).toInt()) + "." + (elapsed / 100 % 10),
+        color = Theme.ink, fontSize = 36.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable

@@ -82,6 +82,9 @@ final class WorkoutSessionManager {
     var isRunning: Bool { activeWorkout != nil }
 
     var startDate: Date = Date()
+    // Separate from the workout clock. Survives minimizing the session.
+    var stopwatchStart: Date?
+    var stopwatchBank: TimeInterval = 0
     var lastActivityDate: Date? = nil
     var exercises: [ActiveExerciseState] = []
 
@@ -358,6 +361,8 @@ final class WorkoutSessionManager {
             isCompleted: workout.isCompleted, benchSession: workout.benchSession
         )
         profileID = profile.profileID
+        stopwatchStart = nil
+        stopwatchBank = 0
         startDate = now
         startSnapshot = profile.snapshotDay(week: workout.week, day: workout.day.number)
         startPlanEdits = nil
@@ -642,6 +647,8 @@ final class WorkoutSessionManager {
     @ObservationIgnored weak var restTimer: RestTimer?
 
     private func reset() {
+        stopwatchStart = nil
+        stopwatchBank = 0
         if restTimer?.isRunning == true { restTimer?.stop() }
         if let profileID { clearSaved(for: profileID) }
         startSnapshot = nil
@@ -1113,6 +1120,8 @@ final class WorkoutSessionManager {
             isCompleted: session.workout.isCompleted, benchSession: session.workout.benchSession
         )
         profileID = session.profileID
+        stopwatchStart = nil
+        stopwatchBank = 0
         startDate = session.startDate
         exercises = session.exercises
         startSnapshot = session.snapshot

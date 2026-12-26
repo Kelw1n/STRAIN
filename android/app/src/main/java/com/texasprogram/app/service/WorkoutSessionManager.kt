@@ -181,6 +181,8 @@ object WorkoutSessionManager {
 
     /// Время старта. Длительность считается от него, а не тиками: тики
     /// отстают, когда система придерживает приложение в фоне.
+    var stopwatchStart by mutableStateOf<Long?>(null)
+    var stopwatchBank by mutableLongStateOf(0L)
     var startMillis by mutableLongStateOf(0L)
         private set
     var lastActivityMillis by mutableLongStateOf(0L)
@@ -447,6 +449,8 @@ object WorkoutSessionManager {
         val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
         activeWorkout = workout.copy(date = today, weekday = RuDate.weekdayOf(today))
         profileId = profile.id
+        stopwatchStart = null
+        stopwatchBank = 0L
         startMillis = now
         lastActivityMillis = 0L
         cancelForgottenAlarm()
@@ -713,6 +717,8 @@ object WorkoutSessionManager {
         swapUndo = SwapUndo()
         snapshotProgress = emptyMap()
         snapshotLog = emptyMap()
+        stopwatchStart = null
+        stopwatchBank = 0L
         startMillis = 0L
         this.profileId = null
         exercises.clear()
@@ -808,6 +814,8 @@ object WorkoutSessionManager {
         snapshotLog = emptyMap()
         swapUndo = SwapUndo()
         swapTarget = null
+        stopwatchStart = null
+        stopwatchBank = 0L
         startMillis = 0L
         lastActivityMillis = 0L
         cancelForgottenAlarm()
@@ -1269,6 +1277,8 @@ object WorkoutSessionManager {
         if (restored.isEmpty() && session.exercises.isNotEmpty()) return
         activeWorkout = workout
         profileId = session.profileId
+        stopwatchStart = null
+        stopwatchBank = 0L
         startMillis = session.startMillis
         lastActivityMillis = session.lastActivityMillis ?: 0L
         publishToFeed = session.publishToFeed

@@ -1,5 +1,4 @@
 import ActivityKit
-import CoreText
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -7,34 +6,26 @@ import WidgetKit
 // MARK: - Шрифт и палитра виджета (Фирменный стиль REBRN)
 
 enum WidgetFont {
-    private static let registered: Void = {
-        let names = ["Play-Regular", "Play-Bold"]
-        for name in names {
-            let url = Bundle.main.url(forResource: name, withExtension: "ttf")
-                ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
-            if let url {
-                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-            }
-        }
-    }()
-
     static func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        _ = registered
         let name: String
         switch weight {
         case .semibold, .bold, .heavy, .black: name = "Play-Bold"
         default: name = "Play-Regular"
         }
-        return .custom(name, size: size)
+        // UIAppFonts registers both faces in the extension. Never register fonts during rendering.
+        guard UIFont(name: name, size: size) != nil else {
+            return .system(size: size, weight: weight)
+        }
+        return .custom(name, fixedSize: size)
     }
 }
 
 private enum WidgetPalette {
-    static let accent = Color(red: 1.0, green: 0.376, blue: 0.161) // #FF6029
+    static let accent = Color(red: 0.96, green: 0.285, blue: 0.12)
     static let done = Color(red: 0.18, green: 0.835, blue: 0.45) // #2ED573
     static let bg = Color(red: 0.05, green: 0.05, blue: 0.06)
-    static let tile = Color(white: 0.13)
-    static let control = Color(white: 0.18)
+    static let tile = Color(red: 0.94, green: 0.94, blue: 0.90)
+    static let control = Color(white: 0.125)
 }
 
 /// Картинка упражнения: сначала пробуем файл из общего контейнера (для своих фото),
@@ -74,21 +65,21 @@ struct RestLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     RestBadge(done: done, compact: true)
                         .padding(.leading, 8)
-                        .padding(.top, 4)
+                        .padding(.top, 1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     ElapsedText(state: state, done: done, size: 14)
                         .padding(.trailing, 8)
-                        .padding(.top, 4)
+                        .padding(.top, 1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
-                        ExerciseLine(state: state, thumb: 38, title: 15)
-                        ControlsLine(state: state, done: done, timerSize: 24, button: 34)
+                    VStack(spacing: 12) {
+                        ExerciseLine(state: state, thumb: 40, title: 14)
+                        ControlsLine(state: state, done: done, timerSize: 20, button: 40)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.top, 2)
-                    .padding(.bottom, 4)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 0)
+                    .padding(.bottom, 1)
                 }
             } compactLeading: {
                 RestRing(done: done, size: 14)
@@ -100,7 +91,7 @@ struct RestLiveActivity: Widget {
                         .foregroundStyle(WidgetPalette.done)
                 } else {
                     Text(timerInterval: state.range, countsDown: true, showsHours: false)
-                        .font(.system(size: 13, weight: .heavy))
+                        .font(WidgetFont.font(13, weight: .heavy))
                         .monospacedDigit()
                         .foregroundStyle(WidgetPalette.accent)
                         .multilineTextAlignment(.trailing)
@@ -123,7 +114,7 @@ private struct RestRing: View {
 
     var body: some View {
         Circle()
-            .strokeBorder(done ? WidgetPalette.done : WidgetPalette.accent, lineWidth: size * 0.16)
+            .strokeBorder(done ? WidgetPalette.done : WidgetPalette.accent, lineWidth: size * 0.115)
             .frame(width: size, height: size)
     }
 }
@@ -133,11 +124,11 @@ private struct RestBadge: View {
     var compact: Bool = false
 
     var body: some View {
-        HStack(spacing: compact ? 5 : 6) {
-            RestRing(done: done, size: compact ? 12 : 15)
+        HStack(spacing: compact ? 8 : 6) {
+            RestRing(done: done, size: compact ? 18 : 15)
             Text(WidgetText.t(done ? "ГОТОВО" : "ОТДЫХ"))
-                .font(.system(size: compact ? 12 : 13, weight: .bold))
-                .tracking(compact ? 0.3 : 0.6)
+                .font(WidgetFont.font(compact ? 11 : 13, weight: .bold))
+                .tracking(compact ? 1.15 : 0.6)
                 .foregroundStyle(done ? WidgetPalette.done : WidgetPalette.accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -157,12 +148,12 @@ private struct ElapsedText: View {
                 Text(WidgetText.t("к подходу"))
                     .foregroundStyle(WidgetPalette.done)
             } else {
-                Text(timerInterval: state.range, countsDown: false, showsHours: false)
+                Text(timerInterval: state.elapsedRange, countsDown: false, showsHours: true)
                     .monospacedDigit()
                     .foregroundStyle(.white)
             }
         }
-        .font(.system(size: size, weight: .bold))
+        .font(WidgetFont.font(size, weight: .bold))
         .multilineTextAlignment(.trailing)
         .frame(width: 70, alignment: .trailing)
         .lineLimit(1)
@@ -196,7 +187,7 @@ private struct ExerciseLine: View {
                 } else {
                     Image(systemName: "dumbbell.fill")
                         .font(.system(size: thumb * 0.42, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.42))
+                        .foregroundStyle(Color.black.opacity(0.5))
                 }
             }
             .frame(width: thumb, height: thumb)
@@ -205,11 +196,11 @@ private struct ExerciseLine: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(state.exerciseName.isEmpty ? WidgetText.t("Отдых между подходами") : state.exerciseName)
-                    .font(.system(size: title, weight: .bold))
+                    .font(WidgetFont.font(title, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     if state.totalSets > 0 {
                         ForEach(0..<min(state.totalSets, 8), id: \.self) { index in
                             dot(index)
@@ -218,7 +209,7 @@ private struct ExerciseLine: View {
                     if !state.setDetails.isEmpty {
                         Text(state.setDetails)
                             .lineLimit(1)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(WidgetFont.font(12, weight: .regular))
                             .foregroundStyle(.white.opacity(0.6))
                             .padding(.leading, 3)
                     }
@@ -231,11 +222,11 @@ private struct ExerciseLine: View {
     @ViewBuilder
     private func dot(_ index: Int) -> some View {
         if index < state.completedSets {
-            Circle().fill(WidgetPalette.accent).frame(width: 7, height: 7)
+            Circle().fill(WidgetPalette.accent).frame(width: 6, height: 6)
         } else if index == state.completedSets {
-            Circle().strokeBorder(WidgetPalette.accent, lineWidth: 1.5).frame(width: 7, height: 7)
+            Circle().strokeBorder(WidgetPalette.accent, lineWidth: 1.5).frame(width: 6, height: 6)
         } else {
-            Circle().fill(Color.white.opacity(0.25)).frame(width: 7, height: 7)
+            Circle().fill(Color.white.opacity(0.25)).frame(width: 6, height: 6)
         }
     }
 }
@@ -248,10 +239,11 @@ private struct ControlsLine: View {
     var button: CGFloat = 40
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Link(destination: URL(string: "strain://timer/minus15")!) {
-                Text("−15")
-                    .font(.system(size: 13, weight: .bold))
+                Image(systemName: "minus")
+                    .font(.system(size: 16, weight: .bold))
+                    .accessibilityLabel("−15")
                     .foregroundStyle(.white)
                     .frame(width: button, height: button)
                     .background(WidgetPalette.control, in: Circle())
@@ -264,15 +256,18 @@ private struct ControlsLine: View {
                     Text(timerInterval: state.range, countsDown: true, showsHours: false)
                 }
             }
-            .font(.system(size: timerSize, weight: .heavy))
+            .font(WidgetFont.font(timerSize, weight: .heavy))
             .monospacedDigit()
             .foregroundStyle(WidgetPalette.accent)
             .multilineTextAlignment(.center)
-            .frame(width: timerSize * 2.7)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+            .frame(width: timerSize * 3)
 
             Link(destination: URL(string: "strain://timer/add15")!) {
-                Text("+15")
-                    .font(.system(size: 13, weight: .bold))
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .bold))
+                    .accessibilityLabel("+15")
                     .foregroundStyle(.white)
                     .frame(width: button, height: button)
                     .background(WidgetPalette.control, in: Circle())
@@ -282,13 +277,13 @@ private struct ControlsLine: View {
 
             Link(destination: URL(string: "strain://timer/stop")!) {
                 Text(WidgetText.t("Пропустить"))
-                    .font(.system(size: button <= 36 ? 14 : 15, weight: .bold))
+                    .font(WidgetFont.font(button <= 40 ? 14 : 15, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                    .padding(.horizontal, button <= 36 ? 12 : 14)
+                    .padding(.horizontal, button <= 40 ? 16 : 14)
                     .frame(height: button)
-                    .background(WidgetPalette.accent, in: Capsule())
+                    .background(WidgetPalette.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             }
         }
     }

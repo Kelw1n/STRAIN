@@ -185,7 +185,7 @@ struct MainTabView: View {
 
     @ViewBuilder
     private var workoutAccessories: some View {
-        let showsRest = restTimer.isRunning && !AppChrome.shared.hidesTabBar
+        let showsRest = restTimer.isRunning && !sessionManager.isRunning && !AppChrome.shared.hidesTabBar
         let showsMini = showsMinimizedWorkout && !usesSystemWorkoutAccessory
         if showsRest || showsMini {
             VStack(spacing: 12) {
@@ -247,9 +247,11 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+            .safeAreaPadding(.bottom, showsMinimizedWorkout || (restTimer.isRunning && !sessionManager.isRunning && !AppChrome.shared.hidesTabBar) ? 80 : 0)
+
             // Панель скрывается в переписке, чтобы освободить место для ввода.
             VStack(spacing: 12) {
-                if restTimer.isRunning && !AppChrome.shared.hidesTabBar {
+                if restTimer.isRunning && !sessionManager.isRunning && !AppChrome.shared.hidesTabBar {
                     RebrnRestTimerCard()
                         .transition(.opacity)
                 }

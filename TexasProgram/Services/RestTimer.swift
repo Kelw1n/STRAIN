@@ -236,7 +236,8 @@ final class RestTimer {
             completedSets: completedSets,
             totalSets: totalSets,
             imageFile: imageFile,
-            artKey: artKey
+            artKey: artKey,
+            workoutStart: WorkoutSessionManager.shared.activeWorkout == nil ? nil : WorkoutSessionManager.shared.startDate
         )
         // Consecutive sets restart the countdown without tearing down the island.
         if let current = activity, current.activityState == .active || current.activityState == .stale {
@@ -265,7 +266,8 @@ final class RestTimer {
             completedSets: completedSets,
             totalSets: totalSets,
             imageFile: activity.content.state.imageFile,
-            artKey: exerciseName.map { ExerciseArt.key(for: $0) } ?? activity.content.state.artKey
+            artKey: exerciseName.map { ExerciseArt.key(for: $0) } ?? activity.content.state.artKey,
+            workoutStart: activity.content.state.workoutStart
         )
         Task {
             await activity.update(ActivityContent(state: state, staleDate: end))

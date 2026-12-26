@@ -410,7 +410,10 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
 
     val importLauncher = rememberBackupImport(store) { backupMessage = it }
 
-    val contentPadding = screenPadding(bottomExtra = 110.dp)
+    val miniWorkout = WorkoutSessionManager.isRunning && !WorkoutSessionManager.isPresented
+    val standaloneRest = timer.isRunning && !WorkoutSessionManager.isRunning
+    val hasAccessory = !SocialService.hidesTabBar && (miniWorkout || standaloneRest)
+    val contentPadding = screenPadding(bottomExtra = if (hasAccessory) 190.dp else 110.dp)
 
     // Поднимаем тренировку, прерванную выгрузкой приложения, — свёрнутой.
     LaunchedEffect(profile.id) {
@@ -591,14 +594,14 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                 enter = fadeIn(tween(150)),
                 exit = fadeOut(tween(120))
             ) {
-                RebrnRestTimerCard(timer, Modifier.padding(bottom = 12.dp))
+                RebrnRestTimerCard(timer, Modifier.padding(bottom = 12.dp), visible = standaloneRest)
             }
             AnimatedVisibility(
-                visible = chrome && WorkoutSessionManager.isRunning && !WorkoutSessionManager.isPresented,
+                visible = chrome && miniWorkout,
                 enter = fadeIn(tween(150)),
                 exit = fadeOut(tween(120))
             ) {
-                MinimizedWorkoutBar()
+                MinimizedWorkoutBar(timer = timer)
             }
             // Карточка сама прячется и показывается с анимацией.
             AnimatedVisibility(

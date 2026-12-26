@@ -21,6 +21,12 @@ struct RestActivityAttributes: ActivityAttributes {
         /// в Dynamic Island даже без App Group (например, при установке через Sideloadly).
         var artKey: String? = nil
 
+        // Optional for activities restored after an app update.
+        var workoutStart: Date? = nil
+        var elapsedRange: ClosedRange<Date> {
+            min(workoutStart ?? startedAt, startedAt)...range.upperBound
+        }
+
         var range: ClosedRange<Date> { startedAt...max(endsAt, startedAt.addingTimeInterval(1)) }
     }
 
