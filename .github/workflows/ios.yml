@@ -78,7 +78,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     timeout-minutes: 45
     # Apple Silicon раннер с Xcode 26: IPA собирается для arm64 iPhone.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     # Запись — чтобы выложить IPA в релиз с прямой ссылкой.
     permissions:
       contents: write
