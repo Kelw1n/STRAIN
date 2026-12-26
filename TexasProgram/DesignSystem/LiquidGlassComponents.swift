@@ -253,9 +253,14 @@ struct SlideToConfirmView: View {
         GeometryReader { proxy in
             let maxDrag = max(1, proxy.size.width - thumbWidth - inset * 2)
             let progress = min(1, max(0, dragOffset / maxDrag))
+            let progressDouble = Double(progress)
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             let thumbShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             let fillWidth = thumbWidth + dragOffset + inset
+            let fillColor: Color = Theme.record.opacity(0.20 + 0.68 * progressDouble)
+            let borderColor: Color = progress > 0.02
+                ? Theme.record.opacity(0.18 + 0.62 * progressDouble)
+                : Color.ink.opacity(0.08)
             let baseTitle: Text = Text(L(title)).font(AppFont.font(15, weight: .bold))
             let titleLabel: Text = baseTitle.tracking(2.0)
 
@@ -267,7 +272,7 @@ struct SlideToConfirmView: View {
                 // Растущая красная полоса подтверждения вслед за ползунком
                 if progress > 0.005 {
                     shape
-                        .fill(Theme.record.opacity(0.20 + 0.68 * progress))
+                        .fill(fillColor)
                         .frame(width: min(proxy.size.width, max(thumbWidth + inset, fillWidth)))
                 }
 
@@ -291,7 +296,7 @@ struct SlideToConfirmView: View {
                             }
                         }
                         .offset(x: dragOffset * 0.14)
-                        .opacity(max(0, 1 - progress * 2.3))
+                        .opacity(max(0, 1 - progressDouble * 2.3))
                     Spacer()
                 }
                 .allowsHitTesting(false)
@@ -358,10 +363,7 @@ struct SlideToConfirmView: View {
             }
             .clipShape(shape)
             .overlay(
-                shape.strokeBorder(
-                    progress > 0.02 ? Theme.record.opacity(0.18 + 0.62 * progress) : Color.ink.opacity(0.08),
-                    lineWidth: 1
-                )
+                shape.strokeBorder(borderColor, lineWidth: 1)
             )
         }
         .frame(height: height)

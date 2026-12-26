@@ -692,11 +692,16 @@ private struct ZeroSetsAlertCard: View {
 
     var body: some View {
         let armed = slideProgress >= 0.76
+        let progressDouble = Double(slideProgress)
+        let haloColor: Color = Theme.record.opacity(0.10 + 0.22 * progressDouble)
+        let cardBorderColor: Color = slideProgress > 0.05
+            ? Theme.record.opacity(0.15 + 0.45 * progressDouble)
+            : Color.ink.opacity(0.1)
         VStack(spacing: 18) {
             // Живая иконка корзины: реагирует масштабом, наклоном и пульсом на движение ползунка
             ZStack {
                 Circle()
-                    .fill(Theme.record.opacity(0.10 + 0.22 * slideProgress))
+                    .fill(haloColor)
                     .frame(width: 74, height: 74)
                     .scaleEffect(0.92 + 0.22 * slideProgress)
                 Image(systemName: armed ? "trash.fill" : "trash")
@@ -705,7 +710,7 @@ private struct ZeroSetsAlertCard: View {
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: trashBounce)
                     .scaleEffect(1 + 0.22 * slideProgress)
-                    .rotationEffect(.degrees(-12 * slideProgress))
+                    .rotationEffect(.degrees(-12 * progressDouble))
             }
             .padding(.top, 4)
             .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: armed)
@@ -750,10 +755,7 @@ private struct ZeroSetsAlertCard: View {
         .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(
-                    slideProgress > 0.05 ? Theme.record.opacity(0.15 + 0.45 * slideProgress) : Color.ink.opacity(0.1),
-                    lineWidth: 1
-                )
+                .strokeBorder(cardBorderColor, lineWidth: 1)
         )
         .scaleEffect(appeared || reduceMotion ? 1 : 0.90)
         .offset(y: appeared || reduceMotion ? 0 : 18)
@@ -1772,7 +1774,7 @@ private struct SetRowView: View {
                     Circle()
                         .strokeBorder(Theme.accent, lineWidth: 2)
                         .scaleEffect(0.85 + 0.9 * checkRipple)
-                        .opacity(max(0, 0.7 * (1 - checkRipple)))
+                        .opacity(max(0, 0.7 * (1 - Double(checkRipple))))
                         .allowsHitTesting(false)
                 }
                 Circle()
