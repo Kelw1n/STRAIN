@@ -24,6 +24,7 @@ final class RestTimer {
     private(set) var setDetails: String?
     private(set) var completedSets: Int = 0
     private(set) var totalSets: Int = 0
+    private var sourceSetID: UUID?
 
     /// Включён ли звуковой сигнал и отсчёт таймера.
     var isSoundEnabled: Bool {
@@ -86,7 +87,8 @@ final class RestTimer {
         exerciseName: String? = nil,
         setDetails: String? = nil,
         completedSets: Int = 0,
-        totalSets: Int = 0
+        totalSets: Int = 0,
+        sourceSetID: UUID? = nil
     ) {
         guard duration > 0 else {
             stop()
@@ -103,6 +105,7 @@ final class RestTimer {
         self.setDetails = setDetails
         self.completedSets = completedSets
         self.totalSets = totalSets
+        self.sourceSetID = sourceSetID
 
         lastTickSecond = nil
         scheduleTicker()
@@ -137,6 +140,10 @@ final class RestTimer {
         updateActivity(to: updated)
         persist()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func stopIfStarted(by setID: UUID) {
+        if isRunning && sourceSetID == setID { stop() }
     }
 
     func stop() {
@@ -300,6 +307,7 @@ final class RestTimer {
         var setDetails: String?
         var completedSets: Int
         var totalSets: Int
+        var sourceSetID: UUID?
         var notificationID: String?
     }
 
@@ -314,7 +322,7 @@ final class RestTimer {
             startedAt: startedAt, endsAt: endsAt, total: total,
             exerciseName: exerciseName, setDetails: setDetails,
             completedSets: completedSets, totalSets: totalSets,
-            notificationID: notificationID
+            sourceSetID: sourceSetID, notificationID: notificationID
         )
         if let data = try? JSONEncoder().encode(saved) {
             UserDefaults.standard.set(data, forKey: Self.storageKey)
@@ -342,6 +350,7 @@ final class RestTimer {
         setDetails = saved.setDetails
         completedSets = saved.completedSets
         totalSets = saved.totalSets
+        sourceSetID = saved.sourceSetID
         notificationID = saved.notificationID
         activity = live.first
         for extra in live.dropFirst() {

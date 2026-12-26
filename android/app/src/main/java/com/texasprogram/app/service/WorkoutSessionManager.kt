@@ -165,7 +165,9 @@ private data class SavedSession(
     /// Замены упражнений в этой тренировке: отмена тренировки их откатывает.
     val swapUndo: SwapUndo = SwapUndo(),
     /// Время последнего выполненного или отредактированного подхода — чтобы найти забытую тренировку.
-    val lastActivityMillis: Long? = null
+    val lastActivityMillis: Long? = null,
+    val stopwatchStartedAt: Long? = null,
+    val stopwatchBank: Long = 0L
 )
 
 // MARK: - Менеджер
@@ -724,6 +726,11 @@ object WorkoutSessionManager {
         exercises.clear()
     }
 
+    fun owns(workout: ScheduledWorkout, profile: ProgramProfile): Boolean =
+        profileId == profile.id && activeWorkout?.id == workout.id
+
+    fun saveStopwatch() = save()
+
     fun minimize() { isPresented = false }
     fun expand() { if (activeWorkout != null) isPresented = true }
 
@@ -736,6 +743,7 @@ object WorkoutSessionManager {
         onUpdateProfile: (ProgramProfile) -> Unit
     ) {
         val workout = activeWorkout ?: return
+        if (profileId != profile.id) return
         val xpBefore = Progression.xp(profile)
         var next = profile.setNote(noteText, workout.week, workout.day.number)
         for (ex in exercises) {
@@ -776,6 +784,7 @@ object WorkoutSessionManager {
     fun discardWorkout(profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit): ProgramProfile {
         val workout = activeWorkout ?: return profile
         // Замены упражнений — тоже назад: тренировки не было.
+        if (profileId != profile.id) return profile
         val base = profile.undoSwaps(swapUndo)
         val snapshot = base.copy(setProgress = snapshotProgress, setLog = snapshotLog)
         var restored = base.restoreDay(snapshot, workout.week, workout.day.number)
@@ -862,6 +871,7 @@ object WorkoutSessionManager {
         val ex = exercises.getOrNull(exIdx) ?: return
         val set = ex.sets.getOrNull(sIdx) ?: return
 
+        if (profileId != profile.id) return
         if (!set.isDone) {
             // Рекорд — только против прошлых тренировок: первый раз в жизни
             // сделанное упражнение рекордом не считается.
@@ -887,11 +897,13 @@ object WorkoutSessionManager {
                 exerciseName = ex.prescription.name,
                 setDetails = "${formatWeight(done.weight)} кг × ${done.reps}",
                 completedSets = updatedEx.doneCount,
-                totalSets = updatedEx.sets.size
+                totalSets = updatedEx.sets.size,
+                sourceSet = "${ex.key}|${done.index}"
             )
             recordActivity()
         } else {
-            updateSet(exIdx, sIdx) { it.copy(isDone = false, isRecord = false) }
+            restTimer?.stopIfStartedBy(ex.key, set.index)
+            updateSet(exIdx, sIdx) { it.copy(isDone = false, countOnly = false, isRecord = false) }
             val cleared = profile.clearSetEntry(workout.week, workout.day.number, ex.prescription, set.index)
             onUpdateProfile(cleared.updateCompletedSets(workout.week, workout.day.number, ex.prescription, exercises[exIdx].doneCount))
             if (totalCompletedSets == 0) {
@@ -929,6 +941,7 @@ object WorkoutSessionManager {
         val rest = ex.sets.filterIndexed { i, _ -> i != sIdx }
         exercises[exIdx] = ex.copy(advice = null, sets = rest)
         if (removed.isDone) {
+            restTimer?.stopIfStartedBy(ex.key, removed.index)
             val cleared = profile.clearSetEntry(workout.week, workout.day.number, ex.prescription, removed.index)
             onUpdateProfile(cleared.updateCompletedSets(workout.week, workout.day.number, ex.prescription, rest.count { it.isDone }))
             if (totalCompletedSets == 0) {
@@ -1186,7 +1199,12 @@ object WorkoutSessionManager {
             snapshotProgress = snapshotProgress,
             snapshotLog = snapshotLog,
             swapUndo = swapUndo,
-            lastActivityMillis = lastActivityMillis.takeIf { it > 0L }
+            lastActivityMillis = lastActivityMillis.takeIf { it > 0L },
+            // В файл пишем календарное время, elapsedRealtime обнуляется при перезагрузке.
+            stopwatchStartedAt = stopwatchStart?.let {
+                System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - it).coerceAtLeast(0L)
+            },
+            stopwatchBank = stopwatchBank
         )
     }
 
@@ -1277,8 +1295,10 @@ object WorkoutSessionManager {
         if (restored.isEmpty() && session.exercises.isNotEmpty()) return
         activeWorkout = workout
         profileId = session.profileId
-        stopwatchStart = null
-        stopwatchBank = 0L
+        stopwatchStart = session.stopwatchStartedAt?.let {
+            android.os.SystemClock.elapsedRealtime() - (now - it).coerceAtLeast(0L)
+        }
+        stopwatchBank = session.stopwatchBank
         startMillis = session.startMillis
         lastActivityMillis = session.lastActivityMillis ?: 0L
         publishToFeed = session.publishToFeed

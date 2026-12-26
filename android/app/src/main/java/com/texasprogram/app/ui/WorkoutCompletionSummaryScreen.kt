@@ -523,7 +523,7 @@ fun WorkoutCompletionSummaryScreen(
                     .fillMaxWidth()
                     .height(54.dp)
                     .pressable(enabled = !finishing) {
-                        if (finishing) return@pressable
+                        if (finishing || !WorkoutSessionManager.owns(workout, profile)) return@pressable
                         finishing = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         // Пост в ленту и карточки друзьям — до завершения: потом подходы сессии уже сброшены.
@@ -565,7 +565,8 @@ fun WorkoutCompletionSummaryScreen(
 
     // Диалог редактирования продолжительности тренировки
     if (showingDurationPicker) {
-        var tempMinutes by remember { mutableIntStateOf((durationSeconds / 60).coerceIn(5, 240)) }
+        val maxMinutes = maxOf(240, durationSeconds / 60)
+        var tempMinutes by remember { mutableIntStateOf((durationSeconds / 60).coerceAtLeast(1)) }
 
         AlertDialog(
             modifier = Modifier.popIn(),
@@ -588,9 +589,9 @@ fun WorkoutCompletionSummaryScreen(
 
                     Slider(
                         value = tempMinutes.toFloat(),
-                        onValueChange = { tempMinutes = it.toInt() },
-                        valueRange = 5f..240f,
-                        steps = 46,
+                        onValueChange = { tempMinutes = kotlin.math.round(it).toInt() },
+                        valueRange = 1f..maxMinutes.toFloat(),
+                        steps = maxMinutes - 2,
                         colors = SliderDefaults.colors(
                             thumbColor = Theme.accent,
                             activeTrackColor = Theme.accent

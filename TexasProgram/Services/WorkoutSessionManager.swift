@@ -69,6 +69,9 @@ private struct SavedSession: Codable {
     var startPlanEdits: [PlanEdit]? = nil
     /// Время последнего выполненного или отредактированного подхода — чтобы найти забытую тренировку.
     var lastActivityDate: Date? = nil
+    var stopwatchStart: Date?
+    var stopwatchBank: TimeInterval?
+    var publishToFeed: Bool?
 }
 
 // MARK: - Менеджер активной тренировки
@@ -95,6 +98,14 @@ final class WorkoutSessionManager {
     var noteText: String = "" {
         didSet { if noteText != oldValue { save() } }
     }
+    var publishToFeed = true {
+        didSet { if publishToFeed != oldValue { save() } }
+    }
+
+    func owns(_ workout: ScheduledWorkout, profile: ProgramProfile) -> Bool {
+        profileID == profile.profileID && activeWorkout?.id == workout.id
+    }
+
     var showingZeroSetsAlert: Bool = false
     var showingSummary: Bool = false
     var showingNoteSheet: Bool = false
@@ -361,6 +372,7 @@ final class WorkoutSessionManager {
             isCompleted: workout.isCompleted, benchSession: workout.benchSession
         )
         profileID = profile.profileID
+        publishToFeed = true
         stopwatchStart = nil
         stopwatchBank = 0
         startDate = now
@@ -579,7 +591,7 @@ final class WorkoutSessionManager {
     // MARK: - Завершение и отмена
 
     func finishWorkout(profile: ProgramProfile, customDuration: Int? = nil, effort: String? = nil) {
-        guard let workout = activeWorkout else { return }
+        guard profileID == profile.profileID, let workout = activeWorkout else { return }
         // Опыт до и после — разница уйдёт на экран «+N опыта» и новый уровень.
         let xpBefore = Progression.xp(for: profile)
         profile.setNote(noteText, week: workout.week, day: workout.day.number)
@@ -625,7 +637,7 @@ final class WorkoutSessionManager {
     }
 
     func discardWorkout(profile: ProgramProfile) {
-        guard let workout = activeWorkout else { return }
+        guard profileID == profile.profileID, let workout = activeWorkout else { return }
         // Замены, суперсеты и разделения упражнений — тоже назад: тренировки не было.
         if let startPlanEdits {
             profile.planEdits = startPlanEdits
@@ -697,6 +709,7 @@ final class WorkoutSessionManager {
     func toggleSetDone(exIdx: Int, sIdx: Int, profile: ProgramProfile, restTimer: RestTimer) {
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx),
               let workout = activeWorkout else { return }
+        guard profileID == profile.profileID else { return }
         exercises[exIdx].sets[sIdx].countOnly = false
         exercises[exIdx].sets[sIdx].isDone.toggle()
         let set = exercises[exIdx].sets[sIdx]
@@ -729,9 +742,11 @@ final class WorkoutSessionManager {
                 exerciseName: ex.prescription.name,
                 setDetails: "\(WeightFormat.kilogramsPrecise(set.weight)) × \(set.reps)",
                 completedSets: completed,
-                totalSets: exercises[exIdx].sets.count
+                totalSets: exercises[exIdx].sets.count,
+                sourceSetID: set.id
             )
         } else {
+            restTimer.stopIfStarted(by: set.id)
             exercises[exIdx].sets[sIdx].isRecord = false
             profile.clearSetEntry(
                 week: workout.week,
@@ -780,6 +795,7 @@ final class WorkoutSessionManager {
               exercises[exIdx].sets.count > 1, let workout = activeWorkout else { return }
         let set = exercises[exIdx].sets.remove(at: sIdx)
         if set.isDone {
+            restTimer?.stopIfStarted(by: set.id)
             let ex = exercises[exIdx]
             profile.clearSetEntry(week: workout.week, day: workout.day.number, exercise: ex.prescription, index: set.index)
             profile.updateCompletedSets(
@@ -1052,7 +1068,8 @@ final class WorkoutSessionManager {
             snapshot: startSnapshot,
             swapUndo: swapUndo,
             startPlanEdits: startPlanEdits,
-            lastActivityDate: lastActivityDate
+            lastActivityDate: lastActivityDate,
+            stopwatchStart: stopwatchStart, stopwatchBank: stopwatchBank, publishToFeed: publishToFeed
         )
         guard let data = try? JSONEncoder().encode(session) else { return false }
         let url = Self.saveURL(for: profileID)
@@ -1108,7 +1125,7 @@ final class WorkoutSessionManager {
         // Тренировку, начатую больше суток назад, не поднимаем: её забыли.
         guard Date().timeIntervalSince(session.startDate) < 24 * 3600 else {
             if session.workout.week == ProgramProfile.freeWeek {
-                profile.freeWorkouts.removeAll { $0.number == session.workout.day.number && !$0.completed }
+                profile.discardFreeWorkout(session.workout.day.number)
             }
             cancelForgottenNotification()
             clearSaved(for: profile.profileID)
@@ -1120,8 +1137,9 @@ final class WorkoutSessionManager {
             isCompleted: session.workout.isCompleted, benchSession: session.workout.benchSession
         )
         profileID = session.profileID
-        stopwatchStart = nil
-        stopwatchBank = 0
+        publishToFeed = session.publishToFeed ?? true
+        stopwatchStart = session.stopwatchStart
+        stopwatchBank = session.stopwatchBank ?? 0
         startDate = session.startDate
         exercises = session.exercises
         startSnapshot = session.snapshot

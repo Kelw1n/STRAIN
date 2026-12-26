@@ -1116,7 +1116,7 @@ private fun SessionHeader(initialRest: Int, restTimer: RestTimer, topInset: Dp, 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     StopwatchTime(manager.stopwatchStart, manager.stopwatchBank)
                     Row {
-                        TextButton(onClick = { manager.stopwatchBank = 0L; manager.stopwatchStart = null }) {
+                        TextButton(onClick = { manager.stopwatchBank = 0L; manager.stopwatchStart = null; manager.saveStopwatch() }) {
                             Text(if (english) "Reset" else "Сброс", color = Theme.ink)
                         }
                         TextButton(onClick = {
@@ -1126,6 +1126,7 @@ private fun SessionHeader(initialRest: Int, restTimer: RestTimer, topInset: Dp, 
                                 manager.stopwatchBank += now - previous
                                 manager.stopwatchStart = null
                             }
+                            manager.saveStopwatch()
                         }) {
                             Text(if (manager.stopwatchStart == null) (if (english) "Start" else "Старт")
                                 else (if (english) "Pause" else "Пауза"), color = Theme.accent)

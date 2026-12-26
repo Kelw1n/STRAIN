@@ -474,12 +474,14 @@ struct ActiveWorkoutSessionView: View {
                 Button(L10n.isEnglish ? "Reset" : "Сброс") {
                     sessionManager.stopwatchBank = 0
                     sessionManager.stopwatchStart = nil
+                    sessionManager.writeNow()
                 }
                 Button(sessionManager.stopwatchStart == nil ? (L10n.isEnglish ? "Start" : "Старт") : (L10n.isEnglish ? "Pause" : "Пауза")) {
                     if let start = sessionManager.stopwatchStart {
                         sessionManager.stopwatchBank += max(0, Date().timeIntervalSince(start))
                         sessionManager.stopwatchStart = nil
                     } else { sessionManager.stopwatchStart = Date() }
+                    sessionManager.writeNow()
                 }
             }
             .buttonStyle(.bordered)

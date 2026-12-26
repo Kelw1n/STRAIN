@@ -2248,6 +2248,12 @@ final class ProgramProfile {
         if removedLatest { lastCompletionDate = latestProgramCompletion }
     }
 
+    /// В активной тренировке известен старт, при ручной отметке — только конец.
+    static func healthInterval(now: Date, trainingDate: Date?, durationSeconds: Int?) -> DateInterval {
+        let duration = max(60, Double(durationSeconds ?? 3600))
+        return DateInterval(start: trainingDate ?? now.addingTimeInterval(-duration), duration: duration)
+    }
+
     /// Отметка дня. Верхний день двигает волну жима на одну тренировку:
     /// какая именно это тренировка, определяет счётчик волны, а не день недели.
     func toggleCompleted(week: Int, day: Int, now: Date = Date(), durationSeconds: Int? = nil,
@@ -2255,7 +2261,7 @@ final class ProgramProfile {
         let date = trainingDate ?? now
         // Свободная тренировка программу не двигает: только история.
         if week == Self.freeWeek {
-            setFreeCompleted(day, !isCompleted(week: week, day: day), now: date, durationSeconds: durationSeconds, effort: effort)
+            setFreeCompleted(day, !isCompleted(week: week, day: day), now: date, durationSeconds: durationSeconds, effort: effort, trainingDate: trainingDate)
             return
         }
         let done = !isCompleted(week: week, day: day)
@@ -2276,15 +2282,13 @@ final class ProgramProfile {
         if done {
             lastCompletionDate = max(lastCompletionDate ?? date, date)
             recordCompletion(week: week, day: day, now: date, durationSeconds: durationSeconds, effort: effort, wave: wave)
-            let dur = max(60, Double(durationSeconds ?? 3600))
+            let interval = Self.healthInterval(now: now, trainingDate: trainingDate, durationSeconds: durationSeconds)
             let workoutTitle = "\(name) · Неделя \(week), день \(day)"
-            let start = trainingDate ?? date.addingTimeInterval(-dur)
-            let end = trainingDate != nil ? start.addingTimeInterval(dur) : date
             let totalTonnage = tonnage(forDayKey: dayKey(week: week, day: day))
             Task {
                 await HealthKitService.shared.saveWorkout(
-                    startDate: start,
-                    endDate: end,
+                    startDate: interval.start,
+                    endDate: interval.end,
                     title: workoutTitle,
                     totalTonnageKg: totalTonnage
                 )

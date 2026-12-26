@@ -339,7 +339,7 @@ fun NutritionSheet(
         return
     }
     Dialog(
-        onDismissRequest = close,
+        onDismissRequest = { if (visible.targetState) onLeading?.invoke(close) ?: close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         AnimatedVisibility(visibleState = visible, enter = Motion.sheetEnter(), exit = Motion.sheetExit()) {

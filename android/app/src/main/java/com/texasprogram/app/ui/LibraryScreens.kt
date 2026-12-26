@@ -380,14 +380,10 @@ private fun FilterMenu(
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDismiss: () -> Unit) {
-    var tab by remember(exercise.name) { mutableStateOf(0) }
-    val points = remember(profile, exercise.name) { profile.history(exercise.name) }
-    val en = L10n.isEnglish
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Theme.canvas, contentColor = Theme.ink, dragHandle = null
-    ) {
+    val body: @Composable () -> Unit = {
+        var tab by remember(exercise.name) { mutableStateOf(0) }
+        val points = remember(profile, exercise.name) { profile.history(exercise.name) }
+        val en = L10n.isEnglish
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
                 Text(exercise.name, color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
@@ -461,6 +457,15 @@ fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDi
                 }
             }
         }
+    }
+    if (LocalNutritionSheetInline.current) {
+        body()
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Theme.canvas, contentColor = Theme.ink, dragHandle = null
+        ) { body() }
     }
 }
 
@@ -1092,10 +1097,17 @@ private fun CellField(value: Double, decimal: Boolean, modifier: Modifier = Modi
         BasicTextField(
             value = text,
             onValueChange = { input ->
-                val cleaned = input.filter { it.isDigit() || (decimal && (it == ',' || it == '.')) }.take(6)
-                text = cleaned
-                val parsed = parseAmount(cleaned)
-                if (parsed != value) onChange(parsed)
+                val limit = if (decimal) 1000.0 else 999.0
+                val cleaned = input.trim()
+                val separators = cleaned.count { it == ',' || it == '.' }
+                if (cleaned.length <= 6 && separators <= (if (decimal) 1 else 0) &&
+                    cleaned.all { it in '0'..'9' || it == ',' || it == '.' }) {
+                    val parsed = parseAmount(cleaned)
+                    if (parsed <= limit) {
+                        text = cleaned
+                        if (parsed != value) onChange(parsed)
+                    }
+                }
             },
             singleLine = true,
             textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
