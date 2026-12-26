@@ -25,12 +25,8 @@
 	</array>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Onest-Regular.ttf</string>
-		<string>Onest-Medium.ttf</string>
-		<string>Onest-SemiBold.ttf</string>
-		<string>Onest-Bold.ttf</string>
-		<string>Onest-ExtraBold.ttf</string>
-		<string>Onest-Black.ttf</string>
+		<string>Play-Regular.ttf</string>
+		<string>Play-Bold.ttf</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>

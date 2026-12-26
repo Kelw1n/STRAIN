@@ -2,16 +2,12 @@ import CoreText
 import SwiftUI
 import UIKit
 
-// MARK: - Единая типографика (Onest)
+// MARK: - Единая типографика (Play, как в REBRN)
 
 enum AppFont {
     private static let fontNames = [
-        "Onest-Regular",
-        "Onest-Medium",
-        "Onest-SemiBold",
-        "Onest-Bold",
-        "Onest-ExtraBold",
-        "Onest-Black"
+        "Play-Regular",
+        "Play-Bold"
     ]
 
     private static var didRegister = false
@@ -31,12 +27,8 @@ enum AppFont {
 
     static func postScriptName(for weight: Font.Weight) -> String {
         switch weight {
-        case .black: return "Onest-Black"
-        case .heavy: return "Onest-ExtraBold"
-        case .bold: return "Onest-Bold"
-        case .semibold: return "Onest-SemiBold"
-        case .medium: return "Onest-Medium"
-        default: return "Onest-Regular"
+        case .semibold, .bold, .heavy, .black: return "Play-Bold"
+        default: return "Play-Regular"
         }
     }
 
@@ -44,12 +36,8 @@ enum AppFont {
         registerIfNeeded()
         let name: String
         switch weight {
-        case .black: name = "Onest-Black"
-        case .heavy: name = "Onest-ExtraBold"
-        case .bold: name = "Onest-Bold"
-        case .semibold: name = "Onest-SemiBold"
-        case .medium: name = "Onest-Medium"
-        default: name = "Onest-Regular"
+        case .semibold, .bold, .heavy, .black: name = "Play-Bold"
+        default: name = "Play-Regular"
         }
         return UIFont(name: name, size: size) ?? UIFont.systemFont(ofSize: size, weight: weight)
     }
@@ -244,22 +232,21 @@ extension ShapeStyle where Self == Color {
 
 // MARK: - Анимации
 
-/// Пружины почти без перелёта: экран не качается и не «дёргается»
-/// после движения, а быстро встаёт на место.
+/// Живые пружины в стиле iOS: ощутимая физика и быстрый довод без лишней болтанки.
 enum Motion {
-    static let card = Animation.spring(response: 0.34, dampingFraction: 0.94)
-    static let snappy = Animation.spring(response: 0.26, dampingFraction: 0.92)
-    /// Чуть живее — для отметок и наград, но без заметного качания.
-    static let bouncy = Animation.spring(response: 0.34, dampingFraction: 0.78)
+    static let card = Animation.spring(response: 0.38, dampingFraction: 0.84)
+    static let snappy = Animation.spring(response: 0.28, dampingFraction: 0.80)
+    /// Упругий отклик — для отметок подходов, рекордов и подтверждений.
+    static let bouncy = Animation.spring(response: 0.36, dampingFraction: 0.66)
     static let smooth = Animation.easeInOut(duration: 0.22)
     /// Появление и уход крупных панелей: тренировка, листы, плашки.
-    static let sheet = Animation.spring(response: 0.34, dampingFraction: 0.94)
+    static let sheet = Animation.spring(response: 0.38, dampingFraction: 0.82)
     /// Перестановка и отклик на палец.
-    static let reorder = Animation.spring(response: 0.26, dampingFraction: 0.86)
+    static let reorder = Animation.spring(response: 0.28, dampingFraction: 0.82)
     /// Сообщение в переписке: вылетает с лёгким отскоком, переписка едет следом.
-    static let chat = Animation.spring(response: 0.32, dampingFraction: 0.9)
-    static let press = Animation.easeOut(duration: 0.09)
-    static let release = Animation.easeOut(duration: 0.16)
+    static let chat = Animation.spring(response: 0.34, dampingFraction: 0.84)
+    static let press = Animation.spring(response: 0.16, dampingFraction: 0.85)
+    static let release = Animation.spring(response: 0.32, dampingFraction: 0.68)
 
     static func maybe(_ animation: Animation, reduce: Bool) -> Animation? {
         reduce ? nil : animation

@@ -118,7 +118,7 @@ struct HighlightCard<Content: View>: View {
 
 struct PressableStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var scale: CGFloat = 0.985
+    var scale: CGFloat = 0.968
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -281,7 +281,7 @@ struct ScreenHeader: View {
 
 // MARK: - Появление и прокрутка
 
-/// Первые элементы появляются одновременно и остаются на месте.
+/// Первые элементы мягко выплывают каскадом с живой пружиной Apple.
 private struct AppearIn: ViewModifier {
     let index: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -290,12 +290,17 @@ private struct AppearIn: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 14)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.97)
             .onAppear {
                 guard !shown else { return }
-                if reduceMotion || index > 3 {
+                if reduceMotion || index > 5 {
                     shown = true
                 } else {
-                    withAnimation(.easeOut(duration: 0.14)) { shown = true }
+                    let delay = Double(max(0, index)) * 0.042
+                    withAnimation(.spring(response: 0.44, dampingFraction: 0.82).delay(delay)) {
+                        shown = true
+                    }
                 }
             }
     }

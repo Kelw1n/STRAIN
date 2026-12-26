@@ -59,44 +59,56 @@ struct ActivityProgressView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    switch section {
-                    case .overview:
-                        HStack(spacing: 10) {
-                            BetaLink(page: .goal, namespace: progressZoom, opened: $showingBetaGoal)
-                            BetaLink(page: .week, namespace: progressZoom, opened: $showingBetaWeek)
-                        }
-                        volumeAndWorkoutsCard
-                        StepsPreviewCard(onOpen: { showingSteps = true })
-                            .zoomSource("steps", in: progressZoom, cornerRadius: 20)
-                        strengthRecordsCard
+                    Group {
+                        switch section {
+                        case .overview:
+                            VStack(spacing: 12) {
+                                HStack(spacing: 10) {
+                                    BetaLink(page: .goal, namespace: progressZoom, opened: $showingBetaGoal)
+                                    BetaLink(page: .week, namespace: progressZoom, opened: $showingBetaWeek)
+                                }
+                                volumeAndWorkoutsCard
+                                StepsPreviewCard(onOpen: { showingSteps = true })
+                                    .zoomSource("steps", in: progressZoom, cornerRadius: 20)
+                                strengthRecordsCard
+                            }
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
 
-                    case .body:
-                        BetaLink(page: .bodyMap, namespace: progressZoom, opened: $showingBetaBodyMap)
-                        let _ = recoveryRefreshTick
-                        BodyRecoveryPreviewCard(
-                            snapshot: MuscleRecoveryEngine.snapshot(for: profile),
-                            onOpen: { showingBodyRecovery = true },
-                            onMoodChanged: { recoveryRefreshTick += 1 }
-                        )
-                        .zoomSource("bodyMap", in: progressZoom, cornerRadius: 20)
-                        HStack(spacing: 12) {
-                            bodyWeightSummaryCard
-                            muscleGroupsRadarCard
-                        }
-                        weeklyMuscleSetsCard
+                        case .body:
+                            VStack(spacing: 12) {
+                                BetaLink(page: .bodyMap, namespace: progressZoom, opened: $showingBetaBodyMap)
+                                let _ = recoveryRefreshTick
+                                BodyRecoveryPreviewCard(
+                                    snapshot: MuscleRecoveryEngine.snapshot(for: profile),
+                                    onOpen: { showingBodyRecovery = true },
+                                    onMoodChanged: { recoveryRefreshTick += 1 }
+                                )
+                                .zoomSource("bodyMap", in: progressZoom, cornerRadius: 20)
+                                HStack(spacing: 12) {
+                                    bodyWeightSummaryCard
+                                    muscleGroupsRadarCard
+                                }
+                                weeklyMuscleSetsCard
+                            }
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
 
-                    case .journal:
-                        if !profile.undatedWorkouts.isEmpty {
-                            Button(L("Восстановить историю")) { restoringHistory = true }
-                                .buttonStyle(.borderedProminent)
+                        case .journal:
+                            VStack(spacing: 12) {
+                                if !profile.undatedWorkouts.isEmpty {
+                                    Button(L("Восстановить историю")) { restoringHistory = true }
+                                        .buttonStyle(.borderedProminent)
+                                }
+                                linksCard
+                                HistoryCard(
+                                    records: profile.completionLog,
+                                    freeTitles: Dictionary(profile.freeWorkouts.map { ($0.number, $0.title) }, uniquingKeysWith: { first, _ in first }),
+                                    onEditDate: { editingWorkoutDate = $0 }
+                                )
+                            }
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
                         }
-                        linksCard
-                        HistoryCard(
-                            records: profile.completionLog,
-                            freeTitles: Dictionary(profile.freeWorkouts.map { ($0.number, $0.title) }, uniquingKeysWith: { first, _ in first }),
-                            onEditDate: { editingWorkoutDate = $0 }
-                        )
                     }
+                    .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: section)
 
                     Spacer(minLength: 90)
                 }

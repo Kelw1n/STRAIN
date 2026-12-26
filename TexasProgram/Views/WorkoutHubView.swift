@@ -308,13 +308,16 @@ struct WorkoutHubView: View {
     private func hubContentList(cards: [WorkoutHubCard], schedule: WorkoutSchedule) -> some View {
         let blocks = hubBlocks(from: cards)
 
-        ForEach(blocks) { block in
-            switch block {
-            case .full(let card):
-                fullHubBlock(card: card, schedule: schedule)
-            case .bento(_, let bentoCards):
-                bentoGrid(bentoCards, schedule: schedule)
+        ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+            Group {
+                switch block {
+                case .full(let card):
+                    fullHubBlock(card: card, schedule: schedule)
+                case .bento(_, let bentoCards):
+                    bentoGrid(bentoCards, schedule: schedule)
+                }
             }
+            .appearIn(index)
         }
     }
 

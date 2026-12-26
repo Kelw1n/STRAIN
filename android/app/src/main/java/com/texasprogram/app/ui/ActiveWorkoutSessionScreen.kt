@@ -2519,10 +2519,14 @@ private fun LiveCheerHost(hasRecord: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ZeroSetsAlertOverlay(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    var slideProgress by remember { mutableFloatStateOf(0f) }
+    val red = Theme.record
+    val borderColor = if (slideProgress > 0.05f) red.copy(alpha = 0.15f + 0.45f * slideProgress) else Theme.ink.copy(alpha = 0.1f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.78f))
+            .background(Color.Black.copy(alpha = 0.76f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
         contentAlignment = Alignment.Center
     ) {
@@ -2530,15 +2534,44 @@ private fun ZeroSetsAlertOverlay(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 28.dp)
+                .popIn()
                 .background(Theme.tone(0xFF1F1F1F), RoundedCornerShape(26.dp))
-                .border(1.dp, Theme.ink.copy(alpha = 0.1f), RoundedCornerShape(26.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(26.dp))
                 // Нажатие по самой карточке не закрывает окно.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(Icons.Filled.Delete, null, tint = Color(0xFFFF4757), modifier = Modifier.size(46.dp))
+            // Живая иконка корзины: реагирует масштабом, наклоном и пульсом на движение ползунка
+            Box(
+                modifier = Modifier.size(74.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(74.dp)
+                        .graphicsLayer {
+                            val s = 0.92f + 0.22f * slideProgress
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .background(red.copy(alpha = 0.10f + 0.22f * slideProgress), CircleShape)
+                )
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = red,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .graphicsLayer {
+                            val s = 1f + 0.22f * slideProgress
+                            scaleX = s
+                            scaleY = s
+                            rotationZ = -12f * slideProgress
+                        }
+                )
+            }
             Text(
                 text = if (WorkoutSessionManager.totalCompletedSets == 0) "Ни одного подхода не отмечено" else "Отменить тренировку?",
                 color = Theme.ink,
@@ -2553,7 +2586,11 @@ private fun ZeroSetsAlertOverlay(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                 textAlign = TextAlign.Center,
                 lineHeight = 20.sp
             )
-            SlideToConfirm(title = "УДАЛИТЬ", onConfirmed = onConfirm)
+            SlideToConfirm(
+                title = "УДАЛИТЬ",
+                onProgress = { slideProgress = it },
+                onConfirmed = onConfirm
+            )
             Text(
                 text = "Вернуться к тренировке",
                 color = Theme.ink.copy(alpha = 0.85f),
@@ -2568,59 +2605,177 @@ private fun ZeroSetsAlertOverlay(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SlideToConfirm(title: String, onConfirmed: () -> Unit) {
+private fun SlideToConfirm(
+    title: String,
+    onProgress: (Float) -> Unit = {},
+    onConfirmed: () -> Unit
+) {
     val scope = rememberCoroutineScope()
+    val haptics = rememberHapticEngine()
+    val density = LocalDensity.current
     val drag = remember { Animatable(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var armed by remember { mutableStateOf(false) }
     // Срабатывает один раз: раньше вызов повторялся на каждый кадр у края.
     var confirmed by remember { mutableStateOf(false) }
-    val red = Color(0xFFFF4757)
+    val red = Theme.record
+
+    val infinite = rememberInfiniteTransition(label = "slideIdle")
+    val shimmer by infinite.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(tween(1850, easing = LinearOutSlowInEasing), RepeatMode.Restart),
+        label = "shimmer"
+    )
+    val chevronNudge by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 3.5f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "chevronNudge"
+    )
+
+    val thumbBg by animateColorAsState(if (armed || confirmed) red else Theme.ink, Motion.bouncy(), label = "thumbBg")
+    val thumbScale by animateFloatAsState(if (dragging) (if (armed) 1.05f else 1.02f) else 1f, Motion.snappy(), label = "thumbScale")
+    val trackShape = RoundedCornerShape(22.dp)
+    val thumbShape = RoundedCornerShape(18.dp)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .background(red.copy(alpha = 0.20f), CircleShape)
-            .border(1.dp, red.copy(alpha = 0.40f), CircleShape)
+            .height(58.dp)
+            .clip(trackShape)
+            .background(Theme.tone(0xFF28282B), trackShape)
     ) {
-        val maxDrag = (constraints.maxWidth - constraints.maxHeight).toFloat().coerceAtLeast(1f)
-        Text(
-            text = ">>> $title >>>",
-            color = red,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.2.sp,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .graphicsLayer { alpha = 1f - (drag.value / maxDrag) * 0.8f }
-        )
+        val insetPx = with(density) { 4.dp.toPx() }
+        val thumbWidthDp = 82.dp
+        val thumbWidthPx = with(density) { thumbWidthDp.toPx() }
+        val maxDrag = (constraints.maxWidth - thumbWidthPx - insetPx * 2f).coerceAtLeast(1f)
+        val progress = (drag.value / maxDrag).coerceIn(0f, 1f)
+        val borderColor = if (progress > 0.02f) red.copy(alpha = 0.18f + 0.62f * progress) else Theme.ink.copy(alpha = 0.08f)
+
+        LaunchedEffect(progress) { onProgress(progress) }
+
+        // Растущая красная полоса подтверждения вслед за ползунком
+        if (progress > 0.005f) {
+            val fillWidthDp = with(density) { (thumbWidthPx + drag.value + insetPx).coerceAtMost(constraints.maxWidth.toFloat()).toDp() }
+            Box(
+                modifier = Modifier
+                    .width(fillWidthDp)
+                    .height(58.dp)
+                    .background(red.copy(alpha = 0.20f + 0.68f * progress), trackShape)
+            )
+        }
+
+        // Текст с бегущим бликом в покое и плавным растворением при сдвиге
         Box(
             modifier = Modifier
-                .offset { IntOffset(drag.value.roundToInt(), 0) }
-                .size(54.dp)
-                .background(red, CircleShape)
+                .fillMaxSize()
+                .padding(start = thumbWidthDp + 4.dp)
+                .graphicsLayer {
+                    translationX = drag.value * 0.14f
+                    alpha = (1f - progress * 2.3f).coerceIn(0f, 1f)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            val shimmerBrush = if (!dragging && !confirmed) {
+                Brush.linearGradient(
+                    colors = listOf(Theme.ink.copy(alpha = 0.50f), Theme.ink, Theme.ink.copy(alpha = 0.50f)),
+                    start = Offset((shimmer - 0.28f) * 320f, 0f),
+                    end = Offset((shimmer + 0.28f) * 320f, 0f)
+                )
+            } else {
+                SolidColor(Theme.ink.copy(alpha = 0.72f))
+            }
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+                style = TextStyle(brush = shimmerBrush)
+            )
+        }
+
+        // Ползунок с живой пружиной
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset((insetPx + drag.value).roundToInt(), 0) }
+                .size(width = thumbWidthDp, height = 50.dp)
+                .graphicsLayer {
+                    scaleX = thumbScale
+                    scaleY = thumbScale
+                }
+                .clip(thumbShape)
+                .background(thumbBg, thumbShape)
                 .pointerInput(maxDrag) {
                     var currentDrag = 0f
                     detectHorizontalDragGestures(
-                        onDragStart = { currentDrag = drag.value },
+                        onDragStart = {
+                            if (confirmed) return@detectHorizontalDragGestures
+                            dragging = true
+                            currentDrag = drag.value
+                            haptics.light()
+                        },
                         onHorizontalDrag = { change, amount ->
                             if (confirmed) return@detectHorizontalDragGestures
                             change.consume()
                             currentDrag = (currentDrag + amount).coerceIn(0f, maxDrag)
                             val target = currentDrag
+                            val armedNow = target >= maxDrag * 0.76f
+                            if (armedNow != armed) {
+                                armed = armedNow
+                                if (armedNow) haptics.medium() else haptics.light()
+                            }
                             scope.launch { drag.snapTo(target) }
-                            if (currentDrag >= maxDrag * 0.95f) {
+                        },
+                        onDragEnd = {
+                            if (confirmed) return@detectHorizontalDragGestures
+                            dragging = false
+                            if (currentDrag >= maxDrag * 0.76f) {
                                 confirmed = true
-                                onConfirmed()
+                                armed = true
+                                haptics.medium()
+                                scope.launch {
+                                    drag.animateTo(maxDrag, Motion.bouncy())
+                                    onConfirmed()
+                                }
+                            } else {
+                                armed = false
+                                scope.launch { drag.animateTo(0f, Motion.bouncy()) }
                             }
                         },
-                        onDragEnd = { if (!confirmed) scope.launch { drag.animateTo(0f, Motion.snappy()) } },
-                        onDragCancel = { if (!confirmed) scope.launch { drag.animateTo(0f, Motion.snappy()) } }
+                        onDragCancel = {
+                            if (!confirmed) {
+                                dragging = false
+                                armed = false
+                                scope.launch { drag.animateTo(0f, Motion.bouncy()) }
+                            }
+                        }
                     )
                 },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.Delete, null, tint = Theme.ink, modifier = Modifier.size(22.dp))
+            if (armed || confirmed) {
+                Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            } else {
+                Text(
+                    text = "»",
+                    color = Theme.canvas,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = if (!dragging) chevronNudge.dp.toPx() else 0f
+                    }
+                )
+            }
         }
+
+        // Контур поверх трека
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.dp, borderColor, trackShape)
+        )
     }
 }
 

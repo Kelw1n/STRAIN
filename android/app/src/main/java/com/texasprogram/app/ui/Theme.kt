@@ -41,14 +41,14 @@ import kotlin.math.PI
 /// `canvas` — фон экрана, `tone` — серые ступени тёмной темы, которые в светлой
 /// зеркалятся.
 object Theme {
-    /// Единый геометрический гротеск (Onest) — плотная кириллица и цифры, как на iOS.
+    /// Единый геометрический гротеск (Play, как в REBRN) — полная кириллица и цифры.
     val fontFamily = FontFamily(
-        Font(R.font.onest_regular, FontWeight.Normal),
-        Font(R.font.onest_medium, FontWeight.Medium),
-        Font(R.font.onest_semibold, FontWeight.SemiBold),
-        Font(R.font.onest_bold, FontWeight.Bold),
-        Font(R.font.onest_extrabold, FontWeight.ExtraBold),
-        Font(R.font.onest_black, FontWeight.Black)
+        Font(R.font.play_regular, FontWeight.Normal),
+        Font(R.font.play_regular, FontWeight.Medium),
+        Font(R.font.play_bold, FontWeight.SemiBold),
+        Font(R.font.play_bold, FontWeight.Bold),
+        Font(R.font.play_bold, FontWeight.ExtraBold),
+        Font(R.font.play_bold, FontWeight.Black)
     )
 
     val typography: Typography = Typography().let { base ->
@@ -211,17 +211,16 @@ object Motion {
         return (omega * omega).toFloat()
     }
 
-    // Пружины почти без перелёта: экран не качается и не «дёргается»
-    // после движения, а быстро встаёт на место.
-    fun <T> card(): SpringSpec<T> = spring(dampingRatio = 0.94f, stiffness = stiffnessFor(0.34))
-    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.92f, stiffness = stiffnessFor(0.26))
-    /// Чуть живее — для отметок и наград, но без заметного качания.
-    fun <T> bouncy(): SpringSpec<T> = spring(dampingRatio = 0.78f, stiffness = stiffnessFor(0.34))
-    fun <T> sheet(): SpringSpec<T> = spring(dampingRatio = 0.94f, stiffness = stiffnessFor(0.34))
-    fun <T> reorder(): SpringSpec<T> = spring(dampingRatio = 0.86f, stiffness = stiffnessFor(0.26))
-    fun <T> chat(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = stiffnessFor(0.32))
-    fun <T> press() = tween<T>(90, easing = LinearOutSlowInEasing)
-    fun <T> release() = tween<T>(160, easing = LinearOutSlowInEasing)
+    // Живые пружины в стиле iOS: ощутимая физика и быстрый довод без лишней болтанки.
+    fun <T> card(): SpringSpec<T> = spring(dampingRatio = 0.84f, stiffness = stiffnessFor(0.38))
+    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.80f, stiffness = stiffnessFor(0.28))
+    /// Упругий отклик — для отметок подходов, рекордов и подтверждений.
+    fun <T> bouncy(): SpringSpec<T> = spring(dampingRatio = 0.66f, stiffness = stiffnessFor(0.36))
+    fun <T> sheet(): SpringSpec<T> = spring(dampingRatio = 0.82f, stiffness = stiffnessFor(0.38))
+    fun <T> reorder(): SpringSpec<T> = spring(dampingRatio = 0.82f, stiffness = stiffnessFor(0.28))
+    fun <T> chat(): SpringSpec<T> = spring(dampingRatio = 0.84f, stiffness = stiffnessFor(0.34))
+    fun <T> press(): SpringSpec<T> = spring(dampingRatio = 0.85f, stiffness = stiffnessFor(0.16))
+    fun <T> release(): SpringSpec<T> = spring(dampingRatio = 0.68f, stiffness = stiffnessFor(0.32))
 
     val smooth: Easing = FastOutSlowInEasing
     /// Быстрый старт и долгое мягкое торможение — как у переходов iOS.

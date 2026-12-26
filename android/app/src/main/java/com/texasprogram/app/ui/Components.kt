@@ -76,15 +76,25 @@ import kotlin.math.abs
 
 // MARK: - Модификаторы
 
-/// Первые элементы появляются одновременно и остаются на месте.
+/// Первые элементы мягко выплывают каскадом с живой пружиной, как на iOS.
 fun Modifier.appearIn(index: Int): Modifier = composed {
     var shown by rememberSaveable { mutableStateOf(false) }
-    val progress = remember { Animatable(if (shown || index > 3) 1f else 0f) }
+    val progress = remember { Animatable(if (shown || index > 5) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (progress.value < 1f) progress.animateTo(1f, Motion.fade(140))
+        if (progress.value < 1f) {
+            if (index > 0) kotlinx.coroutines.delay(index.coerceAtMost(5) * 42L)
+            progress.animateTo(1f, Motion.card())
+        }
         shown = true
     }
-    graphicsLayer { alpha = progress.value }
+    graphicsLayer {
+        val p = progress.value
+        alpha = p.coerceIn(0f, 1f)
+        translationY = (1f - p) * 14.dp.toPx()
+        val s = 0.97f + 0.03f * p
+        scaleX = s
+        scaleY = s
+    }
 }
 
 /// Появление окна поверх экрана: проявляется и чуть приближается, как
@@ -106,7 +116,7 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.985f else 1f,
+        if (pressed) 0.968f else 1f,
         if (pressed) Motion.press() else Motion.release(),
         label = "press"
     )
@@ -125,7 +135,7 @@ fun Modifier.combinedPressable(onClick: () -> Unit, onLongClick: (() -> Unit)? =
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.985f else 1f,
+        if (pressed) 0.968f else 1f,
         if (pressed) Motion.press() else Motion.release(),
         label = "press"
     )

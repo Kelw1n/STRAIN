@@ -234,74 +234,150 @@ struct GlassGroup<Content: View>: View {
 
 struct SlideToConfirmView: View {
     let title: String
+    var onProgress: (CGFloat) -> Void = { _ in }
     let onConfirm: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset: CGFloat = 0
+    @State private var isDragging = false
+    @State private var isArmed = false
     @State private var isConfirmed = false
+    @State private var shimmerPhase: CGFloat = -1.2
+    @State private var chevronPulse = false
+
     private let height: CGFloat = 58
-    private let thumbWidth: CGFloat = 84
+    private let thumbWidth: CGFloat = 82
+    private let inset: CGFloat = 4
 
     var body: some View {
         GeometryReader { proxy in
-            let maxDrag = max(0, proxy.size.width - thumbWidth - 8)
+            let maxDrag = max(1, proxy.size.width - thumbWidth - inset * 2)
+            let progress = min(1, max(0, dragOffset / maxDrag))
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            let thumbShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            let fillWidth = thumbWidth + dragOffset + inset
 
             ZStack(alignment: .leading) {
-                // Фоновая подложка слайдера
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                // Базовая подложка слайдера
+                shape
                     .fill(Color.tone(0.16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(Color.ink.opacity(0.08), lineWidth: 1)
-                    )
 
-                // Текст по центру
+                // Растущая красная полоса подтверждения вслед за ползунком
+                if progress > 0.005 {
+                    shape
+                        .fill(Theme.record.opacity(0.20 + 0.68 * progress))
+                        .frame(width: min(proxy.size.width, max(thumbWidth + inset, fillWidth)))
+                }
+
+                // Текст с бегущим бликом в покое и плавным растворением при сдвиге
                 HStack {
-                    Spacer(minLength: thumbWidth)
-                    Text(title)
-                        .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
+                    Spacer(minLength: thumbWidth + 4)
+                    Text(L(title))
+                        .font(.strain(size: 15, weight: .bold))
                         .tracking(2.0)
-                        .foregroundStyle(Color.ink.opacity(0.85))
-                    Spacer()
-                }
-
-                // Ползунок
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.right.2")
-                        .font(.system(size: 18, weight: .black))
-                        .foregroundStyle(.canvas)
-                }
-                .frame(width: thumbWidth, height: height - 8)
-                .background(Color.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(color: Color.black.opacity(0.35), radius: 8, x: 2, y: 2)
-                .offset(x: 4 + dragOffset)
-                .gesture(
-                    DragGesture()
-                        .onChanged { value in
-                            guard !isConfirmed else { return }
-                            if value.translation.width > 0 {
-                                dragOffset = min(value.translation.width, maxDrag)
+                        .foregroundStyle(Color.ink.opacity(0.62))
+                        .overlay {
+                            if !isDragging && !isConfirmed && !reduceMotion {
+                                GeometryReader { textGeo in
+                                    LinearGradient(
+                                        colors: [.clear, Color.ink.opacity(0.95), .clear],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                    .frame(width: max(44, textGeo.size.width * 0.55))
+                                    .offset(x: shimmerPhase * textGeo.size.width)
+                                }
+                                .mask(
+                                    Text(L(title))
+                                        .font(.strain(size: 15, weight: .bold))
+                                        .tracking(2.0)
+                                )
                             }
                         }
-                        .onEnded { value in
-                            guard !isConfirmed, maxDrag > 0 else { return }
-                            if dragOffset >= maxDrag * 0.75 {
-                                withAnimation(.spring(response: 0.26, dampingFraction: 0.88)) {
+                        .offset(x: dragOffset * 0.14)
+                        .opacity(max(0, 1 - progress * 2.3))
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+
+                // Ползунок с живой пружиной и переключением стрелок в корзину на пороге
+                ZStack {
+                    Image(systemName: isArmed || isConfirmed ? "trash.fill" : "chevron.right.2")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(isArmed || isConfirmed ? Color.white : Color.canvas)
+                        .contentTransition(.symbolEffect(.replace))
+                        .offset(x: (!isDragging && !isArmed && !isConfirmed && !reduceMotion && chevronPulse) ? 3.5 : 0)
+                }
+                .frame(width: thumbWidth, height: height - inset * 2)
+                .background(
+                    isArmed || isConfirmed ? Theme.record : Color.ink,
+                    in: thumbShape
+                )
+                .scaleEffect(isDragging && !reduceMotion ? (isArmed ? 1.05 : 1.02) : 1)
+                .shadow(color: Color.black.opacity(0.32), radius: isDragging ? 12 : 6, x: 0, y: isDragging ? 4 : 2)
+                .offset(x: inset + dragOffset)
+                .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: isArmed)
+                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: isDragging)
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard !isConfirmed else { return }
+                            if !isDragging {
+                                isDragging = true
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            }
+                            let clamped = min(max(0, value.translation.width), maxDrag)
+                            dragOffset = clamped
+                            let nextProgress = clamped / maxDrag
+                            onProgress(nextProgress)
+                            let armedNow = nextProgress >= 0.76
+                            if armedNow != isArmed {
+                                isArmed = armedNow
+                                UIImpactFeedbackGenerator(style: armedNow ? .medium : .light).impactOccurred()
+                            }
+                        }
+                        .onEnded { _ in
+                            guard !isConfirmed else { return }
+                            isDragging = false
+                            if dragOffset >= maxDrag * 0.76 {
+                                withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) {
                                     dragOffset = maxDrag
+                                    isArmed = true
                                     isConfirmed = true
                                 }
+                                onProgress(1)
                                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                                     onConfirm()
                                 }
                             } else {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+                                withAnimation(Motion.maybe(.spring(response: 0.42, dampingFraction: 0.72), reduce: reduceMotion)) {
                                     dragOffset = 0
+                                    isArmed = false
                                 }
+                                onProgress(0)
                             }
                         }
                 )
             }
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(
+                    progress > 0.02 ? Theme.record.opacity(0.18 + 0.62 * progress) : Color.ink.opacity(0.08),
+                    lineWidth: 1
+                )
+            )
         }
         .frame(height: height)
+        .onAppear {
+            guard !reduceMotion else { return }
+            shimmerPhase = -1.2
+            withAnimation(.easeInOut(duration: 1.85).repeatForever(autoreverses: false)) {
+                shimmerPhase = 1.6
+            }
+            withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) {
+                chevronPulse = true
+            }
+        }
     }
 }

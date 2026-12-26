@@ -172,12 +172,12 @@ struct ActiveWorkoutSessionView: View {
                 if restTimer.isRunning && !editingNumbers {
                     RebrnRestTimerCard()
                         .padding(.bottom, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.94, anchor: .bottom)))
                 }
 
                 if sessionManager.showingZeroSetsAlert {
                     zeroSetsAlertOverlay
-                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                        .transition(.opacity)
                 }
             }
             .overlay(alignment: .top) {
@@ -295,7 +295,7 @@ struct ActiveWorkoutSessionView: View {
                     Capsule()
                         .fill(Theme.accentGradient)
                         .frame(width: done > 0 ? max(8, geo.size.width * fraction) : 0, height: 5)
-                        .animation(Motion.snappy, value: done)
+                        .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: done)
                 }
             }
             .frame(height: 5)
@@ -601,55 +601,16 @@ struct ActiveWorkoutSessionView: View {
 
     private var zeroSetsAlertOverlay: some View {
         ZStack {
-            Color.black.opacity(0.78)
+            Color.black.opacity(0.76)
                 .ignoresSafeArea()
                 .onTapGesture {
                     sessionManager.showingZeroSetsAlert = false
                 }
 
-            VStack(spacing: 18) {
-                // Красная мусорка
-                Image(systemName: "trash")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color.red)
-                    .padding(.top, 8)
-
-                Text(sessionManager.totalCompletedSets == 0 ? L("Ни одного подхода не отмечено") : L("Отменить тренировку?"))
-                    .font(.strain(size: 20, weight: .bold))
-                    .foregroundStyle(.ink)
-                    .multilineTextAlignment(.center)
-
-                Text(L("Тренировка удалится вместе с введёнными значениями и счётчиком времени."))
-                    .font(.strain(size: 14))
-                    .foregroundStyle(Color.ink.opacity(0.65))
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .padding(.horizontal, 10)
-
-                // Слайдер «>>> УДАЛИТЬ»
-                SlideToConfirmView(title: "УДАЛИТЬ") {
-                    sessionManager.discardWorkout(profile: profile)
-                }
-                .padding(.top, 8)
-
-                // Кнопка возврата
-                Button {
-                    sessionManager.showingZeroSetsAlert = false
-                } label: {
-                    Text(L("Вернуться к тренировке"))
-                        .font(.strain(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.ink.opacity(0.85))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-            }
-            .padding(24)
-            .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(Color.ink.opacity(0.1), lineWidth: 1)
+            ZeroSetsAlertCard(
+                isZeroSets: sessionManager.totalCompletedSets == 0,
+                onConfirm: { sessionManager.discardWorkout(profile: profile) },
+                onDismiss: { sessionManager.showingZeroSetsAlert = false }
             )
             .padding(.horizontal, 28)
         }
@@ -714,6 +675,98 @@ struct ActiveWorkoutSessionView: View {
             sessionManager.showingZeroSetsAlert = true
         } else {
             sessionManager.showingSummary = true
+        }
+    }
+}
+
+private struct ZeroSetsAlertCard: View {
+    let isZeroSets: Bool
+    let onConfirm: () -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var slideProgress: CGFloat = 0
+    @State private var wasArmed = false
+    @State private var trashBounce = 0
+    @State private var appeared = false
+
+    var body: some View {
+        let armed = slideProgress >= 0.76
+        VStack(spacing: 18) {
+            // Живая иконка корзины: реагирует масштабом, наклоном и пульсом на движение ползунка
+            ZStack {
+                Circle()
+                    .fill(Theme.record.opacity(0.10 + 0.22 * slideProgress))
+                    .frame(width: 74, height: 74)
+                    .scaleEffect(0.92 + 0.22 * slideProgress)
+                Image(systemName: armed ? "trash.fill" : "trash")
+                    .font(.system(size: 36, weight: .semibold))
+                    .foregroundStyle(Theme.record)
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: trashBounce)
+                    .scaleEffect(1 + 0.22 * slideProgress)
+                    .rotationEffect(.degrees(-12 * slideProgress))
+            }
+            .padding(.top, 4)
+            .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: armed)
+
+            Text(isZeroSets ? L("Ни одного подхода не отмечено") : L("Отменить тренировку?"))
+                .font(.strain(size: 20, weight: .bold))
+                .foregroundStyle(.ink)
+                .multilineTextAlignment(.center)
+
+            Text(L("Тренировка удалится вместе с введёнными значениями и счётчиком времени."))
+                .font(.strain(size: 14))
+                .foregroundStyle(Color.ink.opacity(0.65))
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .padding(.horizontal, 10)
+
+            SlideToConfirmView(
+                title: "УДАЛИТЬ",
+                onProgress: { progress in
+                    slideProgress = progress
+                    let nowArmed = progress >= 0.76
+                    if nowArmed && !wasArmed {
+                        trashBounce += 1
+                    }
+                    wasArmed = nowArmed
+                },
+                onConfirm: onConfirm
+            )
+            .padding(.top, 6)
+
+            Button(action: onDismiss) {
+                Text(L("Вернуться к тренировке"))
+                    .font(.strain(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.ink.opacity(0.85))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressable)
+        }
+        .padding(24)
+        .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(
+                    slideProgress > 0.05 ? Theme.record.opacity(0.15 + 0.45 * slideProgress) : Color.ink.opacity(0.1),
+                    lineWidth: 1
+                )
+        )
+        .scaleEffect(appeared || reduceMotion ? 1 : 0.90)
+        .offset(y: appeared || reduceMotion ? 0 : 18)
+        .opacity(appeared || reduceMotion ? 1 : 0)
+        .onAppear {
+            if reduceMotion {
+                appeared = true
+            } else {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.76)) {
+                    appeared = true
+                }
+                trashBounce += 1
+            }
         }
     }
 }
@@ -1403,6 +1456,8 @@ private struct SetRowView: View {
     @State private var showWave = false
     @State private var prBurst: CGFloat = 0
     @State private var showPRBurst = false
+    @State private var checkRipple: CGFloat = 0
+    @State private var showCheckRipple = false
     @State private var burstTask: Task<Void, Never>?
     @State private var deleteTask: Task<Void, Never>?
 
@@ -1463,7 +1518,10 @@ private struct SetRowView: View {
                 guard !reduceMotion else { return }
                 waveOffset = -1
                 showWave = true
+                checkRipple = 0
+                showCheckRipple = true
                 withAnimation(.easeOut(duration: 0.55)) { waveOffset = 1.2 }
+                withAnimation(.easeOut(duration: 0.46)) { checkRipple = 1 }
                 if set.isRecord {
                     prBurst = 0
                     showPRBurst = true
@@ -1475,6 +1533,7 @@ private struct SetRowView: View {
                     guard !Task.isCancelled else { return }
                     showWave = false
                     showPRBurst = false
+                    showCheckRipple = false
                 }
             }
             .onDisappear {
@@ -1709,6 +1768,13 @@ private struct SetRowView: View {
             manager.toggleSetDone(exIdx: exerciseIndex, sIdx: position, profile: profile, restTimer: restTimer)
         } label: {
             ZStack {
+                if showCheckRipple {
+                    Circle()
+                        .strokeBorder(Theme.accent, lineWidth: 2)
+                        .scaleEffect(0.85 + 0.9 * checkRipple)
+                        .opacity(max(0, 0.7 * (1 - checkRipple)))
+                        .allowsHitTesting(false)
+                }
                 Circle()
                     .strokeBorder(isCurrent ? Theme.accent.opacity(0.85) : Color.ink.opacity(0.32), lineWidth: 2)
                     .opacity(set.isDone ? 0 : 1)
@@ -1719,6 +1785,7 @@ private struct SetRowView: View {
                 Image(systemName: "checkmark")
                     .font(.system(size: 14, weight: .heavy))
                     .foregroundStyle(.white)
+                    .symbolEffect(.bounce, value: set.isDone)
                     .scaleEffect(set.isDone ? 1 : 0.4)
                     .opacity(set.isDone ? 1 : 0)
             }

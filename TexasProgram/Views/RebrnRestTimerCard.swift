@@ -5,6 +5,9 @@ struct RebrnRestTimerCard: View {
     @Environment(RestTimer.self) private var timer
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var ringPulse = false
+    @State private var minusPulse = 0
+    @State private var plusPulse = 0
 
     var body: some View {
         if timer.isRunning {
@@ -22,6 +25,13 @@ struct RebrnRestTimerCard: View {
                                     .animation(Motion.maybe(.linear(duration: 0.2), reduce: reduceMotion), value: timer.progress)
                             }
                             .frame(width: 14, height: 14)
+                            .scaleEffect(ringPulse && !reduceMotion ? 1.14 : 1.0)
+                            .onAppear {
+                                guard !reduceMotion else { return }
+                                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+                                    ringPulse = true
+                                }
+                            }
 
                         Text(L("отдых"))
                             .font(.strain(size: 13, weight: .bold))
@@ -78,11 +88,13 @@ struct RebrnRestTimerCard: View {
                 // Нижняя строка: кнопки «−», большой таймер, «+», и оранжевая кнопка «Пропустить»
                 HStack(spacing: 12) {
                     Button {
+                        minusPulse += 1
                         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { timer.add(-30) }
                     } label: {
                         Image(systemName: "minus")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
+                            .symbolEffect(.bounce, value: minusPulse)
                             .frame(width: 44, height: 44)
                             .background(Color.tone(0.18), in: Circle())
                     }
@@ -104,11 +116,13 @@ struct RebrnRestTimerCard: View {
                     Spacer()
 
                     Button {
+                        plusPulse += 1
                         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { timer.add(30) }
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
+                            .symbolEffect(.bounce, value: plusPulse)
                             .frame(width: 44, height: 44)
                             .background(Color.tone(0.18), in: Circle())
                     }

@@ -8,7 +8,7 @@ import WidgetKit
 
 enum WidgetFont {
     private static let registered: Void = {
-        let names = ["Onest-Regular", "Onest-Medium", "Onest-SemiBold", "Onest-Bold", "Onest-ExtraBold", "Onest-Black"]
+        let names = ["Play-Regular", "Play-Bold"]
         for name in names {
             let url = Bundle.main.url(forResource: name, withExtension: "ttf")
                 ?? Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
@@ -22,12 +22,8 @@ enum WidgetFont {
         _ = registered
         let name: String
         switch weight {
-        case .black: name = "Onest-Black"
-        case .heavy: name = "Onest-ExtraBold"
-        case .bold: name = "Onest-Bold"
-        case .semibold: name = "Onest-SemiBold"
-        case .medium: name = "Onest-Medium"
-        default: name = "Onest-Regular"
+        case .semibold, .bold, .heavy, .black: name = "Play-Bold"
+        default: name = "Play-Regular"
         }
         return .custom(name, size: size)
     }
@@ -76,22 +72,23 @@ struct RestLiveActivity: Widget {
             return DynamicIsland {
                 // Как у REBRN: «◯ ОТДЫХ» слева, сколько уже отдыхаешь — справа.
                 DynamicIslandExpandedRegion(.leading) {
-                    RestBadge(done: done)
-                        .padding(.leading, 6)
-                        .padding(.top, 2)
+                    RestBadge(done: done, compact: true)
+                        .padding(.leading, 8)
+                        .padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ElapsedText(state: state, done: done, size: 15)
-                        .padding(.trailing, 6)
-                        .padding(.top, 2)
+                    ElapsedText(state: state, done: done, size: 14)
+                        .padding(.trailing, 8)
+                        .padding(.top, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 12) {
-                        ExerciseLine(state: state, thumb: 40, title: 16)
-                        ControlsLine(state: state, done: done, timerSize: 28, button: 40)
+                    VStack(spacing: 8) {
+                        ExerciseLine(state: state, thumb: 38, title: 15)
+                        ControlsLine(state: state, done: done, timerSize: 24, button: 34)
                     }
                     .padding(.horizontal, 6)
-                    .padding(.top, 4)
+                    .padding(.top, 2)
+                    .padding(.bottom, 4)
                 }
             } compactLeading: {
                 RestRing(done: done, size: 14)
@@ -133,14 +130,17 @@ private struct RestRing: View {
 
 private struct RestBadge: View {
     let done: Bool
+    var compact: Bool = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            RestRing(done: done, size: 15)
+        HStack(spacing: compact ? 5 : 6) {
+            RestRing(done: done, size: compact ? 12 : 15)
             Text(WidgetText.t(done ? "ГОТОВО" : "ОТДЫХ"))
-                .font(WidgetFont.font(13, weight: .heavy))
-                .tracking(0.6)
+                .font(WidgetFont.font(compact ? 12 : 13, weight: .bold))
+                .tracking(compact ? 0.3 : 0.6)
                 .foregroundStyle(done ? WidgetPalette.done : WidgetPalette.accent)
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 }
@@ -163,8 +163,8 @@ private struct ElapsedText: View {
             }
         }
         .font(WidgetFont.font(size, weight: .bold))
-        .multilineTextAlignment(.trailing)
-        .frame(width: 70, alignment: .trailing)
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
@@ -279,10 +279,10 @@ private struct ControlsLine: View {
 
             Link(destination: URL(string: "strain://timer/stop")!) {
                 Text(WidgetText.t("Пропустить"))
-                    .font(WidgetFont.font(15, weight: .bold))
+                    .font(WidgetFont.font(button <= 36 ? 14 : 15, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 20)
-                    .frame(height: button + 2)
+                    .padding(.horizontal, button <= 36 ? 16 : 20)
+                    .frame(height: button)
                     .background(WidgetPalette.accent, in: Capsule())
             }
         }
