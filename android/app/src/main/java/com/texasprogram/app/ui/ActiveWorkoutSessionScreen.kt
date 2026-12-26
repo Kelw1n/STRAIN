@@ -113,6 +113,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import com.texasprogram.app.service.L10n
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -640,6 +642,16 @@ fun ActiveWorkoutSessionScreen(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
+    var confirmingFinish by remember(workout) { mutableStateOf(false) }
+    if (confirmingFinish) {
+        FinishWorkoutPrompt(
+            cancel = { confirmingFinish = false },
+            proceed = {
+                confirmingFinish = false
+                WorkoutSessionManager.showingSummary = true
+            }
+        )
+    }
     val exercises = WorkoutSessionManager.exercises
     val compact = reorder.isActive
     var focusedField by remember { mutableStateOf<FocusedWorkoutField?>(null) }
@@ -669,7 +681,7 @@ fun ActiveWorkoutSessionScreen(
                     focusManager.clearFocus()
                     if (!keyboardVisible) {
                         if (WorkoutSessionManager.totalCompletedSets == 0) WorkoutSessionManager.showingZeroSetsAlert = true
-                        else WorkoutSessionManager.showingSummary = true
+                        else confirmingFinish = true
                     }
                 }
             )
@@ -762,7 +774,7 @@ fun ActiveWorkoutSessionScreen(
                                 if (WorkoutSessionManager.totalCompletedSets == 0) {
                                     WorkoutSessionManager.showingZeroSetsAlert = true
                                 } else {
-                                    WorkoutSessionManager.showingSummary = true
+                                    confirmingFinish = true
                                 }
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -784,7 +796,7 @@ fun ActiveWorkoutSessionScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = bottomInset + if (restTimer.isRunning && !keyboardVisible) 220.dp else 24.dp
+                    bottom = bottomInset + if (restTimer.isRunning && !keyboardVisible) 90.dp else 24.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (compact) ROW_SPACING else 16.dp),
                 modifier = Modifier
@@ -883,9 +895,8 @@ fun ActiveWorkoutSessionScreen(
         RebrnRestTimerCard(
             timer = restTimer,
             visible = restTimer.isRunning && !keyboardVisible,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = bottomInset + 12.dp)
+            bottomInset = bottomInset,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
 
         RecordBanner(
@@ -1304,7 +1315,7 @@ private fun ExerciseSessionCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Theme.success, modifier = Modifier.size(22.dp))
-            ExerciseThumb(name = exercise.prescription.name, size = 40.dp)
+            SessionArtwork(exercise.prescription.name, 44.dp, actions)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = exercise.prescription.name,
@@ -1411,6 +1422,15 @@ private fun WarmUpRow(steps: List<WarmUp.Step>, done: Set<WarmUp.Step>, onToggle
 }
 
 @Composable
+private fun SessionArtwork(name: String, size: Dp, actions: SessionActions) {
+    val label = L("Картинка упражнения") + ", " + name
+    ExerciseThumb(
+        name = name, size = size,
+        modifier = Modifier.semantics { contentDescription = label }.pressable { actions.chooseArt(name) }
+    )
+}
+
+@Composable
 private fun ExerciseHeader(
     exercise: ActiveExerciseState,
     index: Int,
@@ -1499,7 +1519,7 @@ private fun ExerciseHeader(
             tint = Theme.ink.copy(alpha = if (lifted) 0.9f else 0.3f),
             modifier = Modifier.size(18.dp)
         )
-        ExerciseThumb(name = name, size = if (compact) 48.dp else 52.dp)
+        SessionArtwork(name, if (compact) 48.dp else 52.dp, actions)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = name,
@@ -1836,6 +1856,8 @@ private fun SetRow(
     }
 
     val rowShape = RoundedCornerShape(14.dp)
+    val marker by animateFloatAsState(if (isCurrent) 1f else 0f, Motion.snappy(), label = "currentSet")
+    val markerColor = Theme.accent
     val rowAlpha by animateFloatAsState(if (!set.isDone && !isCurrent) 0.56f else 1f, Motion.snappy(), label = "rowAlpha")
     val rowBg = when {
         set.isDone -> Theme.success.copy(alpha = 0.06f)
@@ -1855,8 +1877,13 @@ private fun SetRow(
                 .fillMaxWidth()
                 .clip(rowShape)
                 .background(rowBg)
-                .border(1.dp, if (isCurrent && !set.isDone) Theme.accent.copy(alpha = 0.28f) else Color.Transparent, rowShape)
                 .drawBehind {
+                    if (marker > 0f) {
+                        val half = 13.dp.toPx() * marker
+                        drawLine(markerColor, Offset(2.dp.toPx(), center.y - half),
+                            Offset(2.dp.toPx(), center.y + half), strokeWidth = 3.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round, alpha = marker.coerceIn(0f, 1f))
+                    }
                     if (showWave) {
                         val bandWidth = maxOf(80.dp.toPx(), size.width * 0.45f)
                         val startX = -bandWidth + wave.value * (size.width + bandWidth * 2f)
@@ -2605,8 +2632,37 @@ private fun ZeroSetsAlertOverlay(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun FinishWorkoutPrompt(cancel: () -> Unit, proceed: () -> Unit) {
+    var progress by remember { mutableFloatStateOf(0f) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = cancel) {
+        Column(
+            modifier = Modifier.fillMaxWidth().popIn()
+                .background(Theme.tone(0xFF151515), RoundedCornerShape(26.dp)).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Theme.accent,
+                modifier = Modifier.size(30.dp).graphicsLayer {
+                    scaleX = 1f + progress * 0.22f
+                    scaleY = scaleX
+                })
+            Text(if (L10n.isEnglish) "Finish workout?" else "Завершить тренировку?",
+                color = Theme.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.semantics { onClick { proceed(); true } }) {
+                SlideToConfirm(
+                    title = L("Завершить").uppercase(), finishing = true,
+                    onProgress = { progress = it }, onConfirmed = proceed
+                )
+            }
+            TextButton(onClick = cancel) { Text(L("Отмена"), color = Theme.ink) }
+        }
+    }
+}
+
+@Composable
 private fun SlideToConfirm(
     title: String,
+    finishing: Boolean = false,
     onProgress: (Float) -> Unit = {},
     onConfirmed: () -> Unit
 ) {
@@ -2618,7 +2674,7 @@ private fun SlideToConfirm(
     var armed by remember { mutableStateOf(false) }
     // Срабатывает один раз: раньше вызов повторялся на каждый кадр у края.
     var confirmed by remember { mutableStateOf(false) }
-    val red = Theme.record
+    val red = if (finishing) Theme.accent else Theme.record
 
     val infinite = rememberInfiniteTransition(label = "slideIdle")
     val shimmer by infinite.animateFloat(
@@ -2688,9 +2744,9 @@ private fun SlideToConfirm(
             }
             Text(
                 text = title,
-                fontSize = 15.sp,
+                fontSize = if (finishing) 13.sp else 15.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp,
+                letterSpacing = if (finishing) 0.6.sp else 2.sp,
                 style = TextStyle(brush = shimmerBrush)
             )
         }
@@ -2756,7 +2812,7 @@ private fun SlideToConfirm(
             contentAlignment = Alignment.Center
         ) {
             if (armed || confirmed) {
-                Icon(Icons.Filled.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(if (finishing) Icons.Filled.Check else Icons.Filled.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
             } else {
                 Text(
                     text = "»",

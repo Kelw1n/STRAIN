@@ -283,8 +283,8 @@ class RestTimer private constructor(context: Context) {
                 // Не висит после конца, даже если будильник опоздал.
                 .setTimeoutAfter((endsAtMillis - System.currentTimeMillis()).coerceAtLeast(1000L) + 3000L)
                 .setContentIntent(open)
-                .addAction(0, L("−30 с"), actionIntent(ACTION_MINUS, 11))
-                .addAction(0, L("+30 с"), actionIntent(ACTION_PLUS, 12))
+                .addAction(0, if (L10n.isEnglish) "−15 s" else "−15 с", actionIntent(ACTION_MINUS, 11))
+                .addAction(0, if (L10n.isEnglish) "+15 s" else "+15 с", actionIntent(ACTION_PLUS, 12))
                 .addAction(0, L("Пропустить"), actionIntent(ACTION_SKIP, 13))
             exerciseName?.let { ExerciseArt.cached(it) }?.let { builder.setLargeIcon(it) }
             val notification: Notification = builder.build()
@@ -392,14 +392,14 @@ class RestTimer private constructor(context: Context) {
     }
 }
 
-/// Кнопки отсчёта в шторке: −30 с, +30 с и «Пропустить».
+/// Кнопки отсчёта в шторке: −15 с, +15 с и «Пропустить».
 class RestActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         runCatching {
             val timer = RestTimer.get(context)
             when (intent.action) {
-                RestTimer.ACTION_MINUS -> timer.add(-30)
-                RestTimer.ACTION_PLUS -> timer.add(30)
+                RestTimer.ACTION_MINUS -> timer.add(-15)
+                RestTimer.ACTION_PLUS -> timer.add(15)
                 RestTimer.ACTION_SKIP -> timer.stop()
             }
         }

@@ -44,6 +44,7 @@ struct ActiveWorkoutSessionView: View {
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @State private var reorder = ExerciseReorder()
     @State private var addingExercises = false
+    @State private var confirmingFinish = false
     @State private var editingNumbers = false
     @State private var numberNavigation = WorkoutNumberNavigation()
     @State private var plateTarget: FocusedPlateTarget?
@@ -151,7 +152,7 @@ struct ActiveWorkoutSessionView: View {
                         }
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
-                            .padding(.bottom, restTimer.isRunning && !editingNumbers ? 200 : 24)
+                            .padding(.bottom, restTimer.isRunning && !editingNumbers ? 88 : 24)
                     }
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
@@ -171,8 +172,7 @@ struct ActiveWorkoutSessionView: View {
                 // Карточка отдыха в стиле REBRN
                 if restTimer.isRunning && !editingNumbers {
                     RebrnRestTimerCard()
-                        .padding(.bottom, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.94, anchor: .bottom)))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
                 if sessionManager.showingZeroSetsAlert {
@@ -180,6 +180,20 @@ struct ActiveWorkoutSessionView: View {
                         .transition(.opacity)
                 }
             }
+            .overlay {
+                if confirmingFinish {
+                    FinishWorkoutPrompt(
+                        cancel: { confirmingFinish = false },
+                        proceed: {
+                            guard confirmingFinish else { return }
+                            confirmingFinish = false
+                            sessionManager.showingSummary = true
+                        }
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+            }
+            .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: confirmingFinish)
             .overlay(alignment: .top) {
                 ZStack(alignment: .top) {
                     recordBanner
@@ -674,7 +688,40 @@ struct ActiveWorkoutSessionView: View {
         if sessionManager.totalCompletedSets == 0 {
             sessionManager.showingZeroSetsAlert = true
         } else {
-            sessionManager.showingSummary = true
+            confirmingFinish = true
+        }
+    }
+}
+
+private struct FinishWorkoutPrompt: View {
+    let cancel: () -> Void
+    let proceed: () -> Void
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.7).ignoresSafeArea().onTapGesture(perform: cancel)
+            VStack(spacing: 18) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(Theme.accent)
+                    .scaleEffect(1 + progress * 0.22)
+                Text(L10n.isEnglish ? "Finish workout?" : "Завершить тренировку?")
+                    .font(.strain(size: 20, weight: .bold))
+                    .foregroundStyle(.ink)
+                SlideToConfirmView(title: L("Завершить").uppercased(), finishing: true,
+                                   onProgress: { progress = $0 }, onConfirm: proceed)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L("Завершить"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { proceed() }
+                Button(L("Отмена"), action: cancel)
+                    .foregroundStyle(Color.ink.opacity(0.8))
+            }
+            .padding(22)
+            .background(Color.tone(0.08), in: RoundedRectangle(cornerRadius: 26))
+            .padding(.horizontal, 24)
+            .accessibilityAddTraits(.isModal)
         }
     }
 }
@@ -1053,13 +1100,25 @@ private struct ExerciseSessionCard: View {
         }
     }
 
+    private func artButton(size: CGFloat) -> some View {
+        Button {
+            manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name)
+        } label: {
+            ExerciseThumb(name: exercise.prescription.name, size: size)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel(L("Картинка упражнения") + ", " + exercise.prescription.name)
+    }
+
     private var collapsedDoneRow: some View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Theme.success)
 
-            ExerciseThumb(name: exercise.prescription.name, size: 40)
+            artButton(size: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.prescription.name)
@@ -1105,7 +1164,7 @@ private struct ExerciseSessionCard: View {
                     .foregroundStyle(Color.ink.opacity(lifted ? 0.9 : 0.3))
                     .frame(width: 18)
 
-                ExerciseThumb(name: exercise.prescription.name, size: compact ? 48 : 52)
+                artButton(size: compact ? 48 : 52)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(exercise.prescription.name)
@@ -1479,9 +1538,12 @@ private struct SetRowView: View {
                             : (isCurrent ? Theme.accent.opacity(0.08) : Color.clear)
                     )
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.accent.opacity(isCurrent && !set.isDone ? 0.28 : 0), lineWidth: 1)
+            .overlay(alignment: .leading) {
+                Capsule().fill(Theme.accent)
+                    .frame(width: 3, height: 26)
+                    .scaleEffect(y: isCurrent ? 1 : 0.01)
+                    .opacity(isCurrent ? 1 : 0)
+                    .offset(x: -3)
                     .allowsHitTesting(false)
             }
             .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: isCurrent)
@@ -1817,8 +1879,8 @@ struct SessionClock: View {
                 .font(.strain(size: size, weight: .heavy, design: Theme.fontDesign))
                 .monospacedDigit()
                 .foregroundStyle(color)
-                .contentTransition(.numericText(countsDown: false))
-                .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: seconds)
+                .contentTransition(.numericText(value: Double(seconds)))
+                .animation(Motion.maybe(.easeOut(duration: 0.26), reduce: reduceMotion), value: seconds)
                 .accessibilityLabel(L("Время тренировки \(Self.format(seconds))"))
         }
     }

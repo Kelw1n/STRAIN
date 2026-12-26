@@ -100,7 +100,7 @@ struct RestLiveActivity: Widget {
                         .foregroundStyle(WidgetPalette.done)
                 } else {
                     Text(timerInterval: state.range, countsDown: true, showsHours: false)
-                        .font(WidgetFont.font(13, weight: .heavy))
+                        .font(.system(size: 13, weight: .heavy))
                         .monospacedDigit()
                         .foregroundStyle(WidgetPalette.accent)
                         .multilineTextAlignment(.trailing)
@@ -136,11 +136,11 @@ private struct RestBadge: View {
         HStack(spacing: compact ? 5 : 6) {
             RestRing(done: done, size: compact ? 12 : 15)
             Text(WidgetText.t(done ? "ГОТОВО" : "ОТДЫХ"))
-                .font(WidgetFont.font(compact ? 12 : 13, weight: .bold))
+                .font(.system(size: compact ? 12 : 13, weight: .bold))
                 .tracking(compact ? 0.3 : 0.6)
                 .foregroundStyle(done ? WidgetPalette.done : WidgetPalette.accent)
                 .lineLimit(1)
-                .fixedSize()
+                .minimumScaleFactor(0.8)
         }
     }
 }
@@ -162,9 +162,11 @@ private struct ElapsedText: View {
                     .foregroundStyle(.white)
             }
         }
-        .font(WidgetFont.font(size, weight: .bold))
+        .font(.system(size: size, weight: .bold))
+        .multilineTextAlignment(.trailing)
+        .frame(width: 70, alignment: .trailing)
         .lineLimit(1)
-        .fixedSize()
+        .minimumScaleFactor(0.8)
     }
 }
 
@@ -203,7 +205,7 @@ private struct ExerciseLine: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(state.exerciseName.isEmpty ? WidgetText.t("Отдых между подходами") : state.exerciseName)
-                    .font(WidgetFont.font(title, weight: .bold))
+                    .font(.system(size: title, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
@@ -215,7 +217,8 @@ private struct ExerciseLine: View {
                     }
                     if !state.setDetails.isEmpty {
                         Text(state.setDetails)
-                            .font(WidgetFont.font(13, weight: .medium))
+                            .lineLimit(1)
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.white.opacity(0.6))
                             .padding(.leading, 3)
                     }
@@ -245,10 +248,10 @@ private struct ControlsLine: View {
     var button: CGFloat = 40
 
     var body: some View {
-        HStack(spacing: 10) {
-            Link(destination: URL(string: "strain://timer/minus30")!) {
-                Image(systemName: "minus")
-                    .font(.system(size: 15, weight: .bold))
+        HStack(spacing: 6) {
+            Link(destination: URL(string: "strain://timer/minus15")!) {
+                Text("−15")
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: button, height: button)
                     .background(WidgetPalette.control, in: Circle())
@@ -261,15 +264,15 @@ private struct ControlsLine: View {
                     Text(timerInterval: state.range, countsDown: true, showsHours: false)
                 }
             }
-            .font(WidgetFont.font(timerSize, weight: .heavy))
+            .font(.system(size: timerSize, weight: .heavy))
             .monospacedDigit()
             .foregroundStyle(WidgetPalette.accent)
             .multilineTextAlignment(.center)
             .frame(width: timerSize * 2.7)
 
-            Link(destination: URL(string: "strain://timer/add30")!) {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
+            Link(destination: URL(string: "strain://timer/add15")!) {
+                Text("+15")
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: button, height: button)
                     .background(WidgetPalette.control, in: Circle())
@@ -279,9 +282,11 @@ private struct ControlsLine: View {
 
             Link(destination: URL(string: "strain://timer/stop")!) {
                 Text(WidgetText.t("Пропустить"))
-                    .font(WidgetFont.font(button <= 36 ? 14 : 15, weight: .bold))
+                    .font(.system(size: button <= 36 ? 14 : 15, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, button <= 36 ? 16 : 20)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.horizontal, button <= 36 ? 12 : 14)
                     .frame(height: button)
                     .background(WidgetPalette.accent, in: Capsule())
             }

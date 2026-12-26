@@ -234,6 +234,8 @@ struct GlassGroup<Content: View>: View {
 
 struct SlideToConfirmView: View {
     let title: String
+    var finishing = false
+    private var tint: Color { finishing ? Theme.accent : Theme.record }
     var onProgress: (CGFloat) -> Void = { _ in }
     let onConfirm: () -> Void
 
@@ -257,12 +259,12 @@ struct SlideToConfirmView: View {
             let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
             let thumbShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             let fillWidth = thumbWidth + dragOffset + inset
-            let fillColor: Color = Theme.record.opacity(0.20 + 0.68 * progressDouble)
+            let fillColor: Color = tint.opacity(0.20 + 0.68 * progressDouble)
             let borderColor: Color = progress > 0.02
-                ? Theme.record.opacity(0.18 + 0.62 * progressDouble)
+                ? tint.opacity(0.18 + 0.62 * progressDouble)
                 : Color.ink.opacity(0.08)
-            let baseTitle: Text = Text(L(title)).font(AppFont.font(15, weight: .bold))
-            let titleLabel: Text = baseTitle.tracking(2.0)
+            let baseTitle: Text = Text(L(title)).font(AppFont.font(finishing ? 13 : 15, weight: .bold))
+            let titleLabel: Text = baseTitle.tracking(finishing ? 0.6 : 2.0)
 
             ZStack(alignment: .leading) {
                 // Базовая подложка слайдера
@@ -303,7 +305,7 @@ struct SlideToConfirmView: View {
 
                 // Ползунок с живой пружиной и переключением стрелок в корзину на пороге
                 ZStack {
-                    Image(systemName: isArmed || isConfirmed ? "trash.fill" : "chevron.right.2")
+                    Image(systemName: isArmed || isConfirmed ? (finishing ? "checkmark" : "trash.fill") : "chevron.right.2")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(isArmed || isConfirmed ? Color.white : Color.canvas)
                         .contentTransition(.symbolEffect(.replace))
@@ -311,7 +313,7 @@ struct SlideToConfirmView: View {
                 }
                 .frame(width: thumbWidth, height: height - inset * 2)
                 .background(
-                    isArmed || isConfirmed ? Theme.record : Color.ink,
+                    isArmed || isConfirmed ? tint : Color.ink,
                     in: thumbShape
                 )
                 .scaleEffect(isDragging && !reduceMotion ? (isArmed ? 1.05 : 1.02) : 1)
@@ -347,7 +349,7 @@ struct SlideToConfirmView: View {
                                     isConfirmed = true
                                 }
                                 onProgress(1)
-                                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                                UINotificationFeedbackGenerator().notificationOccurred(finishing ? .success : .warning)
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                                     onConfirm()
                                 }
