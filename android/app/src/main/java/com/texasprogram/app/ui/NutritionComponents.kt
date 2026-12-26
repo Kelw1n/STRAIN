@@ -244,7 +244,7 @@ fun AmountField(
                         }
                     },
                     singleLine = true,
-                    textStyle = TextStyle(color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                    textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold),
                     cursorBrush = SolidColor(Theme.accent),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
@@ -288,14 +288,14 @@ fun NutritionTextField(
         contentAlignment = Alignment.CenterStart
     ) {
         if (value.isEmpty()) {
-            Text(placeholder, color = Theme.ink.copy(alpha = 0.3f), fontSize = fontSize.sp, fontWeight = weight, fontFamily = fontFamily)
+            Text(placeholder, color = Theme.ink.copy(alpha = 0.3f), fontSize = fontSize.sp, fontWeight = weight, fontFamily = fontFamily ?: Theme.fontFamily)
         }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = singleLine,
             maxLines = if (singleLine) 1 else 4,
-            textStyle = TextStyle(color = Theme.ink, fontSize = fontSize.sp, fontWeight = weight, fontFamily = fontFamily),
+            textStyle = TextStyle(color = Theme.ink, fontSize = fontSize.sp, fontWeight = weight, fontFamily = fontFamily ?: Theme.fontFamily),
             cursorBrush = SolidColor(Theme.accent),
             keyboardOptions = keyboard,
             visualTransformation = visualTransformation,

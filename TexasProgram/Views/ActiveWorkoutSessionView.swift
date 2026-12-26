@@ -220,7 +220,7 @@ struct ActiveWorkoutSessionView: View {
                 workoutNoteSheet
             }
             .edgeBackSheet(item: $sessionManager.artTarget) { target in
-                ExerciseArtSheet(name: target.name)
+                ExerciseDetailView(profile: profile, exercise: ExerciseLibrary.detail(target.name, custom: profile.customExercises))
             }
             .edgeBackSheet(item: $sessionManager.swapTarget) { target in
                 ExerciseSwapSheet(profile: profile, workout: workout, index: target.index)
@@ -240,16 +240,17 @@ struct ActiveWorkoutSessionView: View {
                     }
                 }
             }
-            .confirmationDialog(L("Время отдыха"), isPresented: Binding(
+            .sheet(isPresented: Binding(
                 get: { sessionManager.customRestTargetExerciseIndex != nil },
                 set: { if !$0 { sessionManager.customRestTargetExerciseIndex = nil } }
             )) {
-                Button(L("1 мин (01:00)")) { sessionManager.setRestDuration(60) }
-                Button(L("1.5 мин (01:30)")) { sessionManager.setRestDuration(90) }
-                Button(L("2 мин (02:00)")) { sessionManager.setRestDuration(120) }
-                Button(L("2.5 мин (02:30)")) { sessionManager.setRestDuration(150) }
-                Button(L("3 мин (03:00)")) { sessionManager.setRestDuration(180) }
-                Button(L("4 мин (04:00)")) { sessionManager.setRestDuration(240) }
+                if let index = sessionManager.customRestTargetExerciseIndex,
+                   sessionManager.exercises.indices.contains(index) {
+                    RestWheelSheet(initial: sessionManager.exercises[index].restSeconds) { seconds in
+                        guard sessionManager.customRestTargetExerciseIndex == index else { return }
+                        sessionManager.setRestDuration(seconds)
+                    }
+                }
             }
         }
         .environment(numberNavigation)
@@ -421,9 +422,10 @@ struct ActiveWorkoutSessionView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.isEnglish ? "Menu" : "Меню")
-            .confirmationDialog(L("Время отдыха"), isPresented: $timerPicker) {
-                ForEach([60, 90, 120, 150, 180, 240], id: \.self) { duration in
-                    Button(SessionClock.format(duration)) { restTimer.start(TimeInterval(duration)) }
+            .sheet(isPresented: $timerPicker) {
+                RestWheelSheet(initial: profile.defaultRestSeconds, manual: true) { seconds in
+                    timerPicker = false
+                    restTimer.start(TimeInterval(seconds))
                 }
             }
             Button {
@@ -1174,7 +1176,7 @@ private struct ExerciseSessionCard: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
-        .accessibilityLabel(L("Картинка упражнения") + ", " + exercise.prescription.name)
+        .accessibilityLabel(L("Техника") + ", " + exercise.prescription.name)
     }
 
     private var collapsedDoneRow: some View {
@@ -1190,6 +1192,8 @@ private struct ExerciseSessionCard: View {
                     .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.9))
                     .lineLimit(1)
+                    .onTapGesture { manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name) }
+                    .accessibilityAddTraits(.isButton)
                 Text(bestSetSummary)
                     .font(.strain(size: 13, weight: .medium, design: Theme.fontDesign))
                     .foregroundStyle(Color.ink.opacity(0.55))
@@ -1237,6 +1241,9 @@ private struct ExerciseSessionCard: View {
                         .foregroundStyle(.ink)
                         .lineLimit(compact ? 1 : 2)
                         .minimumScaleFactor(0.85)
+                        .contentShape(Rectangle())
+                        .onTapGesture { manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name) }
+                        .accessibilityAddTraits(.isButton)
                     if exercise.prescription.supersetID != nil && !compact {
                         Label(groupLabel, systemImage: "link")
                             .font(.strain(size: 12, weight: .semibold))
@@ -1372,7 +1379,9 @@ private struct ExerciseSessionCard: View {
             .foregroundStyle(Color.ink.opacity(0.85))
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(Color.ink.opacity(0.10), in: Capsule())
+            .background(Color.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            .contentTransition(.numericText(value: Double(exercise.restSeconds)))
+            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: exercise.restSeconds)
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(Self.restLabel(exercise.restSeconds))
@@ -1421,7 +1430,7 @@ private struct ExerciseSessionCard: View {
             Button {
                 manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name)
             } label: {
-                Label(L("Картинка упражнения"), systemImage: "photo")
+                Label(L("Техника"), systemImage: "info.circle")
             }
             Button {
                 let active = exercise.sets.first(where: { !$0.isDone }) ?? exercise.sets.last
@@ -2557,6 +2566,107 @@ private struct FlowSetsWrap: View {
                         .background(Color.tone(0.14), in: Capsule())
                 }
             }
+        }
+    }
+}
+
+// A session/template commits each settled wheel. The standalone timer waits for Start.
+struct RestWheelSheet: View {
+    @State private var duration: Int
+    private let manual: Bool
+    private let select: (Int) -> Void
+
+    init(initial: Int, manual: Bool = false, select: @escaping (Int) -> Void) {
+        _duration = State(initialValue: min(3595, max(0, initial)) / 5 * 5)
+        self.manual = manual
+        self.select = select
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(manual ? (L10n.isEnglish ? "Timer" : "Таймер") : L("Отдых между подходами"))
+                .font(.strain(size: 15, weight: .bold))
+                .foregroundStyle(Color.ink.opacity(0.62))
+            HStack(spacing: 12) {
+                RestWheel(value: duration / 60, minutes: true) { minutes in
+                    change(minutes * 60 + duration % 60)
+                }
+                RestWheel(value: duration % 60 / 5, minutes: false) { row in
+                    change(duration / 60 * 60 + row * 5)
+                }
+            }
+            .frame(height: 164)
+            if manual {
+                Button {
+                    select(duration)
+                } label: {
+                    Text(L10n.isEnglish ? "Start" : "Старт")
+                        .font(.strain(size: 16, weight: .bold))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(Color.canvas)
+                        .background(Color.ink, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .disabled(duration == 0)
+                .opacity(duration == 0 ? 0.4 : 1)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .presentationDetents([.height(manual ? 322 : 266)])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(34)
+        .presentationBackground(Color.tone(0.058))
+    }
+
+    private func change(_ seconds: Int) {
+        guard seconds != duration else { return }
+        duration = seconds
+        if !manual { select(seconds) }
+    }
+}
+
+private struct RestWheel: UIViewRepresentable {
+    let value: Int
+    let minutes: Bool
+    let select: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIPickerView {
+        let picker = UIPickerView()
+        picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        picker.dataSource = context.coordinator
+        picker.delegate = context.coordinator
+        picker.selectRow(value, inComponent: 0, animated: false)
+        return picker
+    }
+
+    func updateUIView(_ picker: UIPickerView, context: Context) {
+        // Do not interrupt the other wheel while it is coasting.
+        context.coordinator.wheel = self
+    }
+
+    final class Coordinator: NSObject, UIPickerViewDataSource, UIPickerViewDelegate {
+        var wheel: RestWheel
+        init(_ wheel: RestWheel) { self.wheel = wheel }
+
+        func numberOfComponents(in pickerView: UIPickerView) -> Int { 1 }
+        func pickerView(_ pickerView: UIPickerView, numberOfRowsInComponent component: Int) -> Int {
+            wheel.minutes ? 60 : 12
+        }
+        func pickerView(_ pickerView: UIPickerView, rowHeightForComponent component: Int) -> CGFloat { 32 }
+        func pickerView(_ pickerView: UIPickerView, viewForRow row: Int, forComponent component: Int,
+                        reusing view: UIView?) -> UIView {
+            let label = (view as? UILabel) ?? UILabel()
+            let unit = wheel.minutes ? (L10n.isEnglish ? "min" : "мин") : (L10n.isEnglish ? "sec" : "сек")
+            label.text = "\(wheel.minutes ? row : row * 5) \(unit)"
+            label.textAlignment = .center
+            label.textColor = .label
+            label.font = AppFont.uiFont(size: 20)
+            return label
+        }
+        func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
+            wheel.select(row)
         }
     }
 }

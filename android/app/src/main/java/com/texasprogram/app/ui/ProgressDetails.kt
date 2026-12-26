@@ -501,6 +501,7 @@ private fun weekPoster(rows: List<String>, counts: List<Int>, prior: List<Int>):
     val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = ink
         textSize = 38f
+        typeface = PosterFonts.regular
     }
     val lines = rows.map { text ->
         android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 936)
@@ -509,7 +510,7 @@ private fun weekPoster(rows: List<String>, counts: List<Int>, prior: List<Int>):
     val bitmap = android.graphics.Bitmap.createBitmap(1080, 620 + lines.sumOf { it.height + 30 }, android.graphics.Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.rgb(19,19,21))
-    val heading = android.graphics.Paint(paint).apply { textSize = 62f; isFakeBoldText = true }
+    val heading = android.graphics.Paint(paint).apply { textSize = 62f; typeface = PosterFonts.bold }
     canvas.drawText("Итоги недели", 72f, 115f, heading)
     val bar = android.graphics.Paint(paint)
     val scale = 200f / maxOf(1, counts.maxOrNull() ?: 0, prior.maxOrNull() ?: 0)

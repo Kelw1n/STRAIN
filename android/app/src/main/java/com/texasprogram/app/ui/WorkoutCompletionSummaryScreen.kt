@@ -402,7 +402,7 @@ fun WorkoutCompletionSummaryScreen(
                                     focusedBorderColor = Color.Transparent,
                                     unfocusedBorderColor = Color.Transparent
                                 ),
-                                textStyle = androidx.compose.ui.text.TextStyle(
+                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Theme.fontFamily,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
@@ -434,7 +434,7 @@ fun WorkoutCompletionSummaryScreen(
                                     focusedBorderColor = Color.Transparent,
                                     unfocusedBorderColor = Color.Transparent
                                 ),
-                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp),
+                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Theme.fontFamily, fontSize = 15.sp),
                                 minLines = 3,
                                 modifier = Modifier.weight(1f)
                             )

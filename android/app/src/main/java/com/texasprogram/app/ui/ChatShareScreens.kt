@@ -158,7 +158,7 @@ fun ChatTargetSheet(title: String, onDismiss: () -> Unit, onPick: (SocialUserSho
                         value = query,
                         onValueChange = { query = it.take(24) },
                         singleLine = true,
-                        textStyle = TextStyle(color = Theme.ink, fontSize = 15.sp),
+                        textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 15.sp),
                         cursorBrush = SolidColor(Theme.accent),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -497,7 +497,7 @@ internal fun ChatSearchDialog(
                     value = query,
                     onValueChange = { query = it.take(120) },
                     singleLine = true,
-                    textStyle = TextStyle(color = Theme.ink, fontSize = 15.sp),
+                    textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 15.sp),
                     cursorBrush = SolidColor(Theme.accent),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->

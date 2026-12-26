@@ -137,7 +137,7 @@ fun PlateCalculatorDialog(
                         }
                     },
                     singleLine = true,
-                    textStyle = TextStyle(
+                    textStyle = TextStyle(fontFamily = Theme.fontFamily,
                         color = Theme.textPrimary,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Black,

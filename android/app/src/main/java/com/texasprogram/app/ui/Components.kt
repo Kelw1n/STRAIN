@@ -565,7 +565,7 @@ fun WeightStepper(
                 value = text,
                 onValueChange = { new -> onTextChange(new.filter { it.isDigit() || it == '.' || it == ',' }) },
                 singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Theme.fontFamily,
                     color = Theme.textPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,

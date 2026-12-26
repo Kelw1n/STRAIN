@@ -142,9 +142,9 @@ object WorkoutShareCard {
     private fun u(value: Float) = value * UNIT
     private fun alpha(color: Int, alpha: Float) = (color and 0x00FFFFFF) or ((alpha * 255).toInt() shl 24)
 
-    private val black: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-    private val bold: Typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val black: Typeface get() = PosterFonts.bold
+    private val bold: Typeface get() = PosterFonts.bold
+    private val medium: Typeface get() = PosterFonts.regular
 
     private fun paint(size: Float, color: Int, face: Typeface, shadow: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = u(size)

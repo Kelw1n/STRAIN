@@ -41,6 +41,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -657,6 +660,7 @@ fun ActiveWorkoutSessionScreen(
     ) {
         Column(Modifier.fillMaxSize().imePadding()) {
             SessionHeader(
+                initialRest = currentProfile()?.defaultRestSeconds ?: 180,
                 restTimer = restTimer,
                 topInset = topInset,
                 editingNumbers = keyboardVisible,
@@ -948,18 +952,24 @@ fun ActiveWorkoutSessionScreen(
             )
         }
 
-        if (WorkoutSessionManager.customRestTargetExerciseIndex != null) {
+        WorkoutSessionManager.customRestTargetExerciseIndex?.let { target ->
+            val exercise = WorkoutSessionManager.exercises.getOrNull(target) ?: return@let
             RestDurationDialog(
+                initial = exercise.restSeconds,
                 onSelect = { seconds ->
-                    haptics.light()
-                    WorkoutSessionManager.setRestDuration(seconds)
+                    if (WorkoutSessionManager.exercises.getOrNull(target)?.id == exercise.id) {
+                        WorkoutSessionManager.setRestDuration(seconds, dismiss = false)
+                    }
                 },
                 onDismiss = { WorkoutSessionManager.customRestTargetExerciseIndex = null }
             )
         }
 
         WorkoutSessionManager.artTarget?.let { name ->
-            ExerciseArtDialog(name = name, onDismiss = { WorkoutSessionManager.artTarget = null })
+            actions.currentProfile()?.let { current ->
+                val item = com.texasprogram.app.model.ExerciseLibrary.detail(name, current.customExercises)
+                ExerciseDetailSheet(current, item) { WorkoutSessionManager.artTarget = null }
+            }
         }
 
         WorkoutSessionManager.swapTarget?.let { index ->
@@ -1085,14 +1095,14 @@ private fun KeyboardChip(label: String, color: Color, onClick: () -> Unit) {
 // MARK: - Шапка
 
 @Composable
-private fun SessionHeader(restTimer: RestTimer, topInset: Dp, editingNumbers: Boolean, onMinimize: () -> Unit, onFinish: () -> Unit) {
+private fun SessionHeader(initialRest: Int, restTimer: RestTimer, topInset: Dp, editingNumbers: Boolean, onMinimize: () -> Unit, onFinish: () -> Unit) {
     var timerPicker by remember { mutableStateOf(false) }
     var stopwatchOpen by remember { mutableStateOf(false) }
     val manager = WorkoutSessionManager
     val english = L10n.isEnglish
     val stopwatch = if (english) "Stopwatch" else "Секундомер"
     if (timerPicker) {
-        RestDurationDialog(onSelect = {
+        RestDurationDialog(initial = initialRest, manual = true, onSelect = {
             timerPicker = false
             restTimer.start(it.toLong())
         }, onDismiss = { timerPicker = false })
@@ -1388,6 +1398,7 @@ private fun ExerciseSessionCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = exercise.prescription.name,
+                    modifier = Modifier.clickable { actions.chooseArt(exercise.prescription.name) },
                     color = Theme.ink.copy(alpha = 0.9f),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -1492,7 +1503,7 @@ private fun WarmUpRow(steps: List<WarmUp.Step>, done: Set<WarmUp.Step>, onToggle
 
 @Composable
 private fun SessionArtwork(name: String, size: Dp, actions: SessionActions) {
-    val label = L("Картинка упражнения") + ", " + name
+    val label = L("Техника") + ", " + name
     ExerciseThumb(
         name = name, size = size,
         modifier = Modifier.semantics { contentDescription = label }.pressable { actions.chooseArt(name) }
@@ -1595,6 +1606,7 @@ private fun ExerciseHeader(
                 color = Theme.ink,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { actions.chooseArt(name) },
                 maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1620,8 +1632,8 @@ private fun ExerciseHeader(
                 Row(
                     Modifier
                         .pressable { actions.chooseRest(index) }
-                        .background(Theme.ink.copy(alpha = 0.10f), CircleShape)
-                        .clip(CircleShape)
+                        .background(Theme.ink.copy(alpha = 0.07f), RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1737,7 +1749,7 @@ private fun ExerciseHeader(
                         menuExpanded = false
                         actions.chooseSwap(index)
                     }
-                    MenuItem("Картинка упражнения", Icons.Filled.Image) {
+                    MenuItem("Техника", Icons.Filled.Info) {
                         menuExpanded = false
                         actions.chooseArt(name)
                     }
@@ -2403,7 +2415,7 @@ private fun SetNumberField(
             }
         },
         singleLine = true,
-        textStyle = TextStyle(
+        textStyle = TextStyle(fontFamily = Theme.fontFamily,
             // План — приглушённым, текущий и факт — белым.
             color = if (isDone || isCurrent || focused) Theme.ink else Theme.ink.copy(alpha = 0.55f),
             fontSize = 17.sp,
@@ -2906,40 +2918,100 @@ private fun SlideToConfirm(
 
 // MARK: - Время отдыха
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun RestDurationDialog(onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        modifier = Modifier.popIn(),
+internal fun RestDurationDialog(
+    initial: Int,
+    manual: Boolean = false,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var duration by remember { mutableIntStateOf(initial.coerceIn(0, 3595) / 5 * 5) }
+    val english = L10n.isEnglish
+    fun select(value: Int) {
+        if (value == duration) return
+        duration = value
+        if (!manual) onSelect(value)
+    }
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Theme.tone(0xFF1C1C1F),
-        title = { Text("Время отдыха", color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(60, 90, 120, 150, 180, 240).forEach { seconds ->
-                    val minutes = if (seconds % 60 == 0) "${seconds / 60}" else "${seconds / 60},5"
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .pressable { onSelect(seconds) }
-                            .background(Theme.ink.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                            .clip(RoundedCornerShape(14.dp))
-                            .padding(vertical = 13.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "$minutes мин (${String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)})",
-                            color = Theme.ink,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
+        containerColor = Theme.tone(0xFF0F0F0F),
+        contentColor = Theme.ink
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(if (manual) (if (english) "Timer" else "Таймер") else (if (english) "Rest between sets" else "Отдых между подходами"),
+                color = Theme.ink.copy(alpha = 0.62f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                RestWheel(Modifier.weight(1f), duration / 60, 60, 1, if (english) "min" else "мин") {
+                    select(it * 60 + duration % 60)
+                }
+                RestWheel(Modifier.weight(1f), duration % 60 / 5, 12, 5, if (english) "sec" else "сек") {
+                    select(duration / 60 * 60 + it * 5)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена", color = Theme.ink.copy(alpha = 0.6f)) }
+            if (manual) {
+                androidx.compose.material3.Button(
+                    onClick = { onSelect(duration) }, enabled = duration > 0,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Theme.ink, contentColor = Theme.canvas),
+                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(if (english) "Start" else "Старт", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            }
         }
-    )
+    }
+}
+
+@Composable
+private fun RestWheel(
+    modifier: Modifier, initialRow: Int, count: Int, step: Int, unit: String, onSettle: (Int) -> Unit
+) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = initialRow)
+    val latest by rememberUpdatedState(onSettle)
+    val haptics = rememberHapticEngine()
+    val rowHeight = 34.dp
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(state) {
+        var previous = initialRow
+        snapshotFlow { if (state.isScrollInProgress) null else state.firstVisibleItemIndex }
+            .collect { row ->
+                if (row != null && row != previous) {
+                    previous = row
+                    haptics.selection()
+                    latest(row)
+                }
+            }
+    }
+    Box(modifier.height(rowHeight * 5), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(rowHeight).background(Theme.ink.copy(alpha = 0.075f), CircleShape))
+        LazyColumn(
+            state = state, modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = rowHeight * 2),
+            flingBehavior = rememberSnapFlingBehavior(lazyListState = state)
+        ) {
+            items(count) { index ->
+                Box(
+                    Modifier.fillMaxWidth().height(rowHeight).graphicsLayer {
+                        val offset = index - state.firstVisibleItemIndex - state.firstVisibleItemScrollOffset / rowHeight.toPx()
+                        val distance = abs(offset).coerceAtMost(2.5f)
+                        alpha = (1f - 0.40f * distance).coerceAtLeast(0.06f)
+                        rotationX = -offset * 17f
+                        scaleX = 1f - 0.06f * distance
+                        scaleY = scaleX
+                    }.clickable { scope.launch { state.animateScrollToItem(index) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("${index * step} $unit", color = Theme.ink, fontSize = 20.sp,
+                        fontWeight = FontWeight.Normal, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Заметка

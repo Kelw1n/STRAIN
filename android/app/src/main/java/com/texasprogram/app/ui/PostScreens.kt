@@ -662,7 +662,7 @@ private fun PostEditDialog(
                             value = title,
                             onValueChange = { title = it.take(80) },
                             singleLine = true,
-                            textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                            textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                             cursorBrush = SolidColor(Theme.accent),
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Theme.surfaceSoft).padding(12.dp),
                             decorationBox = { inner ->
@@ -674,7 +674,7 @@ private fun PostEditDialog(
                         BasicTextField(
                             value = description,
                             onValueChange = { description = it.take(1000) },
-                            textStyle = TextStyle(color = Theme.ink, fontSize = 15.sp),
+                            textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 15.sp),
                             cursorBrush = SolidColor(Theme.accent),
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 96.dp).clip(RoundedCornerShape(12.dp)).background(Theme.surfaceSoft).padding(12.dp),
                             decorationBox = { inner ->

@@ -594,9 +594,9 @@ object LevelShareCard {
     private const val UNIT = 3f
     private fun u(value: Float) = value * UNIT
 
-    private val black: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-    private val bold: Typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val black: Typeface get() = PosterFonts.bold
+    private val bold: Typeface get() = PosterFonts.bold
+    private val medium: Typeface get() = PosterFonts.regular
 
     private fun paint(size: Float, color: Int, face: Typeface) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = u(size)

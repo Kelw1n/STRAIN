@@ -60,7 +60,7 @@ fun RebrnRestTimerCard(
                     Text("Отдых", color = Theme.ink.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     RollingText(
                         timer.remainingText,
-                        TextStyle(color = Theme.accent, fontSize = 22.sp, fontWeight = FontWeight.Black, fontFeatureSettings = "tnum"),
+                        TextStyle(fontFamily = Theme.fontFamily, color = Theme.accent, fontSize = 22.sp, fontWeight = FontWeight.Black, fontFeatureSettings = "tnum"),
                         countsDown = true
                     )
                 }

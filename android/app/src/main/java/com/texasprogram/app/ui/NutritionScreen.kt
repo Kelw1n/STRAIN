@@ -798,7 +798,7 @@ private fun WeightCard(dayWeight: BodyWeightEntry?, onRecord: (Double) -> Unit) 
                     value = input,
                     onValueChange = { text -> input = text.filter { it.isDigit() || it == ',' || it == '.' }.take(6) },
                     singleLine = true,
-                    textStyle = TextStyle(color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold),
                     cursorBrush = SolidColor(Theme.accent),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { record() }),

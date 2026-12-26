@@ -837,7 +837,7 @@ struct SignUpView: View {
                         TextField(L("Код входа"), text: $code)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .font(.strain(size: 14, design: .monospaced))
+                            .font(.strain(size: 14))
                             .padding(12)
                             .background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         Button(L("Войти по коду"), action: signIn)
@@ -1112,7 +1112,7 @@ struct EditProfileView: View {
             if showingCode, let token = social.token {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(token)
-                        .font(.strain(size: 13, design: .monospaced))
+                        .font(.strain(size: 13))
                         .foregroundStyle(.ink)
                         .textSelection(.enabled)
                     Button {

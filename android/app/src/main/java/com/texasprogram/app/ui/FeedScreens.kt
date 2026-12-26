@@ -844,7 +844,7 @@ fun CommunityScreen(
                             value = query,
                             onValueChange = { query = it.take(24) },
                             singleLine = true,
-                            textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp),
+                            textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 16.sp),
                             cursorBrush = SolidColor(Theme.accent),
                             modifier = Modifier.fillMaxWidth()
                         )

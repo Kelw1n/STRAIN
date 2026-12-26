@@ -91,7 +91,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -831,7 +830,7 @@ fun SignUpScreen(contentPadding: PaddingValues) {
                             value = username,
                             onValueChange = { username = it.take(24) },
                             singleLine = true,
-                            textStyle = TextStyle(color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                            textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold),
                             cursorBrush = SolidColor(Theme.accent),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
                             modifier = Modifier.fillMaxWidth()
@@ -890,11 +889,11 @@ fun SignUpScreen(contentPadding: PaddingValues) {
                             .background(Theme.tone(0xFF1F1F1F))
                             .padding(12.dp)
                     ) {
-                        if (code.isEmpty()) Text("Код входа", color = Theme.ink.copy(alpha = 0.3f), fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+                        if (code.isEmpty()) Text("Код входа", color = Theme.ink.copy(alpha = 0.3f), fontSize = 14.sp, fontFamily = Theme.fontFamily)
                         BasicTextField(
                             value = code,
                             onValueChange = { code = it.take(80) },
-                            textStyle = TextStyle(color = Theme.ink, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+                            textStyle = TextStyle(color = Theme.ink, fontSize = 14.sp, fontFamily = Theme.fontFamily),
                             cursorBrush = SolidColor(Theme.accent),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1189,7 +1188,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                 val token = SocialService.token
                 if (showingCode && token != null) {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(token, color = Theme.ink, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                        Text(token, color = Theme.ink, fontSize = 13.sp, fontFamily = Theme.fontFamily)
                         Row(
                             Modifier.pressable {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1294,7 +1293,7 @@ private fun InlineField(value: String, placeholder: String, type: KeyboardType, 
             value = value,
             onValueChange = onChange,
             singleLine = true,
-            textStyle = TextStyle(color = Theme.ink, fontSize = 16.sp, textAlign = TextAlign.End),
+            textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 16.sp, textAlign = TextAlign.End),
             cursorBrush = SolidColor(Theme.accent),
             keyboardOptions = KeyboardOptions(keyboardType = type),
             modifier = Modifier.fillMaxWidth()

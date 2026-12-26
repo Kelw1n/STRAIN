@@ -40,6 +40,19 @@ import kotlin.math.PI
 /// чтение в композиции подписывает экран на смену темы. `ink` — текст и значки,
 /// `canvas` — фон экрана, `tone` — серые ступени тёмной темы, которые в светлой
 /// зеркалятся.
+// Native Canvas/TextPaint cannot consume Compose FontFamily.
+internal object PosterFonts {
+    var regular: android.graphics.Typeface = android.graphics.Typeface.DEFAULT
+        private set
+    var bold: android.graphics.Typeface = android.graphics.Typeface.DEFAULT_BOLD
+        private set
+
+    fun load(resources: android.content.res.Resources) {
+        regular = resources.getFont(R.font.play_regular)
+        bold = resources.getFont(R.font.play_bold)
+    }
+}
+
 object Theme {
     /// Единый геометрический гротеск (Play, как в REBRN) — полная кириллица и цифры.
     val fontFamily = FontFamily(
