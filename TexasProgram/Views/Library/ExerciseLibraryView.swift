@@ -382,11 +382,13 @@ struct ExerciseDetailView: View {
 
     private var technique: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                chip(ExerciseLibrary.equipmentTitle(exercise.equipment))
-                if exercise.id == "incline_bench_press" {
-                    chip(L10n.isEnglish ? "Press" : "Жим")
-                    chip(L10n.isEnglish ? "Intermediate" : "Средний")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    chip(ExerciseLibrary.equipmentTitle(exercise.equipment))
+                    if let guide = ExerciseLibrary.guide(exercise.id) {
+                        chip(guide.movement)
+                        chip(guide.level)
+                    }
                 }
             }
             Text(L("Мышцы").uppercased())
@@ -397,10 +399,8 @@ struct ExerciseDetailView: View {
                     ForEach(exercise.secondary, id: \.self) { chip(ExerciseLibrary.groupTitle($0)) }
                 }
             }
-            if exercise.id == "incline_bench_press" {
-                Text(L10n.isEnglish
-                    ? "The incline barbell press works the upper chest. The front deltoids and triceps assist as you press the bar."
-                    : "Жим штанги на наклонной скамье нагружает верхнюю часть грудных мышц. Передние пучки дельтовидных мышц и трицепсы помогают выжать штангу.")
+            if let guide = ExerciseLibrary.guide(exercise.id) {
+                Text(guide.description)
                     .font(.strain(size: 16)).foregroundStyle(Color.ink.opacity(0.68))
             }
             if !exercise.steps.isEmpty {

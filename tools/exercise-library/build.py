@@ -218,11 +218,17 @@ def main():
             "steps": steps_ru(record),
         })
 
+    with open(os.path.join(ROOT, "tools", "exercise-library", "guides.json"), encoding="utf-8") as f:
+        extra = json.load(f)
+    exercises.extend(extra["exercises"])
+    ids = {e["id"] for e in exercises}
+    assert len(ids) == len(exercises) and ids == set(extra["guides"])
     library = {
         "source": "Техника — Exercises Dataset (MIT), github.com/hasaneyldrm/exercises-dataset",
         "groups": [{"id": k, "title": v} for k, v in GROUPS.items()],
         "equipment": [{"id": k, "title": v} for k, v in EQUIPMENT.items()],
         "exercises": exercises,
+        "guides": extra["guides"],
     }
     text = json.dumps(library, ensure_ascii=False, indent=1) + "\n"
     for path in OUTPUTS:

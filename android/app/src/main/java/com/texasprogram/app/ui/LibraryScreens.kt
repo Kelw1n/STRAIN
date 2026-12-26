@@ -420,9 +420,9 @@ fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDi
                         } else if (tab == 0) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ExerciseTag(ExerciseLibrary.equipmentTitle(exercise.equipment))
-                                if (exercise.id == "incline_bench_press") {
-                                    ExerciseTag(if (en) "Press" else "Жим")
-                                    ExerciseTag(if (en) "Intermediate" else "Средний")
+                                ExerciseLibrary.guide(exercise.id)?.let { guide ->
+                                    ExerciseTag(guide.movement)
+                                    ExerciseTag(guide.level)
                                 }
                             }
                             Text(L("Мышцы").uppercase(), fontSize = 12.sp, color = Theme.ink.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
@@ -430,9 +430,8 @@ fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDi
                                 ExerciseTag(ExerciseLibrary.groupTitle(exercise.group), true)
                                 exercise.secondary.forEach { ExerciseTag(ExerciseLibrary.groupTitle(it)) }
                             }
-                            if (exercise.id == "incline_bench_press") {
-                                Text(if (en) "The incline barbell press works the upper chest. The front deltoids and triceps assist as you press the bar."
-                                    else "Жим штанги на наклонной скамье нагружает верхнюю часть грудных мышц. Передние пучки дельтовидных мышц и трицепсы помогают выжать штангу.",
+                            ExerciseLibrary.guide(exercise.id)?.let { guide ->
+                                Text(guide.description,
                                     color = Theme.ink.copy(alpha = 0.68f), fontSize = 16.sp)
                             }
                             if (exercise.steps.isNotEmpty()) {
