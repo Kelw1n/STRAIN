@@ -331,9 +331,13 @@ struct MainTabView: View {
         } message: {
             Text(L("Подходы текущей тренировки, отмеченные в этой сессии, будут сброшены."))
         }
-        .zoomScreen(isPresented: $sessionManager.isPresented, sourceID: sessionManager.zoomOrigin, in: workoutZoom) {
+        // The system zoom gesture can drag the entire session from a number field.
+        // Keep list drags local and reserve interactive back for the leading edge.
+        .fullScreenCover(isPresented: $sessionManager.isPresented) {
             if let workout = sessionManager.activeWorkout {
                 ActiveWorkoutSessionView(profile: profile, workout: workout)
+                    .environment(\.isPushedScreen, false)
+                    .edgeSwipeBack(allowsCenter: false) { sessionManager.minimize() }
             }
         }
     }

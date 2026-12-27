@@ -157,7 +157,7 @@ struct ActiveWorkoutSessionView: View {
                             .padding(.bottom, restTimer.isRunning && !editingNumbers ? 88 : 24)
                     }
                     .scrollIndicators(.hidden)
-                    .scrollDismissesKeyboard(.interactively)
+                    .scrollDismissesKeyboard(.immediately)
                     // Пока упражнение тащат, лента не должна уезжать из-под пальца.
                     .scrollDisabled(reorder.isActive)
                     .onChange(of: reorder.draggingID) { _, id in

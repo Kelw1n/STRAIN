@@ -65,7 +65,8 @@ extension View {
     @ViewBuilder
     func zoomTransition<ID: Hashable>(sourceID: ID, in namespace: Namespace.ID) -> some View {
         if #available(iOS 18.0, *) {
-            navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+            modifier(KeyboardDismissGuard())
+                .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             self
         }
@@ -109,6 +110,22 @@ extension View {
                     .edgeSwipeBack { item.wrappedValue = nil }
             }
         }
+    }
+}
+
+// Keep the lock through the hide animation, including interactive keyboard drags.
+private struct KeyboardDismissGuard: ViewModifier {
+    @State private var keyboardVisible = false
+
+    func body(content: Content) -> some View {
+        content
+            .interactiveDismissDisabled(keyboardVisible)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardVisible = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                keyboardVisible = false
+            }
     }
 }
 
@@ -191,7 +208,9 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let host = pan.view, window != nil, !finishing else { return false }
+        guard let host = pan.view, let window, !finishing else { return false }
+        // Decide at touch-down so hiding the keyboard cannot turn this drag into Back.
+        guard window.keyboardLayoutGuide.layoutFrame.height <= window.safeAreaInsets.bottom else { return false }
         fromEdge = touch.location(in: host).x - host.bounds.minX <= 26
         guard fromEdge || allowsCenter else { return false }
 
