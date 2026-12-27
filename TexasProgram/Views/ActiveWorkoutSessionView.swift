@@ -255,6 +255,7 @@ struct ActiveWorkoutSessionView: View {
             }
         }
         .environment(numberNavigation)
+        .onDisappear { dismissNumberKeyboard() }
         .onChange(of: numberFieldIDs, initial: true) { _, fields in
             numberNavigation.order = fields
             if let active = numberNavigation.active, !fields.contains(active) {
@@ -2021,15 +2022,17 @@ struct SessionClock: View {
 
 struct MinimizedWorkoutBar: View {
     @Environment(RestTimer.self) private var restTimer
+    @Environment(\.workoutZoom) private var workoutZoom
     @Bindable var sessionManager = WorkoutSessionManager.shared
     @Bindable var profile: ProgramProfile
     var systemAccessory = false
+    var isZoomAnchor = true
 
     var body: some View {
         if let workout = sessionManager.activeWorkout {
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                sessionManager.expand()
+                Haptics.medium(0.75)
+                sessionManager.expand(from: .bar)
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "dumbbell.fill")
@@ -2088,9 +2091,10 @@ struct MinimizedWorkoutBar: View {
                 // На iOS 26 — то же жидкое стекло, что у панели вкладок под ней;
                 // затемнение сильнее обычного: на плашке две строки мелкого текста.
                 .chatGlass(Capsule(style: .continuous), enabled: !systemAccessory && GlassPreference.isSupported, dimming: 0.42)
-                .padding(.horizontal, systemAccessory ? 0 : 14)
             }
-            .buttonStyle(.pressable)
+            .buttonStyle(.pressableQuiet)
+            .workoutCapsuleZoomSource(.bar, in: (!systemAccessory && isZoomAnchor) ? workoutZoom : nil)
+            .padding(.horizontal, systemAccessory ? 0 : 14)
         }
     }
 

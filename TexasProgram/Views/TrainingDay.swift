@@ -37,7 +37,7 @@ struct RunningDay: View {
                     .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.55))
             }
-            Button { manager.expand() } label: {
+            Button { manager.expand(from: .card) } label: {
                 Text(L("ПРОДОЛЖИТЬ ТРЕНИРОВКУ"))
                     .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                     .tracking(1.1)

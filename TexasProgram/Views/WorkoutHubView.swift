@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct WorkoutHubView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.workoutZoom) private var workoutZoom
     @Bindable var profile: ProgramProfile
     let onStartWorkout: (ScheduledWorkout) -> Void
     var onOpenBench: ((Int) -> Void)?
@@ -324,8 +325,11 @@ struct WorkoutHubView: View {
     @ViewBuilder
     private func fullHubBlock(card: WorkoutHubCard, schedule: WorkoutSchedule) -> some View {
         if card == .todayPlan {
-            heroPlanCard(schedule: schedule)
-                .zoomSource(card, in: hubZoom, cornerRadius: 20)
+            VStack(spacing: 0) {
+                heroPlanCard(schedule: schedule)
+                    .workoutZoomSource(.card, in: workoutZoom, cornerRadius: 20)
+            }
+            .zoomSource(card, in: hubZoom, cornerRadius: 20)
         } else if card == .steps {
             StepsPreviewCard(onOpen: {
                 draggingCard = nil
@@ -597,7 +601,7 @@ struct WorkoutHubView: View {
                 HStack(spacing: 10) {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        WorkoutSessionManager.shared.startEmpty(profile: profile)
+                        WorkoutSessionManager.shared.startEmpty(profile: profile, origin: .card)
                     } label: {
                         Text(L("Свободная тренировка"))
                             .font(.strain(size: 12.5, weight: .semibold))

@@ -82,6 +82,7 @@ final class WorkoutSessionManager {
 
     var activeWorkout: ScheduledWorkout? = nil
     var isPresented: Bool = false
+    var zoomOrigin: WorkoutZoomOrigin = .bar
     var isRunning: Bool { activeWorkout != nil }
 
     var startDate: Date = Date()
@@ -253,13 +254,13 @@ final class WorkoutSessionManager {
 
     /// Вход для кнопок «Начать». Если идёт другая тренировка, молча её не
     /// подменяем — спрашиваем, что делать.
-    func requestStart(workout: ScheduledWorkout, profile: ProgramProfile) {
+    func requestStart(workout: ScheduledWorkout, profile: ProgramProfile, origin: WorkoutZoomOrigin = .bar) {
         if let current = activeWorkout, current.id != workout.id {
             pendingWorkout = workout
             showingReplaceConfirm = true
             return
         }
-        startWorkout(workout: workout, profile: profile)
+        startWorkout(workout: workout, profile: profile, origin: origin)
     }
 
     func cancelReplace() {
@@ -282,7 +283,7 @@ final class WorkoutSessionManager {
     @ObservationIgnored private weak var pendingProfile: ProgramProfile?
 
     /// Тренировка по шаблону — своему, из каталога или сообщества. Программа не двигается.
-    func startTemplate(_ template: WorkoutTemplate, profile: ProgramProfile) {
+    func startTemplate(_ template: WorkoutTemplate, profile: ProgramProfile, origin: WorkoutZoomOrigin = .bar) {
         if let stale = pendingWorkout, stale.week == ProgramProfile.freeWeek {
             let staleProfile = pendingProfile ?? profile
             staleProfile.discardFreeWorkout(stale.day.number)
@@ -290,12 +291,12 @@ final class WorkoutSessionManager {
         let workout = profile.startWorkout(from: template)
         templateRows = Dictionary(template.exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         pendingProfile = profile
-        requestStart(workout: workout, profile: profile)
+        requestStart(workout: workout, profile: profile, origin: origin)
     }
 
     /// Пустая тренировка: упражнения добавляются по ходу из библиотеки.
-    func startEmpty(profile: ProgramProfile) {
-        startTemplate(WorkoutTemplate(name: "Тренировка"), profile: profile)
+    func startEmpty(profile: ProgramProfile, origin: WorkoutZoomOrigin = .bar) {
+        startTemplate(WorkoutTemplate(name: "Тренировка"), profile: profile, origin: origin)
     }
 
     /// Упражнения из библиотеки — в идущую свободную тренировку.
@@ -358,9 +359,9 @@ final class WorkoutSessionManager {
         }
     }
 
-    func startWorkout(workout: ScheduledWorkout, profile: ProgramProfile, now: Date = Date()) {
+    func startWorkout(workout: ScheduledWorkout, profile: ProgramProfile, now: Date = Date(), origin: WorkoutZoomOrigin = .bar) {
         if let current = activeWorkout, current.id == workout.id {
-            expand()
+            expand(from: origin)
             return
         }
 
@@ -397,8 +398,9 @@ final class WorkoutSessionManager {
         lastActivityDate = nil
         cancelForgottenNotification()
 
+        zoomOrigin = origin
         save()
-        withAnimation(Motion.sheet) { isPresented = true }
+        isPresented = true
     }
 
     /// Строки подходов упражнения: прошлый раз, плановый вес и уже записанное за день.
@@ -581,11 +583,12 @@ final class WorkoutSessionManager {
     }
 
     func minimize() {
-        withAnimation(Motion.sheet) { isPresented = false }
+        isPresented = false
     }
 
-    func expand() {
-        withAnimation(Motion.sheet) { isPresented = true }
+    func expand(from origin: WorkoutZoomOrigin = .bar) {
+        zoomOrigin = origin
+        isPresented = true
     }
 
     // MARK: - Завершение и отмена

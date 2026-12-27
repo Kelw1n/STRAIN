@@ -32,6 +32,7 @@ struct MainTabView: View {
     @State private var bannerHeight: CGFloat = 0
     @State private var benchFocus: Int?
     @State private var showingBench = false
+    @Namespace private var workoutZoom
     @Bindable var sessionManager = WorkoutSessionManager.shared
     let onAddProfile: () -> Void
     let onDeleteProfile: () -> Void
@@ -79,7 +80,7 @@ struct MainTabView: View {
             WorkoutHubView(
                 profile: profile,
                 onStartWorkout: { workout in
-                    sessionManager.requestStart(workout: workout, profile: profile)
+                    sessionManager.requestStart(workout: workout, profile: profile, origin: .card)
                 },
                 onOpenBench: benchHandler,
                 onOpenNutrition: { select(.nutrition) }
@@ -89,7 +90,7 @@ struct MainTabView: View {
                 profile: profile,
                 onStartWorkout: {
                     if let focus = profile.schedule.focus {
-                        sessionManager.requestStart(workout: focus, profile: profile)
+                        sessionManager.requestStart(workout: focus, profile: profile, origin: .bar)
                     }
                 },
                 onOpenBench: isUpperLower ? { benchFocus = nil; showingBench = true } : nil
@@ -158,7 +159,7 @@ struct MainTabView: View {
     }
 
     private var showsMinimizedWorkout: Bool {
-        sessionManager.isRunning && !sessionManager.isPresented && !AppChrome.shared.hidesTabBar
+        sessionManager.isRunning && !AppChrome.shared.hidesTabBar
     }
 
     @ViewBuilder
@@ -190,13 +191,13 @@ struct MainTabView: View {
     }
 
     @ViewBuilder
-    private var workoutAccessories: some View {
+    private func workoutAccessories(for tab: MainTabItem) -> some View {
         let showsRest = restTimer.isRunning && !sessionManager.isRunning && !AppChrome.shared.hidesTabBar
         let showsMini = showsMinimizedWorkout && !usesSystemWorkoutAccessory
         if showsRest || showsMini {
             VStack(spacing: 12) {
                 if showsRest { RebrnRestTimerCard() }
-                if showsMini { MinimizedWorkoutBar(profile: profile) }
+                if showsMini { MinimizedWorkoutBar(profile: profile, isZoomAnchor: tab == selectedTab) }
             }
             .padding(.bottom, showsRest ? 12 : 0)
         }
@@ -221,14 +222,14 @@ struct MainTabView: View {
                 }
                 .equatable()
                 .environment(\.accountNavigation, nativeAccountContext(for: tab))
-                .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories }
+                .safeAreaInset(edge: .bottom, spacing: 8) { workoutAccessories(for: tab) }
                 .tabItem { Label(L(tab.rawValue), systemImage: tab.icon) }
                 .tag(tab)
                 .badge(tabBadges.contains(tab) ? "" : nil as String?)
                 .toolbar(AppChrome.shared.hidesTabBar ? .hidden : .visible, for: .tabBar)
             }
         }
-        .modifier(SystemWorkoutAccessory(profile: profile, enabled: showsMinimizedWorkout))
+        .modifier(SystemWorkoutAccessory(profile: profile, enabled: showsMinimizedWorkout, zoom: workoutZoom))
     }
 
     private var legacyTabs: some View {
@@ -281,6 +282,7 @@ struct MainTabView: View {
 
     private var presentedContent: some View {
         tabRoot
+        .environment(\.workoutZoom, workoutZoom)
         // Сохраняем доступ к вкладкам прогресса под плашкой обновления.
         .safeAreaInset(edge: .top, spacing: 0) {
             if selectedTab == .progress, bannerHeight > 0 {
@@ -329,10 +331,9 @@ struct MainTabView: View {
         } message: {
             Text(L("Подходы текущей тренировки, отмеченные в этой сессии, будут сброшены."))
         }
-        .fullScreenCover(isPresented: $sessionManager.isPresented) {
+        .zoomScreen(isPresented: $sessionManager.isPresented, sourceID: sessionManager.zoomOrigin, in: workoutZoom) {
             if let workout = sessionManager.activeWorkout {
                 ActiveWorkoutSessionView(profile: profile, workout: workout)
-                    .edgeSwipeBack { sessionManager.isPresented = false }
             }
         }
     }
@@ -1707,6 +1708,7 @@ extension View {
 private struct SystemWorkoutAccessory: ViewModifier {
     let profile: ProgramProfile
     let enabled: Bool
+    let zoom: Namespace.ID
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -1714,6 +1716,7 @@ private struct SystemWorkoutAccessory: ViewModifier {
         if #available(iOS 26.1, *) {
             content.tabViewBottomAccessory(isEnabled: enabled) {
                 MinimizedWorkoutBar(profile: profile, systemAccessory: true)
+                    .workoutCapsuleZoomSource(.bar, in: zoom)
             }
         } else { content }
         #else

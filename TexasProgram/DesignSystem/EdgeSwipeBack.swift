@@ -45,6 +45,26 @@ extension View {
     }
 
     @ViewBuilder
+    func workoutZoomSource(_ origin: WorkoutZoomOrigin, in namespace: Namespace.ID?, cornerRadius: CGFloat = 20) -> some View {
+        if let namespace {
+            zoomSource(origin, in: namespace, cornerRadius: cornerRadius)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func workoutCapsuleZoomSource(_ origin: WorkoutZoomOrigin, in namespace: Namespace.ID?) -> some View {
+        if #available(iOS 18.0, *), let namespace {
+            matchedTransitionSource(id: origin, in: namespace) { source in
+                source.clipShape(Capsule(style: .continuous))
+            }
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
     func zoomTransition<ID: Hashable>(sourceID: ID, in namespace: Namespace.ID) -> some View {
         if #available(iOS 18.0, *) {
             navigationTransition(.zoom(sourceID: sourceID, in: namespace))
@@ -484,11 +504,25 @@ private final class SheetSwipeTransition {
 }
 
 
+enum WorkoutZoomOrigin: Hashable {
+    case bar
+    case card
+}
+
+private struct WorkoutZoomKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+}
+
 private struct PushedScreenKey: EnvironmentKey {
     static let defaultValue = false
 }
 
 extension EnvironmentValues {
+    var workoutZoom: Namespace.ID? {
+        get { self[WorkoutZoomKey.self] }
+        set { self[WorkoutZoomKey.self] = newValue }
+    }
+
     var isPushedScreen: Bool {
         get { self[PushedScreenKey.self] }
         set { self[PushedScreenKey.self] = newValue }
