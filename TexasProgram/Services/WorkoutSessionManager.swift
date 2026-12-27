@@ -354,26 +354,6 @@ final class WorkoutSessionManager {
         startWorkout(workout: updated, profile: profile, origin: pendingOrigin)
     }
 
-    /// Полноэкранную тренировку нельзя показать, пока открыт лист: система
-    /// отказывает молча, а флаг остаётся поднятым, и кнопка «Продолжить»
-    /// больше ничего не делает. Лист закрылся — показываем заново.
-    func representAfterSheet() {
-        if isPresented {
-            isPresented = false
-            let workoutID = activeWorkout?.id
-            DispatchQueue.main.async {
-                guard self.isRunning, self.activeWorkout?.id == workoutID else { return }
-                self.isPresented = true
-            }
-        }
-        if showingReplaceConfirm {
-            showingReplaceConfirm = false
-            DispatchQueue.main.async {
-                if self.pendingWorkout != nil { self.showingReplaceConfirm = true }
-            }
-        }
-    }
-
     func startWorkout(workout: ScheduledWorkout, profile: ProgramProfile, now: Date = Date(), origin: WorkoutZoomOrigin = .bar) {
         if let current = activeWorkout, current.id == workout.id {
             expand(from: origin)
@@ -502,18 +482,14 @@ final class WorkoutSessionManager {
         let step = profile.weightStep(for: ex.name)
         let suggestion = LoadAdvice.recommend(history: samples, count: ex.sets, target: target,
                                               step: step, now: startDate)
-        if ex.needsOwnWeight, let hint = profile.accessoryHint(for: ex, week: workout.week, day: workout.day.number) {
-            if hint.isDeload || !hint.isStepUp { return }
-            // Keep the last working weight until the user accepts a progression.
-            if let raised = hint.weight {
-                let base = ((raised - step) * 100).rounded() / 100
-                guard base > 0 else { return }
-                for index in state.sets.indices where state.sets[index].weight == raised {
-                    state.sets[index].weight = base
-                }
-            }
+        guard var suggestion else { return }
+        if ex.needsOwnWeight {
+            // Прибавка из плана уже включена. Можно отменить её, но не прибавлять дважды.
+            guard state.sets.allSatisfy({ $0.weight == suggestion.proposed }) else { return }
+            suggestion.accepted = true
+        } else {
+            guard state.sets.allSatisfy({ $0.weight == suggestion.base }) else { return }
         }
-        guard let suggestion, state.sets.allSatisfy({ $0.weight == suggestion.base }) else { return }
         state.advice = suggestion
     }
 
@@ -1033,9 +1009,8 @@ final class WorkoutSessionManager {
     }
 
     private func plannedWeight(for presc: ExercisePrescription, profile: ProgramProfile, workout: ScheduledWorkout, last: [SetEntry]) -> Double {
-        if case .kilograms(let value) = presc.load { return value }
-        if let hint = profile.accessoryHint(for: presc, week: workout.week, day: workout.day.number)?.weight {
-            return hint
+        if let target = profile.plannedLoad(for: presc, week: workout.week, day: workout.day.number) {
+            return target
         }
         let weight = last.map(\.weight).max() ?? 50
         return presc.needsOwnWeight ? profile.accessoryStartingWeight(for: presc.name, week: workout.week, day: workout.day.number, fallback: weight) : weight

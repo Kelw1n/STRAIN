@@ -2045,11 +2045,22 @@ private fun SetRowContent(
 
 @Composable
 private fun PreviousSetButton(set: ActiveSetState, exIndex: Int, position: Int, actions: SessionActions) {
+    var expanded by remember(set.id) { mutableStateOf(false) }
     Box(Modifier.width(62.dp).heightIn(min = 48.dp)
-        .pressable(enabled = set.previous != null) { actions.previous(exIndex, position) }
+        .pressable(enabled = set.previous != null) { expanded = true }
         .clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
         Text(set.previousText, color = Theme.ink.copy(alpha = if (set.previous == null) 0.25f else 0.45f),
             fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Clip)
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(Theme.tone(0xFF1C1C1F))
+        ) {
+            MenuItem("Как в прошлый раз", Icons.Filled.History) {
+                expanded = false
+                actions.previous(exIndex, position)
+            }
+        }
     }
 }
 

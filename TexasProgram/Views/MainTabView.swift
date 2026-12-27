@@ -419,7 +419,7 @@ struct TodayView: View {
     @Bindable var profile: ProgramProfile
     let onSettings: () -> Void
     var onOpenBench: ((Int) -> Void)?
-    var onStartWorkout: ((ScheduledWorkout) -> Void)?
+    let onStartWorkout: (ScheduledWorkout) -> Void
     @State private var customizing: ScheduledWorkout?
     @State private var showingCycleFinish = false
     @State private var entryTarget: SetEntryTarget?
@@ -457,28 +457,25 @@ struct TodayView: View {
 
                         hero(workout: focus, schedule: schedule).appearIn(1)
 
-                        if let onStartWorkout {
-                            Button {
-                                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                                if !isPushed { dismiss() }
-                                onStartWorkout(focus)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 14, weight: .bold))
-                                    Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
-                                        .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
-                                        .tracking(1.0)
-                                }
-                                .foregroundStyle(.canvas)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 16)
-                                .background(Color.ink, in: Capsule())
-                                .shadow(color: Color.ink.opacity(0.18), radius: 12, y: 4)
+                        Button {
+                            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                            onStartWorkout(focus)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 14, weight: .bold))
+                                Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
+                                    .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
+                                    .tracking(1.0)
                             }
-                            .buttonStyle(.pressable)
-                            .appearIn(2)
+                            .foregroundStyle(.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(Color.ink, in: Capsule())
+                            .shadow(color: Color.ink.opacity(0.18), radius: 12, y: 4)
                         }
+                        .buttonStyle(.pressable)
+                        .appearIn(2)
 
                         if !schedule.overdue.isEmpty {
                             overdueCard(schedule.overdue).appearIn(2)
@@ -610,7 +607,7 @@ struct TodayView: View {
                 .foregroundStyle(Theme.warning)
             ForEach(items) { item in
                 NavigationLink {
-                    DayDetailView(profile: profile, week: item.week, day: item.day, scheduled: item, onOpenBench: onOpenBench)
+                    DayDetailView(profile: profile, week: item.week, day: item.day, scheduled: item, onOpenBench: onOpenBench, onStartWorkout: onStartWorkout)
                 } label: {
                     HStack(spacing: 10) {
                         Text(item.shortWeekday.uppercased())
@@ -881,6 +878,8 @@ struct PlanView: View {
     @Bindable var profile: ProgramProfile
     var onOpenBench: ((Int) -> Void)?
 
+    let onStartWorkout: (ScheduledWorkout) -> Void
+
     @State private var selectedWeek = 1
     /// Открываем план один раз за запуск — на текущей неделе. Дальше выбор
     /// остаётся за пользователем: иначе возврат из дня сбрасывал бы просмотр.
@@ -922,7 +921,8 @@ struct PlanView: View {
                                         week: week.number,
                                         day: day,
                                         scheduled: dates["\(week.number)-\(day.number)"],
-                                        onOpenBench: onOpenBench
+                                        onOpenBench: onOpenBench,
+                                        onStartWorkout: onStartWorkout
                                     )
                                 } label: {
                                     DaySummaryCard(
@@ -1117,6 +1117,7 @@ struct DayDetailView: View {
     let day: WorkoutDayPlan
     var scheduled: ScheduledWorkout?
     var onOpenBench: ((Int) -> Void)?
+    let onStartWorkout: (ScheduledWorkout) -> Void
     @State private var showCustomize = false
     @State private var entryTarget: SetEntryTarget?
     @State private var historyFor: String?
@@ -1137,20 +1138,20 @@ struct DayDetailView: View {
         // все двенадцать недель по нескольку раз на кадр.
         let currentDay = self.currentDay
         let exercises = profile.exercises(day: currentDay, benchSession: scheduled?.benchSession, week: week)
-        let targetWorkout = scheduled ?? ScheduledWorkout(
+        let targetWorkout = ScheduledWorkout(
             week: week,
             day: currentDay,
-            date: Date(),
-            weekday: profile.weekday(forDay: day.number),
+            date: scheduled?.date ?? Date(),
+            weekday: scheduled?.weekday ?? profile.weekday(forDay: day.number),
             isCompleted: profile.isCompleted(week: week, day: day.number),
-            benchSession: currentDay.exercises.compactMap(\.benchSession).first
+            benchSession: scheduled?.benchSession ?? currentDay.exercises.compactMap(\.benchSession).first
         )
 
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 Button {
                     UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                    WorkoutSessionManager.shared.requestStart(workout: targetWorkout, profile: profile)
+                    onStartWorkout(targetWorkout)
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "play.fill")

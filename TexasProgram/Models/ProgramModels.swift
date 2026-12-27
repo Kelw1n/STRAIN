@@ -1609,6 +1609,12 @@ final class ProgramProfile {
 
     // MARK: - Прогрессия подсобки
 
+    /// Один целевой вес для карточки дня и ещё не заполненных подходов.
+    func plannedLoad(for exercise: ExercisePrescription, week: Int, day: Int) -> Double? {
+        if case .kilograms(let weight) = exercise.load { return weight }
+        return accessoryHint(for: exercise, week: week, day: day)?.weight
+    }
+
     /// Что делать с весом подсобки на этой тренировке.
     ///
     /// Двойная прогрессия: сначала растут повторы внутри диапазона, и только

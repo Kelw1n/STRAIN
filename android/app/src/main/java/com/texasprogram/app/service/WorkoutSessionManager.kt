@@ -2,7 +2,7 @@ package com.texasprogram.app.service
 
 import com.texasprogram.app.model.LoadAdvice
 import com.texasprogram.app.model.TrainingProgramKind
-import com.texasprogram.app.model.confirmableWeight
+import com.texasprogram.app.model.plannedLoad
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -501,8 +501,14 @@ object WorkoutSessionManager {
             val record = completed[profile.dayKey(point.week, point.day)] ?: return@mapNotNull null
             LoadAdvice.Sample(record.epochDay, point.entries, record.effort?.substringBefore("/")?.toIntOrNull())
         }
-        return LoadAdvice.recommend(history, state.sets.size, target, profile.weightStep(ex.name), today)
-            ?.takeIf { suggestion -> state.sets.all { it.weight == suggestion.base } }
+        val suggestion = LoadAdvice.recommend(history, state.sets.size, target, profile.weightStep(ex.name), today)
+            ?: return null
+        // Если план уже включает прибавку, её можно отменить, но не применить дважды.
+        return if (ex.needsOwnWeight) {
+            suggestion.copy(accepted = true).takeIf { state.sets.all { it.weight == suggestion.proposed } }
+        } else {
+            suggestion.takeIf { state.sets.all { it.weight == suggestion.base } }
+        }
     }
 
     fun toggleAdvice(index: Int, id: Long, expected: LoadAdvice): Boolean {
@@ -651,8 +657,7 @@ object WorkoutSessionManager {
         workout: ScheduledWorkout,
         last: List<SetEntry>? = null
     ): Double {
-        (presc.load as? LoadPrescription.Kilograms)?.let { return it.value }
-        profile.confirmableWeight(presc, workout.week, workout.day.number)?.let { return it }
+        profile.plannedLoad(presc, workout.week, workout.day.number)?.let { return it }
         val previous = last ?: profile.history(presc.name)
             .filterNot { it.week == workout.week && it.day == workout.day.number }
             .lastOrNull { it.entries.isNotEmpty() }?.entries.orEmpty()

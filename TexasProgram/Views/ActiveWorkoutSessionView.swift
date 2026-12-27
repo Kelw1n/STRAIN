@@ -1748,9 +1748,13 @@ private struct SetRowView: View {
     }
 
     private var previousButton: some View {
-        // «БЫЛО»: нажал — подставилось то, что было в прошлый раз.
-        Button {
-            withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile) }
+        // Повторное нажатие во время открытия экрана не должно менять вес.
+        Menu {
+            Button(L("Как в прошлый раз")) {
+                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+                    manager.applyPrevious(exIdx: exerciseIndex, sIdx: position, profile: profile)
+                }
+            }
         } label: {
             Text(set.previousText)
                 .font(.strain(size: 12, weight: .medium, design: Theme.fontDesign))

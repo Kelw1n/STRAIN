@@ -132,50 +132,9 @@ fun TodayScreen(
         }
 
         item(key = "startWorkout") {
-            val isRunning = com.texasprogram.app.service.WorkoutSessionManager.isRunning
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pressable {
-                        if (isRunning) {
-                            com.texasprogram.app.service.WorkoutSessionManager.expand()
-                        } else {
-                            onStartWorkout(focus)
-                        }
-                    }
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Theme.ink)
-                    .padding(vertical = 15.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (isRunning) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(androidx.compose.ui.graphics.Color(0xFF2ED573))
-                        )
-                        Text(
-                            text = "ПРОДОЛЖИТЬ ТРЕНИРОВКУ",
-                            color = Theme.canvas,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.sp
-                        )
-                    } else {
-                        Text(
-                            text = "НАЧАТЬ ТРЕНИРОВКУ",
-                            color = Theme.canvas,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                }
+            val running = com.texasprogram.app.service.WorkoutSessionManager.activeWorkout
+            StartWorkoutButton(isRunning = running != null) {
+                onStartWorkout(running ?: focus)
             }
         }
 
@@ -411,3 +370,38 @@ private fun FinishedCard(profile: ProgramProfile, modifier: Modifier = Modifier)
 
 fun dateLine(date: LocalDate): String =
     RuDate.full(RuDate.weekdayOf(date)).replaceFirstChar { it.uppercase() } + ", " + RuDate.dayMonth(date)
+
+
+@Composable
+internal fun StartWorkoutButton(isRunning: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressable(onClick = onClick)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Theme.ink)
+            .padding(vertical = 15.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (isRunning) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(androidx.compose.ui.graphics.Color(0xFF2ED573))
+                )
+            }
+            Text(
+                text = if (isRunning) "ПРОДОЛЖИТЬ ТРЕНИРОВКУ" else "НАЧАТЬ ТРЕНИРОВКУ",
+                color = Theme.canvas,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp
+            )
+        }
+    }
+}

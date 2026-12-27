@@ -1,7 +1,7 @@
 package com.texasprogram.app.ui
 
 import android.content.Context
-import com.texasprogram.app.model.confirmableWeight
+import com.texasprogram.app.model.plannedLoad
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -98,7 +98,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ExerciseLibrary
-import com.texasprogram.app.model.LoadPrescription
 import com.texasprogram.app.model.SkipReason
 import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.model.goalWeek
@@ -939,8 +938,7 @@ private fun TodaysWorkoutPreviewCard(
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             previewExercises.forEach { ex ->
                 val setsLabel = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps
-                val targetWeight = (ex.load as? LoadPrescription.Kilograms)?.value
-                    ?: profile.confirmableWeight(ex, workout.week, workout.day.number)
+                val targetWeight = profile.plannedLoad(ex, workout.week, workout.day.number)
                 val detailLabel = if (targetWeight != null && targetWeight > 0) {
                     "$setsLabel · ${formatWeight(targetWeight)} ${L("кг")}"
                 } else {

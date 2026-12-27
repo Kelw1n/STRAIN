@@ -26,6 +26,8 @@ struct WorkoutHubView: View {
     @State private var showingPlateCalculator = false
     @State private var recoveryWorkout: ScheduledWorkout? = nil
     @State private var showingResumeConfirm = false
+    @State private var pendingStart: ScheduledWorkout?
+    @State private var pendingTemplate: WorkoutTemplate?
     @State private var pendingBenchSession: Int? = nil
     @State private var draggingCard: WorkoutHubCard? = nil
     @State private var lastSwapAt: Date = .distantPast
@@ -179,11 +181,7 @@ struct WorkoutHubView: View {
                 StreakCalendarSheet(profile: profile)
             }
             .zoomScreen(isPresented: $showingToday, sourceID: WorkoutHubCard.todayPlan, in: hubZoom, onDismiss: {
-                WorkoutSessionManager.shared.representAfterSheet()
-                if let session = pendingBenchSession {
-                    pendingBenchSession = nil
-                    onOpenBench?(session)
-                }
+                finishPlanDismissal()
             }) {
                 TodayView(
                     profile: profile,
@@ -193,16 +191,20 @@ struct WorkoutHubView: View {
                         showingToday = false
                     } : nil,
                     onStartWorkout: { workout in
+                        pendingStart = workout
                         showingToday = false
-                        onStartWorkout(workout)
                     }
                 )
             }
             .zoomScreen(isPresented: $showingTemplates, sourceID: WorkoutHubCard.templates, in: hubZoom, onDismiss: {
-                WorkoutSessionManager.shared.representAfterSheet()
+                if let template = pendingTemplate {
+                    pendingTemplate = nil
+                    WorkoutSessionManager.shared.startTemplate(template, profile: profile, origin: .card)
+                }
             }) {
                 TemplatesView(profile: profile) { template in
-                    WorkoutSessionManager.shared.startTemplate(template, profile: profile)
+                    pendingTemplate = template
+                    showingTemplates = false
                 }
             }
             .navigationScreen(isPresented: $showingCycleFinish) {
@@ -212,18 +214,18 @@ struct WorkoutHubView: View {
                 ExerciseLibraryView(profile: profile)
             }
             .zoomScreen(isPresented: $showingProgramCatalog, sourceID: WorkoutHubCard.program, in: hubZoom, onDismiss: {
-                WorkoutSessionManager.shared.representAfterSheet()
-                if let session = pendingBenchSession {
-                    pendingBenchSession = nil
-                    onOpenBench?(session)
-                }
+                finishPlanDismissal()
             }) {
                 PlanView(
                     profile: profile,
                     onOpenBench: onOpenBench != nil ? { session in
                         pendingBenchSession = session
                         showingProgramCatalog = false
-                    } : nil
+                    } : nil,
+                    onStartWorkout: { workout in
+                        pendingStart = workout
+                        showingProgramCatalog = false
+                    }
                 )
             }
             .sheet(isPresented: $showingPlateCalculator) {
@@ -254,22 +256,20 @@ struct WorkoutHubView: View {
             } message: {
                 Text(L("После болезни или перерыва можно начать эту неделю с весами легче на 20%, чтобы мягко втянуться."))
             }
-            // Тренировку начали из дня в «Программах» — лист закрываем, иначе
-            // полноэкранная тренировка под ним так и не покажется.
-            .onChange(of: WorkoutSessionManager.shared.isPresented) { _, presented in
-                if presented {
-                    showingProgramCatalog = false
-                    showingToday = false
-                    showingTemplates = false
-                }
-            }
-            .onChange(of: WorkoutSessionManager.shared.showingReplaceConfirm) { _, showing in
-                if showing {
-                    showingProgramCatalog = false
-                    showingToday = false
-                    showingTemplates = false
-                }
-            }
+        }
+    }
+
+    // Два fullScreenCover нельзя открывать одновременно. В том числе
+    // подтверждение замены должно появляться только после закрытия плана.
+    private func finishPlanDismissal() {
+        let start = pendingStart
+        let bench = pendingBenchSession
+        pendingStart = nil
+        pendingBenchSession = nil
+        if let start {
+            onStartWorkout(start)
+        } else if let bench {
+            onOpenBench?(bench)
         }
     }
 
@@ -544,14 +544,8 @@ struct WorkoutHubView: View {
             VStack(spacing: 8) {
                 ForEach(previewExercises) { ex in
                     let setsLabel = ex.sets > 0 ? "\(ex.sets) × \(ex.reps)" : ex.reps
-                    let targetWeight: String? = {
-                        if case .kilograms(let w) = ex.load { return WeightFormat.kilogramsPrecise(w) }
-                        if let advice = profile.accessoryHint(for: ex, week: workout.week, day: workout.day.number), let suggested = advice.weight {
-                            let hint = advice.isStepUp ? suggested - profile.weightStep(for: ex.name) : suggested
-                            return WeightFormat.kilogramsPrecise(hint)
-                        }
-                        return nil
-                    }()
+                    let targetWeight = profile.plannedLoad(for: ex, week: workout.week, day: workout.day.number)
+                        .map(WeightFormat.kilogramsPrecise)
                     HStack(spacing: 12) {
                         Image(systemName: ex.supersetID == nil ? "dumbbell.fill" : "link")
                             .font(.system(size: 13))

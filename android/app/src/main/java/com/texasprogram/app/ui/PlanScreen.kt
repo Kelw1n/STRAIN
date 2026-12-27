@@ -242,6 +242,7 @@ fun DayDetailScreen(
     week: Int,
     day: WorkoutDayPlan,
     scheduled: ScheduledWorkout?,
+    onStartWorkout: (ScheduledWorkout) -> Unit,
     onToggleDay: (Int, Int) -> Unit,
     onToggleSet: (com.texasprogram.app.model.ExercisePrescription, Int) -> Unit,
     onOpenBench: ((Int) -> Unit)?,
@@ -288,6 +289,13 @@ fun DayDetailScreen(
                         tint = if (profile.edits(week, day.number).isNotEmpty()) Theme.warning else Theme.textPrimary,
                         modifier = Modifier.size(19.dp)
                     )
+                }
+            }
+        }
+        if (scheduled != null && !scheduled.isCompleted) {
+            item(key = "startWorkout") {
+                StartWorkoutButton(isRunning = WorkoutSessionManager.activeWorkout?.id == scheduled.id) {
+                    onStartWorkout(scheduled.copy(day = day))
                 }
             }
         }

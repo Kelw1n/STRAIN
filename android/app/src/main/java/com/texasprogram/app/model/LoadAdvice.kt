@@ -26,10 +26,6 @@ data class LoadAdvice(val base: Double, val proposed: Double, val easing: Boolea
     }
 }
 
-fun ProgramProfile.confirmableWeight(ex: ExercisePrescription, week: Int, day: Int): Double? {
-    val hint = accessoryHint(ex, week, day) ?: return null
-    val weight = hint.weight ?: return null
-    if (!hint.isStepUp || hint.isDeload || isPeaking || week == deloadWeek || isCompleted(week, day) ||
-        ex.benchSession != null || ex.splitNames.isNotEmpty() || ex.topReps == null) return weight
-    return (round((weight - weightStep(ex.name)) * 100) / 100).takeIf { it > 0 } ?: weight
-}
+// Один целевой вес для карточки дня и ещё не заполненных подходов.
+fun ProgramProfile.plannedLoad(ex: ExercisePrescription, week: Int, day: Int): Double? =
+    (ex.load as? LoadPrescription.Kilograms)?.value ?: accessoryHint(ex, week, day)?.weight

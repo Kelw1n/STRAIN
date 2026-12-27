@@ -475,6 +475,9 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
             ) {
                 runCatching { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
             }
+            dayDetail = null
+            showPlan = false
+            showToday = false
             WorkoutSessionManager.requestStart(workout, store.active ?: currentProfile)
         }
     }
@@ -808,6 +811,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                             week = week,
                             day = day,
                             scheduled = scheduled,
+                            onStartWorkout = startWorkout,
                             onToggleDay = { w, d ->
                                 store.updateActive { it.toggleCompleted(w, d, scheduledBench = scheduled?.benchSession) }
                                 syncProfileInBackground()
