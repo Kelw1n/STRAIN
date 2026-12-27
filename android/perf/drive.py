@@ -31,6 +31,9 @@ translations_file = Path(__file__).resolve().parents[2] / "tools/i18n/en.json"
 translations = json.loads(translations_file.read_text(encoding="utf-8"))
 
 
+translations.update({"Секундомер": "Stopwatch", "Таймер": "Timer", "Старт": "Start"})
+
+
 def adb(*args, check=True, text=True):
     result = subprocess.run(["adb", *args], capture_output=True, text=text, timeout=120)
     if check and result.returncode != 0:
@@ -125,6 +128,7 @@ def tap_label(label, timeout=15, contains=False, pause=0.8, optional=False):
         if optional:
             return False
         raise RuntimeError(f"Не нашёл «{label}»")
+    print("TAP", label, node["x"], node["y"], flush=True)
     tap(node["x"], node["y"], pause)
     return True
 
@@ -249,6 +253,7 @@ def scenario(name, action):
         try:
             action()
         except Exception as error:  # сценарий не должен ронять весь замер
+            print("UI", nodes()[:45], flush=True)
             failures.append(f"{name}: {error}")
             print(f"  ! {name}: {error}", flush=True)
     elapsed = time.time() - started
@@ -305,6 +310,11 @@ if wait_for("Техасский метод", 25):
             break
         swipe_up(1)
     tap_label("Построить программу", pause=3)
+    for _ in range(4):
+        if find("Начать тренировки"):
+            break
+        swipe_up(1)
+    tap_label("Начать тренировки", pause=3)
 if not wait_for("Тренировка", 25):
     labels = [n["text"] or n["desc"] for n in nodes() if n["text"] or n["desc"]]
     raise RuntimeError(f"Не появился главный экран после создания профиля: {labels[:20]}")
@@ -317,12 +327,12 @@ def tab(label):
 
 def tabs():
     for _ in range(3):
-        for label in ["Тренировка", "Активность", "Друзья", "Профиль", "Главное"]:
+        for label in ["Прогресс", "Питание", "Сообщество", "Тренировка"]:
             tap_label(label, pause=0.9)
 
 
 def feed():
-    tap_label("Главное", pause=2.5)
+    tap_label("Сообщество", pause=2.5)
     swipe_up(8)
     swipe_down(8)
 
@@ -334,13 +344,17 @@ def hub():
 
 
 def progress():
-    tap_label("Активность", pause=1.2)
+    tap_label("Прогресс", pause=1.2)
     swipe_up(6)
     swipe_down(6)
 
 
 def plan():
     tap_label("Тренировка", pause=1.0)
+    for _ in range(4):
+        if find("Программы"):
+            break
+        swipe_up(1)
     tap_label("Программы", pause=1.2)
     for week in ["2", "3", "4", "1"]:
         tap_label(week, pause=0.6)
@@ -354,7 +368,31 @@ def plan():
 
 def workout():
     tap_label("Тренировка", pause=1.0)
+    swipe_down(3)
     tap_label("НАЧАТЬ ТРЕНИРОВКУ", pause=2.0)
+    screenshot("session")
+    for action, labels in [
+        ("stopwatch", ["Меню", "Секундомер", "Старт", "Пауза", "Сброс"]),
+        ("timer", ["Меню", "Таймер", "Старт", "+15", "−15", "Пропустить"]),
+        ("undo", ["Отметить подход", "Подход сделан"]),
+    ]:
+        try:
+            for label in labels:
+                tap_label(label, timeout=6)
+            screenshot(action)
+            if action == "stopwatch":
+                sh("input keyevent KEYCODE_BACK")
+                time.sleep(1)
+            if action == "undo" and find("Подход сделан"):
+                raise RuntimeError("Отметка не снята")
+        except Exception as error:
+            print("FAILED", action, error, nodes()[:40], flush=True)
+            failures.append(f"{action}: {error}")
+            screenshot(action+"-failure")
+            if not find("Меню"):
+                sh("input keyevent KEYCODE_BACK")
+                time.sleep(1)
+
     checked_sets = 0
     for _ in range(8):
         node = wait_for("Отметить подход", 4)
@@ -377,15 +415,15 @@ def workout():
 
 
 def community():
-    tap_label("Друзья", pause=2.0)
+    tap_label("Сообщество", pause=2.0)
     swipe_up(3)
     swipe_down(3)
 
 
 def tab_drag():
     """Палец ведёт по панели вкладок туда и обратно — вкладки листаются на ходу."""
-    node = wait_for("Главное", 10)
-    last = wait_for("Профиль", 10)
+    node = wait_for("Сообщество", 10)
+    last = wait_for("Тренировка", 10)
     if not node or not last:
         raise RuntimeError("Панель вкладок не нашлась")
     y = node["y"]
@@ -398,7 +436,7 @@ def tab_drag():
 
 def post_open():
     """Пост из ленты: экран въезжает справа, «Назад» — обратно."""
-    tap_label("Главное", pause=1.5)
+    tap_label("Сообщество", pause=1.5)
     for _ in range(3):
         swipe_up(1)
         node = find("Комментарии")
@@ -413,8 +451,8 @@ scenario("tabs", tabs)
 scenario("feed-scroll", feed)
 scenario("workout-hub-scroll", hub)
 scenario("progress-scroll", progress)
-scenario("plan", plan)
 scenario("workout-sets", workout)
+scenario("plan", plan)
 scenario("community", community)
 scenario("tab-drag", tab_drag)
 scenario("post-open", post_open)

@@ -380,14 +380,10 @@ private fun FilterMenu(
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDismiss: () -> Unit) {
-    var tab by remember(exercise.name) { mutableStateOf(0) }
-    val points = remember(profile, exercise.name) { profile.history(exercise.name) }
-    val en = L10n.isEnglish
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Theme.canvas, contentColor = Theme.ink, dragHandle = null
-    ) {
+    val body: @Composable () -> Unit = {
+        var tab by remember(exercise.name) { mutableStateOf(0) }
+        val points = remember(profile, exercise.name) { profile.history(exercise.name) }
+        val en = L10n.isEnglish
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
                 Text(exercise.name, color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
@@ -462,6 +458,15 @@ fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDi
             }
         }
     }
+    if (LocalNutritionSheetInline.current) {
+        body()
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Theme.canvas, contentColor = Theme.ink, dragHandle = null
+        ) { body() }
+    }
 }
 
 @Composable
@@ -518,16 +523,19 @@ private fun ExerciseStandings(name: String) {
                 cursor = next
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { failed = best.isEmpty() }
-        rows = best.values.sortedWith(compareByDescending<ExerciseRank> { it.weight }.thenByDescending { it.reps })
+        catch (_: Exception) { failed = true }
+        rows = best.values.sortedWith(compareByDescending<ExerciseRank> { it.weight }.thenByDescending { it.reps }.thenBy { it.username })
     }
     Text(if (en) "Best set per athlete in recent feed posts, ranked by weight then reps."
         else "Лучший подход каждого автора в недавних публикациях ленты. Сначала по весу, затем по повторениям.",
         color = Theme.ink.copy(alpha = 0.6f), fontSize = 14.sp)
+    if (failed) {
+        Text(if (en) "Couldn’t load all results. Retry" else "Не все результаты загружены. Повторить",
+            color = Theme.accent, modifier = Modifier.pressable { retry++ })
+    }
     when {
-        failed -> Text(if (en) "Retry" else "Повторить загрузку", color = Theme.accent, modifier = Modifier.pressable { retry++ })
         rows == null -> androidx.compose.material3.CircularProgressIndicator(color = Theme.accent)
-        rows.isNullOrEmpty() -> Text(if (en) "No recent results for this exercise." else "В недавних публикациях нет результатов по этому упражнению.", color = Theme.ink)
+        !failed && rows.isNullOrEmpty() -> Text(if (en) "No recent results for this exercise." else "В недавних публикациях нет результатов по этому упражнению.", color = Theme.ink)
         else -> rows.orEmpty().forEachIndexed { index, item ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text((index + 1).toString(), color = Theme.accent, fontWeight = FontWeight.Bold)
@@ -1089,10 +1097,17 @@ private fun CellField(value: Double, decimal: Boolean, modifier: Modifier = Modi
         BasicTextField(
             value = text,
             onValueChange = { input ->
-                val cleaned = input.filter { it.isDigit() || (decimal && (it == ',' || it == '.')) }.take(6)
-                text = cleaned
-                val parsed = parseAmount(cleaned)
-                if (parsed != value) onChange(parsed)
+                val limit = if (decimal) 1000.0 else 999.0
+                val cleaned = input.trim()
+                val separators = cleaned.count { it == ',' || it == '.' }
+                if (cleaned.length <= 6 && separators <= (if (decimal) 1 else 0) &&
+                    cleaned.all { it in '0'..'9' || it == ',' || it == '.' }) {
+                    val parsed = parseAmount(cleaned)
+                    if (parsed <= limit) {
+                        text = cleaned
+                        if (parsed != value) onChange(parsed)
+                    }
+                }
             },
             singleLine = true,
             textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),

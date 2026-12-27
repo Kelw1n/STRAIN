@@ -35,6 +35,12 @@ final class ExerciseArt {
     /// Правила проверяются по порядку: узкие раньше общих. «Тяга в наклоне»
     /// должна стать тягой раньше, чем «наклон» сделает её наклонным жимом.
     private static let rules: [(key: String, match: (String) -> Bool)] = [
+        ("deadlift", { $0 == "тяга" }),
+        ("leg_extension", { $0.contains("разгибани") && ($0.contains(" ног") || $0.contains("голен")) }),
+        ("leg_curl", { $0.contains("сгибани") && $0.contains(" ног") }),
+        ("pushdown", { $0.contains("французск") || $0.contains("разгибани") && ($0.contains("блок") || $0.contains("рук") || $0.contains("в тренажере")) }),
+        ("curl", { $0.contains("сгибани") && ($0.contains("скотт") || $0.contains("рук") || $0.contains("блок")) }),
+        ("ohp", { $0.hasPrefix("жим") && $0.contains("стоя") }),
         ("front_squat", { $0.contains("фронтальн") || $0.contains("зерчер") }),
         ("goblet", { $0.contains("гоблет") || ($0.contains("присед") && ($0.contains("гир") || $0.contains("гантел") || $0.contains("колодец"))) }),
         ("lunge", { $0.contains("выпад") || $0.contains("болгар") }),
@@ -71,7 +77,7 @@ final class ExerciseArt {
 
     /// Ключ стандартной иллюстрации для названия упражнения.
     static func key(for name: String) -> String {
-        let text = name.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let text = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "ё", with: "е")
         return rules.first { $0.match(text) }?.key ?? "generic"
     }
 

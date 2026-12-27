@@ -20,6 +20,16 @@ final class WorkoutTemplateTests: XCTestCase {
         XCTAssertTrue(ExerciseLibrary.builtIn.allSatisfy { !$0.steps.isEmpty })
     }
 
+    func testGuideAndRankingKeys() {
+        XCTAssertTrue(ExerciseLibrary.builtIn.allSatisfy { ExerciseLibrary.guide($0.id) != nil })
+        let name = "Жим лёжа · рекорд"
+        let item = ExerciseLibrary.detail(name, custom: [])
+        XCTAssertEqual(item.id, "bench_press")
+        XCTAssertEqual(item.name, name)
+        XCTAssertEqual(ExerciseLibrary.detailKey("Присед · тест 1ПМ"), ExerciseLibrary.detailKey("Присед"))
+        XCTAssertNotEqual(ExerciseLibrary.detailKey("Тяга · левой"), ExerciseLibrary.detailKey("Тяга · правой"))
+    }
+
     func testSearchAndFilters() {
         let all = ExerciseLibrary.builtIn
         let found = ExerciseLibrary.filter(all, query: "гант жим", group: nil, equipment: nil).map(\.name)

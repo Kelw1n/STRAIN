@@ -1367,8 +1367,8 @@ private fun LiveSessionCard() {
         Text(session.activeWorkout?.fullTitle.orEmpty(), color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Black)
         val completed = session.exercises.count { it.sets.isNotEmpty() && it.doneCount == it.sets.size }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Упражнения $completed/${session.exercises.size}", color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Подходы ${session.totalCompletedSets}/${session.totalSetsCount}", color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("${L("Упражнения")} $completed/${session.exercises.size}", color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("${L("Подходы")} ${session.totalCompletedSets}/${session.totalSetsCount}", color = Theme.ink.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Theme.ink.copy(alpha = .12f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(session.totalCompletedSets.toFloat() / maxOf(1, session.totalSetsCount)).clip(CircleShape).background(Theme.accent))

@@ -145,8 +145,13 @@ enum ExerciseLibrary {
         "колесо для пресса": "Ролик для пресса"
     ]
 
+    // Убираем только пометки программ. В своих названиях « · » может разделять разные варианты.
+    private static let programSuffixes: Set<String> = ["добивка", "негатив", "тест", "рекорд", "тест 1пм", "тест на время", "плотность"]
+
     static func detailKey(_ name: String) -> String {
-        let key = normalized(name.components(separatedBy: " · ")[0])
+        let full = normalized(name)
+        let parts = full.components(separatedBy: " · ")
+        let key = parts.count == 2 && programSuffixes.contains(parts[1]) ? normalized(parts[0]) : full
         return normalized(detailAliases[key] ?? key)
     }
 
@@ -460,7 +465,7 @@ extension ProgramProfile {
 
     /// Отметка свободной тренировки: в историю попадает запись с датой,
     /// а отметки дней программы и дата «последней тренировки» очереди не трогаются.
-    func setFreeCompleted(_ number: Int, _ done: Bool, now: Date = Date(), durationSeconds: Int? = nil, effort: String? = nil) {
+    func setFreeCompleted(_ number: Int, _ done: Bool, now: Date = Date(), durationSeconds: Int? = nil, effort: String? = nil, trainingDate: Date? = nil) {
         guard let index = freeWorkouts.firstIndex(where: { $0.number == number }) else { return }
         freeWorkouts[index].completed = done
         let key = Self.freeKey(number)
@@ -473,13 +478,12 @@ extension ProgramProfile {
             squat: nil, bench: nil, deadlift: nil,
             durationSeconds: durationSeconds, effort: effort
         ))
-        let dur = max(60, Double(durationSeconds ?? 3600))
-        let start = now.addingTimeInterval(-dur)
+        let interval = Self.healthInterval(now: now, trainingDate: trainingDate, durationSeconds: durationSeconds)
         let totalTonnage = tonnage(forDayKey: key)
         Task {
             await HealthKitService.shared.saveWorkout(
-                startDate: start,
-                endDate: now,
+                startDate: interval.start,
+                endDate: interval.end,
                 title: workoutTitle,
                 totalTonnageKg: totalTonnage
             )

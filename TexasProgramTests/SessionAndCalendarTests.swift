@@ -45,11 +45,7 @@ final class SessionAndCalendarTests: XCTestCase {
 
     override func tearDown() {
         // Менеджер — синглтон: следующая проверка должна начинать с пустой сессии.
-        let manager = WorkoutSessionManager.shared
-        if manager.isRunning { manager.discardWorkout(profile: texas()) }
-        manager.pendingWorkout = nil
-        manager.showingReplaceConfirm = false
-        manager.clearSaved()
+        WorkoutSessionManager.shared.resetForTesting()
         super.tearDown()
     }
 
@@ -298,6 +294,59 @@ final class SessionAndCalendarTests: XCTestCase {
         XCTAssertEqual(manager.exercises[exIdx].sets[0].reps, 4)
     }
 
+    func testRestFollowsOnlyTheSetThatStartedIt() throws {
+        let profile = texas()
+        let manager = WorkoutSessionManager.shared
+        let timer = RestTimer()
+        defer { timer.stop() }
+        manager.startWorkout(workout: try workoutWithSeveralSets(profile), profile: profile)
+        manager.restTimer = timer
+        func toggle(_ index: Int) {
+            manager.toggleSetDone(exIdx: 0, sIdx: index, profile: profile, restTimer: timer)
+        }
+        toggle(0)
+        toggle(1)
+        toggle(0)
+        XCTAssertTrue(timer.isRunning)
+        toggle(1)
+        XCTAssertFalse(timer.isRunning)
+        toggle(0)
+        timer.start(90)
+        toggle(0)
+        XCTAssertTrue(timer.isRunning)
+        toggle(0)
+        manager.deleteSet(exIdx: 0, sIdx: 0, profile: profile)
+        XCTAssertFalse(timer.isRunning)
+    }
+
+    func testHealthIntervalUsesSessionStartOrManualEnd() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let start = now.addingTimeInterval(-2000)
+        let active = ProgramProfile.healthInterval(now: now, trainingDate: start, durationSeconds: 1800)
+        XCTAssertEqual(active.start, start)
+        XCTAssertEqual(active.end, start.addingTimeInterval(1800))
+        let manual = ProgramProfile.healthInterval(now: now, trainingDate: nil, durationSeconds: 1800)
+        XCTAssertEqual(manual.end, now)
+        XCTAssertEqual(manual.start, now.addingTimeInterval(-1800))
+    }
+
+    func testExpiredFreeWorkoutClearsItsSetLog() throws {
+        let profile = texas()
+        let manager = WorkoutSessionManager.shared
+        let timer = RestTimer()
+        defer { timer.stop() }
+        manager.startTemplate(TemplateCatalog.all[0], profile: profile)
+        manager.toggleSetDone(exIdx: 0, sIdx: 0, profile: profile, restTimer: timer)
+        XCTAssertFalse(profile.setLog.isEmpty)
+        manager.startDate = Date().addingTimeInterval(-25 * 3600)
+        XCTAssertTrue(manager.writeNow())
+        manager.forgetForTesting()
+        manager.restoreIfNeeded(for: profile)
+        XCTAssertTrue(profile.freeWorkouts.isEmpty)
+        XCTAssertTrue(profile.setLog.isEmpty)
+        XCTAssertTrue(profile.setProgress.isEmpty)
+    }
+
     func testSessionSurvivesRelaunch() throws {
         let profile = texas()
         let workout = try XCTUnwrap(profile.schedule.focus)
@@ -305,7 +354,13 @@ final class SessionAndCalendarTests: XCTestCase {
         manager.startWorkout(workout: workout, profile: profile)
         manager.setWeight(81, exIdx: 0, sIdx: 0, profile: profile)
         manager.moveExercise(from: 0, to: 1)
+        manager.stopwatchStart = Date(timeIntervalSince1970: 1_800_000_000)
+        manager.stopwatchBank = 42
+        manager.publishToFeed = false
         manager.writeNow()
+        manager.publishToFeed = true
+        manager.stopwatchStart = nil
+        manager.stopwatchBank = 0
         let saved = manager.exercises
 
         // Как будто приложение выгрузили: память пустая, файл остался.
@@ -315,6 +370,9 @@ final class SessionAndCalendarTests: XCTestCase {
 
         XCTAssertEqual(manager.activeWorkout?.id, workout.id)
         XCTAssertEqual(manager.exercises, saved)
+        XCTAssertFalse(manager.publishToFeed)
+        XCTAssertEqual(manager.stopwatchBank, 42)
+        XCTAssertEqual(manager.stopwatchStart, Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertFalse(manager.isPresented, "поднятая тренировка открывается свёрнутой")
     }
 
@@ -482,6 +540,25 @@ final class SessionAndCalendarTests: XCTestCase {
         XCTAssertFalse(timer.isRunning)
     }
 
+    func testOtherProfileCannotModifyOrCloseActiveSession() throws {
+        let owner = texas()
+        let other = texas()
+        let manager = WorkoutSessionManager.shared
+        let workout = try workoutWithSeveralSets(owner)
+        manager.startWorkout(workout: workout, profile: owner)
+        let timer = RestTimer()
+        defer { timer.stop() }
+        manager.toggleSetDone(exIdx: 0, sIdx: 0, profile: other, restTimer: timer)
+        XCTAssertEqual(manager.totalCompletedSets, 0)
+        XCTAssertTrue(other.setLog.isEmpty)
+        manager.discardWorkout(profile: other)
+        XCTAssertTrue(manager.owns(workout, profile: owner))
+        manager.finishWorkout(profile: other)
+        XCTAssertTrue(manager.owns(workout, profile: owner))
+        manager.discardWorkout(profile: owner)
+        XCTAssertFalse(manager.isRunning)
+    }
+
     func testEachProfileKeepsItsOwnActiveSession() throws {
         let first = texas()
         let second = texas()
@@ -532,6 +609,13 @@ final class SessionAndCalendarTests: XCTestCase {
 
     func testExerciseArtMatchesNames() {
         let cases: [(String, String)] = [
+            ("Тяга", "deadlift"),
+            ("Французский жим лёжа", "pushdown"),
+            ("Разгибания ног в тренажёре", "leg_extension"),
+            ("Разгибания на верхнем блоке", "pushdown"),
+            ("Сгибания на скамье Скотта", "curl"),
+            ("Разгибание голени сидя", "leg_extension"),
+            ("Жим гантелей стоя", "ohp"),
             ("Приседания", "squat"), ("Фронтальный присед", "front_squat"), ("Присед с гирей", "goblet"),
             ("Становая тяга", "deadlift"), ("Румынская тяга", "rdl"), ("Тяга трэп-грифа", "deadlift"),
             ("Жим лёжа", "bench"), ("Жим на наклонной", "incline"), ("Жим штанги стоя", "ohp"),

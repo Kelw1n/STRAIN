@@ -1116,7 +1116,7 @@ private fun SessionHeader(initialRest: Int, restTimer: RestTimer, topInset: Dp, 
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     StopwatchTime(manager.stopwatchStart, manager.stopwatchBank)
                     Row {
-                        TextButton(onClick = { manager.stopwatchBank = 0L; manager.stopwatchStart = null }) {
+                        TextButton(onClick = { manager.stopwatchBank = 0L; manager.stopwatchStart = null; manager.saveStopwatch() }) {
                             Text(if (english) "Reset" else "Сброс", color = Theme.ink)
                         }
                         TextButton(onClick = {
@@ -1126,6 +1126,7 @@ private fun SessionHeader(initialRest: Int, restTimer: RestTimer, topInset: Dp, 
                                 manager.stopwatchBank += now - previous
                                 manager.stopwatchStart = null
                             }
+                            manager.saveStopwatch()
                         }) {
                             Text(if (manager.stopwatchStart == null) (if (english) "Start" else "Старт")
                                 else (if (english) "Pause" else "Пауза"), color = Theme.accent)
@@ -2978,7 +2979,12 @@ private fun RestWheel(
     val scope = rememberCoroutineScope()
     LaunchedEffect(state) {
         var previous = initialRow
-        snapshotFlow { if (state.isScrollInProgress) null else state.firstVisibleItemIndex }
+        snapshotFlow {
+            // Отступы уже центрируют строку с offset = 0. Из-за округления dp
+            // на один пиксель предыдущая строка иногда всё ещё видна.
+            if (state.isScrollInProgress) null
+            else state.layoutInfo.visibleItemsInfo.minByOrNull { abs(it.offset) }?.index
+        }
             .collect { row ->
                 if (row != null && row != previous) {
                     previous = row
@@ -2997,7 +3003,7 @@ private fun RestWheel(
             items(count) { index ->
                 Box(
                     Modifier.fillMaxWidth().height(rowHeight).graphicsLayer {
-                        val offset = index - state.firstVisibleItemIndex - state.firstVisibleItemScrollOffset / rowHeight.toPx()
+                        val offset = index - state.firstVisibleItemIndex - state.firstVisibleItemScrollOffset.toFloat() / rowHeight.roundToPx()
                         val distance = abs(offset).coerceAtMost(2.5f)
                         alpha = (1f - 0.40f * distance).coerceAtLeast(0.06f)
                         rotationX = -offset * 17f

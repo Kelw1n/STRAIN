@@ -83,6 +83,7 @@ class RestTimer private constructor(context: Context) {
         private set
 
     private var toneGenerator: android.media.ToneGenerator? = null
+    private var sourceSet: String? = null
     private var lastBeepSecond: Long = -1L
 
     init {
@@ -112,7 +113,8 @@ class RestTimer private constructor(context: Context) {
         exerciseName: String? = null,
         setDetails: String? = null,
         completedSets: Int = 0,
-        totalSets: Int = 0
+        totalSets: Int = 0,
+        sourceSet: String? = null
     ) {
         if (seconds <= 0) {
             stop()
@@ -128,6 +130,7 @@ class RestTimer private constructor(context: Context) {
         this.setDetails = setDetails
         this.completedSets = completedSets
         this.totalSets = totalSets
+        this.sourceSet = sourceSet
         lastBeepSecond = -1L
         ensureChannels()
         scheduleAlarm()
@@ -151,7 +154,12 @@ class RestTimer private constructor(context: Context) {
         showLive()
     }
 
+    fun stopIfStartedBy(key: String, index: Int) {
+        if (isRunning && sourceSet == "$key|$index") stop()
+    }
+
     fun stop() {
+        sourceSet = null
         endsAtMillis = 0
         totalSeconds = 0
         startedAtMillis = 0
@@ -217,6 +225,7 @@ class RestTimer private constructor(context: Context) {
                 .putLong("endsAt", endsAtMillis)
                 .putLong("total", totalSeconds)
                 .putLong("startedAt", startedAtMillis)
+                .putString("sourceSet", sourceSet)
                 .putString("exercise", exerciseName)
                 .putString("details", setDetails)
                 .putInt("done", completedSets)
@@ -231,6 +240,7 @@ class RestTimer private constructor(context: Context) {
         endsAtMillis = ends
         totalSeconds = prefs.getLong("total", 0L)
         startedAtMillis = prefs.getLong("startedAt", 0L)
+        sourceSet = prefs.getString("sourceSet", null)
         exerciseName = prefs.getString("exercise", null)
         setDetails = prefs.getString("details", null)
         completedSets = prefs.getInt("done", 0)

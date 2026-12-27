@@ -247,13 +247,24 @@ class WorkoutSessionTest {
     }
 
     @Test
+    fun wrongProfileCannotFinishOrDiscardActiveWorkout() {
+        start()
+        val other = ProgramProfile.texas(ProgramInput.demo)
+        manager.finishWorkout(other) { error("updated another profile") }
+        manager.discardWorkout(other) { error("discarded another profile") }
+        assertTrue(manager.isRunning)
+    }
+
+    @Test
     fun sessionSurvivesProcessDeath() {
         val w = start()
         manager.toggleSetDone(0, 0, profile, null, update)
         manager.setWeight(101.0, 0, 1, profile, update)
         manager.updateNote("тяжело")
         val ids = manager.exercises.map { it.key }
+        manager.stopwatchBank = 42000L
         manager.writeNow()
+        manager.stopwatchBank = 0L
 
         manager.forgetForTesting()
         assertFalse(manager.isRunning)
@@ -263,6 +274,7 @@ class WorkoutSessionTest {
         assertFalse(manager.isPresented)
         assertEquals(w.id, manager.activeWorkout?.id)
         assertEquals(ids, manager.exercises.map { it.key })
+        assertEquals(42000L, manager.stopwatchBank)
         assertTrue(manager.exercises[0].sets[0].isDone)
         assertEquals(101.0, manager.exercises[0].sets[1].weight, 0.001)
         assertEquals("тяжело", manager.noteText)
@@ -497,6 +509,13 @@ class WorkoutSessionTest {
 
     @Test
     fun exerciseArtMatchesNamesLikeIos() {
+        assertEquals("deadlift", ExerciseArt.key("Тяга"))
+        assertEquals("pushdown", ExerciseArt.key("Французский жим лёжа"))
+        assertEquals("leg_extension", ExerciseArt.key("Разгибания ног в тренажёре"))
+        assertEquals("pushdown", ExerciseArt.key("Разгибания на верхнем блоке"))
+        assertEquals("curl", ExerciseArt.key("Сгибания на скамье Скотта"))
+        assertEquals("leg_extension", ExerciseArt.key("Разгибание голени сидя"))
+        assertEquals("ohp", ExerciseArt.key("Жим гантелей стоя"))
         assertEquals("squat", ExerciseArt.key("Приседания"))
         assertEquals("front_squat", ExerciseArt.key("Фронтальные приседания"))
         assertEquals("bench", ExerciseArt.key("Жим лёжа"))

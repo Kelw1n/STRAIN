@@ -29,7 +29,7 @@ struct WorkoutCompletionSummaryView: View {
     private var selectedImages: [UIImage] { selectedPhotos.map(\.image) }
     @State private var showingCamera = false
     /// Публиковать ли тренировку в ленту — по умолчанию да, если есть профиль.
-    @State private var publishToFeed = true
+    private var publishToFeed: Bool { sessionManager.publishToFeed }
     /// Кому из друзей отправить тренировку карточкой в переписку.
     @State private var recipients: Set<String> = []
     @State private var expandedPanel: SummaryPanel? = nil
@@ -387,7 +387,7 @@ struct WorkoutCompletionSummaryView: View {
     }
 
     private var inlineFeedToggle: some View {
-        Toggle(isOn: $publishToFeed) {
+        Toggle(isOn: $sessionManager.publishToFeed) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 13, weight: .bold))
@@ -533,7 +533,7 @@ struct WorkoutCompletionSummaryView: View {
                 .padding(.leading, 4)
             VStack(alignment: .leading, spacing: 6) {
                 if SocialService.shared.isSignedIn {
-                    Toggle(isOn: $publishToFeed) {
+                    Toggle(isOn: $sessionManager.publishToFeed) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L("Опубликовать в ленте STRAIN"))
                                 .font(.strain(size: 16, weight: .bold))
@@ -902,7 +902,7 @@ struct WorkoutCompletionSummaryView: View {
     // MARK: - Завершение и сохранение
 
     private func handleComplete() {
-        guard !isCompleting else { return }
+        guard !isCompleting, sessionManager.owns(workout, profile: profile) else { return }
         isCompleting = true
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
 

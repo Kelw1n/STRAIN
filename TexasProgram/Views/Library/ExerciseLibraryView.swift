@@ -441,24 +441,29 @@ struct ExerciseDetailView: View {
                 .font(.strain(size: 14)).foregroundStyle(Color.ink.opacity(0.6))
             if loading {
                 ProgressView()
-            } else if failed {
-                Button(L10n.isEnglish ? "Retry" : "Повторить загрузку") { request += 1 }
-            } else if leaders.isEmpty {
-                Text(L10n.isEnglish ? "No recent results for this exercise." : "В недавних публикациях нет результатов по этому упражнению.")
-            } else {
-                ForEach(Array(leaders.enumerated()), id: \.element.id) { rank, row in
-                    HStack {
-                        Text("\(rank + 1)").foregroundStyle(Theme.accent)
-                        Text("@" + row.username).lineLimit(1)
-                        Spacer()
-                        Text(row.weight > 0 ? "\(WeightFormat.kilogramsPrecise(row.weight)) × \(row.reps)" : "\(row.reps) " + (L10n.isEnglish ? "reps" : "повт."))
-                    }
-                    .font(.strain(size: 15, weight: .bold))
-                    Divider()
+            } else if failed || !leaders.isEmpty {
+                if failed {
+                    Button(L10n.isEnglish ? "Couldn’t load all results. Retry" : "Не все результаты загружены. Повторить") { request += 1 }
                 }
+                leaderRows
+            } else {
+                Text(L10n.isEnglish ? "No recent results for this exercise." : "В недавних публикациях нет результатов по этому упражнению.")
             }
         }
         .task(id: request) { await loadLeaders() }
+    }
+
+    private var leaderRows: some View {
+        ForEach(Array(leaders.enumerated()), id: \.element.id) { rank, row in
+            HStack {
+                Text("\(rank + 1)").foregroundStyle(Theme.accent)
+                Text("@" + row.username).lineLimit(1)
+                Spacer()
+                Text(row.weight > 0 ? "\(WeightFormat.kilogramsPrecise(row.weight)) × \(row.reps)" : "\(row.reps) " + (L10n.isEnglish ? "reps" : "повт."))
+            }
+            .font(.strain(size: 15, weight: .bold))
+            Divider()
+        }
     }
 
     @MainActor private func loadLeaders() async {
@@ -486,9 +491,13 @@ struct ExerciseDetailView: View {
             }
         } catch {
             if Task.isCancelled { return }
-            failed = best.isEmpty
+            failed = true
         }
-        leaders = best.values.sorted { ($0.weight, $0.reps) > ($1.weight, $1.reps) }
+        leaders = best.values.sorted {
+            if $0.weight != $1.weight { return $0.weight > $1.weight }
+            if $0.reps != $1.reps { return $0.reps > $1.reps }
+            return $0.username < $1.username
+        }
     }
 
     private var progress: some View {

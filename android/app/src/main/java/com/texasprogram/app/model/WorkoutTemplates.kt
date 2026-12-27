@@ -142,8 +142,12 @@ object ExerciseLibrary {
         "колесо для пресса" to "Ролик для пресса"
     )
 
+    // Убираем только пометки программ, сохраняя собственные варианты упражнения.
+    private val programSuffixes = setOf("добивка", "негатив", "тест", "рекорд", "тест 1пм", "тест на время", "плотность")
+
     fun detailKey(name: String): String {
-        val key = normalized(name.substringBefore(" · "))
+        val full = normalized(name)
+        val key = if (full.substringAfter(" · ", "") in programSuffixes) full.substringBefore(" · ").trim() else full
         return normalized(detailAliases[key] ?: key)
     }
 
