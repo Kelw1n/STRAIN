@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -55,12 +54,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -273,71 +270,6 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
             Spacer(Modifier.weight(1f))
             if (scrubbedDay == null) {
                 Text("${minWeight.toInt()}–${maxWeight.toInt()} кг", color = Theme.textTertiary, fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-/// Список последних тренировок с датами и быстрым переходом к редактированию.
-@Composable
-fun HistoryCard(
-    records: List<CompletionRecord>,
-    modifier: Modifier = Modifier,
-    freeTitles: Map<Int, String> = emptyMap(),
-    onEditDate: (CompletionRecord) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val sorted = remember(records) { records.sortedByDescending { it.epochDay } }
-    val shown = if (expanded) sorted else sorted.take(8)
-    if (shown.isEmpty()) return
-
-    CardView(modifier) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Последние тренировки", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (sorted.size > 8) {
-                Text(
-                    if (expanded) "Свернуть" else "Все (${sorted.size})",
-                    color = Theme.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { expanded = !expanded }.padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-            }
-        }
-        shown.forEach { record ->
-            val date = LocalDate.ofEpochDay(record.epochDay)
-            val isProgram = record.week != ProgramProfile.FREE_WEEK
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Theme.surfaceSoft)
-                    .clickable(onClickLabel = "Редактировать тренировку", role = Role.Button) {
-                        onEditDate(record)
-                    }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    RuDate.short(RuDate.weekdayOf(date)).uppercase(),
-                    color = Theme.accent,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.width(24.dp)
-                )
-                Text(
-                    if (!isProgram) freeTitles[record.day] ?: "Своя тренировка"
-                    else "Неделя ${record.week} · день ${record.day}",
-                    color = Theme.textPrimary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(RuDate.shortDayMonth(date), color = Theme.textSecondary, fontSize = 10.sp)
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Filled.Edit, contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.size(14.dp))
             }
         }
     }

@@ -560,6 +560,15 @@ class SnapshotTest {
             }
         }.toMap()
         val leveled = profile.copy(completionLog = log, setLog = sets)
+        com.texasprogram.app.ui.ProgressTab.entries.forEach { tab ->
+            paparazzi.snapshot("41-progress-" + tab.name.lowercase()) {
+                Screen {
+                    com.texasprogram.app.ui.ProgressScreen(
+                        leveled.copy(workoutNotes = mapOf("1-1" to "Техника стала лучше")), padding, initialTab = tab
+                    )
+                }
+            }
+        }
         val xp = com.texasprogram.app.model.Progression.xp(leveled)
         val level = com.texasprogram.app.model.Progression.level(xp)
         paparazzi.snapshot("26-level-card") {

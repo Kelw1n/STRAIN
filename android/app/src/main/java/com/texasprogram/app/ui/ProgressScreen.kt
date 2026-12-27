@@ -22,13 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.PhotoLibrary
+import com.texasprogram.app.model.JournalEntry
+import com.texasprogram.app.model.ProgressPeriod
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.Notes
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -56,7 +55,6 @@ import com.texasprogram.app.model.MuscleRecoveryEngine
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ReadinessMood
 import com.texasprogram.app.model.TrainingProgramKind
-import com.texasprogram.app.model.TrainingRecap
 import com.texasprogram.app.model.formatWeight
 import com.texasprogram.app.service.L
 import com.texasprogram.app.service.MuscleGroupAnalytics
@@ -64,9 +62,9 @@ import com.texasprogram.app.service.UpperLowerCalculator
 import com.texasprogram.app.service.WeeklyMuscleVolume
 import java.time.LocalDate
 
-private enum class ProgressTab(val title: String) {
+enum class ProgressTab(val title: String) {
     OVERVIEW("Сводка"),
-    BODY("Мышцы и вес"),
+    BODY("Тело"),
     JOURNAL("Журнал")
 }
 
@@ -78,13 +76,13 @@ fun ProgressScreen(
     onOpenNotes: () -> Unit = {},
     onOpenBodyWeight: () -> Unit = {},
     onUpdate: (ProgramProfile) -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    initialTab: ProgressTab = ProgressTab.OVERVIEW
 ) {
     val plan = profile.workoutPlan
     val done = profile.completedDayCount
     val total = profile.totalDays
-    val ratio = if (total > 0) done.toFloat() / total else 0f
-    var showMuscleDialog by remember { mutableStateOf(false) }
+    var period by rememberSaveable(profile.id) { mutableStateOf(ProgressPeriod.QUARTER) }
     var showBodyRecovery by remember { mutableStateOf(false) }
     var detail by rememberSaveable(profile.id) { mutableStateOf<Detail?>(null) }
     detail?.let { page ->
@@ -116,8 +114,12 @@ fun ProgressScreen(
     }
     val listState = rememberLazyListState()
     OnTabReselect(MainTabItem.PROGRESS) { listState.scrollToTop() }
-    var activeTab by rememberSaveable { mutableStateOf(ProgressTab.OVERVIEW) }
-    val hasRecap = remember(profile.completionLog) { TrainingRecap.periods(profile.completionLog).isNotEmpty() }
+    var activeTab by rememberSaveable(profile.id) { mutableStateOf(initialTab) }
+    var query by rememberSaveable(profile.id) { mutableStateOf("") }
+
+    val entries = if (activeTab == ProgressTab.JOURNAL) {
+        remember(profile, com.texasprogram.app.service.L10n.isEnglish) { JournalEntry.entries(profile) }
+    } else emptyList()
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -126,15 +128,6 @@ fun ProgressScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "title") { ScreenTitle("Прогресс") { ProfileAvatarButton(profile, onOpenProfile) } }
-        item(key = "level") { LevelCard(profile) }
-        item(key = "quick-actions") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CoachEntryCard(profile, onUpdate, Modifier.weight(1f), compact = true)
-                if (hasRecap) {
-                    TrainingRecapEntryCard(profile, Modifier.weight(1f), compact = true)
-                }
-            }
-        }
         item(key = "tabs") {
             Row(
                 Modifier
@@ -152,7 +145,7 @@ fun ProgressScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) Theme.ink else Color.Transparent)
                             .pressable { activeTab = tab }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -170,45 +163,18 @@ fun ProgressScreen(
 
         when (activeTab) {
             ProgressTab.OVERVIEW -> {
+                item(key = "summary") {
+                    SummaryCard(profile, period, onPeriod = { period = it }, onWeek = { detail = Detail.WEEK })
+                }
                 item(key = "personal-goals") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ProgressQuickLink("Моя цель", Icons.Filled.TrackChanges, Modifier.weight(1f)) { detail = Detail.GOAL }
-                        ProgressQuickLink("Итоги недели", Icons.Filled.BarChart, Modifier.weight(1f)) { detail = Detail.WEEK }
-                    }
+                    GoalPreview(profile, detail) { detail = Detail.GOAL }
                 }
-                item(key = "hero") {
-                    HighlightCard(Modifier.appearIn(0)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            RingProgress(ratio, Modifier.size(96.dp)) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("${Math.round(ratio * 100)}", color = Theme.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                                    Text("%", color = Theme.textSecondary, fontSize = 11.sp)
-                                }
-                            }
-                            Spacer(Modifier.width(20.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                GradientText("ЦИКЛ", fontSize = 11.sp, weight = FontWeight.Bold, letterSpacing = 1.3f)
-                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text("$done", color = Theme.textPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                                    Text("из $total", color = Theme.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 7.dp))
-                                }
-                                Text("тренировочных дней отмечено", color = Theme.textSecondary, fontSize = 12.sp)
-                            }
-                        }
-                    }
+                item(key = "coach") {
+                    CoachEntryCard(profile, onUpdate, Modifier.fillMaxWidth(), compact = true)
                 }
-
                 item(key = "chart") {
-                    ProgressChartView(profile.completionLog, Modifier.appearIn(1))
+                    ProgressChartView(profile.completionLog)
                 }
-
-                item(key = "steps") {
-                    StepsPreviewCard(
-                        onOpen = { showSteps = true },
-                        modifier = Modifier.appearIn(1)
-                    )
-                }
-
                 item(key = "maxes") {
                     CardView(Modifier.appearIn(1)) {
                         Text("Текущие ${profile.maximumLabel}", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -243,96 +209,13 @@ fun ProgressScreen(
                         }
                     }
                 }
-            }
-
-            ProgressTab.BODY -> {
-                item(key = "body-detail") {
-                    NutritionButton("Моё тело", primary = false) { detail = Detail.BODY }
-                }
-                item(key = "body-map") {
-                    val today = remember { LocalDate.now() }
-                    val snapshot = remember(profile, today, recoveryRefreshTick) {
-                        MuscleRecoveryEngine.snapshot(profile, today, ReadinessMood.today(context, today))
-                    }
-                    BodyRecoveryPreviewCard(
-                        snapshot = snapshot,
-                        modifier = Modifier.appearIn(0),
-                        onOpen = { showBodyRecovery = true },
-                        onMoodChanged = { mood ->
-                            ReadinessMood.saveToday(context, mood, today)
-                            recoveryRefreshTick++
-                        }
-                    )
-                }
-
-                item(key = "bodyweight") {
-                    BodyWeightCard(profile, Modifier.appearIn(0), onOpen = onOpenBodyWeight)
-                }
-
-                item(key = "muscles") {
-                    MuscleGroupsRadarCard(profile, Modifier.appearIn(1)) {
-                        showMuscleDialog = true
-                    }
-                }
-
-                item(key = "weekly-muscles") {
-                    WeeklyMuscleSetsCard(profile, Modifier.appearIn(1))
-                }
-            }
-
-            ProgressTab.JOURNAL -> {
-                if (undated.isNotEmpty()) {
-                    item(key = "restore-workout-dates") {
-                        NutritionButton("Восстановить историю", primary = false) { restoringHistory = true }
-                    }
-                }
-
-                item(key = "links") {
-                    CardView(Modifier.appearIn(0), padding = 6.dp, spacing = 0.dp) {
-                        val pending = profile.backfillableWorkouts
-                        LinkRow(
-                            title = "История упражнений",
-                            subtitle = if (pending > 0) "можно заполнить по отметкам"
-                            else countText(profile.loggedExerciseNames.size, "движение", "движения", "движений"),
-                            icon = Icons.Filled.ShowChart,
-                            onClick = onOpenHistory
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .height(1.dp)
-                                .background(Theme.hairline)
-                        )
-                        LinkRow(
-                            title = "Заметки",
-                            subtitle = countText(
-                                profile.workoutNotes.size,
-                                "запись", "записи", "записей"
-                            ),
-                            icon = Icons.Filled.Notes,
-                            onClick = onOpenNotes
-                        )
-                    }
-                }
-
                 item(key = "streak") {
                     val streak = profile.weekStreak
-                    StreakCard(streak.first, streak.second, Modifier.appearIn(1))
+                    StreakCard(streak.first, streak.second)
                 }
-
-                item(key = "history") {
-                    HistoryCard(
-                        profile.completionLog,
-                        Modifier.appearIn(2),
-                        freeTitles = remember(profile.freeWorkouts) { profile.freeWorkouts.associate { it.number to it.title } },
-                        onEditDate = { editingWorkoutDate = it }
-                    )
-                }
-
                 item(key = "weeks") {
                     CardView(Modifier.appearIn(3)) {
-                        Text("Недели", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(L("Цикл") + " · $done/$total", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             plan.weeks.forEachIndexed { weekIndex, week ->
                                 val weekDone = week.days.count { profile.isCompleted(week.number, it.number) }
@@ -367,12 +250,61 @@ fun ProgressScreen(
                     }
                 }
             }
+
+            ProgressTab.BODY -> {
+                item(key = "body-map") {
+                    val today = remember { LocalDate.now() }
+                    val snapshot = remember(profile, today, recoveryRefreshTick) {
+                        MuscleRecoveryEngine.snapshot(profile, today, ReadinessMood.today(context, today))
+                    }
+                    BodyRecoveryPreviewCard(
+                        snapshot = snapshot,
+                        modifier = Modifier.appearIn(0),
+                        onOpen = { showBodyRecovery = true },
+                        onMoodChanged = { mood ->
+                            ReadinessMood.saveToday(context, mood, today)
+                            recoveryRefreshTick++
+                        }
+                    )
+                }
+
+                item(key = "bodyweight") {
+                    BodyWeightCard(profile, Modifier.appearIn(0), onOpen = onOpenBodyWeight)
+                }
+
+                item(key = "body-detail") {
+                    ProgressQuickLink("Фото и замеры", Icons.Filled.PhotoLibrary, Modifier.fillMaxWidth()) { detail = Detail.BODY }
+                }
+                item(key = "steps") {
+                    StepsPreviewCard(onOpen = { showSteps = true })
+                }
+            }
+
+            ProgressTab.JOURNAL -> {
+                item(key = "journal-search") {
+                    JournalSearch(query, { query = it }, onOpenHistory, onOpenNotes,
+                        if (undated.isNotEmpty()) ({ restoringHistory = true }) else null)
+                }
+                val term = query.trim()
+                val filtered = entries.filter { it.matches(term) }
+                if (filtered.isEmpty()) {
+                    item(key = "empty") {
+                        Text(if (entries.isEmpty()) "Появятся после первой тренировки" else "Ничего не найдено",
+                            color = Theme.textSecondary, modifier = Modifier.padding(vertical = 16.dp))
+                    }
+                } else {
+                    item(key = "journal-count") {
+                        Text((if (term.isEmpty()) L("Тренировки") else L("Результаты")) + " · " + filtered.size,
+                            color = Theme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                    items(filtered) { entry ->
+                        JournalRow(entry, term) { editingWorkoutDate = entry.record }
+                    }
+                }
+            }
         }
     }
 
-    if (showMuscleDialog) {
-        MuscleGroupsDetailDialog(profile) { showMuscleDialog = false }
-    }
     if (showBodyRecovery) {
         BodyRecoverySheet(
             profile = profile,
@@ -439,47 +371,8 @@ private fun PRRow(title: String, value: Double) {
     }
 }
 
-/// Строка-вход в раздел: значок, название и подпись со счётчиком.
 @Composable
-private fun LinkRow(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .pressable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Theme.ink.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = Theme.ink.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-        }
-        Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Theme.textSecondary, fontSize = 11.sp)
-        }
-        Text("›", color = Theme.textSecondary, fontSize = 20.sp)
-    }
-}
-
-/// Русский счёт: одна запись, две записи, пять записей.
-private fun countText(count: Int, one: String, few: String, many: String): String {
-    if (count <= 0) return L("пока пусто")
-    return "$count ${com.texasprogram.app.service.RuPlural.word(count, one, few, many)}"
-}
-
-@Composable
-private fun WeeklyMuscleSetsCard(profile: ProgramProfile, modifier: Modifier = Modifier) {
+internal fun WeeklyMuscleSetsCard(profile: ProgramProfile, modifier: Modifier = Modifier) {
     val rows = remember(profile.completionLog, profile.setLog, profile.customExercises, profile.planEdits, profile.pastExerciseNames) {
         WeeklyMuscleVolume.calculate(profile)
     }
@@ -708,7 +601,11 @@ fun MuscleGroupsDetailDialog(
             }
         },
         text = {
-            LazyColumn(
+            val entries = if (activeTab == ProgressTab.JOURNAL) {
+        remember(profile, com.texasprogram.app.service.L10n.isEnglish) { JournalEntry.entries(profile) }
+    } else emptyList()
+
+    LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
