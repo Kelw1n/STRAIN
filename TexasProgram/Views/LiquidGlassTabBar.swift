@@ -439,6 +439,9 @@ private struct TabIconRow: View, Equatable {
                 Image(systemName: active ? tab.selectedIcon : tab.icon)
                     .font(.system(size: 21, weight: active ? .semibold : .regular))
                     .foregroundStyle(.white.opacity(active ? 1 : 0.94))
+                    .scaleEffect(active ? 1.07 : 1.0)
+                    .symbolEffect(.bounce, value: active)
+                    .animation(Motion.bouncy, value: active)
                     .shadow(color: .black.opacity(0.15), radius: 0.8)
                     .overlay(alignment: .topTrailing) {
                         if badges.contains(tab) {

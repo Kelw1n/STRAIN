@@ -16,6 +16,10 @@ import androidx.compose.ui.platform.LocalView
 class Haptics(private val view: View) {
     fun selection() = perform(HapticFeedbackConstants.CLOCK_TICK)
 
+    fun soft() = perform(HapticFeedbackConstants.CLOCK_TICK)
+
+    fun rigid() = perform(HapticFeedbackConstants.KEYBOARD_TAP)
+
     fun light() = perform(
         if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.KEYBOARD_PRESS
         else HapticFeedbackConstants.VIRTUAL_KEY

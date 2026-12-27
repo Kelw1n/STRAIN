@@ -1,4 +1,63 @@
 import SwiftUI
+import UIKit
+
+// MARK: - Единый тактильный движок (Apple Taptic Engine)
+
+@MainActor
+enum Haptics {
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+    private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
+    private static let lightGenerator = UIImpactFeedbackGenerator(style: .light)
+    private static let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavyGenerator = UIImpactFeedbackGenerator(style: .heavy)
+    private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
+    private static let notificationGenerator = UINotificationFeedbackGenerator()
+
+    static func tick() {
+        selectionGenerator.selectionChanged()
+        selectionGenerator.prepare()
+    }
+
+    static func soft(_ intensity: CGFloat = 0.45) {
+        softGenerator.impactOccurred(intensity: intensity)
+        softGenerator.prepare()
+    }
+
+    static func light(_ intensity: CGFloat = 0.72) {
+        lightGenerator.impactOccurred(intensity: intensity)
+        lightGenerator.prepare()
+    }
+
+    static func medium(_ intensity: CGFloat = 0.85) {
+        mediumGenerator.impactOccurred(intensity: intensity)
+        mediumGenerator.prepare()
+    }
+
+    static func heavy(_ intensity: CGFloat = 0.95) {
+        heavyGenerator.impactOccurred(intensity: intensity)
+        heavyGenerator.prepare()
+    }
+
+    static func rigid(_ intensity: CGFloat = 0.75) {
+        rigidGenerator.impactOccurred(intensity: intensity)
+        rigidGenerator.prepare()
+    }
+
+    static func success() {
+        notificationGenerator.notificationOccurred(.success)
+        notificationGenerator.prepare()
+    }
+
+    static func warning() {
+        notificationGenerator.notificationOccurred(.warning)
+        notificationGenerator.prepare()
+    }
+
+    static func error() {
+        notificationGenerator.notificationOccurred(.error)
+        notificationGenerator.prepare()
+    }
+}
 
 private struct ConversationScrollMetrics: Equatable {
     var bottom: CGFloat?
@@ -119,17 +178,24 @@ struct HighlightCard<Content: View>: View {
 struct PressableStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var scale: CGFloat = 0.968
+    var haptic: Bool = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .brightness(configuration.isPressed ? -0.04 : 0)
             .animation(Motion.maybe(configuration.isPressed ? Motion.press : Motion.release, reduce: reduceMotion), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { wasPressed, isPressed in
+                if !wasPressed && isPressed && haptic {
+                    Haptics.soft(0.42)
+                }
+            }
     }
 }
 
 extension ButtonStyle where Self == PressableStyle {
     static var pressable: PressableStyle { PressableStyle() }
+    static var pressableQuiet: PressableStyle { PressableStyle(haptic: false) }
 }
 
 struct GradientButtonStyle: ButtonStyle {
@@ -146,6 +212,11 @@ struct GradientButtonStyle: ButtonStyle {
             .background(gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
             .animation(Motion.maybe(configuration.isPressed ? Motion.press : Motion.release, reduce: reduceMotion), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { wasPressed, isPressed in
+                if !wasPressed && isPressed {
+                    Haptics.light(0.65)
+                }
+            }
     }
 }
 

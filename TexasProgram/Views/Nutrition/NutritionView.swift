@@ -56,6 +56,7 @@ struct NutritionView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .tabScrollAnchor(.nutrition)
+                .sensoryFeedback(.selection, trigger: day)
                 .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: store.data.plan)
                 .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: dayEntries)
             }

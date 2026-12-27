@@ -175,7 +175,7 @@ struct ActiveWorkoutSessionView: View {
                 // Карточка отдыха в стиле REBRN
                 if restTimer.isRunning && !editingNumbers {
                     RebrnRestTimerCard()
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.96, anchor: .bottom)))
                 }
 
                 if sessionManager.showingZeroSetsAlert {
@@ -223,10 +223,10 @@ struct ActiveWorkoutSessionView: View {
             .zoomScreen(item: $sessionManager.artTarget, sourceID: \.sourceID, in: artZoom) { target in
                 ExerciseDetailView(profile: profile, exercise: ExerciseLibrary.detail(target.name, custom: profile.customExercises))
             }
-            .edgeBackSheet(item: $sessionManager.swapTarget) { target in
+            .zoomScreen(item: $sessionManager.swapTarget, sourceID: { "swap-\($0.id)" }, in: artZoom) { target in
                 ExerciseSwapSheet(profile: profile, workout: workout, index: target.index)
             }
-            .edgeBackSheet(isPresented: $addingExercises) {
+            .zoomScreen(isPresented: $addingExercises, sourceID: "addExercise", in: artZoom) {
                 ExerciseLibraryView(profile: profile, onPick: { items in
                     sessionManager.addExercises(items, profile: profile)
                 }, pickTitle: "Добавить")
@@ -374,6 +374,7 @@ struct ActiveWorkoutSessionView: View {
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.pressable)
+        .zoomSource("addExercise", in: artZoom, cornerRadius: 16)
     }
 
     // MARK: - Шапка
@@ -472,22 +473,38 @@ struct ActiveWorkoutSessionView: View {
                     .font(.strain(size: 40, weight: .bold))
                     .monospacedDigit()
             }
-            HStack(spacing: 20) {
-                Button(L10n.isEnglish ? "Reset" : "Сброс") {
+            HStack(spacing: 12) {
+                Button {
+                    Haptics.light(0.7)
                     sessionManager.stopwatchBank = 0
                     sessionManager.stopwatchStart = nil
                     sessionManager.writeNow()
+                } label: {
+                    Text(L10n.isEnglish ? "Reset" : "Сброс")
+                        .font(.strain(size: 15, weight: .bold))
+                        .foregroundStyle(.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Color.tone(0.16), in: Capsule())
                 }
-                Button(sessionManager.stopwatchStart == nil ? (L10n.isEnglish ? "Start" : "Старт") : (L10n.isEnglish ? "Pause" : "Пауза")) {
+                .buttonStyle(.pressableQuiet)
+                Button {
+                    Haptics.medium(0.85)
                     if let start = sessionManager.stopwatchStart {
                         sessionManager.stopwatchBank += max(0, Date().timeIntervalSince(start))
                         sessionManager.stopwatchStart = nil
                     } else { sessionManager.stopwatchStart = Date() }
                     sessionManager.writeNow()
+                } label: {
+                    Text(sessionManager.stopwatchStart == nil ? (L10n.isEnglish ? "Start" : "Старт") : (L10n.isEnglish ? "Pause" : "Пауза"))
+                        .font(.strain(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Theme.accent, in: Capsule())
                 }
+                .buttonStyle(.pressableQuiet)
             }
-            .buttonStyle(.bordered)
-            .tint(Theme.accent)
             liveProgressStrip
         }
         .padding(20)
@@ -514,18 +531,21 @@ struct ActiveWorkoutSessionView: View {
                         custom: profile.customExercises
                     )
                     Button("−\(WeightFormat.plain(step))") {
+                        Haptics.tick()
                         adjustFocusedWeight(target, delta: -step)
                     }
                     .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
 
                     Button("+\(WeightFormat.plain(step))") {
+                        Haptics.tick()
                         adjustFocusedWeight(target, delta: step)
                     }
                     .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(Theme.accent)
 
                     Button {
+                        Haptics.soft(0.55)
                         dismissNumberKeyboard()
                         plateTarget = FocusedPlateTarget(
                             exerciseIndex: target.exerciseIndex,
@@ -552,12 +572,14 @@ struct ActiveWorkoutSessionView: View {
                     }
                 } else {
                     Button("−1") {
+                        Haptics.tick()
                         adjustFocusedReps(target, delta: -1)
                     }
                     .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
 
                     Button("+1") {
+                        Haptics.tick()
                         adjustFocusedReps(target, delta: 1)
                     }
                     .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
@@ -565,19 +587,28 @@ struct ActiveWorkoutSessionView: View {
                 }
             }
             Spacer()
-            Button { numberNavigation.move(-1) } label: {
+            Button {
+                Haptics.tick()
+                numberNavigation.move(-1)
+            } label: {
                 Image(systemName: "chevron.up")
             }
             .disabled(!numberNavigation.canMove(-1))
             .accessibilityLabel(L("Предыдущее поле"))
 
-            Button { numberNavigation.move(1) } label: {
+            Button {
+                Haptics.tick()
+                numberNavigation.move(1)
+            } label: {
                 Image(systemName: "chevron.down")
             }
             .disabled(!numberNavigation.canMove(1))
             .accessibilityLabel(L("Следующее поле"))
 
-            Button(L("Готово")) { dismissNumberKeyboard() }
+            Button(L("Готово")) {
+                Haptics.soft(0.5)
+                dismissNumberKeyboard()
+            }
                 .fontWeight(.bold)
         }
     }
@@ -1050,7 +1081,7 @@ private struct ExerciseSessionCard: View {
                 Text(verbatim: advice.accepted ? "Отменить прибавку" : "Применить ко всем подходам")
                     .font(.strain(.subheadline, weight: .bold)).frame(maxWidth: .infinity, minHeight: 46)
                     .background(Theme.accent.opacity(0.18), in: Capsule()).contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }.buttonStyle(.pressable)
         }
         .padding(12).background(Theme.accent.opacity(0.075), in: RoundedRectangle(cornerRadius: 16))
         .alert("Не удалось применить вес. Проверь подходы.", isPresented: $adviceFailed) { Button("OK") {} }
@@ -1170,6 +1201,11 @@ private struct ExerciseSessionCard: View {
             // Жест отменила система (звонок, уведомление) — onEnded не придёт.
             if !isHolding { reorder.end() }
         }
+        .onChange(of: allSetsDone) { wasDone, nowDone in
+            if !wasDone && nowDone {
+                Haptics.success()
+            }
+        }
     }
 
     private func artButton(size: CGFloat) -> some View {
@@ -1214,6 +1250,7 @@ private struct ExerciseSessionCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
+            Haptics.light(0.65)
             withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = false }
         }
         .reorderHold(fallback: reorderGesture) {
@@ -1277,7 +1314,7 @@ private struct ExerciseSessionCard: View {
                                 .foregroundStyle(Theme.accent.opacity(0.92))
                                 .padding(.top, 2)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                         }
                     }
                     if compact {
@@ -1324,7 +1361,7 @@ private struct ExerciseSessionCard: View {
                     .buttonStyle(.pressable)
                     .accessibilityLabel(L("История и рекорд упражнения"))
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Haptics.light(0.65)
                         manager.swapTarget = .init(id: exercise.id, index: index)
                     } label: {
                         Image(systemName: "arrow.triangle.2.circlepath")
@@ -1332,11 +1369,13 @@ private struct ExerciseSessionCard: View {
                             .foregroundStyle(Color.ink.opacity(0.65))
                             .frame(width: 32, height: 32)
                             .background(Color.tone(0.14), in: Circle())
+                            .zoomSource("swap-\(exercise.id)", in: artZoom, cornerRadius: 16)
                     }
-                    .buttonStyle(.pressable)
+                    .buttonStyle(.pressableQuiet)
                     .accessibilityLabel(L("Заменить упражнение"))
                     if allSetsDone {
                         Button {
+                            Haptics.light(0.65)
                             withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { isCollapsed = true }
                         } label: {
                             Image(systemName: "chevron.up")
@@ -1795,11 +1834,16 @@ private struct SetRowView: View {
 
     private func swipeChanged(_ dx: CGFloat) {
         swipe = min(0, dx)
-        armed = -swipe > threshold
+        let nowArmed = -swipe > threshold
+        if nowArmed != armed {
+            armed = nowArmed
+            if nowArmed { Haptics.rigid(0.75) } else { Haptics.soft(0.35) }
+        }
     }
 
     private func swipeEnded() {
         if armed {
+            Haptics.warning()
             delete()
         } else {
             withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) { swipe = 0 }

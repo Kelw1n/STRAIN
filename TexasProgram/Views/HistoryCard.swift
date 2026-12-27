@@ -57,7 +57,11 @@ struct HistoryCard<Actions: View>: View {
                         .font(.strain(size: 15)).submitLabel(.search)
                         .onChange(of: query) { _, _ in limit = 8 }
                     if !query.isEmpty {
-                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        Button {
+                            Haptics.soft(0.45)
+                            query = ""
+                        } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.pressableQuiet)
                             .accessibilityLabel(L("Очистить"))
                     }
                 }
@@ -84,14 +88,18 @@ struct HistoryCard<Actions: View>: View {
                         Button { onEditDate(entry.record) } label: {
                             row(entry, term: term)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                         .accessibilityHint(L("Редактировать тренировку"))
                         Divider()
                     }
                     if results.count > 8 {
                         Button(L(results.count > limit ? "Показать ещё" : "Свернуть")) {
-                            limit = results.count > limit ? limit + 20 : 8
+                            Haptics.tick()
+                            withAnimation(Motion.card) {
+                                limit = results.count > limit ? limit + 20 : 8
+                            }
                         }
+                        .buttonStyle(.pressableQuiet)
                         .frame(minHeight: 44).foregroundStyle(Theme.accent)
                     }
                 }

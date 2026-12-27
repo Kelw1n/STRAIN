@@ -135,6 +135,7 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
     private var sheetTransition: SheetSwipeTransition?
     private var finishing = false
     private var dismissing = false
+    private var swipeArmed = false
     private lazy var pan: UIPanGestureRecognizer = {
         let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         recognizer.maximumNumberOfTouches = 1
@@ -320,24 +321,37 @@ private final class EdgePanView: UIView, UIGestureRecognizerDelegate {
         switch recognizer.state {
         case .began, .changed:
             guard destination == nil, !navigationOnly, !UIAccessibility.isReduceMotionEnabled else { return }
-            if recognizer.state == .began { beginSheet() }
+            if recognizer.state == .began {
+                swipeArmed = false
+                beginSheet()
+            }
             sheetTransition?.update(distance.x)
+            let minimum: CGFloat = fromEdge ? 65 : 90
+            let armedNow = distance.x >= minimum
+            if armedNow != swipeArmed {
+                swipeArmed = armedNow
+                if armedNow { Haptics.soft(0.55) } else { Haptics.soft(0.28) }
+            }
 
         case .ended:
             let speed = recognizer.velocity(in: window).x
             let minimum: CGFloat = fromEdge ? 65 : 90
             let shouldFinish = distance.x > abs(distance.y) * 1.5
                 && (distance.x >= minimum || (distance.x >= minimum / 2 && speed >= 500))
+            swipeArmed = false
             if let destination {
                 guard shouldFinish, destination.topViewController === topAtStart,
                       destination.transitionCoordinator == nil else { return }
+                Haptics.light(0.6)
                 destination.popViewController(animated: true)
             } else if !navigationOnly {
                 sheetTransition?.update(distance.x)
+                if shouldFinish { Haptics.light(0.62) }
                 endSheet(finish: shouldFinish, velocity: speed)
             }
 
         case .cancelled, .failed:
+            swipeArmed = false
             if sheetTransition != nil { endSheet(finish: false, velocity: 0) }
         default:
             break
@@ -386,7 +400,7 @@ private final class SheetSwipeTransition {
         let maskedView = maskContainer ? container : surface
 
         let dimmingView: UIView? = maskContainer ? UIView(frame: window.bounds) : nil
-        dimmingView?.backgroundColor = UIColor.black.withAlphaComponent(0.26)
+        dimmingView?.backgroundColor = UIColor.black.withAlphaComponent(0.18)
         dimmingView?.isUserInteractionEnabled = false
         dimmingView?.accessibilityElementsHidden = true
 
@@ -399,6 +413,12 @@ private final class SheetSwipeTransition {
         copy.frame = frame
         copy.isUserInteractionEnabled = false
         copy.accessibilityElementsHidden = true
+        copy.layer.cornerCurve = .continuous
+        copy.layer.masksToBounds = false
+        copy.layer.shadowColor = UIColor.black.cgColor
+        copy.layer.shadowOffset = CGSize(width: -8, height: 0)
+        copy.layer.shadowRadius = 22
+        copy.layer.shadowOpacity = 0
         hiddenMask.frame = maskedView.bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -410,9 +430,12 @@ private final class SheetSwipeTransition {
 
     func update(_ distance: CGFloat) {
         self.distance = min(travel, max(0, distance))
+        let progress = self.distance / travel
+        let scale = 1 - 0.032 * progress
         UIView.performWithoutAnimation {
-            copy.transform = CGAffineTransform(translationX: self.distance, y: 0)
-            dimmingView?.alpha = 1 - self.distance / travel
+            copy.transform = CGAffineTransform(translationX: self.distance, y: 0).scaledBy(x: scale, y: scale)
+            copy.layer.shadowOpacity = Float(0.28 * (1 - progress))
+            dimmingView?.alpha = 1 - progress
         }
     }
 
@@ -425,13 +448,20 @@ private final class SheetSwipeTransition {
         let remaining = max(abs(targetDistance - distance), 44)
         let speed = finish ? velocity : -velocity
         let spring = UISpringTimingParameters(
-            dampingRatio: 1,
+            dampingRatio: finish ? 0.94 : 0.84,
             initialVelocity: CGVector(dx: min(3, max(0, speed / remaining)), dy: 0)
         )
-        let animator = UIViewPropertyAnimator(duration: 0.27, timingParameters: spring)
+        let animator = UIViewPropertyAnimator(duration: 0.30, timingParameters: spring)
         self.animator = animator
         animator.addAnimations { [copy, dimmingView] in
-            copy.transform = CGAffineTransform(translationX: targetDistance, y: 0)
+            if finish {
+                copy.transform = CGAffineTransform(translationX: targetDistance, y: 0).scaledBy(x: 0.96, y: 0.96)
+                copy.alpha = 0.85
+            } else {
+                copy.transform = .identity
+                copy.alpha = 1
+            }
+            copy.layer.shadowOpacity = 0
             dimmingView?.alpha = finish ? 0 : 1
         }
         animator.addCompletion { [weak self] _ in

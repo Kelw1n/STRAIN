@@ -172,8 +172,13 @@ struct MainTabView: View {
 
     private var systemSelection: Binding<MainTabItem> {
         Binding(get: { selectedTab }, set: { tab in
-            if tab == selectedTab { TabReselection.shared.fire(tab) }
-            else { select(tab) }
+            if tab == selectedTab {
+                Haptics.soft(0.45)
+                TabReselection.shared.fire(tab)
+            } else {
+                Haptics.tick()
+                select(tab)
+            }
         })
     }
 
@@ -254,11 +259,11 @@ struct MainTabView: View {
             VStack(spacing: 12) {
                 if restTimer.isRunning && !sessionManager.isRunning && !AppChrome.shared.hidesTabBar {
                     RebrnRestTimerCard()
-                        .transition(.opacity)
+                        .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.96, anchor: .bottom)))
                 }
                 if showsMinimizedWorkout {
                     MinimizedWorkoutBar(profile: profile)
-                        .transition(.opacity)
+                        .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.96, anchor: .bottom)))
                 }
 
                 if !AppChrome.shared.hidesTabBar {

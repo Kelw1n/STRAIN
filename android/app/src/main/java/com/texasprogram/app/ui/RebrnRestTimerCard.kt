@@ -82,7 +82,7 @@ fun RebrnRestTimerCard(
 
 @Composable
 private fun RemainingLine(timer: RestTimer) {
-    val fraction by animateFloatAsState(1f - timer.progress, tween(220), label = "restFraction")
+    val fraction by animateFloatAsState(1f - timer.progress, Motion.snappy(), label = "restFraction")
     Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(Theme.accent))
 }
 

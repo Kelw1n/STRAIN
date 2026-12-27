@@ -133,9 +133,13 @@ struct ExerciseLibraryView: View {
                 .foregroundStyle(.ink)
                 .submitLabel(.search)
             if !query.isEmpty {
-                Button { query = "" } label: {
+                Button {
+                    Haptics.soft(0.45)
+                    query = ""
+                } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.ink.opacity(0.35))
                 }
+                .buttonStyle(.pressableQuiet)
                 .accessibilityLabel(L("Очистить"))
             }
         }
@@ -154,13 +158,14 @@ struct ExerciseLibraryView: View {
     private func filterMenu(title: String, value: String?, options: [ExerciseLibrary.Option], set: @escaping (String?) -> Void) -> some View {
         Menu {
             Button {
+                Haptics.tick()
                 set(nil)
             } label: {
                 if value == nil { Label(L("Все"), systemImage: "checkmark") } else { Text(L("Все")) }
             }
             ForEach(options) { option in
                 Button {
-                    UISelectionFeedbackGenerator().selectionChanged()
+                    Haptics.tick()
                     set(option.id)
                 } label: {
                     if value == option.id { Label(option.title, systemImage: "checkmark") } else { Text(option.title) }
@@ -324,6 +329,7 @@ struct ExerciseDetailView: View {
                     HStack(spacing: 20) {
                         ForEach(0..<3, id: \.self) { i in
                             Button {
+                                if tab != i { Haptics.tick() }
                                 withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { tab = i }
                             } label: {
                                 Text([L("Техника"), L("Прогресс"), L10n.isEnglish ? "Leaderboard" : "Таблица лидеров"][i])

@@ -112,9 +112,10 @@ fun Modifier.popIn(): Modifier = composed {
 }
 
 /// Та же реакция на нажатие, что у PressableStyle в SwiftUI.
-fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = true, onClick: () -> Unit): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val haptics = rememberHapticEngine()
     val scale by animateFloatAsState(
         if (pressed) 0.968f else 1f,
         if (pressed) Motion.press() else Motion.release(),
@@ -125,7 +126,10 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
             interactionSource = interaction,
             indication = null,
             enabled = enabled,
-            onClick = onClick
+            onClick = {
+                if (haptic) haptics.soft()
+                onClick()
+            }
         )
 }
 
@@ -134,6 +138,7 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
 fun Modifier.combinedPressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val haptics = rememberHapticEngine()
     val scale by animateFloatAsState(
         if (pressed) 0.968f else 1f,
         if (pressed) Motion.press() else Motion.release(),
@@ -143,8 +148,16 @@ fun Modifier.combinedPressable(onClick: () -> Unit, onLongClick: (() -> Unit)? =
         .combinedClickable(
             interactionSource = interaction,
             indication = null,
-            onLongClick = onLongClick,
-            onClick = onClick
+            onLongClick = onLongClick?.let { handler ->
+                {
+                    haptics.medium()
+                    handler()
+                }
+            },
+            onClick = {
+                haptics.soft()
+                onClick()
+            }
         )
 }
 

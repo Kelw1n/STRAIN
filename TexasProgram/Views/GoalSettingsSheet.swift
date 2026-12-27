@@ -174,7 +174,7 @@ struct GoalSettingsSheet: View {
                                         .padding(.vertical, 12)
                                         .contentShape(Rectangle())
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.pressable)
                                     .disabled(!selected && offsets.count >= TrainingGoal.maxOffsets)
                                 }
                             }

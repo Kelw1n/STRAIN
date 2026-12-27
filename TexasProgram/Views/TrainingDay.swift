@@ -99,9 +99,9 @@ struct FinishedDay: View {
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.pressable)
             }
-            Button(action: start) { Text("Начать ещё одну тренировку").betaAction() }.buttonStyle(.plain)
+            Button(action: start) { Text("Начать ещё одну тренировку").betaAction() }.buttonStyle(.pressable)
         }.betaPanel(Theme.success)
     }
 

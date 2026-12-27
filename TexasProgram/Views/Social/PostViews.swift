@@ -316,11 +316,14 @@ struct PostActions: View {
                         .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(post.liked ? Theme.record : .ink)
                         .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: post.liked)
+                        .animation(Motion.bouncy, value: post.liked)
                     if post.likes > 0 {
                         Text("\(post.likes)")
                             .font(.strain(size: 16, weight: .bold))
                             .foregroundStyle(.ink)
                             .contentTransition(.numericText())
+                            .animation(Motion.snappy, value: post.likes)
                     }
                 }
                 .frame(minWidth: 44, minHeight: 44)
@@ -490,10 +493,11 @@ struct PostEditSheet: View {
                                         .frame(height: 34)
                                         .background(effort == nil ? Color.ink : Color.tone(0.14), in: Capsule())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
                                 ForEach(1...10, id: \.self) { level in
                                     Button {
-                                        effort = level
+                                        Haptics.tick()
+                                        withAnimation(Motion.snappy) { effort = level }
                                     } label: {
                                         Text("\(level)")
                                             .font(.strain(.caption, weight: .bold))
@@ -501,7 +505,7 @@ struct PostEditSheet: View {
                                             .frame(width: 34, height: 34)
                                             .background(effort == level ? Theme.accent : Color.tone(0.14), in: Circle())
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.pressableQuiet)
                                 }
                             }
                             .padding(.vertical, 2)
@@ -537,7 +541,7 @@ struct PostEditSheet: View {
                                                 .font(.system(size: 20))
                                                 .foregroundStyle(.white, Color.black.opacity(0.75))
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.pressable)
                                         .offset(x: 4, y: -4)
                                     }
                                     .padding(.top, 4)
@@ -559,7 +563,7 @@ struct PostEditSheet: View {
                                         .frame(width: 84, height: 84)
                                         .background(Color.tone(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.pressable)
                                 }
                             }
                         }

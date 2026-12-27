@@ -113,6 +113,7 @@ fun ProgressScreen(
         )
     }
     val listState = rememberLazyListState()
+    val haptics = rememberHapticEngine()
     OnTabReselect(MainTabItem.PROGRESS) { listState.scrollToTop() }
     var activeTab by rememberSaveable(profile.id) { mutableStateOf(initialTab) }
     var query by rememberSaveable(profile.id) { mutableStateOf("") }
@@ -148,7 +149,10 @@ fun ProgressScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) Theme.ink else Color.Transparent)
-                            .pressable { activeTab = tab }
+                            .pressable(haptic = false) {
+                                if (!selected) haptics.selection()
+                                activeTab = tab
+                            }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -168,7 +172,10 @@ fun ProgressScreen(
         when (activeTab) {
             ProgressTab.OVERVIEW -> {
                 item(key = "summary") {
-                    SummaryCard(profile, overview, period, onPeriod = { period = it }, onWeek = { detail = Detail.WEEK })
+                    SummaryCard(profile, overview, period, onPeriod = {
+                        if (period != it) haptics.selection()
+                        period = it
+                    }, onWeek = { detail = Detail.WEEK })
                 }
                 item(key = "personal-goals") {
                     GoalPreview(profile, detail) { detail = Detail.GOAL }

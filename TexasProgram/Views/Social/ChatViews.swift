@@ -583,7 +583,7 @@ struct ChatView: View {
                             .frame(width: 24, height: 24)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .accessibilityLabel(L("Скрыть подсказку"))
                 }
                 .padding(.leading, 12)
@@ -690,7 +690,7 @@ struct ChatView: View {
                         .contentShape(Circle())
                         .appleBarGlass(Circle(), interactive: true, tint: canSend ? Theme.accent : nil)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .disabled(!canSend)
                 .accessibilityLabel(editing == nil ? L("Отправить") : L("Сохранить"))
                 .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: canSend)
@@ -2114,7 +2114,7 @@ struct VoiceLockedBar: View {
                     .contentShape(Circle())
                     .appleBarGlass(Circle(), interactive: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(L("Удалить запись"))
 
             VoiceLockedMeter(recorder: recorder)
@@ -2127,7 +2127,7 @@ struct VoiceLockedBar: View {
                     .contentShape(Circle())
                     .appleBarGlass(Circle(), interactive: true, tint: Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(L("Отправить голосовое"))
         }
     }

@@ -524,7 +524,7 @@ struct StepsScreen: View {
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressable)
                             .accessibilityLabel("\(dayLabelText(point)): \(StepsAnalytics.formatSteps(point.steps))")
                         }
                     }
@@ -562,7 +562,7 @@ struct StepsScreen: View {
                 .padding(.vertical, 5)
                 .background(active ? Theme.accent : Color.clear, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
     }
 
     @ViewBuilder
