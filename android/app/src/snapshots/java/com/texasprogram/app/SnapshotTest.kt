@@ -564,7 +564,9 @@ class SnapshotTest {
             paparazzi.snapshot("41-progress-" + tab.name.lowercase()) {
                 Screen {
                     com.texasprogram.app.ui.ProgressScreen(
-                        leveled.copy(workoutNotes = mapOf("1-1" to "Техника стала лучше")), padding, initialTab = tab
+                        leveled.copy(workoutNotes = mapOf("1-1" to "Техника стала лучше"),
+                            completionLog = log.mapIndexed { i, record -> record.copy(durationSeconds = 2100 + i % 3 * 300) }),
+                        padding, initialTab = tab
                     )
                 }
             }

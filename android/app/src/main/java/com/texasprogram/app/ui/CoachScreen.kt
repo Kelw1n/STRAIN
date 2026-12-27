@@ -83,7 +83,7 @@ import kotlinx.coroutines.withContext
 /// Вход в тренера в «Прогрессе». В понедельник и вторник — ещё и разбор
 /// прошлой недели одной кнопкой.
 @Composable
-fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, insight: String? = null) {
     val context = LocalContext.current
     val haptics = rememberHapticEngine()
     var opened by remember { mutableStateOf<Boolean?>(null) }
@@ -114,10 +114,10 @@ fun CoachEntryCard(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit, 
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("ИИ-тренер", color = Theme.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(
-                    if (review) "Разбор недели" else "Совет и анализ",
-                    color = if (review) Theme.accent else Theme.ink.copy(alpha = 0.5f),
-                    fontSize = 11.sp,
-                    maxLines = 1
+                    if (review) "Разбор недели" else insight ?: "Совет и анализ",
+                    color = if (review) Theme.accent else Theme.ink.copy(alpha = 0.65f),
+                    fontSize = 12.sp,
+                    maxLines = 2
                 )
             }
             if (review) {

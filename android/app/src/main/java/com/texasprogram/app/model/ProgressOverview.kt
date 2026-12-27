@@ -43,6 +43,13 @@ internal data class ProgressOverview(
     val total = bars.sumOf { it.second }
     val seconds = records.sumOf { it.durationSeconds ?: 0 }
 
+    val insight: String? get() {
+        val times = records.mapNotNull { it.durationSeconds }.filter { it > 0 }
+        if (times.size < 2) return null
+        val minutes = Math.round(times.average() / 60).coerceAtLeast(1L)
+        return L("Средняя тренировка") + " · $minutes " + L("мин")
+    }
+
     companion object {
         fun build(log: List<CompletionRecord>, sets: Map<String, SetEntry>, period: ProgressPeriod,
                   today: LocalDate = LocalDate.now()): ProgressOverview {

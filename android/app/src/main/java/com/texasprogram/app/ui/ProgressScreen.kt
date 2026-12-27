@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoLibrary
 import com.texasprogram.app.model.JournalEntry
 import com.texasprogram.app.model.ProgressPeriod
+import com.texasprogram.app.model.ProgressOverview
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
@@ -116,6 +117,10 @@ fun ProgressScreen(
     var activeTab by rememberSaveable(profile.id) { mutableStateOf(initialTab) }
     var query by rememberSaveable(profile.id) { mutableStateOf("") }
 
+    val today = LocalDate.now()
+    val overview = remember(profile.completionLog, profile.setLog, period, today) {
+        ProgressOverview.build(profile.completionLog, profile.setLog, period, today)
+    }
     val entries = if (activeTab == ProgressTab.JOURNAL) {
         remember(profile, com.texasprogram.app.service.L10n.isEnglish) { JournalEntry.entries(profile) }
     } else emptyList()
@@ -163,19 +168,19 @@ fun ProgressScreen(
         when (activeTab) {
             ProgressTab.OVERVIEW -> {
                 item(key = "summary") {
-                    SummaryCard(profile, period, onPeriod = { period = it }, onWeek = { detail = Detail.WEEK })
+                    SummaryCard(profile, overview, period, onPeriod = { period = it }, onWeek = { detail = Detail.WEEK })
                 }
                 item(key = "personal-goals") {
                     GoalPreview(profile, detail) { detail = Detail.GOAL }
                 }
                 item(key = "coach") {
-                    CoachEntryCard(profile, onUpdate, Modifier.fillMaxWidth(), compact = true)
+                    CoachEntryCard(profile, onUpdate, Modifier.fillMaxWidth(), compact = true, insight = overview.insight)
                 }
                 item(key = "chart") {
-                    ProgressChartView(profile.completionLog)
+                    ProgressChartView(overview.records)
                 }
                 item(key = "maxes") {
-                    CardView(Modifier.appearIn(1)) {
+                    CardView() {
                         Text("Текущие ${profile.maximumLabel}", color = Theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         PRRow("Приседания", profile.squat5RM)
                         PRRow("Жим лёжа", profile.bench5RM)
@@ -252,13 +257,11 @@ fun ProgressScreen(
 
             ProgressTab.BODY -> {
                 item(key = "body-map") {
-                    val today = remember { LocalDate.now() }
                     val snapshot = remember(profile, today, recoveryRefreshTick) {
                         MuscleRecoveryEngine.snapshot(profile, today, ReadinessMood.today(context, today))
                     }
                     BodyRecoveryPreviewCard(
                         snapshot = snapshot,
-                        modifier = Modifier.appearIn(0),
                         onOpen = { showBodyRecovery = true },
                         onMoodChanged = { mood ->
                             ReadinessMood.saveToday(context, mood, today)
@@ -268,7 +271,7 @@ fun ProgressScreen(
                 }
 
                 item(key = "bodyweight") {
-                    BodyWeightCard(profile, Modifier.appearIn(0), onOpen = onOpenBodyWeight)
+                    BodyWeightCard(profile, onOpen = onOpenBodyWeight)
                 }
 
                 item(key = "body-detail") {

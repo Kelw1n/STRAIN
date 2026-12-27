@@ -8,6 +8,7 @@ import UIKit
 struct CoachEntryCard: View {
     @Bindable var profile: ProgramProfile
     var compact: Bool = false
+    var insight: String? = nil
     @Namespace private var coachZoom
     @State private var opened: CoachLaunch?
     @State private var review = false
@@ -35,10 +36,10 @@ struct CoachEntryCard: View {
                                 .font(.strain(size: 14, weight: .bold))
                                 .foregroundStyle(.ink)
                                 .lineLimit(1)
-                            Text(L(review ? "Разбор недели" : "Совет и анализ"))
-                                .font(.strain(size: 11, weight: .medium))
-                                .foregroundStyle(review ? Theme.accent : Color.ink.opacity(0.5))
-                                .lineLimit(1)
+                            Text(review ? L("Разбор недели") : (insight ?? L("Совет и анализ")))
+                                .font(.strain(size: 12, weight: .medium))
+                                .foregroundStyle(review ? Theme.accent : Color.ink.opacity(0.65))
+                                .lineLimit(2)
                         }
                         Spacer(minLength: 0)
                         if review {

@@ -40,12 +40,9 @@ private fun elapsed(seconds: Int): String {
 }
 
 @Composable
-internal fun SummaryCard(profile: ProgramProfile, period: ProgressPeriod,
+internal fun SummaryCard(profile: ProgramProfile, data: ProgressOverview, period: ProgressPeriod,
                          onPeriod: (ProgressPeriod) -> Unit, onWeek: () -> Unit) {
     val today = LocalDate.now()
-    val data = remember(profile.completionLog, profile.setLog, period, today) {
-        ProgressOverview.build(profile.completionLog, profile.setLog, period, today)
-    }
     var ranges by remember { mutableStateOf(false) }
     var actions by remember { mutableStateOf(false) }
     var recap by remember { mutableStateOf<TrainingRecap?>(null) }

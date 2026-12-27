@@ -54,11 +54,13 @@ struct ActivityProgressView: View {
                         switch section {
                         case .overview:
                             VStack(spacing: 12) {
-                                volumeAndWorkoutsCard
+                                let series = ProgressVolumeSeries(records: profile.completionLog,
+                                                                  tonnage: profile.tonnageByDay(), period: selectedPeriod)
+                                volumeAndWorkoutsCard(series)
                                 ProgressGoalCard(profile: profile) { showingBetaGoal = true }
                                     .id(profile.profileID)
                                     .zoomSource(BetaPage.goal, in: progressZoom, cornerRadius: 18)
-                                CoachEntryCard(profile: profile, compact: true)
+                                CoachEntryCard(profile: profile, compact: true, insight: series.insight)
                                 strengthRecordsCard
                             }
                             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
@@ -213,10 +215,6 @@ struct ActivityProgressView: View {
         }
     }
 
-    static func countText(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
-        count > 0 ? "\(count) " + RuPlural.word(count, one, few, many) : "пока пусто"
-    }
-
     private var reportsMenu: some View {
         Menu {
             Button { showingBetaWeek = true } label: {
@@ -237,8 +235,7 @@ struct ActivityProgressView: View {
         .accessibilityLabel(L("Отчёты"))
     }
 
-    private var volumeAndWorkoutsCard: some View {
-        let series = ProgressVolumeSeries(records: profile.completionLog, tonnage: profile.tonnageByDay(), period: selectedPeriod)
+    private func volumeAndWorkoutsCard(_ series: ProgressVolumeSeries) -> some View {
         let records = series.records
         let recent = series.bars
         let totalTonnage = recent.reduce(0) { $0 + $1.1 }
@@ -264,7 +261,7 @@ struct ActivityProgressView: View {
 
             HStack(spacing: 0) {
                 periodStat("\(records.count)", RuPlural.word(records.count, "тренировка", "тренировки", "тренировок"))
-                periodStat(Self.duration(totalSeconds), "время")
+                periodStat(L(Self.duration(totalSeconds)), "время")
                 periodStat(WeightFormat.tonnage(totalTonnage), "объём")
             }
 
@@ -1133,6 +1130,13 @@ struct ProgressVolumeSeries {
         case .year: "Объём по годам"
         default: "Объём по месяцам"
         }
+    }
+
+    var insight: String? {
+        let times = records.compactMap(\.durationSeconds).filter { $0 > 0 }
+        guard times.count > 1 else { return nil }
+        let minutes = max(1, Int((Double(times.reduce(0, +)) / Double(times.count) / 60).rounded()))
+        return L("Средняя тренировка") + " · \(minutes) " + L("мин")
     }
 
     var tickIndices: [Int] {

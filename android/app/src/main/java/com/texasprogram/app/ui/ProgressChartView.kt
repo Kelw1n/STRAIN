@@ -109,6 +109,7 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
         }
     }
 
+    if (chartData == null) return
     val haptics = rememberHapticEngine()
     val hairline = Theme.hairline
     val guideColor = Theme.textSecondary.copy(alpha = 0.55f)
@@ -129,16 +130,6 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
                     TextStyle(fontFamily = Theme.fontFamily, color = Theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 )
             }
-        }
-
-        if (chartData == null) {
-            Text("Пока нечего показывать", color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "График появится после двух отмеченных тренировок в разные дни.",
-                color = Theme.textSecondary,
-                fontSize = 12.sp
-            )
-            return@CardView
         }
 
         val (series, minWeight, maxWeight, minDay, maxDay) = chartData
