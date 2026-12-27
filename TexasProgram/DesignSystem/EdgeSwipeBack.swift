@@ -55,10 +55,8 @@ extension View {
 
     @ViewBuilder
     func workoutCapsuleZoomSource(_ origin: WorkoutZoomOrigin, in namespace: Namespace.ID?) -> some View {
-        if #available(iOS 18.0, *), let namespace {
-            matchedTransitionSource(id: origin, in: namespace) { source in
-                source.clipShape(Capsule(style: .continuous))
-            }
+        if let namespace {
+            zoomSource(origin, in: namespace, cornerRadius: 28)
         } else {
             self
         }
