@@ -380,12 +380,19 @@ struct ExerciseDetailView: View {
             .background(primary ? Theme.accent : Color.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 
+    private var displayExercise: LibraryExercise {
+        exercise.isCustom && exercise.steps.isEmpty
+            ? ExerciseLibrary.detail(exercise.name, custom: profile.customExercises)
+            : exercise
+    }
+
     private var technique: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let info = displayExercise
+        return VStack(alignment: .leading, spacing: 16) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    chip(ExerciseLibrary.equipmentTitle(exercise.equipment))
-                    if let guide = ExerciseLibrary.guide(exercise.id) {
+                    chip(ExerciseLibrary.equipmentTitle(info.equipment))
+                    if let guide = ExerciseLibrary.guide(info.id) {
                         chip(guide.movement)
                         chip(guide.level)
                     }
@@ -395,21 +402,21 @@ struct ExerciseDetailView: View {
                 .font(.strain(size: 12, weight: .bold)).foregroundStyle(Color.ink.opacity(0.55))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    chip(ExerciseLibrary.groupTitle(exercise.group), primary: true)
-                    ForEach(exercise.secondary, id: \.self) { chip(ExerciseLibrary.groupTitle($0)) }
+                    chip(ExerciseLibrary.groupTitle(info.group), primary: true)
+                    ForEach(info.secondary, id: \.self) { chip(ExerciseLibrary.groupTitle($0)) }
                 }
             }
-            if let guide = ExerciseLibrary.guide(exercise.id) {
+            if let guide = ExerciseLibrary.guide(info.id) {
                 Text(guide.description)
                     .font(.strain(size: 16)).foregroundStyle(Color.ink.opacity(0.68))
             }
-            if !exercise.steps.isEmpty {
+            if !info.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("Как выполнять"))
                         .font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(0.52))
                         .padding(.bottom, 6)
-                    ForEach(Array(exercise.steps.enumerated()), id: \.offset) { index, step in
+                    ForEach(Array(info.steps.enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text("\(index + 1)")
                                 .font(.strain(size: 18, weight: .heavy, design: Theme.fontDesign))
@@ -422,12 +429,12 @@ struct ExerciseDetailView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.vertical, 12)
-                        if index < exercise.steps.count - 1 {
+                        if index < info.steps.count - 1 {
                             Divider().overlay(Color.ink.opacity(0.08))
                         }
                     }
                 }
-            } else if exercise.isCustom {
+            } else if info.isCustom {
                 Text(L("Своё упражнение — техники здесь нет."))
                     .font(.strain(size: 14))
                     .foregroundStyle(Color.ink.opacity(0.5))

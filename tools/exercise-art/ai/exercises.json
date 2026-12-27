@@ -232,6 +232,14 @@
     "highlight": "upper trapezius and forearms"
   },
   {
+    "key": "chest_fly",
+    "name": "Разведение гантелей лёжа",
+    "pilot": false,
+    "pose": "lying flat on a minimal sleek matte dark-charcoal weight bench, feet planted flat, performing a dumbbell chest fly with both arms opened wide out to the sides in a gentle arc with slightly bent elbows holding two matte dark-iron dumbbells",
+    "view": "elevated front three-quarter angle view",
+    "highlight": "pectoral chest muscles"
+  },
+  {
     "key": "generic",
     "name": "Общее упражнение",
     "pilot": false,

@@ -382,6 +382,9 @@ private fun FilterMenu(
 fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDismiss: () -> Unit) {
     val body: @Composable () -> Unit = {
         var tab by remember(exercise.name) { mutableStateOf(0) }
+        val resolved = remember(exercise, profile.customExercises) {
+            if (exercise.isCustom && exercise.steps.isEmpty()) ExerciseLibrary.detail(exercise.name, profile.customExercises) else exercise
+        }
         val points = remember(profile, exercise.name) { profile.history(exercise.name) }
         val en = L10n.isEnglish
         Column(Modifier.fillMaxSize()) {
@@ -415,33 +418,33 @@ fun ExerciseDetailSheet(profile: ProgramProfile, exercise: LibraryExercise, onDi
                             ExerciseStandings(exercise.name)
                         } else if (tab == 0) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ExerciseTag(ExerciseLibrary.equipmentTitle(exercise.equipment))
-                                ExerciseLibrary.guide(exercise.id)?.let { guide ->
+                                ExerciseTag(ExerciseLibrary.equipmentTitle(resolved.equipment))
+                                ExerciseLibrary.guide(resolved.id)?.let { guide ->
                                     ExerciseTag(guide.movement)
                                     ExerciseTag(guide.level)
                                 }
                             }
                             Text(L("Мышцы").uppercase(), fontSize = 12.sp, color = Theme.ink.copy(alpha = 0.55f), fontWeight = FontWeight.Bold)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ExerciseTag(ExerciseLibrary.groupTitle(exercise.group), true)
-                                exercise.secondary.forEach { ExerciseTag(ExerciseLibrary.groupTitle(it)) }
+                                ExerciseTag(ExerciseLibrary.groupTitle(resolved.group), true)
+                                resolved.secondary.forEach { ExerciseTag(ExerciseLibrary.groupTitle(it)) }
                             }
-                            ExerciseLibrary.guide(exercise.id)?.let { guide ->
+                            ExerciseLibrary.guide(resolved.id)?.let { guide ->
                                 Text(guide.description,
                                     color = Theme.ink.copy(alpha = 0.68f), fontSize = 16.sp)
                             }
-                            if (exercise.steps.isNotEmpty()) {
+                            if (resolved.steps.isNotEmpty()) {
                                 Text("Как выполнять", color = Theme.ink.copy(alpha = 0.52f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 Column {
-                                    exercise.steps.forEachIndexed { index, step ->
+                                    resolved.steps.forEachIndexed { index, step ->
                                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                             Text("${index + 1}", color = Theme.accent, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(18.dp))
                                             Text(step, color = Theme.ink, fontSize = 16.sp)
                                         }
-                                        if (index < exercise.steps.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.ink.copy(alpha = 0.08f)))
+                                        if (index < resolved.steps.size - 1) Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.ink.copy(alpha = 0.08f)))
                                     }
                                 }
-                            } else if (exercise.isCustom) {
+                            } else if (resolved.isCustom) {
                                 Text("Своё упражнение — техники здесь нет.", color = Theme.ink.copy(alpha = 0.5f), fontSize = 14.sp)
                             }
                         } else if (points.isEmpty()) {

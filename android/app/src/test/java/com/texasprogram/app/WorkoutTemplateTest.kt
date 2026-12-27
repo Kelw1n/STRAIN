@@ -68,6 +68,19 @@ class WorkoutTemplateTest {
         assertEquals(name, item.name)
         assertEquals(ExerciseLibrary.detailKey("Присед"), ExerciseLibrary.detailKey("Присед · тест 1ПМ"))
         assertNotEquals(ExerciseLibrary.detailKey("Тяга · левой"), ExerciseLibrary.detailKey("Тяга · правой"))
+
+        val customMahi = LibraryExercise.custom("Махи", "shoulders", "dumbbell")
+        val mahi = ExerciseLibrary.detail("МАХИ", listOf(customMahi))
+        assertEquals("lateral_raise", mahi.id)
+        assertEquals("МАХИ", mahi.name)
+        assertTrue(mahi.steps.isNotEmpty())
+        assertEquals("incline_bench_press", ExerciseLibrary.detail("Жим лёжа в наклоне", emptyList()).id)
+        assertEquals("machine_chest_press", ExerciseLibrary.detail("Жим в тренажере", emptyList()).id)
+        assertEquals("lateral_raise", ExerciseLibrary.detail("Махи с гантелями стоя", emptyList()).id)
+        assertEquals("rope_pushdown", ExerciseLibrary.detail("Разгибание рук на трицепс с канатом", emptyList()).id)
+        assertEquals("pull_up", ExerciseLibrary.detail("Подтягивания широким хватом", emptyList()).id)
+        assertTrue(ExerciseLibrary.detail("Жим Ларсена", emptyList()).isCustom)
+        assertTrue(ExerciseLibrary.detail("Прыжки на скакалке", emptyList()).isCustom)
     }
 
     @Test

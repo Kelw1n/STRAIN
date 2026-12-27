@@ -61,6 +61,15 @@ object ExerciseLibrary {
     private var file = LibraryFile()
     @Volatile
     private var byName: Map<String, LibraryExercise> = emptyMap()
+    @Volatile
+    private var indexed: List<IndexedExercise> = emptyList()
+
+    private data class IndexedExercise(
+        val exercise: LibraryExercise,
+        val nameTokens: List<String>,
+        val auxTokens: List<String>,
+        val isSuperset: Boolean
+    )
 
     /// Читает файл из ресурсов приложения. Повторный вызов ничего не делает.
     fun load(context: Context) {
@@ -75,6 +84,15 @@ object ExerciseLibrary {
         val parsed = runCatching { json.decodeFromString<LibraryFile>(text) }.getOrNull() ?: return
         file = parsed
         byName = parsed.exercises.associateBy { normalized(it.name) }
+        indexed = parsed.exercises.map { ex ->
+            val aux = ((groupTags[ex.group].orEmpty()) + (equipTags[ex.equipment].orEmpty())).distinct()
+            IndexedExercise(
+                exercise = ex,
+                nameTokens = matchTokens(ex.name),
+                auxTokens = aux,
+                isSuperset = ex.id.startsWith("pair_") || ex.id == "arms_pair"
+            )
+        }
     }
 
     val groups: List<Option> get() = file.groups
@@ -94,19 +112,88 @@ object ExerciseLibrary {
         "жим на наклонной" to "Жим штанги на наклонной",
         "жим на наклонной скамье" to "Жим штанги на наклонной",
         "жим штанги на наклонной скамье" to "Жим штанги на наклонной",
+        "жим лежа в наклоне" to "Жим штанги на наклонной",
+        "жим в наклоне" to "Жим штанги на наклонной",
+        "жим штанги в наклоне" to "Жим штанги на наклонной",
+        "наклонный жим" to "Жим штанги на наклонной",
+        "наклонный жим штанги" to "Жим штанги на наклонной",
+        "жим под углом" to "Жим штанги на наклонной",
+        "жим гантелей в наклоне" to "Жим гантелей на наклонной",
+        "наклонный жим гантелей" to "Жим гантелей на наклонной",
         "жим лежа" to "Жим штанги лёжа",
         "жим классический" to "Жим штанги лёжа",
+        "жим гантелей" to "Жим гантелей лёжа",
+        "жим в тренажере" to "Жим от груди в тренажёре",
+        "жим в хаммере" to "Жим от груди в тренажёре",
+        "жим в смите" to "Жим лёжа в Смите",
+        "жим узким" to "Жим лёжа узким хватом",
+        "жим узким хватом" to "Жим лёжа узким хватом",
+        "жим на плечи" to "Жим гантелей сидя",
+        "жим гантелей на плечи" to "Жим гантелей сидя",
+        "армейский жим" to "Жим штанги стоя",
         "присед" to "Приседания со штангой",
         "присед классический" to "Приседания со штангой",
         "приседания" to "Приседания со штангой",
+        "присед в смите" to "Приседания в Смите",
+        "гакк" to "Гакк-приседания",
+        "гакк присед" to "Гакк-приседания",
+        "гакк-присед" to "Гакк-приседания",
         "фронтальный присед" to "Фронтальные приседания",
         "тяга в наклоне" to "Тяга штанги в наклоне",
+        "тяга штанги" to "Тяга штанги в наклоне",
+        "тяга гантели" to "Тяга гантели в наклоне",
         "тяга" to "Становая тяга",
+        "румынка" to "Румынская тяга",
+        "румынская" to "Румынская тяга",
+        "мертвая тяга" to "Румынская тяга",
+        "махи" to "Махи гантелями в стороны",
+        "махи гантелями" to "Махи гантелями в стороны",
+        "махи с гантелями" to "Махи гантелями в стороны",
+        "махи на плечи" to "Махи гантелями в стороны",
+        "махи на дельты" to "Махи гантелями в стороны",
         "махи в стороны" to "Махи гантелями в стороны",
+        "махи в сторону" to "Махи гантелями в стороны",
+        "махи вбок" to "Махи гантелями в стороны",
+        "махи на блоке" to "Махи в сторону на блоке",
+        "махи в блоке" to "Махи в сторону на блоке",
+        "махи перед собой" to "Подъём гантелей перед собой",
+        "подъем перед собой" to "Подъём гантелей перед собой",
+        "махи на заднюю дельту" to "Разведение гантелей в наклоне",
+        "задняя дельта" to "Разведение гантелей в наклоне",
+        "разводка" to "Разведение гантелей лёжа",
+        "разводка гантелей" to "Разведение гантелей лёжа",
+        "разводка лежа" to "Разведение гантелей лёжа",
+        "разведение лежа" to "Разведение гантелей лёжа",
+        "разведения лежа" to "Разведение гантелей лёжа",
+        "разводка на наклонной" to "Разведение гантелей на наклонной",
+        "бабочка" to "Сведение в тренажёре (бабочка)",
+        "пек дек" to "Сведение в тренажёре (бабочка)",
+        "сведение в бабочке" to "Сведение в тренажёре (бабочка)",
+        "кроссовер" to "Сведение в кроссовере",
+        "сведения в кроссовере" to "Сведение в кроссовере",
+        "пуловер" to "Пуловер с гантелью лёжа",
+        "пуловер с гантелью" to "Пуловер с гантелью лёжа",
+        "пуловер в блоке" to "Пуловер на верхнем блоке прямыми руками",
         "присед с гирей" to "Гоблет-приседания",
+        "молитва" to "Скручивания на блоке стоя на коленях",
         "молитва в блоке" to "Скручивания на блоке стоя на коленях",
         "жим гантелей на наклонной скамье (30°)" to "Жим гантелей на наклонной",
         "верхний блок" to "Тяга верхнего блока",
+        "тяга блока" to "Тяга верхнего блока",
+        "вертикальная тяга" to "Тяга верхнего блока",
+        "верхняя тяга" to "Тяга верхнего блока",
+        "тяга сверху" to "Тяга верхнего блока",
+        "горизонтальная тяга" to "Тяга горизонтального блока",
+        "тяга нижнего блока" to "Тяга горизонтального блока",
+        "тяга к поясу" to "Тяга горизонтального блока",
+        "тяга блока к поясу" to "Тяга горизонтального блока",
+        "тяга блока сидя" to "Тяга горизонтального блока",
+        "тяга к лицу" to "Тяга каната к лицу",
+        "фейспул" to "Тяга каната к лицу",
+        "фейс пул" to "Тяга каната к лицу",
+        "тяга к подбородку" to "Тяга штанги к подбородку",
+        "турник" to "Подтягивания",
+        "брусья" to "Отжимания на брусьях",
         "скручивания лежа на полу" to "Скручивания",
         "становая тяга с плинтов (ниже колена)" to "Тяга с плинтов",
         "тяга верхнего блока узким/широким хватом" to "Тяга верхнего блока",
@@ -126,35 +213,270 @@ object ExerciseLibrary {
         "пуловер на блоке" to "Пуловер на верхнем блоке прямыми руками",
         "тяга в тренажере хаммер" to "Тяга в тренажёре сидя",
         "разгибание ног" to "Разгибания ног в тренажёре",
+        "разгибания ног" to "Разгибания ног в тренажёре",
+        "разгибание голени" to "Разгибания ног в тренажёре",
+        "сгибание ног" to "Сгибание ног лёжа",
+        "сгибания ног" to "Сгибание ног лёжа",
+        "сгибание голени" to "Сгибание ног лёжа",
+        "ягодичный мост" to "Ягодичный мост со штангой",
+        "хип траст" to "Ягодичный мост со штангой",
+        "разведение ног" to "Разведение ног в тренажёре",
+        "сведение ног" to "Сведение ног в тренажёре",
+        "отведение ноги" to "Отведение ноги назад на блоке",
+        "выпады" to "Выпады с гантелями",
+        "болгарские" to "Болгарские выпады",
+        "зашагивания" to "Зашагивания на тумбу",
         "махи в кроссовере" to "Махи в сторону на блоке",
         "махи в наклоне" to "Разведение гантелей в наклоне",
+        "бицепс" to "Подъём штанги на бицепс",
+        "подъем на бицепс" to "Подъём штанги на бицепс",
+        "сгибание на бицепс" to "Подъём штанги на бицепс",
+        "сгибания на бицепс" to "Подъём штанги на бицепс",
+        "бицепс со штангой" to "Подъём штанги на бицепс",
+        "бицепс с гантелями" to "Подъём гантелей на бицепс",
         "сгибание рук со штангой" to "Подъём штанги на бицепс",
         "сгибание рук с гантелями" to "Подъём гантелей на бицепс",
         "сгибание рук на скамье скотта" to "Сгибания на скамье Скотта",
+        "скотт" to "Сгибания на скамье Скотта",
+        "скамья скотта" to "Сгибания на скамье Скотта",
         "сгибание рук на блоке" to "Сгибания на нижнем блоке",
+        "молотки" to "Молотки с гантелями",
+        "молоток" to "Молотки с гантелями",
+        "трицепс" to "Разгибания на верхнем блоке",
+        "трицепс в блоке" to "Разгибания на верхнем блоке",
+        "трицепс на блоке" to "Разгибания на верхнем блоке",
+        "разгибание на трицепс" to "Разгибания на верхнем блоке",
+        "разгибания на трицепс" to "Разгибания на верхнем блоке",
         "разгибание рук на блоке" to "Разгибания на верхнем блоке",
+        "разгибание с канатом" to "Разгибания на блоке с канатом",
+        "разгибания с канатом" to "Разгибания на блоке с канатом",
         "французский жим" to "Французский жим лёжа",
         "разгибание рук из-за головы" to "Разгибания из-за головы на блоке",
+        "икры" to "Подъём на носки стоя",
+        "икры стоя" to "Подъём на носки стоя",
+        "икры сидя" to "Подъём на носки сидя",
+        "подъем на носки" to "Подъём на носки стоя",
+        "подъемы на носки" to "Подъём на носки стоя",
         "подъемы на носки стоя" to "Подъём на носки стоя",
         "подъемы на носки сидя" to "Подъём на носки сидя",
         "носки в жиме ногами" to "Подъём на носки в жиме ногами",
+        "гиперэкстензии" to "Гиперэкстензия",
+        "пресс" to "Скручивания",
         "скручивания на блоке" to "Скручивания на блоке стоя на коленях",
-        "колесо для пресса" to "Ролик для пресса"
+        "подъем ног" to "Подъём ног в висе",
+        "ролик" to "Ролик для пресса",
+        "колесо для пресса" to "Ролик для пресса",
+        "шраги" to "Шраги с гантелями",
+        "предплечья" to "Сгибания запястий со штангой"
     )
 
     // Убираем только пометки программ, сохраняя собственные варианты упражнения.
     private val programSuffixes = setOf("добивка", "негатив", "тест", "рекорд", "тест 1пм", "тест на время", "плотность")
 
+    private val primaryRoots = setOf(
+        "жим", "тяг", "присед", "мах", "разведен", "сведен", "отведен", "сгибан", "разгибан",
+        "отжиман", "подтягиван", "выпад", "скручиван", "планк", "пуловер", "шраг", "мост",
+        "гиперэкстенз", "молотк", "зашагиван", "берп", "скалолаз", "французск", "ролик",
+        "протяжк", "бабочк", "кроссовер", "подъем"
+    )
+
+    private val softModifiers = setOf(
+        "сто", "сид", "леж", "широк", "узк", "прям", "нейтральн", "параллельн", "средн", "классич"
+    )
+
+    private val groupTags = mapOf(
+        "chest" to listOf("груд"),
+        "back" to listOf("спин", "широчайш"),
+        "shoulders" to listOf("дельт"),
+        "biceps" to listOf("бицепс", "рук", "сгибан"),
+        "triceps" to listOf("трицепс", "рук", "разгибан"),
+        "forearms" to listOf("предплеч", "запяст"),
+        "quads" to listOf("ног", "квадрицепс", "бедр"),
+        "hamstrings" to listOf("ног", "бицепс", "бедр"),
+        "glutes" to listOf("ягодиц", "ног"),
+        "calves" to listOf("носк", "ног"),
+        "abs" to listOf("пресс", "кор")
+    )
+
+    private val equipTags = mapOf(
+        "barbell" to listOf("штанг"),
+        "dumbbell" to listOf("гантел"),
+        "cable" to listOf("блок", "кроссовер"),
+        "machine" to listOf("тренажер"),
+        "smith" to listOf("смит", "тренажер"),
+        "kettlebell" to listOf("гир"),
+        "ez" to listOf("ez", "штанг")
+    )
+
+    private val stopWords = setOf(
+        "в", "на", "с", "со", "к", "от", "из", "за", "по", "до", "для", "под", "над", "у", "и", "или", "u",
+        "скамье", "скамья", "скамьи", "полу", "пол", "хват", "хватом", "одной", "двумя", "рукой", "руками",
+        "удобной", "рукояткой", "зале", "вверх"
+    )
+
+    private val stemAliases = mapOf(
+        "разводка" to "разведен", "разводки" to "разведен", "разводку" to "разведен",
+        "румынка" to "румынск", "румынки" to "румынск",
+        "икры" to "носк", "икр" to "носк", "икра" to "носк",
+        "присед" to "присед", "приседания" to "присед", "приседание" to "присед", "приседаний" to "присед",
+        "жим" to "жим", "жимы" to "жим", "жиме" to "жим",
+        "тяга" to "тяг", "тяги" to "тяг", "тягу" to "тяг",
+        "мах" to "мах", "махи" to "мах", "маха" to "мах",
+        "подъем" to "подъем", "подъемы" to "подъем", "подъема" to "подъем",
+        "сгибание" to "сгибан", "сгибания" to "сгибан",
+        "разгибание" to "разгибан", "разгибания" to "разгибан",
+        "разведение" to "разведен", "разведения" to "разведен",
+        "сведение" to "сведен", "сведения" to "сведен",
+        "отведение" to "отведен", "отведения" to "отведен",
+        "отжимание" to "отжиман", "отжимания" to "отжиман",
+        "подтягивание" to "подтягиван", "подтягивания" to "подтягиван",
+        "скручивание" to "скручиван", "скручивания" to "скручиван",
+        "выпад" to "выпад", "выпады" to "выпад",
+        "молоток" to "молотк", "молотки" to "молотк",
+        "гантель" to "гантел", "гантели" to "гантел", "гантелей" to "гантел", "гантелями" to "гантел", "гантелью" to "гантел",
+        "штанга" to "штанг", "штанги" to "штанг", "штангой" to "штанг", "штангу" to "штанг",
+        "тренажер" to "тренажер", "тренажере" to "тренажер", "тренажера" to "тренажер",
+        "хаммер" to "тренажер", "хаммере" to "тренажер", "хамере" to "тренажер",
+        "наклон" to "наклон", "наклоне" to "наклон", "наклонной" to "наклон", "наклонная" to "наклон",
+        "углом" to "наклон", "угол" to "наклон",
+        "блок" to "блок", "блоке" to "блок", "блока" to "блок",
+        "нога" to "ног", "ноги" to "ног", "ног" to "ног", "ногой" to "ног", "ногами" to "ног",
+        "голень" to "ног", "голени" to "ног",
+        "рука" to "рук", "руки" to "рук", "рук" to "рук",
+        "плечи" to "дельт", "плеч" to "дельт", "плечах" to "дельт", "дельты" to "дельт", "дельт" to "дельт", "дельту" to "дельт",
+        "грудь" to "груд", "груди" to "груд"
+    )
+
+    private val endings = listOf(
+        "ами", "ями", "ого", "его", "ому", "ему", "ыми", "ими", "иях", "иям", "ией", "ием",
+        "ая", "яя", "ое", "ее", "ые", "ие", "ой", "ей", "ом", "ем", "ов", "ев", "ах", "ях",
+        "ам", "ям", "ия", "ий", "ый", "а", "я", "у", "ю", "ы", "и", "е", "о", "ь"
+    )
+
+    private val parenRegex = Regex("\\([^)]*\\)")
+    private val nonWordRegex = Regex("[^\\p{L}\\p{N}]+")
+    private val spacesRegex = Regex("\\s+")
+
+    private fun stem(word: String): String {
+        stemAliases[word]?.let { return it }
+        if (word.length <= 4) return word
+        for (suffix in endings) {
+            if (word.endsWith(suffix) && word.length - suffix.length >= 3) {
+                return word.dropLast(suffix.length)
+            }
+        }
+        return word
+    }
+
+    private fun matchTokens(text: String): List<String> {
+        val rawWords = normalized(text).split(nonWordRegex)
+        val result = ArrayList<String>()
+        for (word in rawWords) {
+            if (word.isEmpty() || word in stopWords) continue
+            val st = stem(word)
+            if (st.isNotEmpty() && st !in result) result.add(st)
+        }
+        return result
+    }
+
+    private fun tokensMatch(a: String, b: String): Boolean =
+        a == b || (a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b))
+
+    private fun strippedBase(text: String): String {
+        var cleaned = parenRegex.replace(text, " ").replace(spacesRegex, " ").trim()
+        if (cleaned.endsWith(" u")) cleaned = cleaned.dropLast(2).trim()
+        return cleaned
+    }
+
+    /// Подбирает ближайшее базовое упражнение из справочника по короткому или разговорному названию.
+    fun matchBuiltIn(name: String): LibraryExercise? {
+        val full = normalized(name)
+        byName[full]?.let { return it }
+        val base = if (" · " in full) normalized(full.substringBefore(" · ")) else full
+        val stripped = strippedBase(base)
+        for (key in listOf(full, base, stripped)) {
+            if (key.isEmpty()) continue
+            byName[key]?.let { return it }
+            detailAliases[key]?.let { alias -> byName[normalized(alias)]?.let { return it } }
+        }
+        val q = matchTokens(stripped)
+        if (q.isEmpty()) return null
+        val allowSuperset = "суперсет" in full || "+" in full
+        val qPrimary = q.filter { it in primaryRoots }
+        var best: LibraryExercise? = null
+        var bestScore = 0.0
+        for (item in indexed) {
+            if (item.isSuperset && !allowSuperset) continue
+            val nameT = item.nameTokens
+            if (nameT.isEmpty()) continue
+            val allT = nameT + item.auxTokens
+            if (qPrimary.isNotEmpty() && qPrimary.none { p -> allT.any { tokensMatch(p, it) } }) continue
+            var nameHitCount = 0
+            var matchedWeight = 0.0
+            var totalWeight = 0.0
+            var coverageHit = 0.0
+            var coverageDenom = 0.0
+            for (qt in q) {
+                val isPrimary = qt in primaryRoots
+                val isSoft = qt in softModifiers
+                val weight = if (isPrimary) 2.2 else if (qt == "наклон") 1.6 else if (isSoft) 1.15 else 1.0
+                totalWeight += weight
+                val covUnit = if (isSoft) 0.45 else 1.0
+                if (nameT.any { tokensMatch(qt, it) }) {
+                    nameHitCount++
+                    matchedWeight += weight
+                    coverageHit += covUnit
+                    coverageDenom += covUnit
+                } else if (item.auxTokens.any { tokensMatch(qt, it) }) {
+                    matchedWeight += weight * 0.7
+                    coverageHit += covUnit
+                    coverageDenom += covUnit
+                } else {
+                    coverageDenom += covUnit
+                }
+            }
+            if (nameHitCount == 0 || coverageDenom <= 0.0) continue
+            val rawCov = coverageHit / coverageDenom
+            if (rawCov < 0.65) continue
+            val cHit = nameT.count { ct -> q.any { tokensMatch(it, ct) } }
+            val cCov = cHit.toDouble() / nameT.size.toDouble()
+            if (q.size == 1 && cCov < 0.34) continue
+            val wCov = matchedWeight / totalWeight
+            val score = wCov * 3.0 + rawCov * 1.5 + cCov * 2.0 + minOf(nameHitCount, 4) * 0.25 - nameT.size * 0.02
+            if (score > bestScore) {
+                bestScore = score
+                best = item.exercise
+            }
+        }
+        return best
+    }
+
+    private fun canonicalKey(key: String): String {
+        byName[key]?.let { return normalized(it.name) }
+        detailAliases[key]?.let { return normalized(it) }
+        matchBuiltIn(key)?.let { return normalized(it.name) }
+        return key
+    }
+
     fun detailKey(name: String): String {
         val full = normalized(name)
-        val key = if (full.substringAfter(" · ", "") in programSuffixes) full.substringBefore(" · ").trim() else full
-        return normalized(detailAliases[key] ?: key)
+        val sep = full.indexOf(" · ")
+        if (sep >= 0) {
+            val base = normalized(full.substring(0, sep))
+            val suffix = normalized(full.substring(sep + 3))
+            val canonical = canonicalKey(base)
+            return if (suffix in programSuffixes) canonical else "$canonical · $suffix"
+        }
+        return canonicalKey(full)
     }
 
     fun detail(name: String, custom: List<LibraryExercise>): LibraryExercise {
-        find(name, custom)?.let { return it }
+        val full = normalized(name)
+        byName[full]?.let { return it }
+        matchBuiltIn(name)?.let { return it.copy(name = name) }
+        custom.firstOrNull { normalized(it.name) == full }?.let { return it }
         val key = detailKey(name)
-        return byName[key]?.copy(name = name) ?: LibraryExercise("my-" + key, name)
+        return LibraryExercise("my-" + key, name)
     }
 
     fun find(name: String, custom: List<LibraryExercise> = emptyList()): LibraryExercise? {

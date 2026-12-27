@@ -28,6 +28,20 @@ final class WorkoutTemplateTests: XCTestCase {
         XCTAssertEqual(item.name, name)
         XCTAssertEqual(ExerciseLibrary.detailKey("Присед · тест 1ПМ"), ExerciseLibrary.detailKey("Присед"))
         XCTAssertNotEqual(ExerciseLibrary.detailKey("Тяга · левой"), ExerciseLibrary.detailKey("Тяга · правой"))
+
+        // Короткие и разговорные названия находят технику в базе (даже если сохранены как свои).
+        let customMahi = LibraryExercise.custom(name: "Махи", group: "shoulders", equipment: "dumbbell")
+        let mahi = ExerciseLibrary.detail("МАХИ", custom: [customMahi])
+        XCTAssertEqual(mahi.id, "lateral_raise")
+        XCTAssertEqual(mahi.name, "МАХИ")
+        XCTAssertFalse(mahi.steps.isEmpty)
+        XCTAssertEqual(ExerciseLibrary.detail("Жим лёжа в наклоне", custom: []).id, "incline_bench_press")
+        XCTAssertEqual(ExerciseLibrary.detail("Жим в тренажере", custom: []).id, "machine_chest_press")
+        XCTAssertEqual(ExerciseLibrary.detail("Махи с гантелями стоя", custom: []).id, "lateral_raise")
+        XCTAssertEqual(ExerciseLibrary.detail("Разгибание рук на трицепс с канатом", custom: []).id, "rope_pushdown")
+        XCTAssertEqual(ExerciseLibrary.detail("Подтягивания широким хватом", custom: []).id, "pull_up")
+        XCTAssertTrue(ExerciseLibrary.detail("Жим Ларсена", custom: []).isCustom)
+        XCTAssertTrue(ExerciseLibrary.detail("Прыжки на скакалке", custom: []).isCustom)
     }
 
     func testSearchAndFilters() {
