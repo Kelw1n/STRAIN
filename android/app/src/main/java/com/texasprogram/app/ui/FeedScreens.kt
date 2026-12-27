@@ -282,7 +282,9 @@ fun FeedScreen(
 
     fun replace(id: String, value: SocialPost?) {
         SocialService.updateCachedPost(id, value)
-        if (loading) changedWhileLoading[id] = value
+        if (loading || loadingMore) {
+            changedWhileLoading[id] = value?.takeIf { feedScope != SocialService.FeedScope.SAVED || it.saved }
+        }
         val index = posts.indexOfFirst { it.id == id }
         if (index < 0) return
         if (value != null && (feedScope != SocialService.FeedScope.SAVED || value.saved)) {
@@ -409,13 +411,16 @@ fun FeedScreen(
         if (nearEnd && cursor != null && !loadingMore && !loading && moreError == null) {
             val request = revision
             val requestScope = feedScope
+            changedWhileLoading.clear()
             loadingMore = true
             moreError = null
             try {
                 val page = SocialService.feed(requestScope, cursor)
                 if (request != revision) return@LaunchedEffect
                 val known = posts.map { it.id }.toMutableSet()
-                posts.addAll(page.posts.filter { known.add(it.id) })
+                posts.addAll(page.posts.filter { known.add(it.id) }.mapNotNull {
+                    if (it.id in changedWhileLoading) changedWhileLoading[it.id] else it
+                })
                 next = page.olderCursor?.takeUnless { it == cursor }
                 cache()
             } catch (e: SocialException) {
@@ -531,7 +536,7 @@ fun FeedScreen(
                 item(key = "outbox-save-error") { Text(message, color = Theme.warning, modifier = Modifier.padding(vertical = 8.dp)) }
             }
             val currentError = error
-            if (currentError != null && posts.isEmpty()) {
+            if (currentError != null && !loading) {
                 item(key = "error") {
                     Box(Modifier.padding(top = 20.dp)) { SocialErrorCard(currentError) { scope.launch { reload() } } }
                 }

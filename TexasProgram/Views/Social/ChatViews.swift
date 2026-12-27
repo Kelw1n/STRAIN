@@ -267,11 +267,7 @@ struct ChatView: View {
                             onOpenImage: { viewing = ViewedImage(id: $0) },
                             onReply: { reply(to: message) },
                             onReact: { react(message, $0) },
-                            onOpenQuote: { id in
-                                guard let target = messages.first(where: { $0.id == id }) else { return }
-                                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo(target.key, anchor: .center) }
-                                flash(id)
-                            },
+                            onOpenQuote: { id in Task { await jumpToMessage(id) } },
                             onEdit: { startEditing(message) },
                             onForward: { forwarding = message },
                             onOpenWorkout: { workout in
@@ -456,13 +452,13 @@ struct ChatView: View {
         }
         .sheet(isPresented: $showingSearch) {
             ChatSearchSheet(username: username) { target in
-                Task { await jumpToMessage(target) }
+                Task { await jumpToMessage(target.id) }
             }
         }
         .sheet(isPresented: $showingMedia) {
             ChatMediaSheet(
                 username: username,
-                onJumpToMessage: { target in Task { await jumpToMessage(target) } }
+                onJumpToMessage: { target in Task { await jumpToMessage(target.id) } }
             )
         }
         .confirmationDialog(
@@ -1097,18 +1093,17 @@ struct ChatView: View {
         return RuDate.shortDayMonth(date, calendar: calendar)
     }
 
-    private func jumpToMessage(_ target: SocialMessage) async {
-        if messages.contains(where: { $0.id == target.id }) {
-            pendingJumpMessageID = target.id
-            return
-        }
+    private func jumpToMessage(_ id: String) async {
         var attempts = 0
-        while older != nil, attempts < 10, !messages.contains(where: { $0.id == target.id }) {
+        while let cursor = older, attempts < 10, !messages.contains(where: { $0.id == id }) {
+            guard !loadingOlder, !Task.isCancelled else { return }
             attempts += 1
             await loadOlder()
+            // Preserve a network error and avoid requesting the same page ten times.
+            guard older != cursor else { return }
         }
-        if messages.contains(where: { $0.id == target.id }) {
-            pendingJumpMessageID = target.id
+        if messages.contains(where: { $0.id == id }) {
+            pendingJumpMessageID = id
         } else {
             error = L("Сообщение слишком далеко в истории — открой ранние сообщения")
         }
@@ -1116,7 +1111,7 @@ struct ChatView: View {
 
     /// Новое добавляется, изменённое заменяется, удалённое пропадает.
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
-    private func apply(_ incoming: [SocialMessage], animated: Bool = true) {
+    private func apply(_ incoming: [SocialMessage], animated: Bool = true, newSince: Double? = nil) {
         deletedMessageIDs.formUnion(incoming.filter(\.deleted).map(\.id))
         for message in incoming {
             if !message.isLocal, message.clientId != nil {
@@ -1135,8 +1130,8 @@ struct ChatView: View {
         let existingIDs = Set(messages.map(\.id))
         let updated = SocialMessage.merged(messages, with: incoming).filter { !deletedMessageIDs.contains($0.id) }
         guard updated != messages else { return }
-        if !followingLatest && serverTime != nil {
-            let newIncoming = incoming.filter { !$0.fromMe && !$0.deleted && !$0.isLocal && !existingIDs.contains($0.id) }.count
+        if !followingLatest, let newSince {
+            let newIncoming = incoming.filter { $0.createdAt >= newSince && !$0.fromMe && !$0.deleted && !$0.isLocal && !existingIDs.contains($0.id) }.count
             if newIncoming > 0 { unreadWhileScrolledUp += newIncoming }
         }
         if animated {
@@ -1225,7 +1220,7 @@ struct ChatView: View {
             }
             let known = Set(messages.map(\.id))
             needsUnreadRefresh = needsUnreadRefresh || page.messages.contains { !$0.fromMe && !$0.deleted && !known.contains($0.id) }
-            apply(page.messages)
+            apply(page.messages, newSince: since)
             cursor = page.changeCursor
             if cursor == nil {
                 absorb(page)
@@ -1244,7 +1239,7 @@ struct ChatView: View {
         defer { loadingOlder = false }
         do {
             let page = try await social.messages(with: username, before: older)
-            self.older = page.olderCursor
+            self.older = page.olderCursor == older ? nil : page.olderCursor
             apply(page.messages, animated: false)
             error = nil
         } catch {

@@ -142,6 +142,20 @@ final class RestTimer {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
+    // Editing a logged set must not restart the countdown or its alarm.
+    func syncSets(_ sets: [ActiveSetState]) {
+        guard let end = endsAt, end > Date(), let sourceSetID,
+              let source = sets.first(where: { $0.id == sourceSetID && $0.isDone }) else { return }
+        let details = "\(WeightFormat.kilogramsPrecise(source.weight)) × \(source.reps)"
+        let done = sets.filter(\.isDone).count
+        guard details != setDetails || done != completedSets || sets.count != totalSets else { return }
+        setDetails = details
+        completedSets = done
+        totalSets = sets.count
+        persist()
+        updateActivity(to: end)
+    }
+
     func stopIfStarted(by setID: UUID) {
         if isRunning && sourceSetID == setID { stop() }
     }

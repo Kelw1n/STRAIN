@@ -416,7 +416,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
 
     /// Новое добавляется, изменённое заменяется, удалённое пропадает.
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
-    fun applyChanges(incoming: List<SocialMessage>) {
+    fun applyChanges(incoming: List<SocialMessage>, newSince: Double? = null) {
         deletedMessageIDs.addAll(incoming.filter { it.deleted }.map { it.id })
         for (message in incoming) {
             if (!message.isLocal && message.clientId != null) {
@@ -432,8 +432,8 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         val existingIDs = messages.map { it.id }.toSet()
         val updated = SocialMessage.merged(messages, incoming).filterNot { it.id in deletedMessageIDs }
         if (updated == messages.toList()) return
-        if (!followingLatest && serverTime != null) {
-            val newIncoming = incoming.count { !it.fromMe && !it.deleted && !it.isLocal && it.id !in existingIDs }
+        if (!followingLatest && newSince != null) {
+            val newIncoming = incoming.count { it.createdAt >= newSince && !it.fromMe && !it.deleted && !it.isLocal && it.id !in existingIDs }
             if (newIncoming > 0) unreadWhileScrolledUp += newIncoming
         }
         messages.clear()
@@ -574,7 +574,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 }
                 val known = messages.map { it.id }.toSet()
                 needsUnreadRefresh = needsUnreadRefresh || page.messages.any { !it.fromMe && !it.deleted && it.id !in known }
-                applyChanges(page.messages)
+                applyChanges(page.messages, newSince = since)
                 cursor = page.changeCursor
                 if (cursor == null) {
                     absorb(page)
@@ -670,26 +670,33 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         }
     }
 
-    fun jumpToMessage(target: SocialMessage) {
-        if (messages.any { it.id == target.id }) {
-            openQuote(target.id)
-            return
+    suspend fun loadOlder(): Boolean {
+        val cursor = older ?: return false
+        if (loadingOlder) return false
+        loadingOlder = true
+        return try {
+            val page = SocialService.messages(username, before = cursor)
+            older = (page.nextCursor ?: page.next?.toString())?.takeUnless { it == cursor }
+            applyChanges(page.messages)
+            error = null
+            true
+        } catch (e: SocialException) {
+            error = e.message
+            false
+        } finally {
+            loadingOlder = false
         }
+    }
+
+    fun jumpToMessage(id: String) {
         scope.launch {
             var attempts = 0
-            while (older != null && attempts < 10 && messages.none { it.id == target.id }) {
+            while (older != null && attempts < 10 && messages.none { it.id == id }) {
                 attempts++
-                val cursor = older ?: break
-                try {
-                    val page = SocialService.messages(username, before = cursor)
-                    older = page.nextCursor ?: page.next?.toString()
-                    applyChanges(page.messages)
-                } catch (_: SocialException) {
-                    break
-                }
+                if (!loadOlder()) return@launch
             }
-            if (messages.any { it.id == target.id }) {
-                openQuote(target.id)
+            if (messages.any { it.id == id }) {
+                openQuote(id)
             } else {
                 error = "Сообщение слишком далеко в истории — открой ранние сообщения"
             }
@@ -956,20 +963,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).pressable(enabled = !loadingOlder) {
-                                val cursor = older ?: return@pressable
-                                loadingOlder = true
-                                scope.launch {
-                                    try {
-                                        val page = SocialService.messages(username, before = cursor)
-                                        older = page.nextCursor ?: page.next?.toString()
-                                        applyChanges(page.messages)
-                                        error = null
-                                    } catch (e: SocialException) {
-                                        error = e.message
-                                    } finally {
-                                        loadingOlder = false
-                                    }
-                                }
+                                scope.launch { loadOlder() }
                             }
                         )
                     }
@@ -1025,7 +1019,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                             onOpenImage = { viewing = it },
                             onReply = { reply(message) },
                             onReact = { react(message, it) },
-                            onOpenQuote = { openQuote(it) },
+                            onOpenQuote = { jumpToMessage(it) },
                             onCopy = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Сообщение", message.text))
@@ -1351,14 +1345,14 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     if (showingSearch) {
         ChatSearchDialog(
             username = username,
-            onSelect = { jumpToMessage(it) },
+            onSelect = { jumpToMessage(it.id) },
             onDismiss = { showingSearch = false }
         )
     }
     if (showingMedia) {
         ChatMediaDialog(
             username = username,
-            onJumpToMessage = { jumpToMessage(it) },
+            onJumpToMessage = { jumpToMessage(it.id) },
             onDismiss = { showingMedia = false }
         )
     }

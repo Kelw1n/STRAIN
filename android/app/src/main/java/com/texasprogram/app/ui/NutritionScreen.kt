@@ -112,6 +112,7 @@ fun NutritionScreen(
     }
     NutritionContent(
         profile = profile,
+        today = rememberStrainToday(),
         data = store.data,
         contentPadding = contentPadding,
         actions = remember(store) { NutritionActions(store) },
@@ -159,7 +160,13 @@ fun NutritionContent(
     var showingManualGoal by remember { mutableStateOf(false) }
     var keySaved by remember { mutableStateOf(hasKey()) }
 
-    LaunchedEffect(Unit) { if (dayNumber > today.toEpochDay()) dayNumber = today.toEpochDay() }
+    var previousToday by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    LaunchedEffect(today, addingManually, editing, photo) {
+        // Keep an open editor attached to its original day across midnight.
+        if (addingManually || editing != null || photo != null) return@LaunchedEffect
+        if (dayNumber == previousToday || dayNumber > today.toEpochDay()) dayNumber = today.toEpochDay()
+        previousToday = today.toEpochDay()
+    }
     val listState = rememberLazyListState()
     // Повторное нажатие на «Питание»: открыт прошлый день — назад к сегодня, сегодня — наверх.
     OnTabReselect(MainTabItem.NUTRITION) {

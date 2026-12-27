@@ -913,6 +913,7 @@ object WorkoutSessionManager {
                 cancelForgottenAlarm()
             }
         }
+        restTimer?.syncSets(exercises[exIdx])
         save()
     }
 
@@ -931,6 +932,7 @@ object WorkoutSessionManager {
             reps = last?.reps ?: 10,
             isDone = false
         ))
+        restTimer?.syncSets(exercises[exIdx])
         save()
     }
 
@@ -951,6 +953,7 @@ object WorkoutSessionManager {
                 cancelForgottenAlarm()
             }
         }
+        restTimer?.syncSets(exercises[exIdx])
         save()
     }
 
@@ -998,6 +1001,7 @@ object WorkoutSessionManager {
             workout.week, workout.day.number, ex.prescription, set.index, set.reps, set.weight,
             completedCount = ex.doneCount
         ))
+        restTimer?.syncSets(exercises[exIdx])
     }
 
     /// Переносит упражнение на другое место. Порядок меняется только в этой тренировке.

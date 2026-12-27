@@ -757,6 +757,7 @@ final class WorkoutSessionManager {
             lastActivityDate = nil
             cancelForgottenNotification()
         }
+        restTimer.syncSets(exercises[exIdx].sets)
         save()
     }
 
@@ -775,6 +776,7 @@ final class WorkoutSessionManager {
             isDone: false
         ))
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        restTimer?.syncSets(exercises[exIdx].sets)
         save()
     }
 
@@ -800,6 +802,7 @@ final class WorkoutSessionManager {
             }
         }
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        restTimer?.syncSets(exercises[exIdx].sets)
         save()
     }
 
@@ -859,6 +862,7 @@ final class WorkoutSessionManager {
             weight: set.weight,
             completedCount: ex.sets.filter(\.isDone).count
         )
+        restTimer?.syncSets(exercises[exIdx].sets)
     }
 
     /// Переносит упражнение на другое место. Порядок меняется только в этой

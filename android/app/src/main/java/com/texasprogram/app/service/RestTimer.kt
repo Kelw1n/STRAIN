@@ -154,6 +154,19 @@ class RestTimer private constructor(context: Context) {
         showLive()
     }
 
+    // Refresh the running notification without changing the alarm deadline.
+    fun syncSets(exercise: ActiveExerciseState) {
+        if (endsAtMillis <= System.currentTimeMillis()) return
+        val source = exercise.sets.firstOrNull { it.isDone && sourceSet == "${exercise.key}|${it.index}" } ?: return
+        val details = "${com.texasprogram.app.model.formatWeight(source.weight)} кг × ${source.reps}"
+        if (details == setDetails && completedSets == exercise.doneCount && totalSets == exercise.sets.size) return
+        setDetails = details
+        completedSets = exercise.doneCount
+        totalSets = exercise.sets.size
+        persist()
+        showLive()
+    }
+
     fun stopIfStartedBy(key: String, index: Int) {
         if (isRunning && sourceSet == "$key|$index") stop()
     }

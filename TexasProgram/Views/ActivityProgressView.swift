@@ -19,6 +19,7 @@ struct ActivityProgressView: View {
     @Namespace private var progressZoom
     @State var section: ProgressSection = .overview
     @State private var recap: TrainingRecap?
+    @State private var reportDate = Date()
     @State private var selectedPeriod = "3 месяца"
     @State private var showingWeightSheet = false
     @State private var showingBodyRecovery = false
@@ -55,7 +56,7 @@ struct ActivityProgressView: View {
                         case .overview:
                             VStack(spacing: 12) {
                                 let series = ProgressVolumeSeries(records: profile.completionLog,
-                                                                  tonnage: profile.tonnageByDay(), period: selectedPeriod)
+                                                                  tonnage: profile.tonnageByDay(), period: selectedPeriod, now: reportDate)
                                 volumeAndWorkoutsCard(series)
                                 ProgressGoalCard(profile: profile) { showingBetaGoal = true }
                                     .id(profile.profileID)
@@ -120,6 +121,9 @@ struct ActivityProgressView: View {
                 .padding(.top, 12)
                 .tabScrollAnchor(.progress)
             }
+            .onAppear { refreshReportDate() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refreshReportDate() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in refreshReportDate() }
             .onChange(of: selectedPeriod) { _, _ in selectedVolumeBar = nil }
             .onChange(of: section) { _, _ in selectedVolumeBar = nil }
             .sensoryFeedback(.selection, trigger: selectedPeriod)
@@ -195,6 +199,14 @@ struct ActivityProgressView: View {
         }
         .onTabReselect(.progress) {
             if path.isEmpty { TabReselection.shared.scrollToTop(.progress) } else { path = NavigationPath() }
+        }
+    }
+
+    private func refreshReportDate() {
+        let now = Date()
+        if !Calendar.current.isDate(reportDate, inSameDayAs: now) {
+            reportDate = now
+            selectedVolumeBar = nil
         }
     }
 

@@ -61,7 +61,6 @@ import com.texasprogram.app.service.L
 import com.texasprogram.app.service.MuscleGroupAnalytics
 import com.texasprogram.app.service.UpperLowerCalculator
 import com.texasprogram.app.service.WeeklyMuscleVolume
-import java.time.LocalDate
 
 enum class ProgressTab(val title: String) {
     OVERVIEW("Сводка"),
@@ -118,7 +117,7 @@ fun ProgressScreen(
     var activeTab by rememberSaveable(profile.id) { mutableStateOf(initialTab) }
     var query by rememberSaveable(profile.id) { mutableStateOf("") }
 
-    val today = LocalDate.now()
+    val today = rememberStrainToday()
     val overview = remember(profile.completionLog, profile.setLog, period, today) {
         ProgressOverview.build(profile.completionLog, profile.setLog, period, today)
     }

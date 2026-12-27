@@ -9,6 +9,7 @@ struct NutritionView: View {
     @Bindable var profile: ProgramProfile
 
     @State private var path = NavigationPath()
+    @State private var previousToday = Calendar.current.startOfDay(for: Date())
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var showingCamera = false
     @State private var showingLibrary = false
@@ -30,6 +31,22 @@ struct NutritionView: View {
     private struct PickedPhoto: Identifiable {
         let id = UUID()
         let image: UIImage
+    }
+
+    private var editingFood: Bool {
+        addingManually || editing != nil || photo != nil || showingCamera ||
+            showingLibrary || libraryPick != nil || captured != nil
+    }
+
+    private func refreshDay() {
+        guard !editingFood else { return }
+        let today = calendar.startOfDay(for: Date())
+        if day > today || (day == previousToday && previousToday != today) {
+            typingWeight = false
+            weightInput = ""
+            day = today
+        }
+        previousToday = today
     }
 
     private var dayEntries: [FoodEntry] { store.entries(on: day) }
@@ -98,8 +115,12 @@ struct NutritionView: View {
         .onAppear {
             hasAI = GeminiKeychain.load() != nil
             store.open(profile.profileID)
-            let today = calendar.startOfDay(for: Date())
-            if day > today { day = today }
+            refreshDay()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refreshDay() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in refreshDay() }
+        .onChange(of: editingFood) { _, busy in
+            if !busy { refreshDay() }
         }
         .onChange(of: profile.profileID) { _, id in store.open(id) }
         // Повторное нажатие на «Питание»: открыт прошлый день — назад к сегодня,

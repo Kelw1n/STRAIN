@@ -112,6 +112,23 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 @Composable
+internal fun rememberStrainToday(): LocalDate {
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    var today by remember(lifecycle) { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                val now = java.time.ZonedDateTime.now()
+                today = now.toLocalDate()
+                val midnight = today.plusDays(1).atStartOfDay(now.zone)
+                kotlinx.coroutines.delay(java.time.Duration.between(now, midnight).toMillis().coerceIn(1, 60_000))
+            }
+        }
+    }
+    return today
+}
+
+@Composable
 fun WorkoutHubScreen(
     profile: ProgramProfile,
     contentPadding: PaddingValues,
@@ -179,18 +196,7 @@ fun WorkoutHubScreen(
         }
     }
     ExerciseLibrary.load(context)
-    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
-    var today by remember(lifecycle) { mutableStateOf(LocalDate.now()) }
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (true) {
-                val now = java.time.ZonedDateTime.now()
-                today = now.toLocalDate()
-                val midnight = today.plusDays(1).atStartOfDay(now.zone)
-                kotlinx.coroutines.delay(java.time.Duration.between(now, midnight).toMillis().coerceIn(1, 60_000))
-            }
-        }
-    }
+    val today = rememberStrainToday()
     val schedule = remember(profile, today) { profile.schedule(today) }
     val focus = schedule.focus
     val isRunning = WorkoutSessionManager.isRunning

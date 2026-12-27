@@ -132,7 +132,7 @@ struct FeedView: View {
                             .foregroundStyle(Theme.warning)
                             .padding(.vertical, 8)
                     }
-                    if let error, posts.isEmpty {
+                    if let error, !loading {
                         SocialErrorCard(message: error) { Task { await reload() } }
                             .padding(.top, 20)
                     } else if posts.isEmpty && !loading {
@@ -365,7 +365,10 @@ struct FeedView: View {
 
     private func replace(_ id: String, with value: SocialPost?) {
         social.updateCachedPost(id, with: value)
-        if loading { changedWhileLoading.updateValue(value, forKey: id) }
+        if loading || loadingMore {
+            let removed = scope == .saved && value?.saved != true
+            changedWhileLoading.updateValue(removed ? nil : value, forKey: id)
+        }
         guard let index = posts.firstIndex(where: { $0.id == id }) else { return }
         if let value, (scope != .saved || value.saved) {
             posts[index] = value
@@ -415,6 +418,7 @@ struct FeedView: View {
         guard let next, !loading, !loadingMore else { return }
         let request = revision
         let requestScope = scope
+        changedWhileLoading.removeAll()
         loadingMore = true
         defer { if revision == request { loadingMore = false } }
         moreError = nil
@@ -423,7 +427,11 @@ struct FeedView: View {
             guard revision == request, !Task.isCancelled else { return }
             var known = Set(posts.map(\.id))
             self.next = page.olderCursor == next ? nil : page.olderCursor
-            posts.append(contentsOf: page.posts.filter { known.insert($0.id).inserted })
+            let additions = page.posts.compactMap { post -> SocialPost? in
+                guard known.insert(post.id).inserted else { return nil }
+                return changedWhileLoading[post.id] ?? post
+            }
+            posts.append(contentsOf: additions)
             cache()
         } catch {
             if revision == request, !Task.isCancelled { moreError = error.socialMessage }
