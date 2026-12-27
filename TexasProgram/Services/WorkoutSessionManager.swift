@@ -1088,7 +1088,11 @@ final class WorkoutSessionManager {
     }
 
     /// Очистка хранилища между тестами.
-    func clearSaved() {
+    func resetForTesting() {
+        reset()
+        restTimer = nil
+        pendingProfile = nil
+        publishToFeed = true
         try? FileManager.default.removeItem(at: Self.sessionsURL)
         try? FileManager.default.removeItem(at: Self.legacySaveURL)
     }

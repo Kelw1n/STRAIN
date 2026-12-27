@@ -45,11 +45,7 @@ final class SessionAndCalendarTests: XCTestCase {
 
     override func tearDown() {
         // Менеджер — синглтон: следующая проверка должна начинать с пустой сессии.
-        let manager = WorkoutSessionManager.shared
-        if manager.isRunning { manager.discardWorkout(profile: texas()) }
-        manager.pendingWorkout = nil
-        manager.showingReplaceConfirm = false
-        manager.clearSaved()
+        WorkoutSessionManager.shared.resetForTesting()
         super.tearDown()
     }
 
@@ -542,6 +538,25 @@ final class SessionAndCalendarTests: XCTestCase {
         timer.start(180)
         manager.discardWorkout(profile: profile)
         XCTAssertFalse(timer.isRunning)
+    }
+
+    func testOtherProfileCannotModifyOrCloseActiveSession() throws {
+        let owner = texas()
+        let other = texas()
+        let manager = WorkoutSessionManager.shared
+        let workout = try workoutWithSeveralSets(owner)
+        manager.startWorkout(workout: workout, profile: owner)
+        let timer = RestTimer()
+        defer { timer.stop() }
+        manager.toggleSetDone(exIdx: 0, sIdx: 0, profile: other, restTimer: timer)
+        XCTAssertEqual(manager.totalCompletedSets, 0)
+        XCTAssertTrue(other.setLog.isEmpty)
+        manager.discardWorkout(profile: other)
+        XCTAssertTrue(manager.owns(workout, profile: owner))
+        manager.finishWorkout(profile: other)
+        XCTAssertTrue(manager.owns(workout, profile: owner))
+        manager.discardWorkout(profile: owner)
+        XCTAssertFalse(manager.isRunning)
     }
 
     func testEachProfileKeepsItsOwnActiveSession() throws {
