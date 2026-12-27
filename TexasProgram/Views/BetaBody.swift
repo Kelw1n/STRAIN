@@ -90,7 +90,7 @@ struct BetaBody: View {
         let items = profile.bodyMeasurementSeries
         let values = items.compactMap { $0[keyPath: fields[measureIndex]] }
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Мои замеры").font(.strain(.title2, weight: .bold))
+            Text(L("Мои замеры")).font(.strain(.title2, weight: .bold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(titles.indices, id: \.self) { i in
@@ -98,9 +98,9 @@ struct BetaBody: View {
                             measureIndex = i
                         } label: {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(verbatim: titles[i]).font(.strain(.caption, weight: .bold))
+                                Text(L(titles[i])).font(.strain(.caption, weight: .bold))
                                 let v = items.compactMap { $0[keyPath: fields[i]] }.last
-                                Text(verbatim: v.map { BetaFormat.number($0) + " см" } ?? "—").font(.strain(.headline))
+                                Text(verbatim: v.map { BetaFormat.number($0) + " " + L("см") } ?? "—").font(.strain(.headline))
                             }.frame(minWidth: 76, alignment: .leading).padding(14)
                                 .background(measureIndex == i ? Theme.accent : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
                                 .foregroundStyle(measureIndex == i ? Color.black : Color.primary)
@@ -108,25 +108,25 @@ struct BetaBody: View {
                     }
                 }
             }
-            if !values.isEmpty { BetaTrend(values: values, unit: "см") }
-            Button { measures = true } label: { Label("Записать замеры", systemImage: "plus").betaAction() }
+            if !values.isEmpty { BetaTrend(values: values, unit: L("см")) }
+            Button { measures = true } label: { Label(L("Записать замеры"), systemImage: "plus").betaAction() }
                 .zoomSource("measures", in: bodyZoom)
         }
     }
     private var photos: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Фото формы").font(.strain(.title2, weight: .bold))
+            Text(L("Фото формы")).font(.strain(.title2, weight: .bold))
             HStack {
-                PhotosPicker(selection: $first, matching: .images) { photoTile("До", before) }
-                PhotosPicker(selection: $second, matching: .images) { photoTile("После", after) }
+                PhotosPicker(selection: $first, matching: .images) { photoTile(L("До"), before) }
+                PhotosPicker(selection: $second, matching: .images) { photoTile(L("После"), after) }
             }
             if !gallery.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack {
                         ForEach(gallery, id: \.self) { url in
                             Menu {
-                                Button("Выбрать «До»") { select(url, side: 0) }
-                                Button("Выбрать «После»") { select(url, side: 1) }
+                                Button(L("Выбрать «До»")) { select(url, side: 0) }
+                                Button(L("Выбрать «После»")) { select(url, side: 1) }
                             } label: {
                                 BetaThumbnail(url: url)
                             }
@@ -144,10 +144,10 @@ struct BetaBody: View {
                             }
                         }.clipShape(RoundedRectangle(cornerRadius: 16))
                     }.frame(height: 340)
-                    if before != nil && after != nil { Slider(value: $split).accessibilityLabel("Разделитель фото") }
-                    Button("Удалить все снимки", role: .destructive) { deleting = true }
+                    if before != nil && after != nil { Slider(value: $split).accessibilityLabel(L("Разделитель фото")) }
+                    Button(L("Удалить все снимки"), role: .destructive) { deleting = true }
                 }
-            Text("Снимки хранятся на устройстве. Нажми миниатюру, чтобы выбрать фото для сравнения.").font(.strain(.footnote)).foregroundStyle(.secondary)
+            Text(L("Снимки хранятся на устройстве. Нажми миниатюру, чтобы выбрать фото для сравнения.")).font(.strain(.footnote)).foregroundStyle(.secondary)
             if !problem.isEmpty { Text(verbatim: problem) }
         }.betaPanel(.secondary)
     }
@@ -164,13 +164,13 @@ struct BetaBody: View {
     @ViewBuilder private var history: some View {
         let items = profile.bodyMeasurementSeries
         if !items.isEmpty {
-            DisclosureGroup("История обхватов · см") {
+            DisclosureGroup(L("История обхватов · см")) {
                 ForEach(items.reversed()) { entry in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: BetaFormat.date(entry.date)).bold()
                         Text(verbatim: details(entry)).font(.strain(.subheadline))
                         if let a = entry.shoulders, let b = entry.waist, b > 0 {
-                            Text(verbatim: "Плечи / талия   " + BetaFormat.number(a / b)).foregroundStyle(Theme.accent)
+                            Text(verbatim: L("Плечи / талия") + "   " + BetaFormat.number(a / b)).foregroundStyle(Theme.accent)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
