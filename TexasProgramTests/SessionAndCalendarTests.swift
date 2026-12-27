@@ -758,3 +758,33 @@ final class SessionAndCalendarTests: XCTestCase {
         XCTAssertNil(profile.lastCompletionDate)
     }
 }
+
+final class ProgressScreenTests: XCTestCase {
+    func testProgressIncludesEveryWorkoutAndStartsWeekOnMonday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 30, hour: 12)))
+        let log = try (-10...1).map { offset in
+            CompletionRecord(key: String(offset), date: try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: now)), week: 1, day: 1)
+        }
+        let weights = Dictionary(uniqueKeysWithValues: log.map { ($0.key, 100.0) })
+        let week = ProgressVolumeSeries(records: log, tonnage: weights, period: "Эта неделя", now: now, calendar: calendar)
+        XCTAssertEqual(week.records.map(\.key), ["0"])
+        XCTAssertEqual(week.bars.map(\.1), [100])
+        let quarter = ProgressVolumeSeries(records: log, tonnage: weights, period: "3 месяца", now: now, calendar: calendar)
+        XCTAssertEqual(quarter.records.count, 11)
+        XCTAssertEqual(quarter.bars.reduce(0) { $0 + $1.1 }, 1100)
+        XCTAssertTrue(quarter.bars.contains { $0.1 == 0 })
+    }
+
+    @MainActor func testJournalNamesAndNotes() throws {
+        let p = ProgramProfile(input: .demo)
+        p.completionLog = [CompletionRecord(key: "1-1", date: Date(), week: 1, day: 1)]
+        p.workoutNotes["1-1"] = "Стало проще"
+        p.setLog["1-1|Zercher squat|0"] = SetEntry(reps: 5, weight: 60)
+        let entry = try XCTUnwrap(JournalEntry.entries(for: p).first)
+        XCTAssertTrue(entry.matches("SQUAT"))
+        XCTAssertTrue(entry.matches("проще"))
+        XCTAssertFalse(entry.matches("Жим"))
+    }
+}

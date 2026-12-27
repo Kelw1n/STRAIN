@@ -8,21 +8,20 @@ struct ActivityProgressView: View {
     /// Есть у программ с волной «Жим 14».
     var onOpenBench: (() -> Void)?
 
-    private enum ProgressSection: String, CaseIterable, Identifiable {
+    enum ProgressSection: String, CaseIterable, Identifiable {
         case overview = "Сводка"
-        case body = "Мышцы и вес"
+        case body = "Тело"
         case journal = "Журнал"
 
         var id: String { rawValue }
     }
 
     @Namespace private var progressZoom
-    @State private var section: ProgressSection = .overview
+    @State var section: ProgressSection = .overview
     @State private var chartRevealed = false
-    @State private var radarRevealed = false
+    @State private var recap: TrainingRecap?
     @State private var selectedPeriod = "3 месяца"
     @State private var showingWeightSheet = false
-    @State private var showingMuscleSheet = false
     @State private var showingBodyRecovery = false
     @State private var showingSteps = false
     @State private var recoveryRefreshTick = 0
@@ -38,20 +37,12 @@ struct ActivityProgressView: View {
 
     private enum Route: Hashable { case history, notes }
 
-    private let periods = ["1 месяц", "3 месяца", "6 месяцев", "Всё время"]
+    private let periods = ["Эта неделя", "1 месяц", "3 месяца", "6 месяцев", "Всё время"]
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 12) {
-                    // Уровень и награда месяца
-                    LevelCard(profile: profile)
-
-                    HStack(spacing: 10) {
-                        CoachEntryCard(profile: profile, compact: true)
-                        TrainingRecapEntryCard(profile: profile, compact: true)
-                    }
-
                     Picker("", selection: $section.animation(Motion.maybe(Motion.snappy, reduce: reduceMotion))) {
                         ForEach(ProgressSection.allCases) { item in
                             Text(L(item.rawValue)).tag(item)
@@ -63,20 +54,17 @@ struct ActivityProgressView: View {
                         switch section {
                         case .overview:
                             VStack(spacing: 12) {
-                                HStack(spacing: 10) {
-                                    BetaLink(page: .goal, namespace: progressZoom, opened: $showingBetaGoal)
-                                    BetaLink(page: .week, namespace: progressZoom, opened: $showingBetaWeek)
-                                }
                                 volumeAndWorkoutsCard
-                                StepsPreviewCard(onOpen: { showingSteps = true })
-                                    .zoomSource("steps", in: progressZoom, cornerRadius: 20)
+                                ProgressGoalCard(profile: profile) { showingBetaGoal = true }
+                                    .id(profile.profileID)
+                                    .zoomSource(BetaPage.goal, in: progressZoom, cornerRadius: 18)
+                                CoachEntryCard(profile: profile, compact: true)
                                 strengthRecordsCard
                             }
                             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
 
                         case .body:
                             VStack(spacing: 12) {
-                                BetaLink(page: .bodyMap, namespace: progressZoom, opened: $showingBetaBodyMap)
                                 let _ = recoveryRefreshTick
                                 BodyRecoveryPreviewCard(
                                     snapshot: MuscleRecoveryEngine.snapshot(for: profile),
@@ -84,26 +72,40 @@ struct ActivityProgressView: View {
                                     onMoodChanged: { recoveryRefreshTick += 1 }
                                 )
                                 .zoomSource("bodyMap", in: progressZoom, cornerRadius: 20)
-                                HStack(spacing: 12) {
-                                    bodyWeightSummaryCard
-                                    muscleGroupsRadarCard
+                                bodyWeightSummaryCard
+                                Button { showingBetaBodyMap = true } label: {
+                                    Label(L("Фото и замеры"), systemImage: "photo.on.rectangle")
+                                        .font(.strain(size: 15, weight: .semibold))
+                                        .frame(maxWidth: .infinity, minHeight: 48)
+                                        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 16))
                                 }
-                                weeklyMuscleSetsCard
+                                .buttonStyle(.pressable)
+                                .zoomSource(BetaPage.bodyMap, in: progressZoom, cornerRadius: 16)
+                                StepsPreviewCard(onOpen: { showingSteps = true })
+                                    .zoomSource("steps", in: progressZoom, cornerRadius: 20)
                             }
                             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
 
                         case .journal:
                             VStack(spacing: 12) {
-                                if !profile.undatedWorkouts.isEmpty {
-                                    Button(L("Восстановить историю")) { restoringHistory = true }
-                                        .buttonStyle(.borderedProminent)
+                                HistoryCard(profile: profile, onEditDate: { editingWorkoutDate = $0 }) {
+                                    Button { path.append(Route.history) } label: {
+                                        Label(L("История упражнений"), systemImage: "chart.xyaxis.line")
+                                    }
+                                    Button { path.append(Route.notes) } label: {
+                                        Label(L("Заметки"), systemImage: "note.text")
+                                    }
+                                    if let onOpenBench {
+                                        Button(action: onOpenBench) {
+                                            Label(L("Волна «Жим 14»"), systemImage: "waveform.path.ecg")
+                                        }
+                                    }
+                                    if !profile.undatedWorkouts.isEmpty {
+                                        Button { restoringHistory = true } label: {
+                                            Label(L("Восстановить историю"), systemImage: "calendar.badge.clock")
+                                        }
+                                    }
                                 }
-                                linksCard
-                                HistoryCard(
-                                    records: profile.completionLog,
-                                    freeTitles: Dictionary(profile.freeWorkouts.map { ($0.number, $0.title) }, uniquingKeysWith: { first, _ in first }),
-                                    onEditDate: { editingWorkoutDate = $0 }
-                                )
                             }
                             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
                         }
@@ -119,7 +121,6 @@ struct ActivityProgressView: View {
             .onAppear {
                 if reduceMotion {
                     chartRevealed = true
-                    radarRevealed = true
                 } else {
                     withAnimation(Motion.card) { chartRevealed = true }
                 }
@@ -135,9 +136,6 @@ struct ActivityProgressView: View {
                 if next == .overview {
                     chartRevealed = false
                     withAnimation(Motion.card) { chartRevealed = true }
-                } else if next == .body {
-                    radarRevealed = false
-                    withAnimation(Motion.card) { radarRevealed = true }
                 }
             }
             .scrollIndicators(.hidden)
@@ -145,26 +143,11 @@ struct ActivityProgressView: View {
             .accountNavigation(path: $path)
             .navigationTitle(L("Прогресс"))
             .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(periods, id: \.self) { p in
-                            Button(L(p)) { selectedPeriod = p }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(L(selectedPeriod))
-                                .font(.strain(size: 14, weight: .bold))
-                                .foregroundStyle(Color.ink.opacity(0.9))
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Color.ink.opacity(0.5))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Color.tone(0.14), in: Capsule())
-                    }
-                }
+            .scrollDismissesKeyboard(.interactively)
+            .fullScreenCover(item: $recap) { report in
+                TrainingRecapView(recap: report)
+                    .edgeSwipeBack(allowsCenter: false) { recap = nil }
+                    .preferredColorScheme(.dark)
             }
             .navigationScreen(isPresented: $restoringHistory) {
                 RestoreWorkoutDatesSheet(workouts: profile.undatedWorkouts) { profile.restoreWorkoutDates($0) }
@@ -174,9 +157,6 @@ struct ActivityProgressView: View {
             }
             .zoomScreen(isPresented: $showingWeightSheet, sourceID: "weight", in: progressZoom) {
                 BodyWeightScreen(profile: profile)
-            }
-            .zoomScreen(isPresented: $showingMuscleSheet, sourceID: "muscles", in: progressZoom) {
-                MuscleGroupsDetailSheet(profile: profile)
             }
             .zoomScreen(isPresented: $showingBodyRecovery, sourceID: "bodyMap", in: progressZoom) {
                 BodyRecoverySheet(
@@ -190,7 +170,7 @@ struct ActivityProgressView: View {
             .zoomScreen(isPresented: $showingBetaGoal, sourceID: BetaPage.goal, in: progressZoom) {
                 BetaDestination(page: .goal, profile: profile)
             }
-            .zoomScreen(isPresented: $showingBetaWeek, sourceID: BetaPage.week, in: progressZoom) {
+            .navigationScreen(isPresented: $showingBetaWeek) {
                 BetaDestination(page: .week, profile: profile)
             }
             .zoomScreen(isPresented: $showingBetaBodyMap, sourceID: BetaPage.bodyMap, in: progressZoom) {
@@ -233,123 +213,53 @@ struct ActivityProgressView: View {
         }
     }
 
-    // MARK: - Разделы
-
-    /// Входы в разделы, которые копят данные. Они были на прежнем экране
-    /// «Прогресс» и пропали вместе с ним: до истории упражнений и заметок
-    /// на iPhone стало не добраться.
-    private var linksCard: some View {
-        VStack(spacing: 0) {
-            NavigationLink(value: Route.history) {
-                // Пока история пустая, а отметки есть, зовём именно достроить её:
-                // иначе про такую возможность никто не узнает.
-                let pending = profile.backfillableWorkouts
-                linkRow("История упражнений",
-                        subtitle: pending > 0
-                        ? "можно заполнить по отметкам"
-                        : Self.countText(profile.loggedExerciseNames.count, "движение", "движения", "движений"),
-                        symbol: "chart.xyaxis.line")
-            }
-            .buttonStyle(.pressable)
-            linkDivider
-            NavigationLink(value: Route.notes) {
-                linkRow("Заметки",
-                        subtitle: Self.countText(profile.workoutNotes.count,
-                                                 "запись", "записи", "записей"),
-                        symbol: "note.text")
-            }
-            .buttonStyle(.pressable)
-            if let onOpenBench {
-                linkDivider
-                Button(action: onOpenBench) {
-                    let total = UpperLowerCalculator.benchSessionCount
-                    linkRow("Волна «Жим 14»",
-                            subtitle: profile.nextBenchSession.map { "следующая — №\($0), пройдено \(profile.completedBenchCount) из \(total)" }
-                            ?? "волна пройдена — пора тестировать 1ПМ",
-                            symbol: "waveform.path.ecg")
-                }
-                .buttonStyle(.pressable)
-            }
-        }
-        .padding(6)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private var linkDivider: some View {
-        Rectangle().fill(Color.ink.opacity(0.07)).frame(height: 1).padding(.horizontal, 12)
-    }
-
-    private func linkRow(_ title: String, subtitle: String, symbol: String) -> some View {
-        HStack(spacing: 13) {
-            Image(systemName: symbol)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Color.ink.opacity(0.85))
-                .frame(width: 34, height: 34)
-                .background(Color.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.strain(size: 15, weight: .semibold)).foregroundStyle(.ink)
-                Text(subtitle).font(.strain(size: 12)).foregroundStyle(Color.ink.opacity(0.45))
-            }
-            Spacer(minLength: 6)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.ink.opacity(0.3))
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .contentShape(Rectangle())
-    }
-
-    /// «1 запись», «2 записи», «5 записей»; ноль — «пока пусто».
     static func countText(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
         count > 0 ? "\(count) " + RuPlural.word(count, one, few, many) : "пока пусто"
     }
 
-    // MARK: - Карточка «Время, объём и тренировки»
-
-    /// Тренировки за выбранный период: переключатель сверху раньше ничего не менял.
-    private var periodRecords: [CompletionRecord] {
-        let months: Int? = switch selectedPeriod {
-        case "1 месяц": 1
-        case "3 месяца": 3
-        case "6 месяцев": 6
-        default: nil
+    private var reportsMenu: some View {
+        Menu {
+            Button { showingBetaWeek = true } label: {
+                Label(L("Итоги недели"), systemImage: "chart.bar")
+            }
+            let periods = TrainingRecap.periods(profile.completionLog)
+            if !periods.isEmpty {
+                Section(L("Итоги в слайдах")) {
+                    ForEach(periods) { period in
+                        Button(period.title) { recap = TrainingRecap.build(profile, period: period) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis").foregroundStyle(Color.ink)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        let sorted = profile.completionLog.sorted { $0.date < $1.date }
-        guard let months, let from = Calendar.current.date(byAdding: .month, value: -months, to: Date()) else { return sorted }
-        return sorted.filter { $0.date >= from }
+        .accessibilityLabel(L("Отчёты"))
     }
 
     private var volumeAndWorkoutsCard: some View {
-        let records = periodRecords
-        // Объём — из записанных подходов дня, а не из максимумов: раньше столбики
-        // считались как «сумма максимумов × 5» и к реальной работе отношения не имели.
-        // Все дни — одним проходом по подходам, а не проходом на каждую тренировку:
-        // «Всё время» на каждую перерисовку перебирало подходы сотни раз.
-        let byDay = profile.tonnageByDay()
-        let tonnages = records.map { byDay[$0.key] ?? 0 }
-        let totalTonnage = tonnages.reduce(0, +)
+        let series = ProgressVolumeSeries(records: profile.completionLog, tonnage: profile.tonnageByDay(), period: selectedPeriod)
+        let records = series.records
+        let recent = series.bars
+        let totalTonnage = recent.reduce(0) { $0 + $1.1 }
         let totalSeconds = records.compactMap(\.durationSeconds).reduce(0, +)
-        let recent = Array(zip(records, tonnages).suffix(8))
-        return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(L("Время, объём и тренировки"))
-                    .font(.strain(size: 17, weight: .bold))
-                    .foregroundStyle(.ink)
-                if let key = selectedVolumeBar, let idx = Int(key), recent.indices.contains(idx) {
-                    Text("\(RuDate.shortDayMonth(recent[idx].0.date)) · \(WeightFormat.tonnage(recent[idx].1))")
-                        .font(.strain(size: 12, weight: .bold, design: Theme.fontDesign))
-                        .foregroundStyle(Theme.accent)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .animation(Motion.snappy, value: key)
-                } else {
-                    Text(records.isEmpty
-                         ? (profile.completionLog.isEmpty ? L("Появятся после первой тренировки") : L("За этот период тренировок нет"))
-                         : (selectedPeriod == "Всё время" ? L("За всё время") : L("За \(selectedPeriod)")))
-                        .font(.strain(size: 12))
-                        .foregroundStyle(Color.ink.opacity(0.45))
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 4) {
+                Text(L("Тренировки")).font(.strain(size: 18, weight: .bold)).foregroundStyle(.ink)
+                Spacer(minLength: 0)
+                Menu {
+                    Picker(L("Период"), selection: $selectedPeriod) {
+                        ForEach(periods, id: \.self) { p in Text(L(p)).tag(p) }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(L(selectedPeriod))
+                        Image(systemName: "chevron.down").font(.caption2.bold())
+                    }
+                    .font(.strain(size: 14, weight: .bold)).foregroundStyle(Theme.accent)
+                    .frame(minHeight: 44)
                 }
+                reportsMenu
             }
 
             HStack(spacing: 0) {
@@ -362,6 +272,15 @@ struct ActivityProgressView: View {
                 let positive = recent.map(\.1).filter { $0 > 0 }
                 let average = positive.isEmpty ? 0 : positive.reduce(0, +) / Double(positive.count)
                 let peakIndex = recent.indices.max(by: { recent[$0].1 < recent[$1].1 })
+                HStack {
+                    Text(L(series.label))
+                    Spacer()
+                    if let key = selectedVolumeBar, let idx = Int(key), recent.indices.contains(idx) {
+                        Text("\(series.caption(idx)) · \(WeightFormat.tonnage(recent[idx].1))")
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+                .font(.strain(size: 12, weight: .semibold)).foregroundStyle(Color.ink.opacity(0.65))
                 Chart {
                     if positive.count >= 2 && average > 0 && chartRevealed {
                         RuleMark(y: .value("Среднее", average))
@@ -398,10 +317,10 @@ struct ActivityProgressView: View {
                 .frame(height: 134)
                 .chartYAxis(.hidden)
                 .chartXAxis {
-                    AxisMarks { value in
+                    AxisMarks(values: series.tickIndices.map { String($0) }) { value in
                         AxisValueLabel {
                             if let raw = value.as(String.self), let idx = Int(raw), idx < recent.count {
-                                Text(RuDate.shortDayMonth(recent[idx].0.date))
+                                Text(series.caption(idx))
                                     .font(.strain(size: 10, weight: .semibold, design: Theme.fontDesign))
                                     .foregroundStyle(Color.ink.opacity(0.45))
                             }
@@ -411,17 +330,10 @@ struct ActivityProgressView: View {
                 .padding(.vertical, 4)
                 .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: chartRevealed)
             } else {
-                // Пока объёма нет — пустые столбики: видно, где появится график.
-                HStack(alignment: .bottom, spacing: 8) {
-                    ForEach(Array([0.4, 0.6, 0.5, 0.8, 0.65, 0.55, 0.75, 0.9, 0.6].enumerated()), id: \.offset) { _, ratio in
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.tone(0.16))
-                            .frame(height: 110 * ratio)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(height: 120)
-                .padding(.vertical, 6)
+                Text(L(records.isEmpty
+                       ? (profile.completionLog.isEmpty ? "Появятся после первой тренировки" : "За этот период тренировок нет")
+                       : "Запишите вес и повторы, чтобы увидеть график объёма"))
+                    .font(.strain(size: 13)).foregroundStyle(Color.ink.opacity(0.6))
             }
         }
         .padding(18)
@@ -445,7 +357,7 @@ struct ActivityProgressView: View {
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
                 .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: value)
-            Text(title)
+            Text(L(title))
                 .font(.strain(size: 11))
                 .foregroundStyle(Color.ink.opacity(0.45))
         }
@@ -535,105 +447,6 @@ struct ActivityProgressView: View {
         }
         .buttonStyle(PressableStyle(scale: 0.985))
         .zoomSource("weight", in: progressZoom, cornerRadius: 20)
-    }
-
-    // MARK: - Карточка «Группы мышц» (Радарная диаграмма)
-
-    private var muscleGroupsRadarCard: some View {
-        let muscleData = MuscleGroupAnalytics.calculate(for: profile)
-        return Button {
-            showingMuscleSheet = true
-        } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(L("Группы мышц"))
-                        .font(.strain(size: 14, weight: .bold))
-                        .foregroundStyle(.ink)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color.ink.opacity(0.3))
-                }
-
-                // Радарная диаграмма (Spider web) с динамическими данными
-                ZStack {
-                    RadarWebShape(levels: 3, sides: MuscleCategory.allCases.count)
-                        .stroke(Color.ink.opacity(0.12), lineWidth: 1)
-
-                    RadarDataShape(values: radarRevealed ? muscleData.radarValues : Array(repeating: 0, count: MuscleCategory.allCases.count))
-                        .fill(Theme.accent.opacity(0.25))
-
-                    RadarDataShape(values: radarRevealed ? muscleData.radarValues : Array(repeating: 0, count: MuscleCategory.allCases.count))
-                        .stroke(Theme.accent, lineWidth: 1.6)
-                }
-                .frame(height: 56)
-                .padding(.vertical, 4)
-                .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: radarRevealed)
-
-                Text(L("Баланс нагрузки"))
-                    .font(.strain(size: 11))
-                    .foregroundStyle(Color.ink.opacity(0.45))
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .buttonStyle(PressableStyle(scale: 0.985))
-        .zoomSource("muscles", in: progressZoom, cornerRadius: 20)
-    }
-
-    // MARK: - Подходы за неделю по группам мышц
-
-    private var weeklyMuscleSetsCard: some View {
-        let rows = WeeklyMuscleVolume.calculate(for: profile)
-        let total = rows.reduce(0) { $0 + $1.sets }
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(L("Подходы за неделю"))
-                    .font(.strain(size: 16, weight: .bold))
-                    .foregroundStyle(.ink)
-                Spacer()
-                Text(L("\(total) подх."))
-                    .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(total > 0 ? Theme.accent : Color.ink.opacity(0.45))
-            }
-
-            if total == 0 {
-                Text(L("Завершённых тренировок за последние 7 дней пока нет — здесь появится распределение рабочих подходов по группам мышц."))
-                    .font(.strain(size: 13))
-                    .foregroundStyle(Color.ink.opacity(0.5))
-            } else {
-                VStack(spacing: 9) {
-                    ForEach(rows) { row in
-                        HStack(spacing: 10) {
-                            Text(L(row.title))
-                                .font(.strain(size: 13, weight: .semibold))
-                                .foregroundStyle(.ink)
-                                .frame(width: 72, alignment: .leading)
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Capsule()
-                                        .fill(Color.ink.opacity(0.08))
-                                        .frame(height: 6)
-                                    Capsule()
-                                        .fill(row.sets >= 10 ? Theme.accentGradient : LinearGradient(colors: [Theme.accent.opacity(0.75)], startPoint: .leading, endPoint: .trailing))
-                                        .frame(width: row.sets > 0 ? max(8, geo.size.width * min(1.0, CGFloat(row.sets) / 20.0)) : 0, height: 6)
-                                }
-                            }
-                            .frame(height: 6)
-                            Text("\(row.sets)")
-                                .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
-                                .foregroundStyle(row.sets > 0 ? .ink : Color.ink.opacity(0.35))
-                                .monospacedDigit()
-                                .frame(width: 28, alignment: .trailing)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     // MARK: - Карточка «Сила» (Рекорды)
@@ -1112,5 +925,228 @@ private enum WeeklyMuscleVolume {
         case .shoulders: return "shoulders"
         case .arms: return "arms"
         }
+    }
+}
+
+struct ProgressMuscleDetails: View {
+    @Bindable var profile: ProgramProfile
+    @Namespace private var progressZoom
+    @State private var showingMuscleSheet = false
+    @State private var radarRevealed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 14) {
+            weeklyMuscleSetsCard
+            muscleGroupsRadarCard
+        }
+        .onAppear { radarRevealed = true }
+        .zoomScreen(isPresented: $showingMuscleSheet, sourceID: "muscles", in: progressZoom) {
+            MuscleGroupsDetailSheet(profile: profile)
+        }
+    }
+
+    // MARK: - Карточка «Группы мышц» (Радарная диаграмма)
+
+    private var muscleGroupsRadarCard: some View {
+        let muscleData = MuscleGroupAnalytics.calculate(for: profile)
+        return Button {
+            showingMuscleSheet = true
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(L("Группы мышц"))
+                        .font(.strain(size: 14, weight: .bold))
+                        .foregroundStyle(.ink)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.ink.opacity(0.3))
+                }
+
+                // Радарная диаграмма (Spider web) с динамическими данными
+                ZStack {
+                    RadarWebShape(levels: 3, sides: MuscleCategory.allCases.count)
+                        .stroke(Color.ink.opacity(0.12), lineWidth: 1)
+
+                    RadarDataShape(values: radarRevealed ? muscleData.radarValues : Array(repeating: 0, count: MuscleCategory.allCases.count))
+                        .fill(Theme.accent.opacity(0.25))
+
+                    RadarDataShape(values: radarRevealed ? muscleData.radarValues : Array(repeating: 0, count: MuscleCategory.allCases.count))
+                        .stroke(Theme.accent, lineWidth: 1.6)
+                }
+                .frame(height: 56)
+                .padding(.vertical, 4)
+                .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: radarRevealed)
+
+                Text(L("Баланс нагрузки"))
+                    .font(.strain(size: 11))
+                    .foregroundStyle(Color.ink.opacity(0.45))
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(PressableStyle(scale: 0.985))
+        .zoomSource("muscles", in: progressZoom, cornerRadius: 20)
+    }
+
+    // MARK: - Подходы за неделю по группам мышц
+
+    private var weeklyMuscleSetsCard: some View {
+        let rows = WeeklyMuscleVolume.calculate(for: profile)
+        let total = rows.reduce(0) { $0 + $1.sets }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(L("Подходы за неделю"))
+                    .font(.strain(size: 16, weight: .bold))
+                    .foregroundStyle(.ink)
+                Spacer()
+                Text(L("\(total) подх."))
+                    .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
+                    .foregroundStyle(total > 0 ? Theme.accent : Color.ink.opacity(0.45))
+            }
+
+            if total == 0 {
+                Text(L("Завершённых тренировок за последние 7 дней пока нет — здесь появится распределение рабочих подходов по группам мышц."))
+                    .font(.strain(size: 13))
+                    .foregroundStyle(Color.ink.opacity(0.5))
+            } else {
+                VStack(spacing: 9) {
+                    ForEach(rows) { row in
+                        HStack(spacing: 10) {
+                            Text(L(row.title))
+                                .font(.strain(size: 13, weight: .semibold))
+                                .foregroundStyle(.ink)
+                                .frame(width: 72, alignment: .leading)
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.ink.opacity(0.08))
+                                        .frame(height: 6)
+                                    Capsule()
+                                        .fill(row.sets >= 10 ? Theme.accentGradient : LinearGradient(colors: [Theme.accent.opacity(0.75)], startPoint: .leading, endPoint: .trailing))
+                                        .frame(width: row.sets > 0 ? max(8, geo.size.width * min(1.0, CGFloat(row.sets) / 20.0)) : 0, height: 6)
+                                }
+                            }
+                            .frame(height: 6)
+                            Text("\(row.sets)")
+                                .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
+                                .foregroundStyle(row.sets > 0 ? .ink : Color.ink.opacity(0.35))
+                                .monospacedDigit()
+                                .frame(width: 28, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+}
+
+private struct ProgressGoalCard: View {
+    let profile: ProgramProfile
+    let open: () -> Void
+    @AppStorage private var saved: Data
+
+    init(profile: ProgramProfile, open: @escaping () -> Void) {
+        self.profile = profile
+        self.open = open
+        _saved = AppStorage(wrappedValue: Data(), "goal32-" + profile.profileID.uuidString)
+    }
+
+    var body: some View {
+        let goal = try? JSONDecoder().decode(BetaGoal.self, from: saved)
+        Button(action: open) {
+            VStack(spacing: 10) {
+                HStack {
+                    Image(systemName: "scope").foregroundStyle(Theme.accent)
+                    Text(L("Моя цель")).font(.strain(size: 15, weight: .bold))
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                }
+                if let goal {
+                    let current = goal.current(profile)
+                    HStack {
+                        Text(L(goal.kind.rawValue))
+                        Spacer()
+                        Text("\(BetaFormat.number(current)) / \(BetaFormat.number(goal.target)) \(L(goal.kind.unit))")
+                    }
+                    .font(.strain(size: 13, weight: .semibold))
+                    ProgressView(value: goal.progress(current)).tint(Theme.accent)
+                }
+            }
+            .foregroundStyle(Color.ink).padding(16)
+            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.pressable)
+    }
+}
+
+/// Столбики и числа сводки всегда охватывают одни и те же даты.
+/// Дни без записей не сдвигают остальные недели друг к другу.
+struct ProgressVolumeSeries {
+    let records: [CompletionRecord]
+    let bars: [(Date, Double)]
+    let unit: Calendar.Component
+
+    init(records all: [CompletionRecord], tonnage: [String: Double], period: String,
+         now: Date = Date(), calendar: Calendar = .current) {
+        let cal = WorkoutScheduler.trainingCalendar(calendar)
+        let today = cal.startOfDay(for: now)
+        let first = all.map(\.date).min() ?? today
+        let start: Date
+        if period == "Эта неделя" {
+            start = cal.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+            unit = .day
+        } else if let months = ["1 месяц": 1, "3 месяца": 3, "6 месяцев": 6][period] {
+            start = cal.date(byAdding: .month, value: -months, to: today) ?? today
+            unit = months > 3 ? .month : .weekOfYear
+        } else {
+            start = min(today, cal.startOfDay(for: first))
+            unit = (cal.dateComponents([.month], from: start, to: today).month ?? 0) >= 24 ? .year : .month
+        }
+        let end = cal.date(byAdding: .day, value: 1, to: today) ?? now
+        records = all.filter { $0.date >= start && $0.date < end }
+        var totals: [Date: Double] = [:]
+        for record in records {
+            let key = cal.dateInterval(of: unit, for: record.date)?.start ?? today
+            totals[key, default: 0] += tonnage[record.key] ?? 0
+        }
+        var result: [(Date, Double)] = []
+        var cursor = cal.dateInterval(of: unit, for: start)?.start ?? start
+        while cursor <= today {
+            result.append((max(start, cursor), totals[cursor] ?? 0))
+            guard let next = cal.date(byAdding: unit, value: 1, to: cursor), next > cursor else { break }
+            cursor = next
+        }
+        bars = result
+    }
+
+    var label: String {
+        switch unit {
+        case .day: "Объём по дням"
+        case .weekOfYear: "Объём по неделям"
+        case .year: "Объём по годам"
+        default: "Объём по месяцам"
+        }
+    }
+
+    var tickIndices: [Int] {
+        let last = bars.count - 1
+        return last < 5 ? Array(bars.indices) : [0, last / 3, last * 2 / 3, last]
+    }
+
+    func caption(_ index: Int) -> String {
+        let date = bars[index].0
+        let cal = Calendar.current
+        if unit == .year { return String(cal.component(.year, from: date)) }
+        if unit == .month {
+            return String(format: "%02d.%02d", cal.component(.month, from: date), cal.component(.year, from: date) % 100)
+        }
+        return RuDate.shortDayMonth(date)
     }
 }

@@ -728,6 +728,7 @@ struct BodyRecoverySheet: View {
                         freshWorkoutActionCard(snap, onStart: onStartFreshWorkout)
                     }
                     inspectorCard(snap.state(for: selected))
+                    ProgressMuscleDetails(profile: profile)
                     allMusclesList(snap)
                 }
                 .padding(.horizontal, 16)
@@ -1086,7 +1087,7 @@ struct BodyRecoveryPreviewCard: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
-                            Text(L("КАРТА ТЕЛА"))
+                            Text(L("Восстановление мышц"))
                                 .font(.strain(size: 10, weight: .bold))
                                 .tracking(1.0)
                                 .foregroundStyle(Theme.accent)

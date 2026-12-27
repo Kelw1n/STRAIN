@@ -152,10 +152,13 @@ final class SnapshotTests: XCTestCase {
     }
 
     @MainActor func testProgress() throws {
-        let profile = ProgramProfile(input: .demo)
-        // Во всю высоту: внизу разделы «История упражнений», «Заметки» и «Жим 14».
-        try snap("13-progress", height: 2400) {
-            ActivityProgressView(profile: profile, onStartWorkout: {}, onOpenBench: {})
+        let profile = levelProfile()
+        profile.workoutNotes["1-1"] = "Техника стала лучше"
+        for section in ActivityProgressView.ProgressSection.allCases {
+            let name = section == .overview ? "13-progress" : (section == .body ? "13-progress-body" : "13-progress-journal")
+            try snap(name, height: 1100) {
+                ActivityProgressView(profile: profile, onStartWorkout: {}, onOpenBench: {}, section: section)
+            }
         }
     }
 

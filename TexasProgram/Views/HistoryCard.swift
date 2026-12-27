@@ -1,71 +1,127 @@
 import SwiftUI
 import UIKit
 
-/// Список последних тренировок с датами и быстрым переходом к редактированию.
-struct HistoryCard: View {
-    let records: [CompletionRecord]
-    /// Названия своих тренировок по номеру — у них нет недели и дня программы.
-    var freeTitles: [Int: String] = [:]
-    let onEditDate: (CompletionRecord) -> Void
+/// Имена разрешаем один раз для всего журнала, включая прошлые циклы.
+struct JournalEntry: Identifiable {
+    let record: CompletionRecord
+    let title: String
+    let exercises: [String]
+    let note: String
+    var id: String { record.id }
 
-    @State private var expanded = false
-
-    private var sorted: [CompletionRecord] {
-        records.sorted { $0.date > $1.date }
+    @MainActor static func entries(for profile: ProgramProfile) -> [JournalEntry] {
+        let titles = Dictionary(profile.freeWorkouts.map { ($0.number, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let names = PersonalRecords.names(for: profile)
+        var byDay: [String: Set<String>] = [:]
+        for key in profile.setLog.keys {
+            guard let a = key.firstIndex(of: "|"), let b = key.lastIndex(of: "|"), a < b else { continue }
+            let exercise = String(key[key.index(after: a)..<b])
+            byDay[String(key[..<a]), default: []].insert(L(names[exercise] ?? exercise))
+        }
+        return profile.completionLog.sorted { $0.date > $1.date }.map { record in
+            let title = record.week == ProgramProfile.freeWeek
+                ? titles[record.day] ?? L("Своя тренировка")
+                : L("Неделя \(record.week) · день \(record.day)")
+            return JournalEntry(record: record, title: title, exercises: byDay[record.key]?.sorted() ?? [],
+                                note: profile.workoutNotes[record.key] ?? "")
+        }
     }
 
-    private var shown: [CompletionRecord] {
-        expanded ? sorted : Array(sorted.prefix(8))
+    func matches(_ text: String) -> Bool {
+        text.isEmpty || title.localizedStandardContains(text) || note.localizedStandardContains(text)
+            || exercises.contains { $0.localizedStandardContains(text) }
+    }
+}
+
+struct HistoryCard<Actions: View>: View {
+    private let entries: [JournalEntry]
+    private let onEditDate: (CompletionRecord) -> Void
+    private let actions: Actions
+    @State private var query = ""
+    @State private var limit = 8
+
+    init(profile: ProgramProfile, onEditDate: @escaping (CompletionRecord) -> Void, @ViewBuilder actions: () -> Actions) {
+        entries = JournalEntry.entries(for: profile)
+        self.onEditDate = onEditDate
+        self.actions = actions()
     }
 
     var body: some View {
-        if !shown.isEmpty {
-            CardView {
-                HStack {
-                    Text(L("Последние тренировки")).font(.strain(.title3, weight: .bold))
-                    Spacer()
-                    if sorted.count > 8 {
-                        Button(expanded ? L("Свернуть") : L("Все (\(sorted.count))")) {
-                            withAnimation(Motion.snappy) { expanded.toggle() }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let results = entries.filter { $0.matches(term) }
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(L("Упражнение или заметка"), text: $query)
+                        .font(.strain(size: 15)).submitLabel(.search)
+                        .onChange(of: query) { _, _ in limit = 8 }
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .accessibilityLabel(L("Очистить"))
+                    }
+                }
+                .padding(.horizontal, 12).frame(minHeight: 46)
+                .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 15))
+                Menu { actions } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(Color.ink)
+                        .frame(width: 46, height: 46).background(Theme.surface(.dark), in: Circle())
+                }
+                .accessibilityLabel(L("Действия журнала"))
+            }
+            if results.isEmpty {
+                Text(L(entries.isEmpty ? "Появятся после первой тренировки" : "Ничего не найдено"))
+                    .foregroundStyle(.secondary).padding(.vertical, 24)
+            } else {
+                LazyVStack(spacing: 0) {
+                    HStack {
+                        Text(L(term.isEmpty ? "Тренировки" : "Результаты")).font(.strain(size: 17, weight: .bold))
+                        Spacer()
+                        Text(String(results.count)).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 14)
+                    ForEach(results.prefix(limit)) { entry in
+                        Button { onEditDate(entry.record) } label: {
+                            row(entry, term: term)
                         }
-                        .font(.strain(.caption, weight: .bold))
-                        .foregroundStyle(Theme.accent)
+                        .buttonStyle(.plain)
+                        .accessibilityHint(L("Редактировать тренировку"))
+                        Divider()
+                    }
+                    if results.count > 8 {
+                        Button(L(results.count > limit ? "Показать ещё" : "Свернуть")) {
+                            limit = results.count > limit ? limit + 20 : 8
+                        }
+                        .frame(minHeight: 44).foregroundStyle(Theme.accent)
                     }
                 }
-                ForEach(shown) { record in
-                    Button { onEditDate(record) } label: {
-                        row(record)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(L("Редактировать тренировку"))
-                }
+                .padding(.horizontal, 15).padding(.bottom, 6)
+                .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 20))
             }
         }
     }
 
-    private func row(_ record: CompletionRecord) -> some View {
-        let isProgram = record.week != ProgramProfile.freeWeek
+    private func row(_ entry: JournalEntry, term: String) -> some View {
+        let match = entry.exercises.first { !term.isEmpty && $0.localizedStandardContains(term) }
+        let details = [entry.record.durationSeconds.map { L(ActivityProgressView.duration($0)) },
+                       match ?? entry.exercises.first].compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 10) {
-            Text(RuDate.short(weekday: Calendar.current.component(.weekday, from: record.date)).uppercased())
-                .font(.strain(.caption2, weight: .black))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 24, alignment: .leading)
-            Text(isProgram
-                 ? L("Неделя \(record.week) · день \(record.day)")
-                 : (freeTitles[record.day] ?? L("Своя тренировка")))
-                .font(.strain(.caption))
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            Text(RuDate.dayMonth(record.date))
-                .font(.strain(.caption2)).foregroundStyle(.secondary)
-            Image(systemName: "pencil")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+            Text(RuDate.shortDayMonth(entry.record.date))
+                .font(.strain(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
+                .frame(width: 48, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.title).font(.strain(size: 14, weight: .semibold)).lineLimit(2)
+                if !details.isEmpty {
+                    Text(details).font(.strain(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if !entry.note.isEmpty {
+                    Text(entry.note).font(.strain(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "pencil").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.vertical, 13)
         .contentShape(Rectangle())
     }
 }
