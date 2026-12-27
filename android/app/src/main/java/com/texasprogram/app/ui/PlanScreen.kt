@@ -253,6 +253,9 @@ fun DayDetailScreen(
     contentPadding: PaddingValues
 ) {
     // У запланированной тренировки жим берётся из волны, у выполненной — как в плане.
+    val running = WorkoutSessionManager.activeWorkout?.takeIf {
+        it.week == week && it.day.number == day.number && WorkoutSessionManager.owns(it, profile)
+    }
     val exercises = if (scheduled != null) profile.exercises(scheduled) else day.exercises
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -278,7 +281,7 @@ fun DayDetailScreen(
                 Box(
                     Modifier
                         .size(40.dp)
-                        .pressable(onClick = onCustomize)
+                        .pressable(enabled = running == null, onClick = onCustomize)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Theme.surfaceSoft),
                     contentAlignment = Alignment.Center
@@ -292,10 +295,11 @@ fun DayDetailScreen(
                 }
             }
         }
-        if (scheduled != null && !scheduled.isCompleted) {
+        val target = running ?: scheduled?.takeUnless { it.isCompleted }
+        if (target != null) {
             item(key = "startWorkout") {
-                StartWorkoutButton(isRunning = WorkoutSessionManager.activeWorkout?.id == scheduled.id) {
-                    onStartWorkout(scheduled.copy(day = day))
+                StartWorkoutButton(isRunning = running != null) {
+                    onStartWorkout(target.copy(day = day))
                 }
             }
         }
@@ -304,7 +308,7 @@ fun DayDetailScreen(
                 exercise = exercise,
                 modifier = Modifier.appearIn(index),
                 onOpenBench = onOpenBench,
-                sets = SetTracker(
+                sets = if (running != null) null else SetTracker(
                     onHold = { dot -> onHoldSet(exercise, dot) },
                     logged = profile.loggedSets(week, day.number, exercise),
                     done = profile.completedSets(week, day.number, exercise)
@@ -312,16 +316,17 @@ fun DayDetailScreen(
                 onOpenHistory = { onOpenHistory(exercise.name) },
                 hint = profile.accessoryHint(exercise, week, day.number),
                 step = profile.weightStep(exercise.name),
-                onSelectStep = { step -> onUpdateProfile(profile.setWeightStep(step, exercise.name)) },
-                onKeepWeight = {
+                onSelectStep = if (running != null) null else { step -> onUpdateProfile(profile.setWeightStep(step, exercise.name)) },
+                onKeepWeight = if (running != null) null else {
                     profile.history(exercise.name).lastOrNull { it.entries.isNotEmpty() }?.best?.let { working ->
                         onUpdateProfile(profile.dismissStall(exercise.name, working))
                     }
                 }
             )
         }
+        if (running != null) return@LazyColumn
         item(key = "asplanned") {
-            AsPlannedButton(profile, week, day.number, Modifier, onUpdateProfile)
+            AsPlannedButton(profile, week, day.number, Modifier, onUpdateProfile, scheduled?.benchSession)
         }
 
         // Веса берём из того же списка, что показан выше: у запланированного

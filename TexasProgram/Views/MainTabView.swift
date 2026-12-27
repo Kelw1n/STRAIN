@@ -464,7 +464,8 @@ struct TodayView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "play.fill")
                                     .font(.system(size: 14, weight: .bold))
-                                Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
+                                Text(WorkoutSessionManager.shared.owns(focus, profile: profile)
+                                     ? L("ПРОДОЛЖИТЬ ТРЕНИРОВКУ") : L("НАЧАТЬ ТРЕНИРОВКУ"))
                                     .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                                     .tracking(1.0)
                             }
@@ -751,6 +752,7 @@ struct TodayWorkoutPreviewCard: View {
                         .foregroundStyle(.secondary)
                         .padding(2)
                 }
+                .disabled(WorkoutSessionManager.shared.owns(workout, profile: profile))
             }
 
             Divider().opacity(0.25)
@@ -1147,6 +1149,7 @@ struct DayDetailView: View {
             benchSession: scheduled?.benchSession ?? currentDay.exercises.compactMap(\.benchSession).first
         )
 
+        let running = WorkoutSessionManager.shared.owns(targetWorkout, profile: profile)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 Button {
@@ -1156,7 +1159,7 @@ struct DayDetailView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "play.fill")
                             .font(.system(size: 14, weight: .bold))
-                        Text(L("НАЧАТЬ ТРЕНИРОВКУ"))
+                        Text(running ? L("ПРОДОЛЖИТЬ ТРЕНИРОВКУ") : L("НАЧАТЬ ТРЕНИРОВКУ"))
                             .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
                             .tracking(1.0)
                     }
@@ -1173,7 +1176,7 @@ struct DayDetailView: View {
                     ExerciseCard(
                         exercise: exercise,
                         onOpenBench: onOpenBench,
-                        sets: SetTracker(
+                        sets: running ? nil : SetTracker(
                             done: profile.completedSets(week: week, day: day.number, exercise: exercise),
                             onTap: { dot in
                                 let added = profile.toggleSet(week: week, day: day.number, exercise: exercise, index: dot)
@@ -1210,8 +1213,8 @@ struct DayDetailView: View {
                         onOpenHistory: { historyFor = exercise.name },
                         hint: profile.accessoryHint(for: exercise, week: week, day: day.number),
                         step: profile.weightStep(for: exercise.name),
-                        onSelectStep: { profile.setWeightStep($0, for: exercise.name) },
-                        onKeepWeight: {
+                        onSelectStep: running ? nil : { profile.setWeightStep($0, for: exercise.name) },
+                        onKeepWeight: running ? nil : {
                             if let working = profile.history(forExerciseNamed: exercise.name)
                                 .last(where: { !$0.entries.isEmpty })?.best {
                                 profile.dismissStall(for: exercise.name, weight: working)
@@ -1221,27 +1224,29 @@ struct DayDetailView: View {
                     .appearIn(index)
                     .softScroll()
                 }
-                RestTimerLauncher(profile: profile).appearIn(exercises.count)
+                if !running {
+                    RestTimerLauncher(profile: profile).appearIn(exercises.count)
 
-                AsPlannedButton(profile: profile, week: week, day: day.number)
+                    AsPlannedButton(profile: profile, week: week, day: day.number, exercises: exercises, scheduledBench: targetWorkout.benchSession)
+                        .appearIn(exercises.count + 1)
+
+                    CompleteButton(isCompleted: profile.isCompleted(week: week, day: day.number)) {
+                        withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) {
+                            profile.toggleCompleted(week: week, day: day.number, scheduledBench: scheduled?.benchSession)
+                        }
+                    }
+                    .padding(.top, 4)
                     .appearIn(exercises.count + 1)
 
-                CompleteButton(isCompleted: profile.isCompleted(week: week, day: day.number)) {
-                    withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) {
-                        profile.toggleCompleted(week: week, day: day.number, scheduledBench: scheduled?.benchSession)
-                    }
+                    AutoregulationCard(profile: profile, week: week, day: currentDay)
+                        .appearIn(exercises.count + 2)
+                    StallNotice(profile: profile).appearIn(exercises.count + 2)
+                    WorkoutNoteCard(profile: profile, week: week, day: day.number)
+                        .appearIn(exercises.count + 2)
+                    SkipButton(profile: profile, week: week, day: day.number)
+                        .padding(.top, 2)
+                        .appearIn(exercises.count + 2)
                 }
-                .padding(.top, 4)
-                .appearIn(exercises.count + 1)
-
-                AutoregulationCard(profile: profile, week: week, day: currentDay)
-                    .appearIn(exercises.count + 2)
-                StallNotice(profile: profile).appearIn(exercises.count + 2)
-                WorkoutNoteCard(profile: profile, week: week, day: day.number)
-                    .appearIn(exercises.count + 2)
-                SkipButton(profile: profile, week: week, day: day.number)
-                    .padding(.top, 2)
-                    .appearIn(exercises.count + 2)
             }
             .padding(.horizontal)
             .padding(.bottom, 94)
@@ -1267,6 +1272,7 @@ struct DayDetailView: View {
                                          : AnyShapeStyle(Theme.warning))
                 }
                 .accessibilityLabel(L("Свои упражнения"))
+                .disabled(running)
             }
         }
         .edgeBackSheet(isPresented: $showCustomize) {
@@ -1295,12 +1301,11 @@ struct AsPlannedButton: View {
     let week: Int
     let day: Int
 
+    let exercises: [ExercisePrescription]
+    let scheduledBench: Int?
     @State private var confirming = false
 
-    /// Уже всё записано — предлагать нечего.
     private var alreadyLogged: Bool {
-        let exercises = profile.workoutPlan.weeks.first { $0.number == week }?
-            .days.first { $0.number == day }?.exercises ?? []
         guard !exercises.isEmpty else { return true }
         return exercises.allSatisfy { exercise in
             profile.completedSets(week: week, day: day, exercise: exercise) >= exercise.sets
@@ -1322,16 +1327,16 @@ struct AsPlannedButton: View {
                     .strokeBorder(Theme.accent.opacity(0.3), lineWidth: 1))
             }
             .buttonStyle(.pressable)
-            .confirmationDialog(L("Записать все подходы плановыми весами?"),
+            .confirmationDialog(L("Заполнить оставшиеся подходы по плану?"),
                                 isPresented: $confirming, titleVisibility: .visible) {
                 Button(L("Записать")) {
                     withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) {
-                        profile.completeAsPlanned(week: week, day: day)
+                        profile.completeAsPlanned(week: week, day: day, scheduledBench: scheduledBench)
                     }
                 }
                 Button(L("Отмена"), role: .cancel) {}
             } message: {
-                Text(L("Повторы и веса возьмутся из плана. Что разошлось — поправишь долгим нажатием на кружок."))
+                Text(L("Уже записанные веса и повторы сохранятся."))
             }
         }
     }

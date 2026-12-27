@@ -33,13 +33,16 @@ struct SetEntrySheet: View {
 
     /// Предписанный вес, если он задан числом.
     private var plannedWeight: Double? {
-        guard case .kilograms(let value) = target.exercise.load else { return nil }
-        return value
+        let wave = profile.benchSets(for: target.exercise, week: target.week)
+        if wave.indices.contains(target.index) { return wave[target.index].weight }
+        return profile.plannedLoad(for: target.exercise, week: target.week, day: target.day)
     }
 
     /// Предписанные повторы: из «5» берём 5, из «6 / 5 / 5 / 4 / 4» — нужный подход,
     /// из «8–12» — нижнюю границу. Диапазон вписать нельзя, поэтому берём разумное.
     private var plannedReps: Int? {
+        let wave = profile.benchSets(for: target.exercise, week: target.week)
+        if wave.indices.contains(target.index) { return Int(wave[target.index].reps) }
         let raw = target.exercise.reps
         let parts = raw.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
         if parts.count > 1, target.index < parts.count, let value = Int(parts[target.index]) {
@@ -84,9 +87,13 @@ struct SetEntrySheet: View {
                 Section {
                     Button {
                         if let reps, let weight {
+                            let logged = Set(profile.entries(week: target.week, day: target.day, exercise: target.exercise).map(\.index))
+                            let done = profile.completedSets(week: target.week, day: target.day, exercise: target.exercise)
+                            let alreadyMarked = ProgramProfile.isSetMarked(target.index, done: done, logged: logged)
                             profile.recordSet(
                                 week: target.week, day: target.day, exercise: target.exercise,
-                                index: target.index, reps: reps, weight: weight
+                                index: target.index, reps: reps, weight: weight,
+                                completedCount: max(done, logged.count) + (alreadyMarked ? 0 : 1)
                             )
                         }
                         dismiss()
@@ -97,10 +104,12 @@ struct SetEntrySheet: View {
 
                     if existing != nil {
                         Button(role: .destructive) {
+                            let done = profile.completedSets(week: target.week, day: target.day, exercise: target.exercise)
                             profile.clearSetEntry(
                                 week: target.week, day: target.day,
                                 exercise: target.exercise, index: target.index
                             )
+                            profile.updateCompletedSets(week: target.week, day: target.day, exercise: target.exercise, count: done - 1)
                             dismiss()
                         } label: {
                             Label(L("Убрать запись"), systemImage: "trash")

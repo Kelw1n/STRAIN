@@ -1480,40 +1480,36 @@ final class ProgramProfile {
         return exercises(day: plan, benchSession: benchSession(week: week, day: day), week: week)
     }
 
-    func completeAsPlanned(week: Int, day: Int, now: Date = Date()) {
-        for exercise in plannedExercises(week: week, day: day) {
+    func benchSets(for exercise: ExercisePrescription, week: Int) -> [BenchSetPlan] {
+        guard let session = exercise.benchSession,
+              let wave = benchWave.first(where: { $0.id == session }) else { return [] }
+        return deloadWeek == week ? wave.deloaded(step: weightStep(for: wave.exerciseName)).sets : wave.sets
+    }
+
+    func completeAsPlanned(week: Int, day: Int, now: Date = Date(), scheduledBench: Int? = nil) {
+        guard let plan = dayPlan(week: week, day: day) else { return }
+        let session = scheduledBench ?? completionLog.first { $0.key == dayKey(week: week, day: day) }?.benchSession
+            ?? benchSession(week: week, day: day)
+        for exercise in exercises(day: plan, benchSession: session, week: week) {
             guard exercise.sets > 0 else { continue }
-            if let session = exercise.benchSession {
-                // Волна «Жим 14»: у каждого подхода свой вес и повторы (а тест может быть без числа).
-                if let rawWave = benchWave.first(where: { $0.id == session }) {
-                    let wave = (deloadWeek != nil && deloadWeek == week)
-                        ? rawWave.deloaded(step: weightStep(for: rawWave.exerciseName))
-                        : rawWave
-                    for (index, set) in wave.sets.enumerated() {
-                        if let reps = Int(set.reps.trimmingCharacters(in: .whitespacesAndNewlines)), reps > 0 {
-                            recordSet(week: week, day: day, exercise: exercise, index: index, reps: reps, weight: set.weight, now: now)
-                        }
-                    }
+            let wave = benchSets(for: exercise, week: week)
+            let load = wave.isEmpty ? plannedLoad(for: exercise, week: week, day: day) : nil
+            let existing = entries(week: week, day: day, exercise: exercise)
+            let logged = Set(existing.map(\.index))
+            let count = max(completedSets(week: week, day: day, exercise: exercise),
+                            exercise.sets + logged.filter { $0 >= exercise.sets }.count)
+            for index in 0..<exercise.sets where !logged.contains(index) {
+                let set = wave.indices.contains(index) ? wave[index] : nil
+                let reps = set == nil ? exercise.plannedReps : set.flatMap { Int($0.reps.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                if let weight = set?.weight ?? load, let reps, reps > 0 {
+                    recordSet(week: week, day: day, exercise: exercise, index: index,
+                              reps: reps, weight: weight, now: now, completedCount: count)
                 }
-                setProgress[setKey(week: week, day: day, exercise: exercise)] = exercise.sets
-                continue
             }
-            // У подсобки своего веса в плане нет — берём тот, что ведёт прогрессия.
-            var weight: Double?
-            if case .kilograms(let value) = exercise.load { weight = value }
-            else { weight = accessoryHint(for: exercise, week: week, day: day)?.weight }
-
-            if let weight, let reps = exercise.plannedReps {
-                for index in 0..<exercise.sets {
-                    recordSet(week: week, day: day, exercise: exercise, index: index, reps: reps, weight: weight, now: now)
-                }
-            } else {
-                setProgress[setKey(week: week, day: day, exercise: exercise)] = exercise.sets
-            }
+            updateCompletedSets(week: week, day: day, exercise: exercise, count: count)
         }
-
         if !isCompleted(week: week, day: day) {
-            toggleCompleted(week: week, day: day, now: now)
+            toggleCompleted(week: week, day: day, now: now, scheduledBench: session, preserveSetProgress: true)
         }
     }
 
@@ -2269,7 +2265,7 @@ final class ProgramProfile {
     /// Отметка дня. Верхний день двигает волну жима на одну тренировку:
     /// какая именно это тренировка, определяет счётчик волны, а не день недели.
     func toggleCompleted(week: Int, day: Int, now: Date = Date(), durationSeconds: Int? = nil,
-                         effort: String? = nil, trainingDate: Date? = nil, scheduledBench: Int? = nil) {
+                         effort: String? = nil, trainingDate: Date? = nil, scheduledBench: Int? = nil, preserveSetProgress: Bool = false) {
         let date = trainingDate ?? now
         // Свободная тренировка программу не двигает: только история.
         if week == Self.freeWeek {
@@ -2285,7 +2281,8 @@ final class ProgramProfile {
                 : (completionLog.first { $0.key == key }?.benchSession ?? benchSession(week: week, day: day))
             if let wave { setBenchCompleted(wave, done) }
         }
-        syncSets(week: week, day: day, filled: done)
+        // Только ручная отметка всего дня заполняет пропущенные подходы.
+        if !done || !preserveSetProgress { syncSets(week: week, day: day, filled: done) }
         // Возместил пропущенное — задержка снимается сама.
         if done {
             deferredUntil = nil
@@ -2368,7 +2365,6 @@ final class ProgramProfile {
                 return
             }
             setDayCompleted(week: week, day: day, true)
-            syncSets(week: week, day: day, filled: true)
             recordCompletion(week: week, day: day, now: now, durationSeconds: durationSeconds, effort: effort)
             lastCompletionDate = max(lastCompletionDate ?? now, now)
             return
@@ -2398,13 +2394,21 @@ final class ProgramProfile {
         setProgress[setKey(week: week, day: day, exercise: exercise)] ?? 0
     }
 
+    /// Записанные подходы занимают свои позиции, быстрые отметки — первые свободные.
+    static func isSetMarked(_ index: Int, done: Int, logged: Set<Int>) -> Bool {
+        logged.contains(index) || index - logged.filter { $0 < index }.count < done - logged.count
+    }
+
     /// Тап по точке доводит счётчик до неё; повторный тап по последней закрытой — снимает её.
     /// Возвращает `true`, если подход добавлен, — по этому признаку запускается отдых.
     @discardableResult
     func toggleSet(week: Int, day: Int, exercise: ExercisePrescription, index: Int) -> Bool {
         let key = setKey(week: week, day: day, exercise: exercise)
         let current = setProgress[key] ?? 0
-        let target = current == index + 1 ? index : index + 1
+        // Записанные вне очереди подходы за нажатой точкой тоже входят в счётчик.
+        let later = entries(week: week, day: day, exercise: exercise).filter { $0.index > index }.count
+        let through = index + 1 + later
+        let target = current == through ? through - 1 : through
         setProgress[key] = target > 0 ? target : nil
         return target > current
     }

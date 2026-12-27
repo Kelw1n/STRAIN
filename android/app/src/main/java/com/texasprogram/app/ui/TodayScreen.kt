@@ -47,6 +47,7 @@ import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.service.RuDate
 import com.texasprogram.app.service.ScheduledWorkout
 import com.texasprogram.app.service.WorkoutSchedule
+import com.texasprogram.app.service.WorkoutSessionManager
 import java.time.LocalDate
 
 @Composable
@@ -131,10 +132,10 @@ fun TodayScreen(
             HeroCard(profile, focus, schedule, Modifier.appearIn(1))
         }
 
+        val running = WorkoutSessionManager.owns(focus, profile)
         item(key = "startWorkout") {
-            val running = com.texasprogram.app.service.WorkoutSessionManager.activeWorkout
-            StartWorkoutButton(isRunning = running != null) {
-                onStartWorkout(running ?: focus)
+            StartWorkoutButton(isRunning = running) {
+                onStartWorkout(focus)
             }
         }
 
@@ -159,7 +160,7 @@ fun TodayScreen(
                 exercise = exercise,
                 modifier = Modifier.appearIn(index + 4),
                 onOpenBench = onOpenBench,
-                sets = SetTracker(
+                sets = if (running) null else SetTracker(
                     onHold = { dot -> onHoldSet(focus, exercise, dot) },
                     logged = profile.loggedSets(focus.week, focus.day.number, exercise),
                     done = profile.completedSets(focus.week, focus.day.number, exercise)
@@ -167,8 +168,8 @@ fun TodayScreen(
                 onOpenHistory = { onOpenHistory(exercise.name) },
                 hint = profile.accessoryHint(exercise, focus.week, focus.day.number),
                 step = profile.weightStep(exercise.name),
-                onSelectStep = { step -> onUpdateProfile(profile.setWeightStep(step, exercise.name)) },
-                onKeepWeight = {
+                onSelectStep = if (running) null else { step -> onUpdateProfile(profile.setWeightStep(step, exercise.name)) },
+                onKeepWeight = if (running) null else {
                     profile.history(exercise.name).lastOrNull { it.entries.isNotEmpty() }?.best?.let { working ->
                         onUpdateProfile(profile.dismissStall(exercise.name, working))
                     }
@@ -176,12 +177,13 @@ fun TodayScreen(
             )
         }
 
+        if (running) return@LazyColumn
         item(key = "rest") {
             RestTimerLauncher(timer, profile.defaultRestSeconds, onSelectRest, Modifier.appearIn(exercises.size + 4))
         }
 
         item(key = "asplanned") {
-            AsPlannedButton(profile, focus.week, focus.day.number, Modifier, onUpdateProfile)
+            AsPlannedButton(profile, focus.week, focus.day.number, Modifier, onUpdateProfile, focus.benchSession)
         }
 
         if (autoregulationLifts(profile, focus.week, focus.day).isNotEmpty()) {

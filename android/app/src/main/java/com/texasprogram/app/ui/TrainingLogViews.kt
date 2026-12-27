@@ -31,8 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.ExercisePrescription
-import com.texasprogram.app.model.LoadPrescription
+import com.texasprogram.app.model.plannedLoad
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.isSetMarked
 import com.texasprogram.app.model.formatWeight
 
 /// Какой подход записываем.
@@ -55,8 +56,10 @@ fun SetEntryDialog(
     onUpdate: (ProgramProfile) -> Unit
 ) {
     val existing = profile.setEntry(target.week, target.day, target.exercise, target.index)
-    val plannedWeight = (target.exercise.load as? LoadPrescription.Kilograms)?.value
-    val plannedReps = remember(target) { plannedReps(target.exercise.reps, target.index) }
+    val waveSet = profile.benchSets(target.exercise, target.week).getOrNull(target.index)
+    val plannedWeight = waveSet?.weight ?: profile.plannedLoad(target.exercise, target.week, target.day)
+    val plannedReps = if (waveSet != null) waveSet.reps.trim().toIntOrNull() else plannedReps(target.exercise.reps, target.index)
+    val done = profile.completedSets(target.week, target.day, target.exercise)
 
     var reps by remember(target) {
         mutableStateOf(existing?.reps?.toString() ?: plannedReps?.toString() ?: "")
@@ -95,7 +98,11 @@ fun SetEntryDialog(
                 enabled = repsValue != null && weightValue != null,
                 onClick = {
                     if (repsValue != null && weightValue != null) {
-                        onUpdate(profile.recordSet(target.week, target.day, target.exercise, target.index, repsValue, weightValue))
+                        val logged = profile.loggedSets(target.week, target.day, target.exercise)
+                        val alreadyMarked = isSetMarked(target.index, done, logged)
+                        val count = maxOf(done, logged.size) + if (alreadyMarked) 0 else 1
+                        onUpdate(profile.recordSet(target.week, target.day, target.exercise, target.index, repsValue, weightValue,
+                            completedCount = count))
                     }
                     onDismiss()
                 }
@@ -105,7 +112,8 @@ fun SetEntryDialog(
             Row {
                 if (existing != null) {
                     TextButton(onClick = {
-                        onUpdate(profile.clearSetEntry(target.week, target.day, target.exercise, target.index))
+                        onUpdate(profile.clearSetEntry(target.week, target.day, target.exercise, target.index)
+                            .updateCompletedSets(target.week, target.day, target.exercise, done - 1))
                         onDismiss()
                     }) { Text("Убрать", color = Theme.record) }
                 }

@@ -11,6 +11,10 @@ struct SetTracker {
     var onHold: ((Int) -> Void)?
     /// Номера подходов, у которых факт уже записан, — они помечаются точкой.
     var logged: Set<Int> = []
+
+    func filled(_ index: Int) -> Bool {
+        ProgramProfile.isSetMarked(index, done: done, logged: logged)
+    }
 }
 
 struct SetDotsView: View {
@@ -44,7 +48,7 @@ struct SetDotsView: View {
     private var counter: some View {
         if let onHold = tracker.onHold, total > 0 {
             Button {
-                onHold(min(tracker.done, total - 1))
+                onHold((0..<total).first { !tracker.filled($0) } ?? total - 1)
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "square.and.pencil").font(.system(size: 10, weight: .bold))
@@ -69,7 +73,7 @@ struct SetDotsView: View {
     /// У обычной вьюхи тап и удержание уживаются: система сама решает, что это
     /// было, и короткое нажатие не проходит вслед за долгим.
     private func dot(_ index: Int) -> some View {
-        let filled = index < tracker.done
+        let filled = tracker.filled(index)
         let hasEntry = tracker.logged.contains(index)
         return Circle()
             .fill(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.primary.opacity(0.10)))
@@ -92,7 +96,7 @@ struct SetDotsView: View {
             .contentShape(Circle())
             .onTapGesture {
                 withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) {
-                    tracker.onTap(index)
+                    if hasEntry, let edit = tracker.onHold { edit(index) } else { tracker.onTap(index) }
                 }
             }
             .onLongPressGesture(minimumDuration: 0.35) {

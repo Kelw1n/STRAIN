@@ -544,14 +544,7 @@ object WorkoutSessionManager {
             .maxOfOrNull { PersonalRecords.estimate(it.weight, it.reps) } ?: 0.0
         val planned = weight ?: plannedWeight(presc, profile, workout, last)
         val reps = repsOverride ?: presc.plannedReps ?: 10
-        val waveSets = presc.benchSession?.let { session ->
-            val raw = profile.benchWave.firstOrNull { it.id == session }
-            if (raw != null && profile.deloadWeek != null && profile.deloadWeek == workout.week) {
-                raw.deloaded(step = profile.weightStep(raw.exerciseName)).sets
-            } else {
-                raw?.sets
-            }
-        }.orEmpty()
+        val waveSets = profile.benchSets(presc, workout.week)
         // Подходы этого дня, уже записанные до старта (точками на «Главном»
         // или в прошлой сессии), приходят отмеченными. Раньше они показывались
         // пустыми, и казалось, что сделанное пропало.
@@ -598,7 +591,10 @@ object WorkoutSessionManager {
         if (name.isEmpty() || ProgramProfile.weightStepKey(name) == ProgramProfile.weightStepKey(old.prescription.name)) return
         var next = profile
         for (set in old.sets) {
-            if (set.isDone) next = next.clearSetEntry(workout.week, workout.day.number, old.prescription, set.index)
+            if (set.isDone) {
+                restTimer?.stopIfStartedBy(old.key, set.index)
+                next = next.clearSetEntry(workout.week, workout.day.number, old.prescription, set.index)
+            }
         }
         next = next.updateCompletedSets(workout.week, workout.day.number, old.prescription, 0)
         // В свободной тренировке меняем прямо в её дне: правок программы нет.
@@ -609,7 +605,7 @@ object WorkoutSessionManager {
                 fresh,
                 updated,
                 workout,
-                weight = suggestion.weight ?: old.sets.firstOrNull { !it.isDone }?.weight ?: old.sets.firstOrNull()?.weight,
+                weight = suggestion.weight ?: 0.0,
                 repsOverride = suggestion.reps ?: old.sets.firstOrNull()?.reps,
                 countOverride = old.sets.size,
                 rest = old.restSeconds
@@ -637,7 +633,7 @@ object WorkoutSessionManager {
             result.prescription,
             result.profile,
             workout,
-            weight = suggestion.weight ?: old.sets.firstOrNull { !it.isDone }?.weight ?: old.sets.firstOrNull()?.weight,
+            weight = suggestion.weight ?: 0.0,
             repsOverride = suggestion.reps ?: old.sets.firstOrNull()?.reps,
             countOverride = old.sets.size,
             rest = old.restSeconds
@@ -661,7 +657,7 @@ object WorkoutSessionManager {
         val previous = last ?: profile.history(presc.name)
             .filterNot { it.week == workout.week && it.day == workout.day.number }
             .lastOrNull { it.entries.isNotEmpty() }?.entries.orEmpty()
-        val weight = previous.maxOfOrNull { it.weight } ?: 50.0
+        val weight = previous.maxOfOrNull { it.weight } ?: 0.0
         return if (presc.needsOwnWeight) profile.accessoryStartingWeight(presc.name, workout.week, workout.day.number, weight) else weight
     }
 
@@ -769,6 +765,7 @@ object WorkoutSessionManager {
                 day = workout.day.number,
                 today = workout.date,
                 scheduledBench = workout.benchSession,
+                preserveSetProgress = true,
                 durationSeconds = duration,
                 effort = effort
             )

@@ -412,14 +412,7 @@ final class WorkoutSessionManager {
         let bestEst = valid.map { PersonalRecords.estimate(weight: $0.weight, reps: $0.reps) }.max() ?? 0
         let plannedWeight = override ?? plannedWeight(for: presc, profile: profile, workout: workout, last: last)
         let plannedReps = overrideReps ?? presc.plannedReps ?? 10
-        let rawWave = presc.benchSession.flatMap { session in
-            profile.benchWave.first { $0.id == session }
-        }
-        let waveSets = rawWave.map { wave in
-            (profile.deloadWeek != nil && profile.deloadWeek == workout.week)
-                ? wave.deloaded(step: profile.weightStep(for: wave.exerciseName)).sets
-                : wave.sets
-        } ?? []
+        let waveSets = profile.benchSets(for: presc, week: workout.week)
         // Подходы этого дня, уже записанные до старта (точками на «Главном»
         // или в прошлой сессии), приходят отмеченными. Раньше они показывались
         // пустыми, и казалось, что сделанное пропало.
@@ -518,6 +511,7 @@ final class WorkoutSessionManager {
         let old = exercises[exIdx]
         guard !name.isEmpty, ProgramProfile.weightStepKey(name) != ProgramProfile.weightStepKey(old.prescription.name) else { return }
         for set in old.sets where set.isDone {
+            restTimer?.stopIfStarted(by: set.id)
             profile.clearSetEntry(week: workout.week, day: workout.day.number, exercise: old.prescription, index: set.index)
         }
         profile.updateCompletedSets(week: workout.week, day: workout.day.number, exercise: old.prescription, count: 0)
@@ -536,7 +530,7 @@ final class WorkoutSessionManager {
             for: presc,
             profile: profile,
             workout: workout,
-            weight: suggestion.weight ?? old.sets.first(where: { !$0.isDone })?.weight ?? old.sets.first?.weight,
+            weight: suggestion.weight ?? 0,
             reps: suggestion.reps ?? old.sets.first?.reps,
             count: old.sets.count,
             rest: old.restSeconds
@@ -614,7 +608,8 @@ final class WorkoutSessionManager {
                 durationSeconds: finalDuration,
                 effort: effort,
                 trainingDate: startDate,
-                scheduledBench: workout.benchSession
+                scheduledBench: workout.benchSession,
+                preserveSetProgress: true
             )
         } else {
             profile.setWorkoutSummary(
@@ -1012,7 +1007,7 @@ final class WorkoutSessionManager {
         if let target = profile.plannedLoad(for: presc, week: workout.week, day: workout.day.number) {
             return target
         }
-        let weight = last.map(\.weight).max() ?? 50
+        let weight = last.map(\.weight).max() ?? 0
         return presc.needsOwnWeight ? profile.accessoryStartingWeight(for: presc.name, week: workout.week, day: workout.day.number, fallback: weight) : weight
     }
 

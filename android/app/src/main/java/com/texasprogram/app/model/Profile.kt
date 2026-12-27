@@ -726,7 +726,7 @@ data class ProgramProfile(
 
     /// Номера подходов, у которых факт записан.
     fun loggedSets(week: Int, day: Int, exercise: ExercisePrescription): Set<Int> =
-        (0 until maxOf(exercise.sets, 0)).filter { setEntry(week, day, exercise, it) != null }.toSet()
+        indexedEntries(week, day, exercise).keys
 
     internal val setsByExercise: Map<String, Map<Int, SetEntry>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val groups = mutableMapOf<String, MutableMap<Int, SetEntry>>()
@@ -986,55 +986,48 @@ data class ProgramProfile(
 
     /// Упражнения дня ровно в том виде, в каком они были на экране:
     /// с правками, задержками и жимом из волны.
-    fun plannedExercises(week: Int, day: Int): List<ExercisePrescription> {
+    fun plannedExercises(week: Int, day: Int, scheduledBench: Int? = null): List<ExercisePrescription> {
         val plan = workoutPlan.weeks.firstOrNull { it.number == week }
             ?.days?.firstOrNull { it.number == day } ?: return emptyList()
-        return exercises(plan, benchSession(week, day), week)
+        return exercises(plan, scheduledBench ?: benchSession(week, day), week)
     }
 
     /// Записывает все подходы дня плановыми весами.
     ///
     /// Для упражнений без конкретного веса просто закрываем точки: придумывать
     /// за человека числа неправильно.
-    fun completeAsPlanned(week: Int, day: Int, today: LocalDate = LocalDate.now()): ProgramProfile {
+    fun completeAsPlanned(week: Int, day: Int, today: LocalDate = LocalDate.now(), scheduledBench: Int? = null): ProgramProfile {
+        val plan = dayPlan(week, day) ?: return this
+        val session = scheduledBench ?: completionLog.firstOrNull { it.key == dayKey(week, day) }?.benchSession
+            ?: benchSession(week, day)
         var next = this
-        for (exercise in plannedExercises(week, day)) {
+        for (exercise in exercises(plan, session, week)) {
             if (exercise.sets <= 0) continue
-            val session = exercise.benchSession
-            if (session != null) {
-                // Волна «Жим 14»: у каждого подхода свой вес и повторы (а тест может быть без числа).
-                val rawWave = benchWave.firstOrNull { it.id == session }
-                if (rawWave != null) {
-                    val wave = if (deloadWeek != null && deloadWeek == week) {
-                        rawWave.deloaded(step = weightStep(rawWave.exerciseName))
-                    } else {
-                        rawWave
-                    }
-                    wave.sets.forEachIndexed { index, set ->
-                        val reps = set.reps.trim().toIntOrNull()?.takeIf { it > 0 }
-                        if (reps != null) {
-                            next = next.recordSet(week, day, exercise, index, reps, set.weight, today)
-                        }
-                    }
+            val wave = benchSets(exercise, week)
+            val load = if (wave.isEmpty()) plannedLoad(exercise, week, day) else null
+            val logged = loggedSets(week, day, exercise)
+            val count = maxOf(completedSets(week, day, exercise), exercise.sets + logged.count { it >= exercise.sets })
+            for (index in 0 until exercise.sets) {
+                if (index in logged) continue
+                val set = wave.getOrNull(index)
+                val reps = if (set == null) exercise.plannedReps else set.reps.trim().toIntOrNull()
+                val weight = set?.weight ?: load
+                if (weight != null && reps != null && reps > 0) {
+                    next = next.recordSet(week, day, exercise, index, reps, weight, today, completedCount = count)
                 }
-                next = next.copy(setProgress = next.setProgress + (setKey(week, day, exercise) to exercise.sets))
-                continue
             }
-            // У подсобки своего веса в плане нет — берём тот, что ведёт прогрессия.
-            val weight = (exercise.load as? LoadPrescription.Kilograms)?.value
-                ?: next.accessoryHint(exercise, week, day)?.weight
-            val reps = exercise.plannedReps
-
-            next = if (weight != null && reps != null) {
-                (0 until exercise.sets).fold(next) { value, index ->
-                    value.recordSet(week, day, exercise, index, reps, weight, today)
-                }
-            } else {
-                next.copy(setProgress = next.setProgress + (setKey(week, day, exercise) to exercise.sets))
-            }
+            next = next.updateCompletedSets(week, day, exercise, count)
         }
-        if (!next.isCompleted(week, day)) next = next.toggleCompleted(week, day, today)
+        if (!next.isCompleted(week, day)) {
+            next = next.toggleCompleted(week, day, today, scheduledBench = session, preserveSetProgress = true)
+        }
         return next
+    }
+
+    fun benchSets(exercise: ExercisePrescription, week: Int): List<BenchSetPlan> {
+        val session = exercise.benchSession ?: return emptyList()
+        val wave = benchWave.firstOrNull { it.id == session } ?: return emptyList()
+        return if (deloadWeek == week) wave.deloaded(step = weightStep(wave.exerciseName)).sets else wave.sets
     }
 
     // MARK: - Восстановление дат тренировок
@@ -1691,7 +1684,8 @@ data class ProgramProfile(
         today: LocalDate = LocalDate.now(),
         durationSeconds: Int? = null,
         effort: String? = null,
-        scheduledBench: Int? = null
+        scheduledBench: Int? = null,
+        preserveSetProgress: Boolean = false
     ): ProgramProfile {
         // Свободная тренировка программу не двигает: только история.
         if (week == FREE_WEEK) {
@@ -1712,7 +1706,7 @@ data class ProgramProfile(
             completionLog.firstOrNull { it.key == dayKey(week, day) }?.benchSession ?: benchSession(week, day)
         }
         if (wave != null) next = next.setBenchCompleted(wave, done)
-        next = next.syncSets(week, day, done)
+        if (!done || !preserveSetProgress) next = next.syncSets(week, day, done)
         next = if (done) {
             val epochDay = today.toEpochDay()
             next.copy(lastCompletionEpochDay = maxOf(lastCompletionEpochDay ?: epochDay, epochDay))
@@ -1778,10 +1772,15 @@ data class ProgramProfile(
     fun completedSets(week: Int, day: Int, exercise: ExercisePrescription): Int =
         setProgress[setKey(week, day, exercise)] ?: 0
 
+    private fun dotTarget(week: Int, day: Int, exercise: ExercisePrescription, index: Int, current: Int): Int {
+        val through = index + 1 + loggedSets(week, day, exercise).count { it > index }
+        return if (current == through) through - 1 else through
+    }
+
     /// Добавит ли тап подход — по этому признаку запускается отдых.
     fun willAddSet(week: Int, day: Int, exercise: ExercisePrescription, index: Int): Boolean {
         val current = completedSets(week, day, exercise)
-        val target = if (current == index + 1) index else index + 1
+        val target = dotTarget(week, day, exercise, index, current)
         return target > current
     }
 
@@ -1789,7 +1788,7 @@ data class ProgramProfile(
     fun toggleSet(week: Int, day: Int, exercise: ExercisePrescription, index: Int): ProgramProfile {
         val key = setKey(week, day, exercise)
         val current = setProgress[key] ?: 0
-        val target = if (current == index + 1) index else index + 1
+        val target = dotTarget(week, day, exercise, index, current)
         val updated = setProgress.toMutableMap()
         if (target > 0) updated[key] = target else updated.remove(key)
         return copy(setProgress = updated)
@@ -2163,3 +2162,7 @@ data class ProgramProfile(
 
 /// Серия по календарю: недели подряд с тренировкой и сколько тренировок в них.
 data class CalendarStreak(val weeks: Int, val workouts: Int)
+
+// Записанные подходы занимают свои позиции, быстрые отметки — первые свободные.
+fun isSetMarked(index: Int, done: Int, logged: Set<Int>): Boolean =
+    index in logged || index - logged.count { it < index } < done - logged.size

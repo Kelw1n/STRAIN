@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.texasprogram.app.model.ProgramProfile
+import com.texasprogram.app.model.isSetMarked
 import com.texasprogram.app.service.RestTimer
 
 // MARK: - Точки подходов
@@ -59,13 +60,15 @@ data class SetTracker(
     /// Номера подходов, у которых факт уже записан.
     val logged: Set<Int> = emptySet(),
     val onTap: (Int) -> Unit
-)
+) {
+    fun filled(index: Int): Boolean = isSetMarked(index, done, logged)
+}
 
 @Composable
 fun SetDotsView(total: Int, tracker: SetTracker, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         for (index in 0 until total) {
-            val filled = index < tracker.done
+            val filled = tracker.filled(index)
             // Записанный факт помечаем ободком: видно, где цифры есть,
             // а где точка закрыта на глазок.
             val hasEntry = tracker.logged.contains(index)
@@ -74,7 +77,7 @@ fun SetDotsView(total: Int, tracker: SetTracker, modifier: Modifier = Modifier) 
                     .padding(end = 8.dp)
                     .size(22.dp)
                     .combinedPressable(
-                        onClick = { tracker.onTap(index) },
+                        onClick = { if (hasEntry && tracker.onHold != null) tracker.onHold.invoke(index) else tracker.onTap(index) },
                         onLongClick = { tracker.onHold?.invoke(index) }
                     )
                     .clip(CircleShape)
@@ -101,7 +104,7 @@ fun SetDotsView(total: Int, tracker: SetTracker, modifier: Modifier = Modifier) 
         val onHold = tracker.onHold
         if (onHold != null && total > 0) {
             Row(
-                Modifier.pressable { onHold(minOf(tracker.done, total - 1)) },
+                Modifier.pressable { onHold((0 until total).firstOrNull { !tracker.filled(it) } ?: (total - 1)) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -140,9 +143,10 @@ fun AsPlannedButton(
     week: Int,
     day: Int,
     modifier: Modifier = Modifier,
-    onUpdate: (ProgramProfile) -> Unit
+    onUpdate: (ProgramProfile) -> Unit,
+    scheduledBench: Int? = null
 ) {
-    val exercises = profile.plannedExercises(week, day)
+    val exercises = profile.plannedExercises(week, day, scheduledBench)
     val alreadyLogged = exercises.isEmpty() ||
         exercises.all { profile.completedSets(week, day, it) >= it.sets }
     if (alreadyLogged) return
@@ -169,11 +173,11 @@ fun AsPlannedButton(
         AlertDialog(
             modifier = Modifier.popIn(),
             onDismissRequest = { confirming = false },
-            title = { Text("Записать все подходы плановыми весами?") },
-            text = { Text("Повторы и веса возьмутся из плана. Что разошлось — поправишь через счётчик подходов.") },
+            title = { Text("Заполнить оставшиеся подходы по плану?") },
+            text = { Text("Уже записанные веса и повторы сохранятся.") },
             confirmButton = {
                 TextButton(onClick = {
-                    onUpdate(profile.completeAsPlanned(week, day))
+                    onUpdate(profile.completeAsPlanned(week, day, scheduledBench = scheduledBench))
                     confirming = false
                 }) { Text("Записать", color = Theme.accent) }
             },
