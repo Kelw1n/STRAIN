@@ -4,7 +4,6 @@ import PhotosUI
 struct BetaBody: View {
     @Bindable var profile: ProgramProfile
     @Namespace private var bodyZoom
-    @State private var map = false
     @State private var measures = false
     @State private var before: UIImage?
     @State private var after: UIImage?
@@ -14,8 +13,6 @@ struct BetaBody: View {
     @State private var problem = ""
     @State private var deleting = false
 
-    @State private var side = BodySide.front
-    @State private var muscle = BodyRegion.chest
     @State private var measureIndex = 0
     @State private var gallery: [URL] = []
     private var folder: URL { URL.applicationSupportDirectory.appending(path: "gallery-\(profile.profileID)") }
@@ -54,12 +51,10 @@ struct BetaBody: View {
     }
     var body: some View {
         BetaCanvas {
-            anatomy
             measurements
             photos
             history
         }
-        .zoomScreen(isPresented: $map, sourceID: "map", in: bodyZoom) { BodyRecoverySheet(profile: profile) }
         .zoomScreen(isPresented: $measures, sourceID: "measures", in: bodyZoom) { BodyWeightScreen(profile: profile) }
         .task {
             before = UIImage(contentsOfFile: path(0).path)
@@ -87,37 +82,6 @@ struct BetaBody: View {
                 } catch { problem = "Не удалось удалить снимок" }
             }
         }
-    }
-
-    private var anatomy: some View {
-        let snapshot = MuscleRecoveryEngine.snapshot(for: profile)
-        let selected = snapshot.state(for: muscle)
-        return VStack(spacing: 16) {
-            Picker("Вид", selection: $side) {
-                Text("Спереди").tag(BodySide.front)
-                Text("Сзади").tag(BodySide.back)
-            }.pickerStyle(.segmented)
-            .onChange(of: side) { _, value in muscle = value == .front ? .chest : .back }
-            HStack(spacing: 8) {
-                AnatomicalBodyView(side: side, mode: .recovery(snapshot, selected: muscle), glowIntensity: 0.6, onSelect: { muscle = $0 })
-                    .frame(maxWidth: 170).frame(height: 296)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: muscle.title).font(.strain(.title3, weight: .bold))
-                    Text("\(selected.recoveryPercent)%").font(.strain(size: 36, weight: .heavy, design: .rounded)).foregroundStyle(Theme.accent).minimumScaleFactor(0.6).lineLimit(1)
-                    Text("Восстановление").font(.strain(.caption)).foregroundStyle(.secondary)
-                    Divider()
-                    Text("\(selected.weeklySetsRounded) подх.").font(.strain(.title3, weight: .bold))
-                    Text("За 7 дней").font(.strain(.caption)).foregroundStyle(.secondary)
-                    if selected.weeklySets < Double(muscle.optimalWeeklyRange.lowerBound) && !selected.inTodayPlan && !profile.completionLog.isEmpty {
-                        Text("Мало нагрузки. Если это приоритет, добавь упражнение.").font(.strain(.caption))
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button { map = true } label: {
-                Label("Вся карта мышц", systemImage: "figure.arms.open").font(.strain(.subheadline, weight: .bold)).padding().betaGlass()
-            }
-            .zoomSource("map", in: bodyZoom)
-        }.betaPanel()
     }
 
     private var measurements: some View {

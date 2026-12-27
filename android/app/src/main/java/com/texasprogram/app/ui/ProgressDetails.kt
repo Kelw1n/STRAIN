@@ -33,7 +33,7 @@ import java.time.format.DateTimeFormatter
 import androidx.compose.ui.graphics.Color
 
 internal enum class Detail(val title: String) {
-    GOAL("Моя цель"), WEEK("Итоги недели"), BODY("Моё тело"), LEAGUE("Лига")
+    GOAL("Моя цель"), WEEK("Итоги недели"), BODY("Фото и замеры"), LEAGUE("Лига")
 }
 
 private fun share(ctx: Context, text: String) {
@@ -67,7 +67,7 @@ private fun Meter(value: Double) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProgressDetail(detail: Detail, profile: ProgramProfile, close: () -> Unit,
-                            map: () -> Unit = {}, measures: () -> Unit = {}) {
+                            measures: () -> Unit = {}) {
     val context = LocalContext.current
     val prefs = remember(profile.id) { WeeklyReminder.prefs(context, profile.id) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -76,13 +76,13 @@ internal fun ProgressDetail(detail: Detail, profile: ProgramProfile, close: () -
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Heading(detail.title)
+                    Heading(com.texasprogram.app.service.L(detail.title))
                     TextButton(onClick = close) { Text("Закрыть", color = Theme.accent) }
                 }
                 when (detail) {
                     Detail.GOAL -> GoalEditor(profile, prefs)
                     Detail.WEEK -> WeekReport(profile, prefs)
-                    Detail.BODY -> BodyDetails(profile, map, measures)
+                    Detail.BODY -> BodyDetails(profile, measures)
                     Detail.LEAGUE -> League(profile, prefs)
                 }
                 Spacer(Modifier.height(20.dp))
@@ -386,24 +386,7 @@ private fun League(p: ProgramProfile, prefs: SharedPreferences) {
     }
 }
 @Composable
-private fun BodyDetails(p: ProgramProfile, map: () -> Unit, measures: () -> Unit) {
-    val snapshot = remember(p) { MuscleRecoveryEngine.snapshot(p) }
-    var selected by remember { mutableStateOf(snapshot.orderedStates.firstOrNull()?.region) }
-    HighlightCard {
-        Heading("Готовность · ${snapshot.readinessScore}%")
-        Row {
-            BodySide.entries.forEach { side ->
-                AnatomicalBodyCanvas(side, snapshot, selected, Modifier.weight(1f).height(230.dp)) { selected = it }
-            }
-        }
-        selected?.let { snapshot.muscles[it] }?.let {
-            Line("${it.region.title} · ${it.recoveryPercent}%")
-            Meter(it.recoveryPercent / 100.0)
-            Line("${it.statusTitle} · за неделю подходов — ${it.weeklySetsRounded}")
-            if (it.recentExercises.isNotEmpty()) Line(it.recentExercises.joinToString())
-        }
-        NutritionButton("Вся карта мышц", primary = false, onClick = map)
-    }
+private fun BodyDetails(p: ProgramProfile, measures: () -> Unit) {
     val rows = p.bodyMeasurementSeries
     val latest = rows.lastOrNull { it.shoulders != null && it.waist != null && it.waist > 0 }
     Heading("Плечи / талия")

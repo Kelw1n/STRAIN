@@ -87,7 +87,6 @@ fun ProgressScreen(
     var detail by rememberSaveable(profile.id) { mutableStateOf<Detail?>(null) }
     detail?.let { page ->
         ProgressDetail(page, profile, close = { detail = null },
-            map = { detail = null; showBodyRecovery = true },
             measures = { detail = null; onOpenBodyWeight() })
     }
     var showSteps by remember { mutableStateOf(false) }
@@ -601,11 +600,7 @@ fun MuscleGroupsDetailDialog(
             }
         },
         text = {
-            val entries = if (activeTab == ProgressTab.JOURNAL) {
-        remember(profile, com.texasprogram.app.service.L10n.isEnglish) { JournalEntry.entries(profile) }
-    } else emptyList()
-
-    LazyColumn(
+            LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
