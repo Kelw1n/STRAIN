@@ -3,7 +3,7 @@ import PhotosUI
 import UserNotifications
 
 enum BetaPage: String, Identifiable {
-    case goal = "Моя цель", bodyMap = "Моё тело", league = "Лига", week = "Итоги недели"
+    case goal = "Моя цель", bodyMap = "Фото и замеры", league = "Лига", week = "Итоги недели"
     var id: String { rawValue }
 }
 
@@ -99,7 +99,7 @@ struct BetaDestination: View {
                 case .week: BetaReport(profile: profile)
                 }
             }
-            .navigationTitle(Text(verbatim: page.rawValue))
+            .navigationTitle(L(page.rawValue))
             .navigationBarTitleDisplayMode(.inline)
             .environment(\.locale, Locale(identifier: "ru_RU"))
             .toolbar {

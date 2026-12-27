@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
@@ -32,7 +33,7 @@ import java.time.format.DateTimeFormatter
 import androidx.compose.ui.graphics.Color
 
 internal enum class Detail(val title: String) {
-    GOAL("Моя цель"), WEEK("Итоги недели"), BODY("Моё тело"), LEAGUE("Лига")
+    GOAL("Моя цель"), WEEK("Итоги недели"), BODY("Фото и замеры"), LEAGUE("Лига")
 }
 
 private fun share(ctx: Context, text: String) {
@@ -66,7 +67,7 @@ private fun Meter(value: Double) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProgressDetail(detail: Detail, profile: ProgramProfile, close: () -> Unit,
-                            map: () -> Unit = {}, measures: () -> Unit = {}) {
+                            measures: () -> Unit = {}) {
     val context = LocalContext.current
     val prefs = remember(profile.id) { WeeklyReminder.prefs(context, profile.id) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,13 +76,13 @@ internal fun ProgressDetail(detail: Detail, profile: ProgramProfile, close: () -
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Heading(detail.title)
+                    Heading(com.texasprogram.app.service.L(detail.title))
                     TextButton(onClick = close) { Text("Закрыть", color = Theme.accent) }
                 }
                 when (detail) {
                     Detail.GOAL -> GoalEditor(profile, prefs)
                     Detail.WEEK -> WeekReport(profile, prefs)
-                    Detail.BODY -> BodyDetails(profile, map, measures)
+                    Detail.BODY -> BodyDetails(profile, measures)
                     Detail.LEAGUE -> League(profile, prefs)
                 }
                 Spacer(Modifier.height(20.dp))
@@ -93,10 +94,64 @@ internal fun ProgressDetail(detail: Detail, profile: ProgramProfile, close: () -
 private fun String.amount() = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..100000.0 }
 private fun LocalDate.shortDate() = format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 
+private val goalTypes = listOf("Жим лёжа", "Вес тела", "Подтягивания", "До соревнований")
+private data class GoalStatus(val start: Long, val end: Long, val initial: Double, val target: Double,
+                              val current: Double, val fraction: Double, val unit: String)
+
+private fun goalStatus(p: ProgramProfile, prefs: SharedPreferences, today: LocalDate, kind: Int): GoalStatus? {
+    if (kind !in goalTypes.indices) return null
+    val start = prefs.getLong("start", today.toEpochDay())
+    val end = prefs.getLong("end", start)
+    val a = prefs.getString("initial", null)?.amount() ?: return null
+    val b = prefs.getString("goal", null)?.amount() ?: return null
+    val since = prefs.getLong("since", start)
+    val base = prefs.getString("manual", null)?.amount() ?: a
+    val logs = p.completionLog.filter { it.epochDay in since..today.toEpochDay() }
+    val current = when (kind) {
+        0 -> maxOf(base, logs.mapNotNull { it.actualBench }.maxOrNull() ?: 0.0)
+        1 -> p.bodyWeightSeries.lastOrNull { it.epochDay >= since }?.weight ?: base
+        2 -> {
+            val names = PersonalRecords.names(p)
+            val sets = TrainingRecap.setsByDay(p.setLog)
+            maxOf(base, logs.flatMap { sets[it.key].orEmpty().filterKeys { key ->
+                (names[key] ?: key).contains("подтяг", true)
+            }.values.flatten() }.maxOfOrNull { it.reps }?.toDouble() ?: 0.0)
+        }
+        else -> logs.count { it.epochDay <= end }.toDouble()
+    }
+    if (a == b) return null
+    val fraction = (current - a) / (b - a)
+    val unit = listOf("кг", "кг", "повт.", "трен.")[kind]
+    return GoalStatus(start, end, a, b, current, fraction, unit)
+}
+
+@Composable
+internal fun GoalPreview(profile: ProgramProfile, detail: Detail?, open: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(profile.id) { WeeklyReminder.prefs(context, profile.id) }
+    val today = LocalDate.now()
+    val kind = prefs.getInt("kind", 0)
+    val status = remember(profile, detail, today, kind) { goalStatus(profile, prefs, today, kind) }
+    CardView(modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = open), padding = 16.dp, spacing = 9.dp) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Моя цель", fontSize = 15.sp, color = Theme.ink, fontWeight = FontWeight.Bold)
+            Text("›", color = Theme.textSecondary, fontSize = 18.sp)
+        }
+        if (status != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(goalTypes[kind], Modifier.weight(1f), fontSize = 13.sp, color = Theme.textSecondary)
+                Text(formatWeight(status.current) + " / " + formatWeight(status.target) + " " + com.texasprogram.app.service.L(status.unit),
+                    color = Theme.ink, fontSize = 13.sp)
+            }
+            Meter(status.fraction)
+        }
+    }
+}
+
 @Composable
 private fun GoalEditor(p: ProgramProfile, prefs: SharedPreferences) {
     val today = LocalDate.now()
-    val types = listOf("Жим лёжа", "Вес тела", "Подтягивания", "До соревнований")
+    val types = goalTypes
     var kind by remember { mutableIntStateOf(prefs.getInt("kind", 0)) }
     var editing by remember { mutableStateOf(!prefs.contains("goal")) }
     var initial by remember { mutableStateOf("") }
@@ -134,27 +189,7 @@ private fun GoalEditor(p: ProgramProfile, prefs: SharedPreferences) {
         }
         return
     }
-    val start = prefs.getLong("start", today.toEpochDay())
-    val end = prefs.getLong("end", start)
-    val a = prefs.getString("initial", null)?.amount() ?: return
-    val b = prefs.getString("goal", null)?.amount() ?: return
-    val since = prefs.getLong("since", start)
-    val base = prefs.getString("manual", null)?.amount() ?: a
-    val logs = p.completionLog.filter { it.epochDay in since..today.toEpochDay() }
-    val current = when (kind) {
-        0 -> maxOf(base, logs.mapNotNull { it.actualBench }.maxOrNull() ?: 0.0)
-        1 -> p.bodyWeightSeries.lastOrNull { it.epochDay >= since }?.weight ?: base
-        2 -> {
-            val names = PersonalRecords.names(p)
-            val sets = TrainingRecap.setsByDay(p.setLog)
-            maxOf(base, logs.flatMap { sets[it.key].orEmpty().filterKeys { key ->
-                (names[key] ?: key).contains("подтяг", true)
-            }.values.flatten() }.maxOfOrNull { it.reps }?.toDouble() ?: 0.0)
-        }
-        else -> logs.count { it.epochDay <= end }.toDouble()
-    }
-    val fraction = (current - a) / (b - a)
-    val unit = listOf("кг", "кг", "повт.", "трен.")[kind]
+    val (start, end, a, b, current, fraction, unit) = goalStatus(p, prefs, today, kind) ?: return
     HighlightCard {
         Line(types[kind])
         Heading("${formatWeight(current)} из ${formatWeight(b)} $unit")
@@ -351,24 +386,7 @@ private fun League(p: ProgramProfile, prefs: SharedPreferences) {
     }
 }
 @Composable
-private fun BodyDetails(p: ProgramProfile, map: () -> Unit, measures: () -> Unit) {
-    val snapshot = remember(p) { MuscleRecoveryEngine.snapshot(p) }
-    var selected by remember { mutableStateOf(snapshot.orderedStates.firstOrNull()?.region) }
-    HighlightCard {
-        Heading("Готовность · ${snapshot.readinessScore}%")
-        Row {
-            BodySide.entries.forEach { side ->
-                AnatomicalBodyCanvas(side, snapshot, selected, Modifier.weight(1f).height(230.dp)) { selected = it }
-            }
-        }
-        selected?.let { snapshot.muscles[it] }?.let {
-            Line("${it.region.title} · ${it.recoveryPercent}%")
-            Meter(it.recoveryPercent / 100.0)
-            Line("${it.statusTitle} · за неделю подходов — ${it.weeklySetsRounded}")
-            if (it.recentExercises.isNotEmpty()) Line(it.recentExercises.joinToString())
-        }
-        NutritionButton("Вся карта мышц", primary = false, onClick = map)
-    }
+private fun BodyDetails(p: ProgramProfile, measures: () -> Unit) {
     val rows = p.bodyMeasurementSeries
     val latest = rows.lastOrNull { it.shoulders != null && it.waist != null && it.waist > 0 }
     Heading("Плечи / талия")

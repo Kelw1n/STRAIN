@@ -728,6 +728,7 @@ struct BodyRecoverySheet: View {
                         freshWorkoutActionCard(snap, onStart: onStartFreshWorkout)
                     }
                     inspectorCard(snap.state(for: selected))
+                    ProgressMuscleDetails(profile: profile)
                     allMusclesList(snap)
                 }
                 .padding(.horizontal, 16)
@@ -991,6 +992,11 @@ struct BodyRecoverySheet: View {
                 .frame(height: 7)
             }
 
+            if state.weeklySets < Double(state.region.optimalWeeklyRange.lowerBound),
+               !state.inTodayPlan, !profile.completionLog.isEmpty {
+                Text(L("Мало нагрузки. Если это приоритет, добавь упражнение."))
+                    .font(.strain(size: 12)).foregroundStyle(.secondary)
+            }
             if !state.recentExercises.isEmpty {
                 Text(L("Недавно: ") + state.recentExercises.joined(separator: ", "))
                     .font(.strain(size: 12))
@@ -1086,7 +1092,7 @@ struct BodyRecoveryPreviewCard: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
-                            Text(L("КАРТА ТЕЛА"))
+                            Text(L("Восстановление мышц"))
                                 .font(.strain(size: 10, weight: .bold))
                                 .tracking(1.0)
                                 .foregroundStyle(Theme.accent)

@@ -134,6 +134,8 @@ fun ProfileTabScreen(
     onUpdateProfile: (ProgramProfile) -> Unit = {},
     onClose: (() -> Unit)? = null
 ) {
+    var showLocalLevel by remember(profile.id) { mutableStateOf(false) }
+    if (showLocalLevel) LevelSheet(profile) { showLocalLevel = false }
     var editingWorkoutDate by remember { mutableStateOf<CompletionRecord?>(null) }
     editingWorkoutDate?.let { record ->
         WorkoutEditDialog(
@@ -275,6 +277,9 @@ fun ProfileTabScreen(
                         }
                         runCatching { context.startActivity(Intent.createChooser(intent, null)) }
                     }
+                }
+                if (me == null) {
+                    RoundIcon(Icons.Filled.EmojiEvents, L("Открыть уровень")) { showLocalLevel = true }
                 }
                 RoundIcon(Icons.Filled.Settings, "Настройки", onSettings)
             }

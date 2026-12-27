@@ -23,6 +23,7 @@ struct ProfileTabView: View {
     @State private var loadingPosts = false
     @State private var postsError: String?
     @State private var showingEdit = false
+    @State private var showingLocalLevel = false
     @State private var showingSigningDetails = false
     @State private var statsCache = ProfileStatsCache()
 
@@ -87,9 +88,17 @@ struct ProfileTabView: View {
                     SignUpView()
                 }
             }
+            .navigationScreen(isPresented: $showingLocalLevel) { LevelSheet(profile: profile) }
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
             .toolbar {
+                if social.me == nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showingLocalLevel = true } label: {
+                            Image(systemName: "trophy").accessibilityLabel(L("Открыть уровень"))
+                        }
+                    }
+                }
                 if AppSigningStatus.shared.info != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         AppSigningBadgeButton { showingSigningDetails = true }

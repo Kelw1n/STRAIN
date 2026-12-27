@@ -856,7 +856,7 @@ fun BodyRecoveryPreviewCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "КАРТА ТЕЛА",
+                        text = "Восстановление мышц",
                         color = Theme.accent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -1170,6 +1170,11 @@ fun BodyRecoverySheet(
 
             // Inspector card
             MuscleInspectorCard(snapshot.state(selected))
+
+            WeeklyMuscleSetsCard(profile)
+            var showBalance by remember { mutableStateOf(false) }
+            MuscleGroupsRadarCard(profile) { showBalance = true }
+            if (showBalance) MuscleGroupsDetailDialog(profile) { showBalance = false }
 
             // All muscles list
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
