@@ -18,6 +18,11 @@ struct JournalEntry: Identifiable {
             let exercise = String(key[key.index(after: a)..<b])
             byDay[String(key[..<a]), default: []].insert(L(names[exercise] ?? exercise))
         }
+        for (key, count) in profile.setProgress where count > 0 {
+            guard let split = key.firstIndex(of: "|") else { continue }
+            let exercise = String(key[key.index(after: split)...])
+            byDay[String(key[..<split]), default: []].insert(L(names[exercise] ?? exercise))
+        }
         return profile.completionLog.sorted { $0.date > $1.date }.map { record in
             let title = record.week == ProgramProfile.freeWeek
                 ? titles[record.day] ?? L("Своя тренировка")
@@ -148,20 +153,21 @@ struct WorkoutEditSheet: View {
 
         init(weight: Double, reps: Int) {
             self.weightText = weight > 0 ? Self.formatWeight(weight) : ""
-            self.repsText = reps > 0 ? "\(reps)" : ""
+            self.repsText = String(reps)
         }
 
         static func formatWeight(_ value: Double) -> String {
-            value.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(value))" : String(format: "%.1f", value)
+            let text = String(value)
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
         }
 
         func toEntry() -> SetEntry? {
             let normalizedWeight = weightText.trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: ",", with: ".")
             let normalizedReps = repsText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let reps = Int(normalizedReps), reps > 0 else { return nil }
+            guard let reps = Int(normalizedReps), (0...999).contains(reps) else { return nil }
             let weight = normalizedWeight.isEmpty ? 0 : (Double(normalizedWeight) ?? -1)
-            guard weight.isFinite, weight >= 0 else { return nil }
+            guard weight.isFinite, (0...1000).contains(weight) else { return nil }
             return SetEntry(reps: reps, weight: weight)
         }
     }
@@ -198,6 +204,18 @@ struct WorkoutEditSheet: View {
         })
     }
 
+    private var originalDuration: Int? {
+        record.durationSeconds.map { max(1, Int((Double($0) / 60).rounded())) }
+    }
+
+    private var validDraft: Bool {
+        let duration = durationText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !duration.isEmpty {
+            guard let minutes = Int(duration), (0...1440).contains(minutes) || minutes == originalDuration else { return false }
+        }
+        return exercises.allSatisfy { $0.sets.allSatisfy { $0.toEntry() != nil } }
+    }
+
     private var workoutTitle: String {
         if record.week == ProgramProfile.freeWeek {
             return profile.freeDay(record.day)?.title ?? L("Своя тренировка")
@@ -215,6 +233,10 @@ struct WorkoutEditSheet: View {
                             .tracking(1.1)
                             .foregroundStyle(Theme.accent)
 
+                        if !validDraft {
+                            Text(L10n.isEnglish ? "Check minutes (0–1440), weight (0–1000 kg) and reps (0–999)." : "Проверьте минуты (0–1440), вес (0–1000 кг) и повторы (0–999).")
+                                .font(.strain(.caption)).foregroundStyle(Theme.warning)
+                        }
                         DatePicker(L("Дата"), selection: $date, in: ...Date(), displayedComponents: .date)
                             .tint(Theme.accent)
 
@@ -270,13 +292,15 @@ struct WorkoutEditSheet: View {
                                     .foregroundStyle(Color.ink.opacity(0.45))
                             }
 
-                            ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, _ in
+                            ForEach($exercise.sets) { $row in
+                                let rowID = row.id
+                                let index = exercise.sets.firstIndex { $0.id == rowID } ?? 0
                                 HStack(spacing: 8) {
                                     Text("\(index + 1)")
                                         .font(.strain(.caption, weight: .bold))
                                         .foregroundStyle(Color.ink.opacity(0.45))
                                         .frame(width: 18, alignment: .leading)
-                                    TextField("0", text: $exercise.sets[index].weightText)
+                                    TextField("0", text: $row.weightText)
                                         .keyboardType(.decimalPad)
                                         .multilineTextAlignment(.center)
                                         .font(.strain(size: 15, weight: .bold))
@@ -291,7 +315,7 @@ struct WorkoutEditSheet: View {
                                     Text("×")
                                         .font(.strain(.caption, weight: .bold))
                                         .foregroundStyle(Color.ink.opacity(0.5))
-                                    TextField("8", text: $exercise.sets[index].repsText)
+                                    TextField("8", text: $row.repsText)
                                         .keyboardType(.numberPad)
                                         .multilineTextAlignment(.center)
                                         .font(.strain(size: 15, weight: .bold))
@@ -306,7 +330,7 @@ struct WorkoutEditSheet: View {
                                     Spacer(minLength: 0)
                                     Button {
                                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        exercise.sets.remove(at: index)
+                                        exercise.sets.removeAll { $0.id == rowID }
                                     } label: {
                                         Image(systemName: "minus.circle.fill")
                                             .font(.system(size: 19))
@@ -346,7 +370,12 @@ struct WorkoutEditSheet: View {
                                 Button(L("Добавить")) {
                                     let trimmed = newExerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
                                     guard !trimmed.isEmpty else { return }
-                                    exercises.append(DraftExercise(id: trimmed, name: trimmed, sets: [DraftSet(weight: 0, reps: 8)]))
+                                    let set = DraftSet(weight: 0, reps: 8)
+                                    if let existing = exercises.firstIndex(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame || $0.id == trimmed }) {
+                                        exercises[existing].sets.append(set)
+                                    } else {
+                                        exercises.append(DraftExercise(id: trimmed, name: trimmed, sets: [set]))
+                                    }
                                     newExerciseName = ""
                                     addingExercise = false
                                 }
@@ -399,6 +428,7 @@ struct WorkoutEditSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Сохранить")) { save() }
+                        .disabled(!validDraft)
                         .fontWeight(.bold)
                         .foregroundStyle(Theme.accent)
                 }
@@ -419,7 +449,10 @@ struct WorkoutEditSheet: View {
     }
 
     private func save() {
-        let parsedDuration = Int(durationText.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard validDraft else { return }
+        let original = originalDuration
+        let minutes = Int(durationText.trimmingCharacters(in: .whitespacesAndNewlines))
+        let parsedDuration: Int? = minutes == original ? nil : (minutes ?? 0)
         let mapped = exercises.map { ex in
             ProgramProfile.EditableWorkoutExercise(
                 id: ex.id,

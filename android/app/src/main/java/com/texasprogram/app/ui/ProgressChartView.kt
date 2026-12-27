@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -269,10 +270,10 @@ fun ProgressChartView(records: List<CompletionRecord>, modifier: Modifier = Modi
 private data class DraftEditSet(var weightText: String, var repsText: String) {
     fun toEntry(): SetEntry? {
         val reps = repsText.trim().toIntOrNull() ?: return null
-        if (reps <= 0) return null
+        if (reps !in 0..999) return null
         val wStr = weightText.trim().replace(',', '.')
         val weight = if (wStr.isEmpty()) 0.0 else (wStr.toDoubleOrNull() ?: return null)
-        if (!weight.isFinite() || weight < 0.0) return null
+        if (!weight.isFinite() || weight !in 0.0..1000.0) return null
         return SetEntry(reps = reps, weight = weight)
     }
 }
@@ -280,7 +281,7 @@ private data class DraftEditSet(var weightText: String, var repsText: String) {
 private data class DraftEditExercise(val id: String, val name: String, val sets: List<DraftEditSet>)
 
 private fun formatEditWeight(value: Double): String =
-    if (value <= 0.0) "" else if (value % 1.0 == 0.0) value.toInt().toString() else String.format(java.util.Locale.US, "%.1f", value)
+    if (value <= 0.0) "" else value.toString().removeSuffix(".0")
 
 /// Полноценное редактирование завершённой тренировки: дата, длительность, заметка,
 /// веса/повторы подходов, добавление/удаление подходов и удаление самой записи.
@@ -308,6 +309,10 @@ fun WorkoutEditDialog(
     var newExerciseName by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
 
+    val initialMinutes = record.durationSeconds?.let { (it / 60).coerceAtLeast(1) }
+    val enteredMinutes = durationText.trim().toIntOrNull()
+    val durationValid = durationText.isBlank() || (enteredMinutes != null && (enteredMinutes in 0..1440 || enteredMinutes == initialMinutes))
+    val validDraft = durationValid && exercises.all { ex -> ex.sets.all { it.toEntry() != null } }
     val workoutTitle = if (record.week == ProgramProfile.FREE_WEEK) {
         profile.freeWorkouts.firstOrNull { it.number == record.day }?.title ?: "Своя тренировка"
     } else {
@@ -324,6 +329,7 @@ fun WorkoutEditDialog(
                 .background(Theme.canvas)
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -342,8 +348,8 @@ fun WorkoutEditDialog(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
                 )
-                TextButton(onClick = {
-                    val minutes = durationText.trim().toIntOrNull()
+                TextButton(enabled = validDraft, onClick = {
+                    val minutes = if (enteredMinutes == initialMinutes) null else enteredMinutes ?: 0
                     val mapped = exercises.map { ex ->
                         ProgramProfile.EditableWorkoutExercise(
                             id = ex.id,
@@ -354,10 +360,14 @@ fun WorkoutEditDialog(
                     onSave(profile.updateCompletedWorkout(record, date, minutes, note, mapped))
                     onDismiss()
                 }) {
-                    Text("Сохранить", color = Theme.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Сохранить", color = if (validDraft) Theme.accent else Theme.textTertiary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
 
+            if (!validDraft) {
+                Text(if (com.texasprogram.app.service.L10n.isEnglish) "Check minutes (0–1440), weight (0–1000 kg) and reps (0–999)." else "Проверьте минуты (0–1440), вес (0–1000 кг) и повторы (0–999).",
+                    color = Theme.warning, modifier = Modifier.padding(horizontal = 16.dp))
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -388,7 +398,7 @@ fun WorkoutEditDialog(
                             Text("Длительность (мин)", color = Theme.textSecondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
                             BasicTextField(
                                 value = durationText,
-                                onValueChange = { durationText = it.filter(Char::isDigit).take(3) },
+                                onValueChange = { durationText = it },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 textStyle = TextStyle(fontFamily = Theme.fontFamily, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End),
@@ -443,7 +453,7 @@ fun WorkoutEditDialog(
                                     value = set.weightText,
                                     onValueChange = { value ->
                                         val nextSets = exercise.sets.toMutableList()
-                                        nextSets[setIndex] = set.copy(weightText = value.take(7))
+                                        nextSets[setIndex] = set.copy(weightText = value)
                                         exercises[exIndex] = exercise.copy(sets = nextSets)
                                     },
                                     singleLine = true,
@@ -461,7 +471,7 @@ fun WorkoutEditDialog(
                                     value = set.repsText,
                                     onValueChange = { value ->
                                         val nextSets = exercise.sets.toMutableList()
-                                        nextSets[setIndex] = set.copy(repsText = value.filter(Char::isDigit).take(3))
+                                        nextSets[setIndex] = set.copy(repsText = value)
                                         exercises[exIndex] = exercise.copy(sets = nextSets)
                                     },
                                     singleLine = true,
@@ -529,7 +539,14 @@ fun WorkoutEditDialog(
                                     enabled = newExerciseName.trim().isNotEmpty(),
                                     onClick = {
                                         val trimmed = newExerciseName.trim()
-                                        exercises.add(DraftEditExercise(trimmed, trimmed, listOf(DraftEditSet("", "8"))))
+                                        val set = DraftEditSet("", "8")
+                                        val index = exercises.indexOfFirst { it.name.equals(trimmed, ignoreCase = true) || it.id == trimmed }
+                                        if (index >= 0) {
+                                            val existing = exercises[index]
+                                            exercises[index] = existing.copy(sets = existing.sets + set)
+                                        } else {
+                                            exercises.add(DraftEditExercise(trimmed, trimmed, listOf(set)))
+                                        }
                                         newExerciseName = ""
                                         addingExercise = false
                                     }

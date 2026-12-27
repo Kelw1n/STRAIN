@@ -87,8 +87,12 @@ internal data class ProgressOverview(
 internal data class JournalEntry(
     val record: CompletionRecord, val title: String, val exercises: List<String>, val note: String
 ) {
-    fun matches(query: String) = query.isBlank() || title.contains(query, true) ||
-        note.contains(query, true) || exercises.any { it.contains(query, true) }
+    fun matches(query: String): Boolean {
+        if (query.isBlank()) return true
+        val term = query.replace('ё', 'е', ignoreCase = true)
+        fun matchesTerm(value: String) = value.replace('ё', 'е', ignoreCase = true).contains(term, ignoreCase = true)
+        return matchesTerm(title) || matchesTerm(note) || exercises.any { matchesTerm(it) }
+    }
 
     companion object {
         fun entries(profile: ProgramProfile): List<JournalEntry> {
@@ -101,6 +105,12 @@ internal data class JournalEntry(
                 if (start < 0 || start == end) continue
                 val id = key.substring(start + 1, end)
                 index.getOrPut(key.substring(0, start)) { sortedSetOf() }.add(L(names[id] ?: id))
+            }
+            for ((key, count) in profile.setProgress) {
+                val split = key.indexOf('|')
+                if (split < 0 || count <= 0) continue
+                val id = key.substring(split + 1)
+                index.getOrPut(key.substring(0, split)) { sortedSetOf() }.add(L(names[id] ?: id))
             }
             return profile.completionLog.sortedByDescending { it.epochDay }.map { record ->
                 val title = if (record.week == ProgramProfile.FREE_WEEK) free[record.day] ?: L("Своя тренировка")

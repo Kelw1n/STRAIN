@@ -114,6 +114,7 @@ final class WorkoutSessionManager {
 
     /// Тренировка, которую попросили начать, пока идёт другая.
     var pendingWorkout: ScheduledWorkout? = nil
+    @ObservationIgnored private var pendingOrigin: WorkoutZoomOrigin = .bar
     var showingReplaceConfirm: Bool = false
 
     /// Упражнение, чью картинку сейчас меняют.
@@ -187,6 +188,8 @@ final class WorkoutSessionManager {
         scheduleForgottenNotification(after: TimeInterval(Self.staleThresholdSeconds))
     }
 
+    @ObservationIgnored private var reminderTask: Task<Void, Never>?
+
     private func scheduleForgottenNotification(after seconds: TimeInterval) {
         guard seconds > 0, activeWorkout != nil, let title = activeWorkout?.day.title else { return }
         let id = Self.forgottenNotificationID
@@ -196,19 +199,24 @@ final class WorkoutSessionManager {
         content.sound = nil
 
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-        center.getNotificationSettings { settings in
+        cancelForgottenNotification()
+        let deadline = Date().addingTimeInterval(seconds)
+        reminderTask = Task { @MainActor in
+            let settings = await center.notificationSettings()
+            guard !Task.isCancelled, deadline > Date() else { return }
             let status = settings.authorizationStatus
             guard status == .authorized || status == .provisional else { return }
             center.add(UNNotificationRequest(
                 identifier: id,
                 content: content,
-                trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
-            ))
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, deadline.timeIntervalSinceNow), repeats: false)
+            ), withCompletionHandler: nil)
         }
     }
 
     private func cancelForgottenNotification() {
+        reminderTask?.cancel()
+        reminderTask = nil
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [Self.forgottenNotificationID])
         center.removeDeliveredNotifications(withIdentifiers: [Self.forgottenNotificationID])
@@ -256,6 +264,7 @@ final class WorkoutSessionManager {
     /// подменяем — спрашиваем, что делать.
     func requestStart(workout: ScheduledWorkout, profile: ProgramProfile, origin: WorkoutZoomOrigin = .bar) {
         if let current = activeWorkout, current.id != workout.id {
+            pendingOrigin = origin
             pendingWorkout = workout
             showingReplaceConfirm = true
             return
@@ -342,7 +351,7 @@ final class WorkoutSessionManager {
         let day = profile.dayPlan(week: next.week, day: next.day.number) ?? next.day
         let updated = ScheduledWorkout(week: next.week, day: day, date: next.date, weekday: next.weekday,
                                        isCompleted: next.isCompleted, benchSession: next.benchSession)
-        startWorkout(workout: updated, profile: profile)
+        startWorkout(workout: updated, profile: profile, origin: pendingOrigin)
     }
 
     /// Полноэкранную тренировку нельзя показать, пока открыт лист: система
@@ -351,11 +360,17 @@ final class WorkoutSessionManager {
     func representAfterSheet() {
         if isPresented {
             isPresented = false
-            DispatchQueue.main.async { self.isPresented = true }
+            let workoutID = activeWorkout?.id
+            DispatchQueue.main.async {
+                guard self.isRunning, self.activeWorkout?.id == workoutID else { return }
+                self.isPresented = true
+            }
         }
         if showingReplaceConfirm {
             showingReplaceConfirm = false
-            DispatchQueue.main.async { self.showingReplaceConfirm = true }
+            DispatchQueue.main.async {
+                if self.pendingWorkout != nil { self.showingReplaceConfirm = true }
+            }
         }
     }
 
@@ -587,6 +602,7 @@ final class WorkoutSessionManager {
     }
 
     func expand(from origin: WorkoutZoomOrigin = .bar) {
+        guard isRunning else { return }
         zoomOrigin = origin
         isPresented = true
     }

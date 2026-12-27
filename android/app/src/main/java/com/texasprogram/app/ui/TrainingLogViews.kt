@@ -65,8 +65,8 @@ fun SetEntryDialog(
         mutableStateOf(existing?.weight?.let { formatWeight(it) } ?: plannedWeight?.let { formatWeight(it) } ?: "")
     }
 
-    val repsValue = reps.trim().toIntOrNull()?.takeIf { it > 0 }
-    val weightValue = weight.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+    val repsValue = reps.trim().toIntOrNull()?.takeIf { it in 1..999 }
+    val weightValue = weight.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..1000.0 }
 
     AlertDialog(
         modifier = Modifier.popIn(),

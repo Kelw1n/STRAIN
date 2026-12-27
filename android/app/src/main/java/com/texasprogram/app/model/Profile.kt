@@ -1137,25 +1137,31 @@ data class ProgramProfile(
         val newEpochDay = clampedDay.toEpochDay()
         val updatedLog = completionLog.toMutableList()
         val index = updatedLog.indexOfFirst { it.key == record.key && it.epochDay == record.epochDay }
-        if (index >= 0) {
-            val dur = if (durationMinutes != null) {
-                if (durationMinutes > 0) durationMinutes * 60 else null
-            } else {
-                updatedLog[index].durationSeconds
-            }
-            updatedLog[index] = updatedLog[index].copy(epochDay = newEpochDay, durationSeconds = dur)
+        if (index < 0) return this
+        val dur = if (durationMinutes != null && durationMinutes <= Int.MAX_VALUE / 60) {
+            if (durationMinutes > 0) durationMinutes * 60 else null
+        } else {
+            updatedLog[index].durationSeconds
         }
+        updatedLog[index] = updatedLog[index].copy(epochDay = newEpochDay, durationSeconds = dur)
 
         val trimmedNote = note.trim()
         val updatedNotes = if (trimmedNote.isEmpty()) workoutNotes - record.key else workoutNotes + (record.key to trimmedNote)
 
         val prefix = "${record.key}|"
-        val updatedSetLog = setLog.filterKeys { !it.startsWith(prefix) }.toMutableMap()
-        val updatedProgress = setProgress.filterKeys { !it.startsWith(prefix) }.toMutableMap()
+        // Preserve sparse indices and count-only sets for every untouched exercise.
+        val original = editableExercises(record).associate { it.id to it.sets }
+        val edited = exercises.associate { it.id to it.sets }
+        val changed = (original.keys + edited.keys).filterTo(mutableSetOf()) { original[it] != edited[it] }
+        val updatedSetLog = setLog.filterKeys { key ->
+            !key.startsWith(prefix) || key.removePrefix(prefix).substringBeforeLast('|') !in changed
+        }.toMutableMap()
+        val updatedProgress = setProgress.toMutableMap()
+        changed.forEach { updatedProgress.remove(prefix + it) }
         var updatedFree = freeWorkouts
         val updatedPastNames = (pastExerciseNames ?: emptyMap()).toMutableMap()
 
-        if (record.week == FREE_WEEK) {
+        if (record.week == FREE_WEEK && newEpochDay != record.epochDay) {
             updatedFree = updatedFree.map { fw ->
                 if (fw.number == record.day) {
                     val instant = clampedDay.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant()
@@ -1165,11 +1171,12 @@ data class ProgramProfile(
         }
 
         for (ex in exercises) {
+            if (ex.id !in changed) continue
             val cleanedId = ex.id.trim()
             val cleanedName = ex.name.trim()
             val finalId = cleanedId.ifEmpty { cleanedName }
             if (finalId.isEmpty()) continue
-            val validSets = ex.sets.filter { it.weight.isFinite() && it.weight >= 0.0 && it.reps > 0 }
+            val validSets = ex.sets.filter { it.weight.isFinite() && it.weight >= 0.0 && it.reps >= 0 }
             validSets.forEachIndexed { idx, entry ->
                 updatedSetLog["${record.key}|$finalId|$idx"] = entry
             }
@@ -1208,7 +1215,7 @@ data class ProgramProfile(
             pastExerciseNames = updatedPastNames
         )
         // Обновляем фактические веса базовых движений в истории, чтобы графики прогресса не застревали на старых числах.
-        if (record.week != FREE_WEEK && index >= 0) {
+        if (record.week != FREE_WEEK && changed.isNotEmpty()) {
             val actualSquat: Double?
             val actualBench: Double?
             val actualDeadlift: Double?

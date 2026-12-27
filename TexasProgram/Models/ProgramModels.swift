@@ -1810,19 +1810,17 @@ final class ProgramProfile {
         calendar: Calendar = .current
     ) {
         let clampedDay = min(calendar.startOfDay(for: date), calendar.startOfDay(for: now))
-        let recordIndex = completionLog.firstIndex(where: { $0.key == record.key && $0.date == record.date })
-        if let index = recordIndex {
-            let newDate = calendar.isDate(record.date, inSameDayAs: clampedDay) ? record.date : clampedDay
-            completionLog[index].date = newDate
-            if let minutes = durationMinutes {
-                completionLog[index].durationSeconds = minutes > 0 ? minutes * 60 : nil
-            }
-            if record.week == Self.freeWeek, let freeIndex = freeWorkouts.firstIndex(where: { $0.number == record.day }) {
-                freeWorkouts[freeIndex].date = newDate
-            }
-            if isOwnKey(record.key) {
-                lastCompletionDate = latestProgramCompletion
-            }
+        guard let index = completionLog.firstIndex(where: { $0.key == record.key && $0.date == record.date }) else { return }
+        let newDate = calendar.isDate(record.date, inSameDayAs: clampedDay) ? record.date : clampedDay
+        completionLog[index].date = newDate
+        if let minutes = durationMinutes, minutes <= Int.max / 60 {
+            completionLog[index].durationSeconds = minutes > 0 ? minutes * 60 : nil
+        }
+        if record.week == Self.freeWeek, let freeIndex = freeWorkouts.firstIndex(where: { $0.number == record.day }) {
+            freeWorkouts[freeIndex].date = newDate
+        }
+        if isOwnKey(record.key) {
+            lastCompletionDate = latestProgramCompletion
         }
 
         let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1832,20 +1830,27 @@ final class ProgramProfile {
             workoutNotes[record.key] = trimmedNote
         }
 
+        // A metadata edit must preserve sparse indices and checkmarks without recorded weights.
+        let original = Dictionary(editableExercises(for: record).map { ($0.id, $0.sets) },
+                                  uniquingKeysWith: { first, _ in first })
+        let edited = Dictionary(exercises.map { ($0.id, $0.sets) }, uniquingKeysWith: { first, _ in first })
+        let changed = Set(original.keys).union(edited.keys).filter { original[$0] != edited[$0] }
+        guard !changed.isEmpty else { return }
         let prefix = record.key + "|"
         for key in Array(setLog.keys) where key.hasPrefix(prefix) {
-            setLog.removeValue(forKey: key)
+            let rest = key.dropFirst(prefix.count)
+            if let split = rest.lastIndex(of: "|"), changed.contains(String(rest[..<split])) {
+                setLog.removeValue(forKey: key)
+            }
         }
-        for key in Array(setProgress.keys) where key.hasPrefix(prefix) {
-            setProgress.removeValue(forKey: key)
-        }
+        for id in changed { setProgress.removeValue(forKey: prefix + id) }
 
-        for ex in exercises {
+        for ex in exercises where changed.contains(ex.id) {
             let cleanedID = ex.id.trimmingCharacters(in: .whitespacesAndNewlines)
             let cleanedName = ex.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let finalID = cleanedID.isEmpty ? cleanedName : cleanedID
             guard !finalID.isEmpty else { continue }
-            let validSets = ex.sets.filter { $0.weight.isFinite && $0.weight >= 0 && $0.reps > 0 }
+            let validSets = ex.sets.filter { $0.weight.isFinite && $0.weight >= 0 && $0.reps >= 0 }
             for (idx, entry) in validSets.enumerated() {
                 setLog["\(record.key)|\(finalID)|\(idx)"] = entry
             }
@@ -1876,7 +1881,8 @@ final class ProgramProfile {
         }
 
         // Обновляем фактические веса базовых движений в истории, чтобы графики прогресса не застревали на старых числах.
-        if record.week != Self.freeWeek, let idx = recordIndex {
+        if record.week != Self.freeWeek {
+            let idx = index
             if isOwnKey(record.key) {
                 completionLog[idx].actualSquat = actualWeight(week: record.week, day: record.day, exerciseNames: ["Приседания", "Приседания со штангой"])
                 completionLog[idx].actualBench = actualWeight(week: record.week, day: record.day, exerciseNames: ["Жим лёжа"])
