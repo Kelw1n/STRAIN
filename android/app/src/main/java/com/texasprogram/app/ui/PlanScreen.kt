@@ -317,7 +317,7 @@ fun DayDetailScreen(
                 hint = profile.accessoryHint(exercise, week, day.number),
                 step = profile.weightStep(exercise.name),
                 onSelectStep = if (running != null) null else { step -> onUpdateProfile(profile.setWeightStep(step, exercise.name)) },
-                onKeepWeight = if (running != null) null else {
+                onKeepWeight = if (running != null) null else { ->
                     profile.history(exercise.name).lastOrNull { it.entries.isNotEmpty() }?.best?.let { working ->
                         onUpdateProfile(profile.dismissStall(exercise.name, working))
                     }
