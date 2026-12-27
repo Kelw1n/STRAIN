@@ -18,7 +18,6 @@ struct ActivityProgressView: View {
 
     @Namespace private var progressZoom
     @State var section: ProgressSection = .overview
-    @State private var chartRevealed = false
     @State private var recap: TrainingRecap?
     @State private var selectedPeriod = "3 месяца"
     @State private var showingWeightSheet = false
@@ -120,26 +119,8 @@ struct ActivityProgressView: View {
                 .padding(.top, 12)
                 .tabScrollAnchor(.progress)
             }
-            .onAppear {
-                if reduceMotion {
-                    chartRevealed = true
-                } else {
-                    withAnimation(Motion.card) { chartRevealed = true }
-                }
-            }
-            .onChange(of: selectedPeriod) { _, _ in
-                selectedVolumeBar = nil
-                guard !reduceMotion else { return }
-                chartRevealed = false
-                withAnimation(Motion.card) { chartRevealed = true }
-            }
-            .onChange(of: section) { _, next in
-                guard !reduceMotion else { return }
-                if next == .overview {
-                    chartRevealed = false
-                    withAnimation(Motion.card) { chartRevealed = true }
-                }
-            }
+            .onChange(of: selectedPeriod) { _, _ in selectedVolumeBar = nil }
+            .onChange(of: section) { _, _ in selectedVolumeBar = nil }
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
             .accountNavigation(path: $path)
@@ -265,67 +246,8 @@ struct ActivityProgressView: View {
                 periodStat(WeightFormat.tonnage(totalTonnage), "объём")
             }
 
-            if !recent.isEmpty, recent.contains(where: { $0.1 > 0 }) {
-                let positive = recent.map(\.1).filter { $0 > 0 }
-                let average = positive.isEmpty ? 0 : positive.reduce(0, +) / Double(positive.count)
-                let peakIndex = recent.indices.max(by: { recent[$0].1 < recent[$1].1 })
-                HStack {
-                    Text(L(series.label))
-                    Spacer()
-                    if let key = selectedVolumeBar, let idx = Int(key), recent.indices.contains(idx) {
-                        Text("\(series.caption(idx)) · \(WeightFormat.tonnage(recent[idx].1))")
-                            .foregroundStyle(Theme.accent)
-                    }
-                }
-                .font(.strain(size: 12, weight: .semibold)).foregroundStyle(Color.ink.opacity(0.65))
-                Chart {
-                    if positive.count >= 2 && average > 0 && chartRevealed {
-                        RuleMark(y: .value("Среднее", average))
-                            .foregroundStyle(Color.ink.opacity(0.18))
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                            .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                                Text(L("ср. \(WeightFormat.tonnage(average))"))
-                                    .font(.strain(size: 10, weight: .semibold, design: Theme.fontDesign))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color.ink.opacity(0.42))
-                            }
-                    }
-                    ForEach(Array(recent.enumerated()), id: \.offset) { idx, item in
-                        let isPeak = idx == peakIndex && item.1 > 0
-                        BarMark(
-                            x: .value("Тренировка", "\(idx)"),
-                            y: .value("Объём", chartRevealed ? item.1 : 0)
-                        )
-                        .foregroundStyle(Theme.accentGradient)
-                        .opacity(volumeBarOpacity(idx: idx, isPeak: isPeak))
-                        .cornerRadius(6)
-                        .annotation(position: .top, spacing: 4) {
-                            if isPeak && selectedVolumeBar == nil && chartRevealed {
-                                Text(WeightFormat.tonnage(item.1))
-                                    .font(.strain(size: 10, weight: .bold, design: Theme.fontDesign))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Theme.accent)
-                            }
-                        }
-                    }
-                }
-                .chartXSelection(value: $selectedVolumeBar)
-                .sensoryFeedback(.selection, trigger: selectedVolumeBar)
-                .frame(height: 134)
-                .chartYAxis(.hidden)
-                .chartXAxis {
-                    AxisMarks(values: series.tickIndices.map { String($0) }) { value in
-                        AxisValueLabel {
-                            if let raw = value.as(String.self), let idx = Int(raw), idx < recent.count {
-                                Text(series.caption(idx))
-                                    .font(.strain(size: 10, weight: .semibold, design: Theme.fontDesign))
-                                    .foregroundStyle(Color.ink.opacity(0.45))
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-                .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: chartRevealed)
+            if let peak = recent.indices.max(by: { recent[$0].1 < recent[$1].1 }), recent[peak].1 > 0 {
+                volumeChart(series, peak: peak)
             } else {
                 Text(L(records.isEmpty
                        ? (profile.completionLog.isEmpty ? "Появятся после первой тренировки" : "За этот период тренировок нет")
@@ -335,6 +257,53 @@ struct ActivityProgressView: View {
         }
         .padding(18)
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    /// Сразу рисуем фактическую высоту. Подпись выбранного столбца находится
+    /// над графиком, так что крайние значения не обрезаются шириной столбца.
+    private func volumeChart(_ series: ProgressVolumeSeries, peak: Int) -> some View {
+        let bars = series.bars
+        let focused = selectedVolumeBar.flatMap { Int($0) }.flatMap { bars.indices.contains($0) ? $0 : nil } ?? peak
+        let positive = bars.map(\.1).filter { $0 > 0 }
+        let average = positive.reduce(0, +) / Double(positive.count)
+        return VStack(spacing: 9) {
+            HStack {
+                Text(L(series.label))
+                Spacer(minLength: 4)
+                Text("\(series.caption(focused)) · \(WeightFormat.tonnage(bars[focused].1))")
+                    .foregroundStyle(Theme.accent).monospacedDigit()
+            }
+            .font(.strain(size: 12, weight: .semibold)).foregroundStyle(Color.ink.opacity(0.65))
+            Chart {
+                ForEach(bars.indices, id: \.self) { idx in
+                    BarMark(x: .value(L("Период"), String(idx)), y: .value(L("Объём"), bars[idx].1))
+                        .foregroundStyle(Theme.accent.opacity(volumeBarOpacity(idx: idx, isPeak: idx == peak)))
+                        .cornerRadius(5)
+                        .accessibilityLabel(Text(series.caption(idx)))
+                        .accessibilityValue(Text(WeightFormat.tonnage(bars[idx].1)))
+                }
+                if positive.count >= 2 {
+                    RuleMark(y: .value(L("Среднее"), average))
+                        .foregroundStyle(Color.ink.opacity(0.3))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
+            }
+            .chartYScale(domain: 0...bars[peak].1)
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartXSelection(value: $selectedVolumeBar)
+            .sensoryFeedback(.selection, trigger: selectedVolumeBar)
+            .frame(height: 110)
+            HStack(spacing: 0) {
+                ForEach(series.tickIndices, id: \.self) { idx in
+                    if idx != 0 { Spacer(minLength: 3) }
+                    Text(series.caption(idx))
+                        .font(.strain(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.ink.opacity(0.6))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+        }
     }
 
     private func volumeBarOpacity(idx: Int, isPeak: Bool) -> Double {
