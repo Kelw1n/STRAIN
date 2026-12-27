@@ -29,6 +29,7 @@ struct MainTabView: View {
     @Query(sort: [SortDescriptor(\ProgramProfile.createdAt)]) private var profiles: [ProgramProfile]
     @Bindable var profile: ProgramProfile
     @State private var selectedTab: MainTabItem = .workout
+    @State private var bannerHeight: CGFloat = 0
     @State private var benchFocus: Int?
     @State private var showingBench = false
     @Bindable var sessionManager = WorkoutSessionManager.shared
@@ -275,6 +276,12 @@ struct MainTabView: View {
 
     private var presentedContent: some View {
         tabRoot
+        // Сохраняем доступ к вкладкам прогресса под плашкой обновления.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if selectedTab == .progress, bannerHeight > 0 {
+                Color.clear.frame(height: bannerHeight).allowsHitTesting(false)
+            }
+        }
         // Друг зовёт тренироваться вместе и вышла новая версия — плашки сверху
         // поверх любой вкладки.
         .overlay(alignment: .top) {
@@ -285,6 +292,7 @@ struct MainTabView: View {
                 }
                 AppUpdateBanner()
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
             .padding(.top, 4)
             .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: SocialService.shared.together.incoming.first?.id)
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: AppUpdater.shared.available?.versionCode)

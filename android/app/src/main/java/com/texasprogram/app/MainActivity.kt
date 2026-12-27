@@ -81,6 +81,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
@@ -523,6 +525,8 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
     // Телефон лежит на лавке между подходами — гасить экран тут незачем.
     KeepScreenOn(profile.keepScreenOn)
     val tabBackdrop = rememberTabBackdrop()
+    val density = LocalDensity.current
+    var bannerHeight by remember { mutableStateOf(0.dp) }
 
     Box(Modifier.fillMaxSize().then(rememberEdgeSwipeBack())) {
         // Открытые вкладки живут дальше: при возврате экран не собирается заново —
@@ -544,15 +548,18 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                     onOpenNutrition = { tab = MainTabItem.NUTRITION },
                     onOpenSettings = { showSettings = true }
                 )
-                MainTabItem.PROGRESS -> ProgressScreen(
-                    profile = profile,
-                    contentPadding = contentPadding,
-                    onOpenHistory = { showHistoryList = true },
-                    onOpenNotes = { showNotes = true },
-                    onOpenBodyWeight = { showBodyWeight = true },
-                    onUpdate = { updated -> store.update(updated.id) { updated } },
-                    onOpenProfile = { showProfile = true }
-                )
+                // Плашка обновления не должна перекрывать переключатель разделов.
+                MainTabItem.PROGRESS -> Box(Modifier.padding(top = bannerHeight)) {
+                    ProgressScreen(
+                        profile = profile,
+                        contentPadding = contentPadding,
+                        onOpenHistory = { showHistoryList = true },
+                        onOpenNotes = { showNotes = true },
+                        onOpenBodyWeight = { showBodyWeight = true },
+                        onUpdate = { updated -> store.update(updated.id) { updated } },
+                        onOpenProfile = { showProfile = true }
+                    )
+                }
                 MainTabItem.NUTRITION -> com.texasprogram.app.ui.NutritionScreen(
                     profile = profile,
                     contentPadding = contentPadding,
@@ -572,7 +579,8 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
         // Плашки сверху поверх любой вкладки: друг зовёт тренироваться вместе
         // и вышла новая версия приложения.
         Column(
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 4.dp),
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 4.dp)
+                .onSizeChanged { bannerHeight = with(density) { it.height.toDp() } },
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val invite = SocialService.together.incoming.firstOrNull()
