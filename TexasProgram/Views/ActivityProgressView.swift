@@ -274,8 +274,6 @@ struct ActivityProgressView: View {
                 Spacer(minLength: 4)
                 Text("\(series.caption(focused)) · \(WeightFormat.tonnage(bars[focused].1))")
                     .foregroundStyle(Theme.accent).monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: focused)
             }
             .font(.strain(size: 12, weight: .semibold)).foregroundStyle(Color.ink.opacity(0.65))
             Chart {
@@ -297,8 +295,6 @@ struct ActivityProgressView: View {
             .chartYAxis(.hidden)
             .chartXSelection(value: $selectedVolumeBar)
             .sensoryFeedback(.selection, trigger: selectedVolumeBar)
-            .animation(Motion.maybe(Motion.card, reduce: reduceMotion), value: selectedPeriod)
-            .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: selectedVolumeBar)
             .frame(height: 110)
             HStack(spacing: 0) {
                 ForEach(series.tickIndices, id: \.self) { idx in
