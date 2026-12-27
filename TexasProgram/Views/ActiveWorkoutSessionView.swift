@@ -42,6 +42,7 @@ struct ActiveWorkoutSessionView: View {
     let workout: ScheduledWorkout
 
     @Bindable var sessionManager = WorkoutSessionManager.shared
+    @Namespace private var artZoom
     @State private var reorder = ExerciseReorder()
     @State private var addingExercises = false
     @State private var confirmingFinish = false
@@ -219,7 +220,7 @@ struct ActiveWorkoutSessionView: View {
             .edgeBackSheet(isPresented: $sessionManager.showingNoteSheet) {
                 workoutNoteSheet
             }
-            .edgeBackSheet(item: $sessionManager.artTarget) { target in
+            .zoomScreen(item: $sessionManager.artTarget, sourceID: \.sourceID, in: artZoom) { target in
                 ExerciseDetailView(profile: profile, exercise: ExerciseLibrary.detail(target.name, custom: profile.customExercises))
             }
             .edgeBackSheet(item: $sessionManager.swapTarget) { target in
@@ -340,6 +341,7 @@ struct ActiveWorkoutSessionView: View {
                     compact: reorder.isActive,
                     lifted: dragged,
                     reorder: reorder,
+                    artZoom: artZoom,
                     isCollapsed: Binding(
                         get: { collapsedExerciseIDs.contains(exercise.id) },
                         set: { collapsed in
@@ -987,6 +989,7 @@ private struct ExerciseSessionCard: View {
     let compact: Bool
     let lifted: Bool
     let reorder: ExerciseReorder
+    let artZoom: Namespace.ID
     @Binding var isCollapsed: Bool
 
     @Environment(WorkoutNumberNavigation.self) private var numberNavigation
@@ -1171,9 +1174,10 @@ private struct ExerciseSessionCard: View {
 
     private func artButton(size: CGFloat) -> some View {
         Button {
-            manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name)
+            manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name, sourceID: exercise.id)
         } label: {
             ExerciseThumb(name: exercise.prescription.name, size: size)
+                .zoomSource(exercise.id, in: artZoom, cornerRadius: size * 0.25)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -1194,7 +1198,7 @@ private struct ExerciseSessionCard: View {
                     .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.9))
                     .lineLimit(1)
-                    .onTapGesture { manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name) }
+                    .onTapGesture { manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name, sourceID: exercise.id) }
                     .accessibilityAddTraits(.isButton)
                 Text(bestSetSummary)
                     .font(.strain(size: 13, weight: .medium, design: Theme.fontDesign))
@@ -1244,7 +1248,7 @@ private struct ExerciseSessionCard: View {
                         .lineLimit(compact ? 1 : 2)
                         .minimumScaleFactor(0.85)
                         .contentShape(Rectangle())
-                        .onTapGesture { manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name) }
+                        .onTapGesture { manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name, sourceID: exercise.id) }
                         .accessibilityAddTraits(.isButton)
                     if exercise.prescription.supersetID != nil && !compact {
                         Label(groupLabel, systemImage: "link")
@@ -1430,7 +1434,7 @@ private struct ExerciseSessionCard: View {
                 Label(L("Заменить упражнение"), systemImage: "arrow.triangle.2.circlepath")
             }
             Button {
-                manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name)
+                manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name, sourceID: exercise.id)
             } label: {
                 Label(L("Техника"), systemImage: "info.circle")
             }

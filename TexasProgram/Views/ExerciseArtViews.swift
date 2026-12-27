@@ -45,10 +45,16 @@ struct ExerciseThumb: View {
     }
 }
 
-/// Цель листа картинки: `sheet(item:)` ждёт Identifiable.
+/// Цель экрана техники/картинки: `sourceID` привязывает зум-переход к конкретной карточке.
 struct ExerciseArtTarget: Identifiable, Hashable {
     let name: String
-    var id: String { name }
+    let sourceID: String
+    var id: String { sourceID }
+
+    init(name: String, sourceID: String? = nil) {
+        self.name = name
+        self.sourceID = sourceID ?? name
+    }
 }
 
 /// Лист с крупной картинкой упражнения: поставить свою из галереи или вернуть стандартную.

@@ -72,6 +72,26 @@ extension View {
             }
         }
     }
+
+    func zoomScreen<Item: Identifiable, ID: Hashable, Destination: View>(
+        item: Binding<Item?>,
+        sourceID: @escaping (Item) -> ID,
+        in namespace: Namespace.ID,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Item) -> Destination
+    ) -> some View {
+        fullScreenCover(item: item, onDismiss: onDismiss) { value in
+            if #available(iOS 18.0, *) {
+                content(value)
+                    .environment(\.isPushedScreen, false)
+                    .zoomTransition(sourceID: sourceID(value), in: namespace)
+            } else {
+                content(value)
+                    .environment(\.isPushedScreen, false)
+                    .edgeSwipeBack { item.wrappedValue = nil }
+            }
+        }
+    }
 }
 
 private struct EdgeSwipeBack: ViewModifier {

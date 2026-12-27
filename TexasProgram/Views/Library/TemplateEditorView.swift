@@ -10,12 +10,18 @@ struct TemplateEditorView: View {
     let isNew: Bool
     let onSave: (WorkoutTemplate) -> Void
 
+    private struct InfoTarget: Identifiable {
+        let id: String
+        let exercise: LibraryExercise
+    }
+
     @Environment(\.dismiss) private var dismiss
+    @Namespace private var artZoom
     @State private var draft: WorkoutTemplate
     @State private var picking = false
     @State private var restTarget: TemplateExercise?
     @State private var confirmingExit = false
-    @State private var info: LibraryExercise?
+    @State private var info: InfoTarget?
 
     init(profile: ProgramProfile, original: WorkoutTemplate, isNew: Bool, onSave: @escaping (WorkoutTemplate) -> Void) {
         self.profile = profile
@@ -112,8 +118,8 @@ struct TemplateEditorView: View {
                 }
             }, pickTitle: "Добавить")
         }
-        .sheet(item: $info) { item in
-            ExerciseDetailView(profile: profile, exercise: item)
+        .zoomScreen(item: $info, sourceID: \.id, in: artZoom) { target in
+            ExerciseDetailView(profile: profile, exercise: target.exercise)
         }
     }
 
@@ -132,11 +138,12 @@ struct TemplateEditorView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Button {
-                    info = ExerciseLibrary.detail(exercise.name, custom: profile.customExercises)
+                    info = InfoTarget(id: exercise.id, exercise: ExerciseLibrary.detail(exercise.name, custom: profile.customExercises))
                 } label: {
                     ExerciseThumb(name: exercise.name, size: 48)
+                        .zoomSource(exercise.id, in: artZoom, cornerRadius: 12)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name)
                         .font(.strain(size: 16, weight: .bold))

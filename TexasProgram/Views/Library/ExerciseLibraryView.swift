@@ -13,6 +13,7 @@ struct ExerciseLibraryView: View {
     var pickTitle = "Дальше"
 
     @Environment(\.dismiss) private var dismiss
+    @Namespace private var artZoom
     @State private var query = ""
     @State private var group: String?
     @State private var equipment: String?
@@ -107,7 +108,7 @@ struct ExerciseLibraryView: View {
                     .accessibilityLabel(L("Создать упражнение"))
                 }
             }
-            .navigationScreen(item: $detail) { item in
+            .zoomScreen(item: $detail, sourceID: \.id, in: artZoom) { item in
                 ExerciseDetailView(profile: profile, exercise: item)
             }
         }
@@ -214,6 +215,7 @@ struct ExerciseLibraryView: View {
             } label: {
                 HStack(spacing: 12) {
                     ExerciseThumb(name: item.name, size: 60)
+                        .zoomSource(item.id, in: artZoom, cornerRadius: 15)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.name)
                             .font(.strain(size: 16, weight: .semibold))
@@ -279,6 +281,8 @@ struct ExerciseDetailView: View {
     let exercise: LibraryExercise
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var tabIndicator
     @State private var tab = 0
 
     private struct ResultRow: Identifiable {
@@ -320,14 +324,19 @@ struct ExerciseDetailView: View {
                     HStack(spacing: 20) {
                         ForEach(0..<3, id: \.self) { i in
                             Button {
-                                withAnimation(.easeOut(duration: 0.18)) { tab = i }
+                                withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { tab = i }
                             } label: {
                                 Text([L("Техника"), L("Прогресс"), L10n.isEnglish ? "Leaderboard" : "Таблица лидеров"][i])
                                     .font(.strain(size: 15, weight: tab == i ? .bold : .regular))
                                     .foregroundStyle(Color.ink.opacity(tab == i ? 1 : 0.55))
                                     .frame(height: 44)
                                     .overlay(alignment: .bottom) {
-                                        Rectangle().fill(Theme.accent).frame(height: 2).opacity(tab == i ? 1 : 0)
+                                        if tab == i {
+                                            Rectangle()
+                                                .fill(Theme.accent)
+                                                .frame(height: 2)
+                                                .matchedGeometryEffect(id: "exerciseDetailTab", in: tabIndicator)
+                                        }
                                     }
                             }
                             .buttonStyle(.plain)
@@ -357,7 +366,6 @@ struct ExerciseDetailView: View {
             .background(Color.canvas.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
         }
-        .presentationDetents([.large])
     }
 
     private var artwork: some View {
