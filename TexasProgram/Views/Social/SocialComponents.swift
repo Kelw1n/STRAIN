@@ -207,19 +207,13 @@ struct RemoteImage: View {
 
     @State private var image: UIImage?
     @State private var failed = false
-    @State private var shimmer = false
     @State private var retryNonce = 0
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
 
     private var url: URL? { SocialService.shared.imageURL(id) }
     private var maxPixel: Int { Int(min(maxPoints * displayScale, 1600)) }
     private var displayedImage: UIImage? {
         image ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) } ?? fallbackImage
-    }
-    private var shimmerActive: Bool {
-        !reduceMotion && scenePhase == .active && displayedImage == nil && !failed && url != nil && showsPlaceholder
     }
 
     var body: some View {
@@ -246,17 +240,6 @@ struct RemoteImage: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: displayedImage != nil)
-        .task(id: shimmerActive) {
-            var reset = Transaction()
-            reset.disablesAnimations = true
-            withTransaction(reset) { shimmer = false }
-            guard shimmerActive else { return }
-            await Task.yield()
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
-                shimmer = true
-            }
-        }
         .task(id: "\(id ?? "")#\(retryNonce)") {
             failed = false
             guard let url else { image = nil; return }
@@ -283,13 +266,29 @@ struct RemoteImage: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Color.ink.opacity(0.25))
             } else {
-                LinearGradient(
-                    colors: [Color.ink.opacity(0.02), Color.ink.opacity(0.08), Color.ink.opacity(0.02)],
-                    startPoint: shimmer ? .topLeading : .bottomLeading,
-                    endPoint: shimmer ? .bottomTrailing : .topTrailing
-                )
-                .opacity(shimmer ? 0.9 : 0.35)
+                RemoteImageShimmer()
             }
+        }
+    }
+}
+
+/// При открытии чата превью появляются одновременно с прокруткой к последнему
+/// сообщению. Рисуем только блик, без повторяющейся транзакции для разметки.
+private struct RemoteImageShimmer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let paused = reduceMotion || scenePhase != .active
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: paused)) { tick in
+            let seconds = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2)
+            let phase: Double = paused ? 0 : (1 - cos(Double.pi * seconds)) / 2
+            LinearGradient(
+                colors: [Color.ink.opacity(0.02), Color.ink.opacity(0.08), Color.ink.opacity(0.02)],
+                startPoint: UnitPoint(x: 0, y: 1 - CGFloat(phase)),
+                endPoint: UnitPoint(x: 1, y: CGFloat(phase))
+            )
+            .opacity(0.35 + 0.55 * phase)
         }
     }
 }

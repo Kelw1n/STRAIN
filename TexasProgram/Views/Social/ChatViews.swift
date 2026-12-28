@@ -213,6 +213,31 @@ struct ChatView: View {
     private static let lockDistance: CGFloat = 64
     private var isAnyRecording: Bool { recorder.isRecording || circleRecorder.isRecording }
 
+    private struct ChatTail: Equatable {
+        let lastKey: String?
+        let showsTyping: Bool
+    }
+
+    // Сообщение и «печатает» могут прийти в одном ответе. Выбираем одну цель
+    // прокрутки, даже если изменились оба поля.
+    private func followTail(from previous: ChatTail, to current: ChatTail, proxy: ScrollViewProxy) {
+        let changed = current.lastKey != previous.lastKey
+        let typingAppeared = current.showsTyping && !previous.showsTyping
+        guard changed || typingAppeared else { return }
+        guard let target = current.showsTyping ? "typing" : current.lastKey else { return }
+        if previous.lastKey == nil {
+            var initial = Transaction(animation: nil)
+            initial.disablesAnimations = true
+            withTransaction(initial) { proxy.scrollTo(target, anchor: .bottom) }
+            return
+        }
+        let sent = changed && messages.last?.fromMe == true && messages.contains { $0.key == previous.lastKey }
+        guard followingLatest || sent else { return }
+        withAnimation(Motion.maybe(changed ? Motion.chat : Motion.snappy, reduce: reduceMotion)) {
+            proxy.scrollTo(target, anchor: .bottom)
+        }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -299,19 +324,8 @@ struct ChatView: View {
             .conversationScrollPosition($followingLatest, in: "chatScroll")
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
-            // Одна прокрутка на новое сообщение и той же пружиной, что и сам пузырь.
-            // Подтверждение сервера ключ не меняет — второй прокрутки нет.
-            .onChange(of: messages.last?.key) { oldKey, key in
-                let ownMessage = messages.last?.fromMe == true && messages.contains { $0.key == oldKey }
-                guard let key, followingLatest || ownMessage || oldKey == nil else { return }
-                if oldKey == nil {
-                    proxy.scrollTo(key, anchor: .bottom)
-                    return
-                }
-                withAnimation(Motion.maybe(Motion.chat, reduce: reduceMotion)) { proxy.scrollTo(key, anchor: .bottom) }
-            }
-            .onChange(of: otherTyping) { _, value in
-                if value && followingLatest { withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { proxy.scrollTo("typing", anchor: .bottom) } }
+            .onChange(of: ChatTail(lastKey: messages.last?.key, showsTyping: otherTyping)) { previous, current in
+                followTail(from: previous, to: current, proxy: proxy)
             }
             .onChange(of: pendingJumpMessageID) { _, id in
                 guard let id, let target = messages.first(where: { $0.id == id }) else { return }
