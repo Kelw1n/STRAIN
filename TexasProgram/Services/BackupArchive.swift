@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SwiftData
 
@@ -379,7 +380,6 @@ enum BackupService {
     @discardableResult
     @MainActor
     static func restore(_ archive: BackupArchive, into context: ModelContext, existing: [ProgramProfile]) throws -> Int {
-        SocialService.shared.invalidateCloudBackupBase()
         if context.hasChanges { try context.save() }
         var nutritionUpdates: [(UUID, NutritionData)] = []
         var profiles = existing
@@ -397,18 +397,51 @@ enum BackupService {
             if let data = snapshot.nutrition { nutritionUpdates.append((result.profileID, data)) }
         }
         do {
-            try context.save()
+            try restoreDiaries(nutritionUpdates) { try context.save() }
         } catch {
             context.rollback()
             throw error
         }
+        SocialService.shared.invalidateCloudBackupBase()
         // Сессия содержит старые подходы и снимок отмены. После импорта она
         // иначе могла записать их поверх только что восстановленной истории.
         for snapshot in archive.profiles {
             if let id = UUID(uuidString: snapshot.id) { WorkoutSessionManager.shared.forgetProfile(id) }
         }
-        for (id, data) in nutritionUpdates { try NutritionStore.write(data, for: id) }
         return archive.profiles.count
+    }
+
+    /// Дневники лежат вне SwiftData. До успешного сохранения профилей держим
+    /// прежние файлы рядом, чтобы откат не требовал места на ещё одну копию.
+    private static func restoreDiaries(_ updates: [(UUID, NutritionData)], saveProfiles: () throws -> Void) throws {
+        guard !updates.isEmpty else { return try saveProfiles() }
+        let files = FileManager.default
+        let directory = NutritionStore.defaultDirectory
+        let scratch = directory.appendingPathComponent("restore-" + UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: scratch, withIntermediateDirectories: true)
+        var keepScratch = false
+        defer { if !keepScratch { try? files.removeItem(at: scratch) } }
+
+        var installed: [(file: URL, previous: URL?)] = []
+        do {
+            for (id, diary) in updates {
+                let file = NutritionStore.fileURL(id, in: directory)
+                let previous = files.fileExists(atPath: file.path) ? NutritionStore.fileURL(id, in: scratch) : nil
+                if let previous { try files.copyItem(at: file, to: previous) }
+                try NutritionStore.write(diary, for: id, in: directory)
+                installed.append((file, previous))
+            }
+            try saveProfiles()
+        } catch {
+            for (file, previous) in installed.reversed() {
+                if let previous {
+                    if Darwin.rename(previous.path, file.path) != 0 { keepScratch = true }
+                } else {
+                    try? files.removeItem(at: file)
+                }
+            }
+            throw error
+        }
     }
 
     private static func fill(_ result: ProgramProfile, from snapshot: ProfileSnapshot) {

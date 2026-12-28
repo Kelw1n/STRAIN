@@ -16,6 +16,9 @@ import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ScheduleMode
 import com.texasprogram.app.model.TrainingLevel
 import com.texasprogram.app.model.TrainingProgramKind
+import java.io.Closeable
+import java.io.File
+import java.nio.file.Files
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -229,10 +232,66 @@ object BackupService {
         })
     }
 
-    /// Питание из копии — в файлы профилей. В старой копии его нет — прежнее остаётся.
-    fun restoreNutrition(archive: BackupArchive, directory: java.io.File) {
-        archive.profiles.forEach { snapshot ->
-            snapshot.nutrition?.let { NutritionStore.write(directory, snapshot.id, it) }
+    /// Сначала пишем все дневники во временный каталог на том же диске.
+    /// Старые копии без питания не должны менять файлы на телефоне.
+    internal class DiaryImport(private val directory: File) : Closeable {
+        private var scratch: File? = null
+        private val files = mutableListOf<Pair<File, File>>()
+        private var keepScratch = false
+
+        fun prepare(archive: BackupArchive) {
+            for (snapshot in archive.profiles) {
+                val diary = snapshot.nutrition ?: continue
+                val staging = scratch ?: run {
+                    directory.mkdirs()
+                    Files.createTempDirectory(directory.toPath(), "restore-").toFile().also { scratch = it }
+                }
+                NutritionStore.write(staging, snapshot.id, diary)
+                files.add(NutritionStore.file(staging, snapshot.id) to NutritionStore.file(directory, snapshot.id))
+            }
+        }
+
+        fun install() {
+            val installed = mutableListOf<Pair<File, File?>>()
+            try {
+                for ((source, target) in files) {
+                    val previous = if (target.exists()) File(source.path + ".old") else null
+                    if (previous != null) {
+                        // На некоторых устройствах жёсткие ссылки недоступны.
+                        try {
+                            Files.createLink(previous.toPath(), target.toPath())
+                        } catch (_: java.io.IOException) {
+                            Files.copy(target.toPath(), previous.toPath())
+                        } catch (_: UnsupportedOperationException) {
+                            Files.copy(target.toPath(), previous.toPath())
+                        }
+                    }
+                    installed.add(target to previous)
+                    NutritionStore.replaceFile(source, target)
+                }
+            } catch (failure: Exception) {
+                for ((target, previous) in installed.asReversed()) {
+                    try {
+                        if (previous == null) Files.deleteIfExists(target.toPath())
+                        else NutritionStore.replaceFile(previous, target)
+                    } catch (rollback: Exception) {
+                        keepScratch = true
+                        failure.addSuppressed(rollback)
+                    }
+                }
+                throw failure
+            }
+        }
+
+        override fun close() {
+            if (!keepScratch) scratch?.deleteRecursively()
+        }
+    }
+
+    fun restoreNutrition(archive: BackupArchive, directory: File) {
+        DiaryImport(directory).use { diaries ->
+            diaries.prepare(archive)
+            diaries.install()
         }
     }
 

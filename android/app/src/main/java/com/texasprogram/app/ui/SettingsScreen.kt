@@ -1086,20 +1086,18 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
                                 status = "В облачной копии нет профилей"
                                 isError = true
                             } else {
-                                store.restoreAll(restored)
-                                store.active?.let { com.texasprogram.app.service.ReminderScheduler.reschedule(context, it) }
-                                withContext(Dispatchers.IO) {
-                                    BackupService.restoreNutrition(archive, NutritionStore.directory(context))
-                                }
-                                NutritionStore.get(context).reload()
+                                if (!store.importBackup(archive, restored, account)) return@launch
                                 SocialService.didRestoreCloudBackup(payload, account)
+                                store.active?.let { com.texasprogram.app.service.ReminderScheduler.reschedule(context, it) }
                                 status = "Восстановлено профилей: ${restored.size}"
                             }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
                         } catch (e: SocialException) {
                             status = e.message ?: "Не удалось загрузить копию"
                             isError = true
                         } catch (_: Exception) {
-                            status = "Не удалось загрузить копию"
+                            status = "Не удалось восстановить копию STRAIN"
                             isError = true
                         } finally {
                             busy = false

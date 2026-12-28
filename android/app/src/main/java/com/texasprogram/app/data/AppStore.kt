@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.texasprogram.app.model.ProgramProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -176,6 +178,23 @@ class AppStore private constructor(val context: Context) {
         profiles = profiles.filterNot { it.id == profile.id } + profile
         if (activeId.isEmpty()) activeId = profile.id
         persist()
+    }
+
+    /// Подготовку можно прервать. Между установкой дневников, заменой
+    /// профилей и обновлением открытого дневника точек приостановки нет.
+    suspend fun importBackup(archive: BackupArchive, restored: List<ProgramProfile>, account: String? = null): Boolean {
+        require(restored.isNotEmpty())
+        val directory = NutritionStore.directory(context)
+        BackupService.DiaryImport(directory).use { diaries ->
+            withContext(Dispatchers.IO) { diaries.prepare(archive) }
+            if (account != null && com.texasprogram.app.service.SocialService.token != account) return false
+            diaries.install()
+            restoreAll(restored)
+            val nutrition = NutritionStore.get(context)
+            val id = restored.first().id
+            if (nutrition.profileId == id) nutrition.reload() else nutrition.open(id)
+            return true
+        }
     }
 
     /// Восстановление копии целиком: профили с теми же идентификаторами

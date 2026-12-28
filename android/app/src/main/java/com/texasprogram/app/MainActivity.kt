@@ -278,15 +278,15 @@ private fun rememberBackupImport(store: AppStore, onResult: (String) -> Unit): a
                 if (restored.isEmpty()) {
                     "В файле нет профилей"
                 } else {
-                    store.restoreAll(restored)
-                    store.active?.let { ReminderScheduler.reschedule(context, it) }
-                    withContext(Dispatchers.IO) {
-                        BackupService.restoreNutrition(archive, NutritionStore.directory(context))
-                    }
-                    NutritionStore.get(context).reload()
+                    store.importBackup(archive, restored)
                     SocialService.adoptBackupToken(archive.socialToken)
+                    store.active?.let { ReminderScheduler.reschedule(context, it) }
                     "Восстановлено профилей: ${restored.size}. Открыт «${restored.first().name}»."
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: java.io.IOException) {
+                "Не удалось восстановить копию STRAIN"
             } catch (_: Exception) {
                 "Файл не читается как копия STRAIN"
             }

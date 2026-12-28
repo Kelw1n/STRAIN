@@ -16,6 +16,10 @@ import com.texasprogram.app.model.SupplementData
 import com.texasprogram.app.model.SupplementTracker
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -258,23 +262,17 @@ class NutritionStore(private val directory: File) {
             val temporary = File.createTempFile("diary-", ".tmp", directory)
             try {
                 temporary.writeText(json.encodeToString(NutritionData.serializer(), data))
-                val target = file(directory, profileId).toPath()
-                try {
-                    java.nio.file.Files.move(
-                        temporary.toPath(),
-                        target,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                    )
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    java.nio.file.Files.move(
-                        temporary.toPath(),
-                        target,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                    )
-                }
+                replaceFile(temporary, file(directory, profileId))
             } finally {
                 temporary.delete()
+            }
+        }
+
+        internal fun replaceFile(source: File, target: File) {
+            try {
+                Files.move(source.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(source.toPath(), target.toPath(), REPLACE_EXISTING)
             }
         }
 
