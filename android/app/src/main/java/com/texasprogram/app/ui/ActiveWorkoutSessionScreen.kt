@@ -344,6 +344,7 @@ private class SessionActions(
     fun reps(ex: Int, set: Int, value: Int) = withProfile { manager.setReps(value, ex, set, it, update) }
 
     fun toggleWarmUp(exerciseId: Long, step: WarmUp.Step): Boolean {
+        if (profile() == null) return false
         haptics.light()
         return manager.toggleWarmUp(step, exerciseId)
     }
@@ -358,25 +359,25 @@ private class SessionActions(
         manager.deleteSet(ex, set, it, update)
     }
 
-    fun addSet(ex: Int) {
+    fun addSet(ex: Int) = withProfile {
         haptics.light()
         manager.addSet(ex)
     }
 
-    fun move(from: Int, to: Int) {
+    fun move(from: Int, to: Int) = withProfile {
         haptics.light()
         manager.moveExercise(from, to)
     }
 
-    fun chooseRest(ex: Int) {
+    fun chooseRest(ex: Int) = withProfile {
         manager.customRestTargetExerciseIndex = ex
     }
 
-    fun chooseArt(name: String) {
+    fun chooseArt(name: String) = withProfile {
         manager.artTarget = name
     }
 
-    fun chooseSwap(ex: Int) {
+    fun chooseSwap(ex: Int) = withProfile {
         manager.swapTarget = ex
     }
 
@@ -538,7 +539,9 @@ private class ExerciseReorder(
                 // Всё одним куском, без приостановок: порядок, смещения и размер
                 // карточек меняются в одном кадре.
                 shiftJobs.clear()
-                if (from != to) WorkoutSessionManager.moveExercise(from, to)
+                val rows = WorkoutSessionManager.exercises
+                val valid = rows.getOrNull(from)?.id == id && to in rows.indices
+                if (valid && from != to) WorkoutSessionManager.moveExercise(from, to)
                 shifts.clear()
                 translation = 0f
                 startIndex = to
@@ -548,8 +551,10 @@ private class ExerciseReorder(
                 // ставим его шапку туда, где отпустили, но не ниже трети экрана.
                 val landing = startOffset + ((to - from) * stepPx).roundToInt()
                 val limit = (listState.layoutInfo.viewportSize.height * 0.35f).roundToInt()
-                listState.requestScrollToItem(to, -landing.coerceIn(0, limit.coerceAtLeast(0)))
-                haptics.light()
+                if (valid) {
+                    listState.requestScrollToItem(to, -landing.coerceIn(0, limit.coerceAtLeast(0)))
+                    haptics.light()
+                }
                 ending = false
             }
         }
@@ -617,8 +622,13 @@ fun ActiveWorkoutSessionScreen(
 
     val currentProfile by rememberUpdatedState(profile)
     val currentUpdate by rememberUpdatedState(onUpdateProfile)
-    val actions = remember(restTimer, haptics) {
-        SessionActions({ currentProfile() }, { currentUpdate(it) }, restTimer, haptics)
+    val startedAt = WorkoutSessionManager.startMillis
+    val actions = remember(restTimer, haptics, workout, startedAt) {
+        SessionActions({
+            currentProfile()?.takeIf {
+                WorkoutSessionManager.startMillis == startedAt && WorkoutSessionManager.owns(workout, it)
+            }
+        }, { currentUpdate(it) }, restTimer, haptics)
     }
     val reorder = remember(listState, haptics) {
         ExerciseReorder(scope, listState, haptics) { focusManager.clearFocus() }

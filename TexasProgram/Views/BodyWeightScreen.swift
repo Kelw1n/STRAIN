@@ -449,7 +449,7 @@ struct BodyWeightScreen: View {
                         showingMeasurements = false
                     }
                     .font(.strain(.body, weight: .bold))
-                    .disabled([waistInput, chestInput, bicepsInput, thighInput, shouldersInput].allSatisfy { parseCm($0) == nil })
+                    .disabled(!canSaveMeasurements)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -460,11 +460,18 @@ struct BodyWeightScreen: View {
         .presentationDetents([.medium])
     }
 
+    private var canSaveMeasurements: Bool {
+        let filled = [waistInput, chestInput, bicepsInput, thighInput, shouldersInput]
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return !filled.isEmpty && filled.allSatisfy { parseCm($0) != nil }
+    }
+
     private func measurementField(_ title: String, text: Binding<String>) -> some View {
         HStack {
             Text(L(title))
             Spacer()
             TextField("—", text: text)
+                .foregroundStyle(!text.wrappedValue.isEmpty && parseCm(text.wrappedValue) == nil ? Color.red : Color.ink)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 90)
@@ -498,11 +505,12 @@ struct BodyWeightScreen: View {
 
     private func syncHealth() {
         guard !isSyncingHealth else { return }
+        let original = input
+        isSyncingHealth = true
         Task {
-            isSyncingHealth = true
             defer { isSyncingHealth = false }
             _ = await HealthKitService.shared.requestAuthorization()
-            if let weight = await HealthKitService.shared.fetchLatestBodyWeight() {
+            if let weight = await HealthKitService.shared.fetchLatestBodyWeight(), input == original {
                 withAnimation(Motion.snappy) { input = WeightFormat.plain((weight * 10).rounded() / 10) }
             }
         }

@@ -326,6 +326,8 @@ internal fun ChatRow(chat: SocialChat, onOpen: () -> Unit) {
 
 // MARK: - Переписка
 
+private data class ChatDraft(val text: String, val image: Uri?, val replyId: String?)
+
 /// Переписка с одним человеком. Новое — сообщения, реакции, прочтение,
 /// правки и удаление — подтягивается каждые несколько секунд, пока экран
 /// открыт; панель вкладок на это время прячется. Своё сообщение сначала
@@ -357,6 +359,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     var replyingTo by remember { mutableStateOf<SocialMessage?>(null) }
     /// Какое своё сообщение правим — его текст в поле ввода.
     var editing by remember { mutableStateOf<SocialMessage?>(null) }
+    var draftBeforeEdit by remember { mutableStateOf<ChatDraft?>(null) }
     /// Какое сообщение пересылаем — открыт выбор, кому.
     var forwarding by remember { mutableStateOf<SocialMessage?>(null) }
     /// Не ушедшее сообщение, по которому нажали: повторить или удалить.
@@ -414,6 +417,18 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         else error = "Нужен доступ к камере и микрофону"
     }
 
+    fun cancelEditing() {
+        if (editing == null) return
+        val saved = draftBeforeEdit
+        editing = null
+        draft = saved?.text.orEmpty()
+        attachment = saved?.image
+        replyingTo = saved?.replyId?.let { id ->
+            messages.firstOrNull { it.id == id && !it.deleted && id !in deletedMessageIDs }
+        }
+        draftBeforeEdit = null
+    }
+
     /// Новое добавляется, изменённое заменяется, удалённое пропадает.
     /// Сервер отдаёт новые первыми, на экране — старые сверху.
     fun applyChanges(incoming: List<SocialMessage>, newSince: Double? = null) {
@@ -424,10 +439,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
                 localPosters.remove(message.key)
             }
             if (message.id == replyingTo?.id) replyingTo = message.takeUnless { it.deleted }
-            if (message.deleted && editing?.id == message.id) {
-                editing = null
-                draft = ""
-            }
+            if (message.deleted && editing?.id == message.id) cancelEditing()
         }
         val existingIDs = messages.map { it.id }.toSet()
         val updated = SocialMessage.merged(messages, incoming).filterNot { it.id in deletedMessageIDs }
@@ -628,10 +640,7 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
     fun reply(message: SocialMessage) {
         if (message.isLocal) return
         // Правку бросили ради ответа — её текст не должен уйти новым сообщением.
-        if (editing != null) {
-            editing = null
-            draft = ""
-        }
+        cancelEditing()
         replyingTo = message
     }
 
@@ -703,14 +712,10 @@ fun ChatScreen(username: String, contentPadding: PaddingValues, navigator: Socia
         }
     }
 
-    fun cancelEditing() {
-        editing = null
-        draft = ""
-    }
-
     fun startEditing(message: SocialMessage) {
         if (!message.canEdit) return
         haptics.light()
+        if (editing == null) draftBeforeEdit = ChatDraft(draft, attachment, replyingTo?.id)
         replyingTo = null
         attachment = null
         editing = message

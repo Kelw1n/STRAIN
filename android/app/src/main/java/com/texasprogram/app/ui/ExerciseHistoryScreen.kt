@@ -51,6 +51,18 @@ import com.texasprogram.app.model.ExerciseHistoryPoint
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.formatWeight
 
+// Count one workout even if a movement appears in several blocks.
+private fun workoutPoints(points: List<ExerciseHistoryPoint>): List<ExerciseHistoryPoint> =
+    points.groupBy { point ->
+        point.archiveKey?.let { "past:" + it.substringBefore('|') } ?: "${point.week}-${point.day}"
+    }.values.map { group ->
+        val first = group.first()
+        if (group.size == 1) first else first.copy(
+            planned = group.mapNotNull { it.planned }.maxOrNull(),
+            entries = group.flatMap { it.entries }
+        )
+    }
+
 /// Весь путь одного движения по текущему циклу.
 ///
 /// Записанные подходы копились ради этого экрана: без него они лежат по дням
@@ -61,7 +73,7 @@ fun ExerciseHistoryScreen(
     name: String,
     contentPadding: PaddingValues
 ) {
-    val points = remember(profile, name) { profile.fullHistory(name) }
+    val points = remember(profile, name) { workoutPoints(profile.fullHistory(name)) }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -383,7 +395,7 @@ fun ExerciseHistoryListScreen(
     contentPadding: PaddingValues
 ) {
     val names = remember(profile) { profile.loggedExerciseNames }
-    val historyMap = remember(profile, names) { names.associateWith { profile.fullHistory(it) } }
+    val historyMap = remember(profile, names) { names.associateWith { workoutPoints(profile.fullHistory(it)) } }
     val pending = profile.backfillableWorkouts
     var confirming by remember { mutableStateOf(false) }
     var filledMessage by remember { mutableStateOf<String?>(null) }

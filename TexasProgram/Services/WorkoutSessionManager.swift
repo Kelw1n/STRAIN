@@ -310,6 +310,7 @@ final class WorkoutSessionManager {
 
     /// Упражнения из библиотеки — в идущую свободную тренировку.
     func addExercises(_ items: [LibraryExercise], profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard let workout = activeWorkout, workout.week == ProgramProfile.freeWeek, !items.isEmpty else { return }
         let added = items.map { item in
             TemplateExercise(name: item.name, restSeconds: profile.defaultRestSeconds)
@@ -342,6 +343,7 @@ final class WorkoutSessionManager {
     }
 
     func confirmReplace(profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard let next = pendingWorkout else { return }
         let savedTemplateRows = templateRows
         pendingWorkout = nil
@@ -506,6 +508,7 @@ final class WorkoutSessionManager {
     /// Тренажёр занят — меняем упражнение на похожее прямо в тренировке.
     /// Отмеченные подходы старого упражнения снимаются: их место займёт новое.
     func swapExercise(exIdx: Int, to suggestion: ExerciseSwap.Suggestion, scope: SwapScope, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard let workout = activeWorkout, exercises.indices.contains(exIdx) else { return }
         let name = suggestion.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let old = exercises[exIdx]
@@ -762,6 +765,7 @@ final class WorkoutSessionManager {
     }
 
     func addSet(to exIdx: Int, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard exercises.indices.contains(exIdx), activeWorkout != nil else { return }
         let existing = exercises[exIdx].sets
         // Следующий номер — после самого большого: после удаления подхода
@@ -783,6 +787,7 @@ final class WorkoutSessionManager {
     /// Удаляет подход. Последний оставшийся не удаляется — у упражнения
     /// должна быть хоть одна строка.
     func deleteSet(exIdx: Int, sIdx: Int, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx),
               exercises[exIdx].sets.count > 1, let workout = activeWorkout else { return }
         let set = exercises[exIdx].sets.remove(at: sIdx)
@@ -808,6 +813,7 @@ final class WorkoutSessionManager {
 
     /// Подставляет в подход то, что было в прошлый раз.
     func applyPrevious(exIdx: Int, sIdx: Int, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx),
               let previous = exercises[exIdx].sets[sIdx].previous else { return }
         exercises[exIdx].sets[sIdx].weight = previous.weight
@@ -820,6 +826,7 @@ final class WorkoutSessionManager {
     /// Вес из поля ввода. Если подход уже отмечен, запись правим сразу:
     /// иначе до «Завершить» в истории висел бы старый вес.
     func setWeight(_ weight: Double, exIdx: Int, sIdx: Int, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx) else { return }
         guard weight.isFinite else { return }
         exercises[exIdx].sets[sIdx].weight = min(1000, max(0, weight))
@@ -828,6 +835,7 @@ final class WorkoutSessionManager {
     }
 
     func setReps(_ reps: Int, exIdx: Int, sIdx: Int, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard exercises.indices.contains(exIdx), exercises[exIdx].sets.indices.contains(sIdx) else { return }
         exercises[exIdx].sets[sIdx].reps = min(999, max(0, reps))
         rerecordIfDone(exIdx: exIdx, sIdx: sIdx, profile: profile)
@@ -836,6 +844,7 @@ final class WorkoutSessionManager {
 
     /// Быстрая корректировка веса следующего невыполненного (или последнего) подхода в одно касание.
     func adjustActiveSetWeight(exIdx: Int, delta: Double, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard exercises.indices.contains(exIdx), !exercises[exIdx].sets.isEmpty else { return }
         let sIdx = exercises[exIdx].sets.firstIndex(where: { !$0.isDone }) ?? (exercises[exIdx].sets.count - 1)
         let next = min(1000, max(0, ((exercises[exIdx].sets[sIdx].weight + delta) * 4).rounded() / 4))
@@ -877,6 +886,7 @@ final class WorkoutSessionManager {
     /// Суперсет хранит связь, а не общий вес: идентификаторы и журналы движений не меняются.
     @MainActor
     func joinSuperset(_ ids: Set<String>, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard let workout = activeWorkout, workout.week != ProgramProfile.freeWeek,
               !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
         let selected = exercises.filter { ids.contains($0.id) && $0.prescription.supersetID == nil && $0.prescription.splitNames.isEmpty }
@@ -900,6 +910,7 @@ final class WorkoutSessionManager {
 
     @MainActor
     func splitSuperset(at index: Int, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard exercises.indices.contains(index), let workout = activeWorkout,
               workout.week != ProgramProfile.freeWeek,
               !profile.isCompleted(week: workout.week, day: workout.day.number) else { return }
@@ -976,6 +987,7 @@ final class WorkoutSessionManager {
     /// с плановым весом сразу получают вес под новый шаг; то, что человек
     /// вписал руками или уже сделал, не трогаем.
     func changeWeightStep(_ step: Double, for exIdx: Int, profile: ProgramProfile) {
+        guard profileID == profile.profileID else { return }
         guard let workout = activeWorkout, exercises.indices.contains(exIdx) else { return }
         let key = ProgramProfile.weightStepKey(exercises[exIdx].prescription.name)
         // Одно движение может стоять в дне дважды — шаг у него один.

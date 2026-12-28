@@ -128,6 +128,7 @@ import com.texasprogram.app.ui.LiquidGlassTabBar
 import com.texasprogram.app.ui.MainTabItem
 import com.texasprogram.app.ui.MinimizedWorkoutBar
 import com.texasprogram.app.ui.WorkoutHubScreen
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -167,11 +168,19 @@ class MainActivity : ComponentActivity() {
             val timer = remember { RestTimer.get(applicationContext) }
             // Отсчёт в интерфейсе: сам таймер считает от даты окончания,
             // это лишь перерисовка — на границе каждой секунды до конца.
-            LaunchedEffect(timer.isRunning) {
-                while (timer.isRunning) {
-                    timer.tick()
-                    val phase = Math.floorMod(timer.endsAtMillis - System.currentTimeMillis(), 1000L)
-                    delay(if (phase < 20) 1000L else phase + 5)
+            LaunchedEffect(timer.endsAtMillis) {
+                if (!timer.isRunning) return@LaunchedEffect
+                // In the background the alarm owns completion. A UI tick would
+                // cancel it before the receiver could show the notification.
+                this@MainActivity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                    while (timer.isRunning) {
+                        timer.tick()
+                        val left = timer.endsAtMillis - System.currentTimeMillis()
+                        if (!timer.isRunning) break
+                        if (left <= 0) continue
+                        val phase = left % 1000L
+                        delay(if (phase == 0L) 1000L else phase + 1)
+                    }
                 }
             }
             // Тема — из настройки, «Как в системе» — по теме телефона. Ставим до
@@ -382,7 +391,7 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                 try {
                     val nutrition = NutritionStore.directory(context)
                     val bytes = BackupService.export(store.profiles, SocialService.token, store.active?.id) { id ->
-                        NutritionStore.read(nutrition, id)
+                        NutritionStore.readDiary(nutrition, id)
                     }.toByteArray()
                     requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
                     "Копия сохранена"

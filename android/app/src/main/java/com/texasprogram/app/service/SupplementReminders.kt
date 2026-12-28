@@ -40,7 +40,7 @@ object SupplementReminders {
 
     fun slots(data: SupplementData): List<Slot> =
         SupplementTracker.ordered(data.items)
-            .filter { it.reminder != null }
+            .filter { it.reminder?.let { time -> time.hour in 0..23 && time.minute in 0..59 } == true }
             .groupBy { it.reminder!!.hour * 60 + it.reminder.minute }
             .toSortedMap()
             .map { (minutes, items) -> Slot(minutes / 60, minutes % 60, items) }

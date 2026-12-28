@@ -141,6 +141,7 @@ class RestTimer private constructor(context: Context) {
     fun add(extraSeconds: Long) {
         if (!isRunning) return
         nowMillis = System.currentTimeMillis()
+        if (endsAtMillis <= nowMillis) return
         val updated = endsAtMillis + extraSeconds * 1000L
         if (updated <= nowMillis) {
             stop()

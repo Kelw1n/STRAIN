@@ -167,6 +167,7 @@ struct ChatView: View {
     @State private var replyingTo: SocialMessage?
     /// Какое своё сообщение правим — его текст в поле ввода.
     @State private var editing: SocialMessage?
+    @State private var draftBeforeEdit: (text: String, image: UIImage?, replyID: String?)?
     /// Какое сообщение пересылаем — открыт выбор, кому.
     @State private var forwarding: SocialMessage?
     /// Не ушедшее сообщение, по которому нажали: повторить или удалить.
@@ -1330,6 +1331,9 @@ struct ChatView: View {
         guard message.canEdit else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
+            if editing == nil {
+                draftBeforeEdit = (draft, attachment, replyingTo?.id)
+            }
             replyingTo = nil
             attachment = nil
             editing = message
@@ -1339,8 +1343,15 @@ struct ChatView: View {
     }
 
     private func cancelEditing() {
+        guard editing != nil else { return }
         editing = nil
-        draft = ""
+        draft = draftBeforeEdit?.text ?? ""
+        attachment = draftBeforeEdit?.image
+        replyingTo = nil
+        if let id = draftBeforeEdit?.replyID, !deletedMessageIDs.contains(id) {
+            replyingTo = messages.first { $0.id == id && !$0.deleted }
+        }
+        draftBeforeEdit = nil
     }
 
     /// Новый текст виден сразу; не вышло — возвращается прежний.

@@ -133,7 +133,8 @@ data class SkippedSnapshot(
 @Serializable
 data class BodyWeightSnapshot(
     val date: String,
-    val weight: Double
+    val weight: Double,
+    val epochDay: Long? = null
 )
 
 @Serializable
@@ -143,7 +144,8 @@ data class BodyMeasurementSnapshot(
     val chest: Double? = null,
     val biceps: Double? = null,
     val thigh: Double? = null,
-    val shoulders: Double? = null
+    val shoulders: Double? = null,
+    val epochDay: Long? = null
 )
 
 @Serializable
@@ -282,9 +284,9 @@ object BackupService {
         workoutNotes = profile.workoutNotes,
         exerciseNotes = profile.exerciseNotes.takeIf { it.isNotEmpty() },
         pastExerciseNames = profile.pastExerciseNames,
-        bodyWeightLog = profile.bodyWeightLog.map { BodyWeightSnapshot(isoDate(it.epochDay), it.weight) },
+        bodyWeightLog = profile.bodyWeightLog.map { BodyWeightSnapshot(isoDate(it.epochDay), it.weight, it.epochDay) },
         bodyMeasurements = profile.bodyMeasurements.takeIf { it.isNotEmpty() }?.map {
-            BodyMeasurementSnapshot(isoDate(it.epochDay), it.waist, it.chest, it.biceps, it.thigh, it.shoulders)
+            BodyMeasurementSnapshot(isoDate(it.epochDay), it.waist, it.chest, it.biceps, it.thigh, it.shoulders, it.epochDay)
         },
         weightSteps = profile.weightSteps,
         defaultWeightStep = profile.defaultWeightStep,
@@ -365,10 +367,10 @@ object BackupService {
         exerciseNotes = snapshot.exerciseNotes.orEmpty(),
         pastExerciseNames = snapshot.pastExerciseNames?.mapKeys { exerciseKey(it.key) },
         bodyWeightLog = snapshot.bodyWeightLog.mapNotNull { entry ->
-            epochDayOf(entry.date)?.let { com.texasprogram.app.model.BodyWeightEntry(it, entry.weight) }
+            measurementDay(entry.epochDay, entry.date)?.let { com.texasprogram.app.model.BodyWeightEntry(it, entry.weight) }
         },
         bodyMeasurements = snapshot.bodyMeasurements.orEmpty().mapNotNull { entry ->
-            epochDayOf(entry.date)?.let {
+            measurementDay(entry.epochDay, entry.date)?.let {
                 com.texasprogram.app.model.BodyMeasurementEntry(it, entry.waist, entry.chest, entry.biceps, entry.thigh, entry.shoulders)
             }
         },
@@ -417,6 +419,10 @@ object BackupService {
     }
 
     private val patternPrefixes = listOf("test-max-", "test-time-", "density-", "main-")
+
+    private fun measurementDay(day: Long?, iso: String): Long? =
+        day?.takeIf { it in java.time.LocalDate.MIN.toEpochDay()..java.time.LocalDate.MAX.toEpochDay() }
+            ?: epochDayOf(iso)
 
     /// Дата для iOS: начало дня в местном часовом поясе.
     private fun isoDate(epochDay: Long): String =

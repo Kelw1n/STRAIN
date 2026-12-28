@@ -141,8 +141,11 @@ object ReminderScheduler {
 /// и не открывал приложение — напоминаний нет.
 class ReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        SocialNotifier.schedule(context)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> SocialNotifier.schedule(context)
+            Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED -> Unit
+            else -> return
+        }
         StepsReminders.reschedule(context)
         com.texasprogram.app.data.AppStore.get(context).profiles.forEach { WeeklyReminder.schedule(context, it.id) }
         val profile = com.texasprogram.app.data.AppStore.get(context).active ?: return

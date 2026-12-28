@@ -1948,59 +1948,58 @@ final class ProgramProfile {
 
     // MARK: - История по старым отметкам
 
-    /// Сколько уже отмеченных тренировок можно достроить до записей.
-    ///
-    /// Отметка говорит «подход сделан», но не говорит с каким весом. Раз вес
-    /// был плановым — а отмечают обычно именно так, — эти записи можно
-    /// восстановить, и история перестанет начинаться с сегодняшнего дня.
-    func backfillTargets() -> [(week: Int, day: Int)] {
-        var result: [(week: Int, day: Int)] = []
+    private struct BackfillRow {
+        let exercise: ExercisePrescription
+        let count: Int
+        let reps: Int
+        let weight: Double
+    }
+
+    // A completed session can contain skipped exercises. Only legacy days without
+    // any per-set data or session duration may use the whole plan as a fallback.
+    private func backfillPlan() -> [(week: Int, day: Int, rows: [BackfillRow])] {
+        let logged = groupedEntries()
+        var detailed = Set(setProgress.keys.compactMap { SetKeyParts.dayKey(from: $0) })
+        detailed.formUnion(logged.keys.compactMap { SetKeyParts.dayKey(from: $0) })
+        detailed.formUnion(completionLog.filter { $0.durationSeconds != nil }.map(\.key))
+        var result: [(Int, Int, [BackfillRow])] = []
         for week in workoutPlan.weeks {
             for day in week.days {
-                let marked = isCompleted(week: week.number, day: day.number)
-                let list = plannedExercises(week: week.number, day: day.number)
-                let hasSomething = list.contains { completedSets(week: week.number, day: day.number, exercise: $0) > 0 }
-                guard marked || hasSomething else { continue }
-
-                let fillable = list.contains { exercise in
-                    guard case .kilograms = exercise.load, exercise.plannedReps != nil else { return false }
-                    let done = marked ? exercise.sets : completedSets(week: week.number, day: day.number, exercise: exercise)
-                    guard done > 0 else { return false }
-                    return entries(week: week.number, day: day.number, exercise: exercise).isEmpty
+                let key = dayKey(week: week.number, day: day.number)
+                let legacy = !detailed.contains(key) && isCompleted(week: week.number, day: day.number)
+                var rows: [BackfillRow] = []
+                for exercise in day.exercises {
+                    let id = setKey(week: week.number, day: day.number, exercise: exercise)
+                    let count = legacy ? exercise.sets : min(exercise.sets, setProgress[id] ?? 0)
+                    guard count > 0, logged[id] == nil, exercise.benchSession == nil,
+                          case .kilograms(let weight) = exercise.load,
+                          let reps = exercise.plannedReps, reps > 0 else { continue }
+                    rows.append(BackfillRow(exercise: exercise, count: count, reps: reps, weight: weight))
                 }
-                if fillable { result.append((week.number, day.number)) }
+                if !rows.isEmpty { result.append((week.number, day.number, rows)) }
             }
         }
         return result
     }
 
-    var backfillableWorkouts: Int { backfillTargets().count }
+    func backfillTargets() -> [(week: Int, day: Int)] {
+        backfillPlan().map { ($0.week, $0.day) }
+    }
 
-    /// Достраивает записи по отметкам. Возвращает число заполненных тренировок.
-    ///
-    /// Трогаем только пустое: если по упражнению уже есть хоть один записанный
-    /// подход, значит человек вводил настоящие числа, и подменять их плановыми
-    /// нельзя. Упражнения без веса в плане (РПЕ, «до отказа») пропускаем —
-    /// придумывать за человека килограммы неоткуда.
+    var backfillableWorkouts: Int { backfillPlan().count }
+
     @discardableResult
     func backfillHistoryFromMarks(now: Date = Date()) -> Int {
-        var filled = 0
-        for target in backfillTargets() {
-            let marked = isCompleted(week: target.week, day: target.day)
-            for exercise in plannedExercises(week: target.week, day: target.day) {
-                guard case .kilograms(let weight) = exercise.load, let reps = exercise.plannedReps else { continue }
-                guard entries(week: target.week, day: target.day, exercise: exercise).isEmpty else { continue }
-
-                let done = marked ? exercise.sets : completedSets(week: target.week, day: target.day, exercise: exercise)
-                guard done > 0 else { continue }
-                for index in 0..<done {
-                    recordSet(week: target.week, day: target.day, exercise: exercise,
-                              index: index, reps: reps, weight: weight, now: now)
+        let plan = backfillPlan()
+        for target in plan {
+            for row in target.rows {
+                for index in 0..<row.count {
+                    recordSet(week: target.week, day: target.day, exercise: row.exercise,
+                              index: index, reps: row.reps, weight: row.weight, now: now)
                 }
             }
-            filled += 1
         }
-        return filled
+        return plan.count
     }
 
     /// Тоннаж по неделям: только записанные подходы, без догадок по плану.

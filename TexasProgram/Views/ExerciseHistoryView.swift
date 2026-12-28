@@ -1,6 +1,26 @@
 import Charts
 import SwiftUI
 
+// The same movement can appear in several blocks of one workout. Group only
+// the chart and summary, leaving per-exercise histories intact for programming.
+private func workoutPoints(_ points: [ExerciseHistoryPoint]) -> [ExerciseHistoryPoint] {
+    var positions: [String: Int] = [:]
+    var result: [ExerciseHistoryPoint] = []
+    for point in points {
+        let key = point.archiveKey.map { "past:" + (SetKeyParts.dayKey(from: $0) ?? $0) } ?? point.id
+        if let index = positions[key] {
+            let first = result[index]
+            let planned = [first.planned, point.planned].compactMap { $0 }.max()
+            result[index] = ExerciseHistoryPoint(week: first.week, day: first.day, planned: planned,
+                entries: first.entries + point.entries, archiveKey: first.archiveKey)
+        } else {
+            positions[key] = result.count
+            result.append(point)
+        }
+    }
+    return result
+}
+
 /// Весь путь одного движения по текущему циклу.
 ///
 /// Записанные подходы копились ради этого экрана: без него они лежат по дням
@@ -11,7 +31,7 @@ struct ExerciseHistoryView: View {
 
     var body: some View {
         // Build history once. Summary, chart and lazy rows share the same result.
-        ExerciseHistoryContent(profile: profile, name: name, points: profile.fullHistory(forExerciseNamed: name))
+        ExerciseHistoryContent(profile: profile, name: name, points: workoutPoints(profile.fullHistory(forExerciseNamed: name)))
     }
 }
 
@@ -251,8 +271,9 @@ struct ExerciseHistoryList: View {
     @State private var filledMessage: String?
 
     var body: some View {
-        let names = profile.loggedExerciseNames
-        let subtitles = Dictionary(uniqueKeysWithValues: names.map { ($0, subtitle(for: $0)) })
+        let history = profile.allCyclesHistoryByName()
+        let names = history.names
+        let subtitles = history.points.mapValues { subtitle(for: workoutPoints($0)) }
         let pending = profile.backfillableWorkouts
         ScrollView {
             LazyVStack(spacing: 12) {
@@ -312,8 +333,7 @@ struct ExerciseHistoryList: View {
         let name: String
     }
 
-    private func subtitle(for name: String) -> String {
-        let points = profile.fullHistory(forExerciseNamed: name)
+    private func subtitle(for points: [ExerciseHistoryPoint]) -> String {
         guard let best = points.map(\.best).max() else { return "нет записей" }
         return "\(points.count) трен. · лучший \(WeightFormat.kilogramsPrecise(best))"
     }

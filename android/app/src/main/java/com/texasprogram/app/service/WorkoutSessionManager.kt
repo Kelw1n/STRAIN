@@ -403,6 +403,7 @@ object WorkoutSessionManager {
 
     /// Упражнения из библиотеки — в идущую свободную тренировку.
     fun addExercises(items: List<LibraryExercise>, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val workout = activeWorkout ?: return
         if (workout.week != ProgramProfile.FREE_WEEK || items.isEmpty()) return
         val added = items.map { TemplateExercise(name = it.name, restSeconds = profile.defaultRestSeconds) }
@@ -432,6 +433,7 @@ object WorkoutSessionManager {
     }
 
     fun confirmReplace(profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val next = pendingWorkout ?: return
         pendingWorkout = null
         val pendingTemplateRows = templateRows
@@ -585,6 +587,7 @@ object WorkoutSessionManager {
         profile: ProgramProfile,
         onUpdateProfile: (ProgramProfile) -> Unit
     ) {
+        if (profileId != profile.id) return
         val workout = activeWorkout ?: return
         val old = exercises.getOrNull(exIdx) ?: return
         val name = suggestion.name.trim()
@@ -665,6 +668,7 @@ object WorkoutSessionManager {
     /// с плановым весом сразу получают вес под новый шаг; то, что человек
     /// вписал руками или уже сделал, не трогаем.
     fun changeWeightStep(step: Double, exIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val workout = activeWorkout ?: return
         val target = exercises.getOrNull(exIdx) ?: return
         val key = ProgramProfile.weightStepKey(target.prescription.name)
@@ -938,6 +942,7 @@ object WorkoutSessionManager {
 
     /// Удаляет подход. Последний оставшийся не удаляется — у упражнения должна быть строка.
     fun deleteSet(exIdx: Int, sIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val workout = activeWorkout ?: return
         val ex = exercises.getOrNull(exIdx) ?: return
         if (ex.sets.size <= 1 || sIdx !in ex.sets.indices) return
@@ -959,6 +964,7 @@ object WorkoutSessionManager {
 
     /// Подставляет в подход то, что было в прошлый раз.
     fun applyPrevious(exIdx: Int, sIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val previous = exercises.getOrNull(exIdx)?.sets?.getOrNull(sIdx)?.previous ?: return
         val set = updateSet(exIdx, sIdx) { it.copy(weight = previous.weight, reps = previous.reps) } ?: return
         rerecordIfDone(exIdx, sIdx, set, profile, onUpdateProfile)
@@ -968,6 +974,7 @@ object WorkoutSessionManager {
     /// Вес из поля ввода. Отмеченный подход переписываем сразу,
     /// иначе до «Завершить» в истории висел бы старый вес.
     fun setWeight(value: Double, exIdx: Int, sIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         if (!value.isFinite()) return
         val set = updateSet(exIdx, sIdx) { it.copy(weight = value.coerceIn(0.0, 1000.0)) } ?: return
         rerecordIfDone(exIdx, sIdx, set, profile, onUpdateProfile)
@@ -975,6 +982,7 @@ object WorkoutSessionManager {
     }
 
     fun setReps(value: Int, exIdx: Int, sIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val set = updateSet(exIdx, sIdx) { it.copy(reps = value.coerceIn(0, 999)) } ?: return
         rerecordIfDone(exIdx, sIdx, set, profile, onUpdateProfile)
         save()
@@ -982,6 +990,7 @@ object WorkoutSessionManager {
 
     /// Быстрая корректировка веса следующего невыполненного (или последнего) подхода в одно касание.
     fun adjustActiveSetWeight(exIdx: Int, delta: Double, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val ex = exercises.getOrNull(exIdx) ?: return
         if (ex.sets.isEmpty()) return
         val sIdx = ex.sets.indexOfFirst { !it.isDone }.takeIf { it >= 0 } ?: (ex.sets.size - 1)
@@ -1013,6 +1022,7 @@ object WorkoutSessionManager {
     }
 
     fun joinSuperset(keys: Set<String>, profile: ProgramProfile, update: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val workout = activeWorkout ?: return
         if (workout.week == ProgramProfile.FREE_WEEK || profile.isCompleted(workout.week, workout.day.number)) return
         val selected = exercises.filter { it.key in keys && it.prescription.supersetID == null && it.prescription.splitNames.isEmpty() }
@@ -1036,6 +1046,7 @@ object WorkoutSessionManager {
     }
 
     fun splitSuperset(index: Int, profile: ProgramProfile, update: (ProgramProfile) -> Unit) {
+        if (profileId != profile.id) return
         val workout = activeWorkout ?: return
         val exercise = exercises.getOrNull(index) ?: return
         if (workout.week == ProgramProfile.FREE_WEEK || profile.isCompleted(workout.week, workout.day.number)) return

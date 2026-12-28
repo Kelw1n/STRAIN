@@ -943,6 +943,7 @@ final class ExerciseReorder {
     private(set) var startIndex = 0
     private(set) var target = 0
     private(set) var translation: CGFloat = 0
+    @ObservationIgnored private var sessionStart: Date?
     @ObservationIgnored private var ending = false
 
     var isActive: Bool { draggingID != nil }
@@ -951,6 +952,7 @@ final class ExerciseReorder {
         guard draggingID == nil, !ending else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        sessionStart = WorkoutSessionManager.shared.startDate
         withAnimation(Motion.sheet) {
             draggingID = id
             startIndex = index
@@ -970,7 +972,7 @@ final class ExerciseReorder {
     }
 
     func end() {
-        guard draggingID != nil, !ending else { return }
+        guard let dragged = draggingID, !ending else { return }
         ending = true
         let from = startIndex, to = target
         var finished = false
@@ -980,7 +982,11 @@ final class ExerciseReorder {
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) {
-                WorkoutSessionManager.shared.moveExercise(from: from, to: to)
+                let manager = WorkoutSessionManager.shared
+                if manager.startDate == self.sessionStart, manager.exercises.indices.contains(from),
+                   manager.exercises[from].id == dragged {
+                    manager.moveExercise(from: from, to: to)
+                }
                 self.startIndex = to
                 self.target = to
                 self.translation = 0

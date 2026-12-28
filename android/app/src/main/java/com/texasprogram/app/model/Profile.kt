@@ -1288,57 +1288,48 @@ data class ProgramProfile(
 
     // MARK: - История по старым отметкам
 
-    /// Уже отмеченные тренировки, которые можно достроить до записей.
-    ///
-    /// Отметка говорит «подход сделан», но не говорит с каким весом. Раз вес
-    /// был плановым — а отмечают обычно именно так, — эти записи можно
-    /// восстановить, и история перестанет начинаться с сегодняшнего дня.
-    fun backfillTargets(): List<Pair<Int, Int>> {
-        val result = mutableListOf<Pair<Int, Int>>()
+    private data class BackfillRow(val exercise: ExercisePrescription, val count: Int, val reps: Int, val weight: Double)
+
+    // A completed session can contain skipped exercises. Only legacy days without
+    // per-set data or session duration may use the whole plan as a fallback.
+    private fun backfillPlan(): Map<Pair<Int, Int>, List<BackfillRow>> {
+        val detailed = setProgress.keys.mapTo(mutableSetOf()) { it.substringBefore('|') }
+        setsByExercise.keys.mapTo(detailed) { it.substringBefore('|') }
+        completionLog.filter { it.durationSeconds != null }.mapTo(detailed) { it.key }
+        val result = mutableMapOf<Pair<Int, Int>, List<BackfillRow>>()
         for (week in workoutPlan.weeks) {
             for (day in week.days) {
-                val marked = isCompleted(week.number, day.number)
-                val list = plannedExercises(week.number, day.number)
-                val touched = list.any { completedSets(week.number, day.number, it) > 0 }
-                if (!marked && !touched) continue
-
-                val fillable = list.any { exercise ->
-                    if (exercise.load !is LoadPrescription.Kilograms || exercise.plannedReps == null) return@any false
-                    val done = if (marked) exercise.sets else completedSets(week.number, day.number, exercise)
-                    done > 0 && entries(week.number, day.number, exercise).isEmpty()
+                val key = dayKey(week.number, day.number)
+                val legacy = key !in detailed && isCompleted(week.number, day.number)
+                val rows = day.exercises.mapNotNull { exercise ->
+                    val id = setKey(week.number, day.number, exercise)
+                    val count = if (legacy) exercise.sets else minOf(exercise.sets, setProgress[id] ?: 0)
+                    if (count <= 0 || id in setsByExercise || exercise.benchSession != null) return@mapNotNull null
+                    val weight = (exercise.load as? LoadPrescription.Kilograms)?.value ?: return@mapNotNull null
+                    val reps = exercise.plannedReps?.takeIf { it > 0 } ?: return@mapNotNull null
+                    BackfillRow(exercise, count, reps, weight)
                 }
-                if (fillable) result += week.number to day.number
+                if (rows.isNotEmpty()) result[week.number to day.number] = rows
             }
         }
         return result
     }
 
-    val backfillableWorkouts: Int get() = backfillTargets().size
+    fun backfillTargets(): List<Pair<Int, Int>> = backfillPlan().keys.toList()
 
-    /// Достраивает записи по отметкам.
-    ///
-    /// Трогаем только пустое: если по упражнению уже есть хоть один записанный
-    /// подход, значит человек вводил настоящие числа, и подменять их плановыми
-    /// нельзя. Упражнения без веса в плане пропускаем — придумывать килограммы неоткуда.
+    val backfillableWorkouts: Int get() = backfillPlan().size
+
     fun backfillHistoryFromMarks(today: LocalDate = LocalDate.now()): Pair<ProgramProfile, Int> {
+        val plan = backfillPlan()
         var next = this
-        var filled = 0
-        for ((week, day) in backfillTargets()) {
-            val marked = isCompleted(week, day)
-            for (exercise in plannedExercises(week, day)) {
-                val weight = (exercise.load as? LoadPrescription.Kilograms)?.value ?: continue
-                val reps = exercise.plannedReps ?: continue
-                if (next.entries(week, day, exercise).isNotEmpty()) continue
-
-                val done = if (marked) exercise.sets else completedSets(week, day, exercise)
-                if (done <= 0) continue
-                next = (0 until done).fold(next) { value, index ->
-                    value.recordSet(week, day, exercise, index, reps, weight, today)
+        for ((target, rows) in plan) {
+            for (row in rows) {
+                for (index in 0 until row.count) {
+                    next = next.recordSet(target.first, target.second, row.exercise, index, row.reps, row.weight, today)
                 }
             }
-            filled += 1
         }
-        return next to filled
+        return next to plan.size
     }
 
     /// Наибольший записанный вес движения за день — им факт попадает в график.

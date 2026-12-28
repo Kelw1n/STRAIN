@@ -126,6 +126,10 @@ final class RestTimer {
 
     func add(_ extra: TimeInterval) {
         guard let endsAt else { return }
+        guard endsAt > Date() else {
+            refresh()
+            return
+        }
         cancelNotification()
         let updated = endsAt.addingTimeInterval(extra)
         if updated <= Date() {
@@ -142,16 +146,22 @@ final class RestTimer {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    // Editing a logged set must not restart the countdown or its alarm.
+    // Update the alert text without changing the rest deadline.
     func syncSets(_ sets: [ActiveSetState]) {
         guard let end = endsAt, end > Date(), let sourceSetID,
               let source = sets.first(where: { $0.id == sourceSetID && $0.isDone }) else { return }
         let details = "\(WeightFormat.kilogramsPrecise(source.weight)) × \(source.reps)"
         let done = sets.filter(\.isDone).count
         guard details != setDetails || done != completedSets || sets.count != totalSets else { return }
+        let detailsChanged = details != setDetails
         setDetails = details
         completedSets = done
         totalSets = sets.count
+        if detailsChanged {
+            // The local alert has its own copy of the previous weight and reps.
+            cancelNotification()
+            scheduleNotification(after: end.timeIntervalSinceNow)
+        }
         persist()
         updateActivity(to: end)
     }
@@ -201,7 +211,7 @@ final class RestTimer {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             }
 
-            if self.remaining <= 0 { self.finish() }
+            if self.remaining <= 0 { self.finish(silent: self.remaining < -2) }
         }
         RunLoop.main.add(timer, forMode: .common)
         ticker = timer
@@ -219,10 +229,13 @@ final class RestTimer {
         completedSets = 0
         totalSets = 0
         lastTickSecond = nil
-        cancelNotification()
+        // In the background the system alert is the only finish signal. A late
+        // ticker must not withdraw it before iOS has delivered it.
+        let foreground = UIApplication.shared.applicationState == .active
+        if foreground { cancelNotification() } else { notificationID = nil }
         endActivity()
         persist()
-        if !silent && UIApplication.shared.applicationState == .active {
+        if !silent && foreground {
             if isSoundEnabled {
                 AudioServicesPlaySystemSound(1025) // Завершающий приятный аккорд
             }

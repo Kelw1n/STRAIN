@@ -1,6 +1,8 @@
 package com.texasprogram.app.ui
 
 import com.texasprogram.app.service.L10n
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -677,15 +679,15 @@ private fun MeasurementsDialog(
     var biceps by remember(initial) { mutableStateOf(initial?.biceps?.let(::formatWeight).orEmpty()) }
     var shoulders by remember(initial) { mutableStateOf(initial?.shoulders?.let(::formatWeight).orEmpty()) }
     var thigh by remember(initial) { mutableStateOf(initial?.thigh?.let(::formatWeight).orEmpty()) }
-    fun parseCm(raw: String): Double? = raw.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 10 && it < 300 }
-    val valid = listOf(waist, chest, biceps, thigh, shoulders).any { parseCm(it) != null }
+    val filled = listOf(waist, chest, biceps, thigh, shoulders).filter { it.isNotBlank() }
+    val valid = filled.isNotEmpty() && filled.all { parseCm(it) != null }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Theme.dialog,
         title = { Text("Обхваты тела", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Обхваты в сантиметрах", color = Theme.textSecondary, fontSize = 12.sp)
                 CmField("Талия, см", waist) { waist = it }
                 CmField("Грудь, см", chest) { chest = it }
@@ -708,11 +710,15 @@ private fun MeasurementsDialog(
     )
 }
 
+private fun parseCm(raw: String): Double? =
+    raw.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 10 && it < 300 }
+
 @Composable
 private fun CmField(label: String, value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
-        onValueChange = { raw -> onValueChange(raw.filter { it.isDigit() || it == ',' || it == '.' }.take(6)) },
+        onValueChange = onValueChange,
+        isError = value.isNotBlank() && parseCm(value) == null,
         label = { Text(L(label)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

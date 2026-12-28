@@ -50,7 +50,7 @@ struct ProfileSnapshot: Codable, Equatable, Sendable {
     var workoutNotes: [String: String]?
     var exerciseNotes: [String: String]? = nil
     var pastExerciseNames: [String: String]? = nil
-    var bodyWeightLog: [BodyWeightEntry]?
+    var bodyWeightLog: [BodyWeightSnapshot]?
     var bodyMeasurements: [BodyMeasurementSnapshot]? = nil
     /// Шаг прибавки по упражнениям. Необязательное: в старых копиях его нет.
     var weightSteps: [String: Double]?
@@ -109,6 +109,14 @@ struct SkippedSnapshot: Codable, Equatable, Sendable {
     var reason: String? = nil
 }
 
+// Keep the ISO timestamp for older clients and the local calendar day for
+// transfers between devices in different time zones.
+struct BodyWeightSnapshot: Codable, Equatable, Sendable {
+    var date: Date
+    var weight: Double
+    var epochDay: Int? = nil
+}
+
 struct BodyMeasurementSnapshot: Codable, Equatable, Sendable {
     var date: String
     var waist: Double?
@@ -116,6 +124,7 @@ struct BodyMeasurementSnapshot: Codable, Equatable, Sendable {
     var biceps: Double?
     var thigh: Double?
     var shoulders: Double? = nil
+    var epochDay: Int? = nil
 }
 
 /// Значения перечислений в копии: iOS пишет русскую подпись («Средний»),
@@ -309,20 +318,22 @@ enum BackupService {
             workoutNotes: profile.workoutNotes,
             exerciseNotes: (profile.exerciseNotes ?? [:]).isEmpty ? nil : profile.exerciseNotes,
             pastExerciseNames: profile.pastExerciseNames,
-            bodyWeightLog: profile.bodyWeightLog,
+            bodyWeightLog: profile.bodyWeightLog.map {
+                BodyWeightSnapshot(date: $0.date, weight: $0.weight, epochDay: epochDay($0.date))
+            },
             bodyMeasurements: (profile.bodyMeasurements ?? []).isEmpty ? nil : (profile.bodyMeasurements ?? []).map {
                 BodyMeasurementSnapshot(
                     date: String(format: "%04d-%02d-%02d",
                                  local.component(.year, from: $0.date),
                                  local.component(.month, from: $0.date),
                                  local.component(.day, from: $0.date)),
-                    waist: $0.waist, chest: $0.chest, biceps: $0.biceps, thigh: $0.thigh, shoulders: $0.shoulders
+                    waist: $0.waist, chest: $0.chest, biceps: $0.biceps, thigh: $0.thigh, shoulders: $0.shoulders, epochDay: epochDay($0.date)
                 )
             },
             weightSteps: profile.weightSteps,
             defaultWeightStep: profile.defaultWeightStep,
             stallDismissed: profile.stallDismissed,
-            nutrition: try? NutritionStore.readDiary(profile.profileID),
+            nutrition: try NutritionStore.readDiary(profile.profileID),
             challengeAwards: profile.challengeAwards.isEmpty ? nil : profile.challengeAwards,
             customExercises: profile.customExercises.isEmpty ? nil : profile.customExercises,
             workoutTemplates: profile.workoutTemplates.isEmpty ? nil : profile.workoutTemplates,
@@ -471,12 +482,16 @@ enum BackupService {
         result.pastExerciseNames = snapshot.pastExerciseNames.map {
             Dictionary($0.map { (BackupEnum.exerciseKey($0.key), $0.value) }, uniquingKeysWith: { _, newer in newer })
         }
-        result.bodyWeightLog = snapshot.bodyWeightLog ?? []
+        result.bodyWeightLog = (snapshot.bodyWeightLog ?? []).map { item in
+            let day = item.epochDay.map { local.startOfDay(for: date($0)) } ?? item.date
+            return BodyWeightEntry(date: day, weight: item.weight)
+        }
         let isoFormatter = ISO8601DateFormatter()
         let isoFractional = ISO8601DateFormatter()
         isoFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let restoredMeasurements: [BodyMeasurementEntry] = (snapshot.bodyMeasurements ?? []).compactMap { item in
-            let parsed: Date? = isoFormatter.date(from: item.date) ?? isoFractional.date(from: item.date) ?? {
+            let savedDay = item.epochDay.map { local.startOfDay(for: date($0)) }
+            let parsed: Date? = savedDay ?? isoFormatter.date(from: item.date) ?? isoFractional.date(from: item.date) ?? {
                 let parts = item.date.prefix(10).split(separator: "-").compactMap { Int($0) }
                 guard parts.count == 3 else { return nil }
                 var comps = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)

@@ -32,7 +32,10 @@ enum SupplementReminders {
     }
 
     nonisolated static func slots(_ data: SupplementData) -> [Slot] {
-        let timed = SupplementTracker.ordered(data.items).filter { $0.reminder != nil }
+        let timed = SupplementTracker.ordered(data.items).filter { item in
+            guard let time = item.reminder else { return false }
+            return (0...23).contains(time.hour) && (0...59).contains(time.minute)
+        }
         let groups = Dictionary(grouping: timed) { $0.reminder!.hour * 60 + $0.reminder!.minute }
         return groups.keys.sorted().map { minutes in
             Slot(hour: minutes / 60, minute: minutes % 60, items: groups[minutes] ?? [])
@@ -49,23 +52,28 @@ enum SupplementReminders {
 
     nonisolated static func plan(_ data: SupplementData, now: Date = Date(), calendar: Calendar = .current) -> [Planned] {
         slots(data).flatMap { slot -> [Planned] in
-            let body = body(slot.items)
-            let allTaken = slot.items.allSatisfy { SupplementTracker.isTaken($0, on: now, in: data, calendar: calendar) }
-            if allTaken, let today = calendar.date(bySettingHour: slot.hour, minute: slot.minute, second: 0, of: now) {
-                return (1...skipDays).compactMap { offset -> Planned? in
+            let fullBody = body(slot.items)
+            let due = slot.items.filter { !SupplementTracker.isTaken($0, on: now, in: data, calendar: calendar) }
+            if due.count < slot.items.count,
+               let today = calendar.date(bySettingHour: slot.hour, minute: slot.minute, second: 0, of: now),
+               today > now {
+                // A repeating alert would either include today's completed items
+                // or incorrectly omit them tomorrow.
+                return (0...skipDays).compactMap { offset -> Planned? in
+                    if offset == 0 && due.isEmpty { return nil }
                     guard let date = calendar.date(byAdding: .day, value: offset, to: today) else { return nil }
                     return Planned(
                         identifier: prefix + slot.id + "-\(offset)",
                         components: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date),
                         repeats: false,
-                        body: body
+                        body: offset == 0 ? body(due) : fullBody
                     )
                 }
             }
             var components = DateComponents()
             components.hour = slot.hour
             components.minute = slot.minute
-            return [Planned(identifier: prefix + slot.id, components: components, repeats: true, body: body)]
+            return [Planned(identifier: prefix + slot.id, components: components, repeats: true, body: fullBody)]
         }
     }
 
