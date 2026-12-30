@@ -2089,6 +2089,8 @@ final class ProgramProfile {
 
     /// Редактирование параметров добавленного движения не меняет его место и ключ журнала.
     func updatingAddition(_ old: PlanEdit, with value: PlanEdit, week: Int, scope: PlanEditScope) -> [PlanEdit] {
+        if old.scope == scope, old.name == value.name, old.sets == value.sets, old.reps == value.reps,
+           old.kilograms == value.kilograms, old.loadText == value.loadText { return planEdits }
         let rowID = old.addedRowID ?? old.id
         let weeks = generatedPlan.weeks.map(\.number)
         let affected = Set(weeks.filter { (scope == .single ? $0 == week : $0 >= week) && !isCompleted(week: $0, day: old.day) })
@@ -2666,7 +2668,8 @@ final class ProgramProfile {
     func setCurrentWorkout(week: Int, day: Int, now: Date = Date(), calendar: Calendar = .current) {
         // Чужое пространство имён не трогаем: сброс внутри пикирования
         // не должен стирать историю основного цикла и наоборот.
-        completedDayKeys = completedDayKeys.filter { !isOwnKey($0) }
+        let weeks = workoutPlan.weeks
+        var keys: [String] = []
         skipped.removeAll { skip in
             isCurrentSkip(skip) && (skip.week > week || (skip.week == week && skip.day >= day))
         }
@@ -2674,11 +2677,22 @@ final class ProgramProfile {
         completedBenchSessions = []
         // Волна остаётся непрерывной: сколько верхних дней закрыли, столько жимов и сделано.
         var benchDone = 0
-        for planWeek in workoutPlan.weeks {
+        for planWeek in weeks {
             for planDay in planWeek.days where planWeek.number < week || (planWeek.number == week && planDay.number < day) {
-                setDayCompleted(week: planWeek.number, day: planDay.number, true)
+                guard !isSkipped(week: planWeek.number, day: planDay.number) else { continue }
+                keys.append(dayKey(week: planWeek.number, day: planDay.number))
                 if carriesBenchWave(day: planDay.number) { benchDone += 1 }
             }
+        }
+        completedDayKeys = completedDayKeys.filter { !isOwnKey($0) } + keys
+        // Перемещение в плане не означает, что пользователь выполнил подходы.
+        if programKind == .custom, var custom = customProgram, var rules = custom.liftRules {
+            let retained = Set(keys)
+            for index in rules.indices {
+                rules[index].completed.removeAll { isOwnKey($0) && !retained.contains($0) }
+            }
+            custom.liftRules = rules
+            customProgram = custom
         }
         if benchDone > 0 { completedBenchSessions = Array(1...min(benchDone, UpperLowerCalculator.benchSessionCount)) }
         // Привязка к календарной неделе больше не используется: оба режима считают

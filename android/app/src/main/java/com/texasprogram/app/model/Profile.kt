@@ -2044,7 +2044,7 @@ data class ProgramProfile(
         for (planWeek in workoutPlan.weeks) {
             for (planDay in planWeek.days) {
                 val isBefore = planWeek.number < week || (planWeek.number == week && planDay.number < day)
-                if (!isBefore) continue
+                if (!isBefore || isSkipped(planWeek.number, planDay.number)) continue
                 keys.add(dayKey(planWeek.number, planDay.number))
                 if (carriesBenchWave(planDay.number)) benchDone++
             }
@@ -2056,7 +2056,17 @@ data class ProgramProfile(
         }
         // Привязка к календарной неделе не нужна: оба режима считают даты
         // от сегодняшнего дня и от того, что осталось невыполненным.
+        // Даже при переходе вперёд этап засчитывается только за выполненное движение.
+        val custom = customProgram
+        val rules = custom?.liftRules
+        val retained = keys.toSet()
+        val updated = if (programKind == TrainingProgramKind.CUSTOM && custom != null && rules != null) {
+            custom.copy(liftRules = rules.map { rule ->
+                rule.copy(completed = rule.completed.filter { !isOwnKey(it) || it in retained })
+            })
+        } else custom
         return copy(
+            customProgram = updated,
             completedDayKeys = completedDayKeys.filterNot(::isOwnKey) + keys,
             skipped = skipped.filterNot { skip ->
                 isCurrentSkip(skip) && (skip.week > week || (skip.week == week && skip.day >= day))

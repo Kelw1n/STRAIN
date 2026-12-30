@@ -242,16 +242,21 @@ extension ProgramProfile {
             stages[rule.lift] = rule.stages()
             cursor[rule.lift] = rule.completed.count
         }
+        // Незакрытые дни из прошлых недель уже не входят в очередь.
+        let completed = Set(completedDayKeys)
+        let firstWeek = plan.weeks.last { week in
+            week.days.contains { completed.contains(dayKey(week: week.number, day: $0.number)) }
+        }?.number ?? 1
         let weeks = plan.weeks.map { week in
             let days = week.days.map { day in
                 let key = dayKey(week: week.number, day: day.number)
-                let done = completedDayKeys.contains(key)
+                let done = completed.contains(key)
                 var used = Set<String>()
                 let rows = day.exercises.map { row -> ExercisePrescription in
                     guard let lift = PersonalRule.liftID(row.name), let list = stages[lift],
                           let index = done ? personalRule(for: lift)?.completed.firstIndex(of: key) : cursor[lift],
                           list.indices.contains(index), used.insert(lift).inserted else { return row }
-                    if !done && !isSkipped(week: week.number, day: day.number) { cursor[lift] = index + 1 }
+                    if !done && week.number >= firstWeek && !isSkipped(week: week.number, day: day.number) { cursor[lift] = index + 1 }
                     return list[index].applying(to: row)
                 }
                 return WorkoutDayPlan(id: day.id, number: day.number, title: day.title, exercises: rows)

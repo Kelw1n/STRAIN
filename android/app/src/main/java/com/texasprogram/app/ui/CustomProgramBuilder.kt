@@ -309,7 +309,8 @@ private fun CustomExerciseForm(
     }
 
     fun number(text: String) = parseTrainingNumber(text, minimum = -1000.0)
-    val sets = (setsText.toIntOrNull() ?: 3).coerceIn(1, 12)
+    val sets = setsText.toIntOrNull()?.takeIf { it in 1..12 }
+    val kilograms = parseTrainingNumber(weight, minimum = 0.5)
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -345,15 +346,15 @@ private fun CustomExerciseForm(
         item(key = "actions") {
             CardView(Modifier.appearIn(2)) {
                 GradientButton(if (existing == null) "Добавить" else "Сохранить", enabled = name.isNotBlank()
-                    && (weight.isBlank() || parseTrainingNumber(weight) != null)
+                    && reps.isNotBlank() && sets != null && (weight.isBlank() || kilograms != null)
                     && (increment.isBlank() || number(increment) != null)) {
                     onSave(
                         CustomExercise(
                             id = existing?.id ?: ("own-" + java.util.UUID.randomUUID().toString()),
                             name = name.trim(),
-                            sets = sets,
+                            sets = sets ?: return@GradientButton,
                             reps = reps,
-                            kilograms = parseTrainingNumber(weight),
+                            kilograms = kilograms,
                             loadText = loadText.trim().ifBlank { null },
                             weeklyIncrement = number(increment) ?: 0.0
                         )

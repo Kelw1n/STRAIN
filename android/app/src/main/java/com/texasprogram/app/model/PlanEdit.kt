@@ -67,6 +67,8 @@ fun ProgramProfile.restrictedPlanEdits(before: List<PlanEdit>, after: List<PlanE
 }
 
 fun ProgramProfile.updatingAddition(old: PlanEdit, value: PlanEdit, week: Int, scope: PlanEditScope): List<PlanEdit> {
+    if (old.scope == scope && old.name == value.name && old.sets == value.sets && old.reps == value.reps &&
+        old.kilograms == value.kilograms && old.loadText == value.loadText) return planEdits
     val rowID = old.addedRowID ?: old.id
     val weeks = generatedPlan.weeks.map { it.number }
     val affected = weeks.filter { (if (scope == PlanEditScope.SINGLE) it == week else it >= week) && !isCompleted(it, old.day) }

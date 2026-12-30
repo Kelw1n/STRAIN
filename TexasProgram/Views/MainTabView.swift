@@ -921,7 +921,7 @@ struct PlanView: View {
                     if let week = plan.weeks.first(where: { $0.number == selectedWeek }) ?? plan.weeks.first {
                         VStack(spacing: 14) {
                             ForEach(Array(week.days.enumerated()), id: \.element.id) { index, day in
-                                CardView(spacing: 10) {
+                                CardView(padding: 0, spacing: 0) {
                                     NavigationLink {
                                         DayDetailView(
                                             profile: profile,
@@ -938,19 +938,27 @@ struct PlanView: View {
                                             day: day,
                                             scheduled: dates["\(week.number)-\(day.number)"]
                                         )
+                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                        .padding(18)
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.pressable)
                                     .contextMenu {
                                         Button {
+                                            guard !WorkoutSessionManager.shared.isRunning else { return }
                                             withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) {
                                                 profile.setCurrentWorkout(week: week.number, day: day.number)
                                             }
+                                            ReminderScheduler.reschedule(for: profile)
+                                            WidgetBridge.publish(profile)
+                                            SocialService.shared.scheduleSync(from: profile)
                                         } label: {
                                             Label(L("Начать с этого дня"), systemImage: "flag.checkered")
                                         }
+                                        .disabled(WorkoutSessionManager.shared.isRunning)
                                     }
                                     PlanSkipAction(profile: profile, week: week.number, day: day.number,
-                                                   scheduled: dates["\(week.number)-\(day.number)"])
+                                                   scheduled: dates["\(week.number)-\(day.number)"], inset: 18)
                                 }
                                 .appearIn(index)
                                 .softScroll()
@@ -1054,6 +1062,7 @@ struct PlanView: View {
                     }
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(L("Неделя \(week.number)"))
@@ -1066,6 +1075,7 @@ private struct PlanSkipAction: View {
     let week: Int
     let day: Int
     var scheduled: ScheduledWorkout?
+    var inset: CGFloat = 0
     @State private var failed = false
 
     private var skip: SkippedWorkout? {
@@ -1101,8 +1111,10 @@ private struct PlanSkipAction: View {
                       systemImage: saved == nil ? "calendar.badge.minus" : "arrow.uturn.backward")
                     .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(saved == nil ? Color.ink.opacity(0.7) : Theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                    .padding([.horizontal, .bottom], inset)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .alert(L("Не удалось сохранить изменение"), isPresented: $failed) {
@@ -1208,7 +1220,7 @@ struct DayDetailView: View {
         // `workoutPlan` из каждого вычисляемого свойства значило бы пересобирать
         // все двенадцать недель по нескольку раз на кадр.
         let scheduled = profile.schedule.allPending.first { $0.week == week && $0.day.number == day.number }
-        let skipped = profile.isSkipped(week: week, day: day.number)
+        let skipped = !profile.isCompleted(week: week, day: day.number) && profile.isSkipped(week: week, day: day.number)
         let currentDay = self.currentDay
         let exercises = profile.exercises(day: currentDay, benchSession: scheduled?.benchSession, week: week)
         let targetWorkout = ScheduledWorkout(
@@ -1251,7 +1263,7 @@ struct DayDetailView: View {
                     ExerciseCard(
                         exercise: exercise,
                         onOpenBench: onOpenBench,
-                        sets: running ? nil : SetTracker(
+                        sets: (running || skipped) ? nil : SetTracker(
                             done: profile.completedSets(week: week, day: day.number, exercise: exercise),
                             onTap: { dot in
                                 let added = profile.toggleSet(week: week, day: day.number, exercise: exercise, index: dot)
@@ -1288,8 +1300,8 @@ struct DayDetailView: View {
                         onOpenHistory: { historyFor = exercise.name },
                         hint: profile.accessoryHint(for: exercise, week: week, day: day.number),
                         step: profile.weightStep(for: exercise.name),
-                        onSelectStep: running ? nil : { profile.setWeightStep($0, for: exercise.name) },
-                        onKeepWeight: running ? nil : {
+                        onSelectStep: (running || skipped) ? nil : { profile.setWeightStep($0, for: exercise.name) },
+                        onKeepWeight: (running || skipped) ? nil : {
                             if let working = profile.history(forExerciseNamed: exercise.name)
                                 .last(where: { !$0.entries.isEmpty })?.best {
                                 profile.dismissStall(for: exercise.name, weight: working)
@@ -1299,7 +1311,7 @@ struct DayDetailView: View {
                     .appearIn(index)
                     .softScroll()
                 }
-                if !running {
+                if !running && !skipped {
                     RestTimerLauncher(profile: profile).appearIn(exercises.count)
 
                     AsPlannedButton(profile: profile, week: week, day: day.number, exercises: exercises, scheduledBench: targetWorkout.benchSession)
@@ -1316,6 +1328,8 @@ struct DayDetailView: View {
                     AutoregulationCard(profile: profile, week: week, day: currentDay)
                         .appearIn(exercises.count + 2)
                     StallNotice(profile: profile).appearIn(exercises.count + 2)
+                }
+                if !running {
                     WorkoutNoteCard(profile: profile, week: week, day: day.number)
                         .appearIn(exercises.count + 2)
                     if !skipped && scheduled != nil && !profile.isCompleted(week: week, day: day.number) {
@@ -1686,6 +1700,8 @@ struct SkipButton: View {
                     }
                     .font(.strain(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.warning)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
             }

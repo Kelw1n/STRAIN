@@ -56,6 +56,7 @@ struct ExerciseLibraryView: View {
                                     .font(.strain(size: 15, weight: .semibold))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.vertical, 10)
+                                    .contentShape(Rectangle())
                             }
                             .foregroundStyle(Theme.accent)
                             .padding(.bottom, 6)
@@ -66,6 +67,7 @@ struct ExerciseLibraryView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14)
                                 .background(Color.tone(0.11), in: RoundedRectangle(cornerRadius: 14))
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.pressable)
                         .foregroundStyle(Color.ink)
@@ -285,7 +287,8 @@ struct ExerciseLibraryView: View {
                     Image(systemName: "info.circle")
                         .font(.system(size: 19, weight: .regular))
                         .foregroundStyle(Color.ink.opacity(0.5))
-                        .frame(width: 32, height: 44)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel(L("Техника: \(item.name)"))
             }

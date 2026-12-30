@@ -89,17 +89,21 @@ fun ProgramProfile.applyingPersonal(plan: WorkoutPlan): WorkoutPlan {
     if (programKind != TrainingProgramKind.CUSTOM || rules.isEmpty()) return plan
     val stages = rules.associate { it.lift to it.stages() }
     val cursor = rules.associate { it.lift to it.completed.size }.toMutableMap()
+    val completed = completedDayKeys.toSet()
+    val firstWeek = plan.weeks.lastOrNull { week ->
+        week.days.any { dayKey(week.number, it.number) in completed }
+    }?.number ?: 1
     return plan.copy(weeks = plan.weeks.map { week ->
         week.copy(days = week.days.map { day ->
             val key = dayKey(week.number, day.number)
-            val done = key in completedDayKeys
+            val done = key in completed
             val used = mutableSetOf<String>()
             day.copy(exercises = day.exercises.map rows@{ row ->
                 val lift = PersonalRule.liftID(row.name) ?: return@rows row
                 val index = (if (done) personalRule(lift)?.completed?.indexOf(key) else cursor[lift]) ?: return@rows row
                 val stage = stages[lift]?.getOrNull(index) ?: return@rows row
                 if (!used.add(lift)) return@rows row
-                if (!done && !isSkipped(week.number, day.number)) cursor[lift] = index + 1
+                if (!done && week.number >= firstWeek && !isSkipped(week.number, day.number)) cursor[lift] = index + 1
                 stage.applying(row)
             })
         })

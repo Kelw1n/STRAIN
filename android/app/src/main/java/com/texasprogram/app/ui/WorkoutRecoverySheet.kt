@@ -135,13 +135,15 @@ fun WorkoutRecoveryDialog(
 
             Text("ЧТО СДЕЛАТЬ С ТРЕНИРОВКОЙ", color = Theme.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
 
-            RecoveryActionTile(
-                icon = Icons.Filled.ArrowForward,
-                title = "Сдвинуть на следующий день",
-                subtitle = "В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт."
-            ) {
-                onUpdateProfile(profile.deferTodayWorkout())
-                onDismiss()
+            if (workout.date == java.time.LocalDate.now()) {
+                RecoveryActionTile(
+                    icon = Icons.Filled.ArrowForward,
+                    title = "Сдвинуть на следующий день",
+                    subtitle = "В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт."
+                ) {
+                    onUpdateProfile(profile.deferTodayWorkout())
+                    onDismiss()
+                }
             }
 
             Column(

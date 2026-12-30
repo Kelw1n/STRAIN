@@ -161,7 +161,7 @@ struct DayCustomizeView: View {
             .navigationDestination(item: $draft) { value in
                 ExerciseFormView(
                     draft: value,
-                    scope: scope,
+                    scope: value.existingEdit?.scope == .single ? .single : scope,
                     profile: profile,
                     dayExercises: current,
                     onSave: { saved, selected in
@@ -182,8 +182,8 @@ struct DayCustomizeView: View {
                         }
                         draft = nil
                     },
-                    onDelete: {
-                        change { deleteDraft(value) }
+                    onDelete: { selected in
+                        change(selected) { deleteDraft(value, scope: selected) }
                         draft = nil
                     }
                 )
@@ -324,7 +324,7 @@ struct DayCustomizeView: View {
                 }
                 .buttonStyle(PressableStyle(scale: 0.985))
                 .swipeActions {
-                    Button(role: .destructive) { change { profile.removeEdit(item) } } label: {
+                    Button(role: .destructive) { change { removeFromDraft(item) } } label: {
                         Label(L("Удалить"), systemImage: "trash")
                     }
                 }
@@ -336,6 +336,8 @@ struct DayCustomizeView: View {
                 Label(L("Добавить новое упражнение"), systemImage: "plus.circle.fill")
                     .font(.strain(.body, weight: .semibold))
                     .foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
         } header: {
             Text(L("Свои добавленные упражнения"))
@@ -399,7 +401,7 @@ struct DayCustomizeView: View {
                                                        week: week, day: day.number, scope: selected ?? scope)
         // Removing the new row must also discard its pending scheme, even with other edits in the draft.
         if profile.customProgram?.liftRules != baseline.customProgram?.liftRules {
-            let saved = Set(baseline.planEdits.map(\.id))
+            let saved = Set(baseline.planEdits.map { $0.addedRowID ?? $0.id })
             let pending = Set(profile.planEdits.compactMap { item -> String? in
                 guard item.kind == .add, !saved.contains(item.addedRowID ?? item.id) else { return nil }
                 return PersonalRule.liftID(item.name)
@@ -504,7 +506,7 @@ struct DayCustomizeView: View {
     private func apply(_ value: ExerciseDraft, scope: PlanEditScope) {
         if let existing = value.existingEdit {
             // Если редактировали уже существующий edit: убираем старый и ставим новый с новым именем/весом
-            profile.removeEdit(existing)
+            removeFromDraft(existing)
             if let target = value.target {
                 profile.replaceExercise(
                     target,
@@ -555,14 +557,25 @@ struct DayCustomizeView: View {
         }
     }
 
-    private func deleteDraft(_ value: ExerciseDraft) {
+    // Одна строка может иметь разные параметры по неделям. change ограничит
+    // удаление выбранными неделями и сохранит завершённые тренировки.
+    private func removeFromDraft(_ edit: PlanEdit) {
+        guard edit.kind == .add else { profile.removeEdit(edit); return }
+        let rowID = edit.addedRowID ?? edit.id
+        profile.planEdits.removeAll {
+            $0.kind == .add && $0.day == edit.day && $0.isPeaking == edit.isPeaking &&
+            ($0.addedRowID ?? $0.id) == rowID
+        }
+    }
+
+    private func deleteDraft(_ value: ExerciseDraft, scope: PlanEditScope) {
         if let target = value.target {
             if let existing = value.existingEdit {
-                profile.removeEdit(existing)
+                removeFromDraft(existing)
             }
             profile.hideExercise(target, week: week, day: day.number, scope: scope)
         } else if let existing = value.existingEdit {
-            profile.removeEdit(existing)
+            removeFromDraft(existing)
         }
     }
 
@@ -580,6 +593,9 @@ struct DayCustomizeView: View {
     }
 
     private func detail(of edit: PlanEdit) -> String {
+        if let row = current.first(where: { $0.id == edit.prescription.id && $0.personal != nil }) {
+            return subtitle(of: row)
+        }
         let volume = edit.sets > 0 ? "\(edit.sets) × \(edit.reps)" : edit.reps
         return volume + " · " + edit.load.displayText
     }
@@ -601,7 +617,7 @@ private struct ExerciseFormView: View {
     let profile: ProgramProfile
     let dayExercises: [ExercisePrescription]
     let onSave: (ExerciseDraft, PlanEditScope) -> Void
-    let onDelete: (() -> Void)?
+    let onDelete: (PlanEditScope) -> Void
 
     private var isReplacing: Bool { draft.target != nil }
     @State private var configuringRule = false
@@ -667,7 +683,7 @@ private struct ExerciseFormView: View {
             }
 
             loadProgram
-            if newExercise {
+            if !isReplacing {
                 Section(L("Куда применить")) {
                     Picker(L("Куда применить"), selection: $scope) {
                         ForEach(PlanEditScope.allCases) { Text(L($0.rawValue)).tag($0) }
@@ -687,7 +703,8 @@ private struct ExerciseFormView: View {
                             .foregroundStyle(.white)
                         Spacer()
                     }
-                    .padding(.vertical, 4)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .listRowBackground(draft.trimmedName.isEmpty ? Color.gray.opacity(0.3) : Theme.accent)
                 .disabled(draft.trimmedName.isEmpty || draft.reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!draft.weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.kilograms == nil))
@@ -698,7 +715,7 @@ private struct ExerciseFormView: View {
             if isReplacing || draft.existingEdit != nil {
                 Section {
                     Button(role: .destructive) {
-                        onDelete?()
+                        onDelete(scope)
                     } label: {
                         HStack {
                             Spacer()

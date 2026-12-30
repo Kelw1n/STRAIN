@@ -796,7 +796,8 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                             syncProfileInBackground()
                         },
                         onSetCurrent = { week, day ->
-                            store.updateActive { it.setCurrentWorkout(week, day) }
+                            store.update(profile.id) { it.setCurrentWorkout(week, day) }
+                            syncProfileInBackground()
                         },
                         onSwitchProgram = { selected ->
                             store.update(profile.id) { it.switchProgram(selected) }

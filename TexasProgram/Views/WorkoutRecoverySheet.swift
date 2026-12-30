@@ -95,6 +95,7 @@ struct WorkoutRecoverySheet: View {
                         .frame(maxWidth: .infinity, minHeight: 68)
                         .padding(.horizontal, 6)
                         .background(selected ? Theme.accent : Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
                 }
@@ -109,21 +110,23 @@ struct WorkoutRecoverySheet: View {
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.45))
 
-            // 1. Сдвинуть на следующий день (очередь)
-            Button {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                profile.deferTodayWorkout()
-                WidgetBridge.publish(profile)
-                SocialService.shared.scheduleSync(from: profile)
-                dismiss()
-            } label: {
-                actionRow(
-                    icon: "arrow.right.circle.fill",
-                    title: L("Сдвинуть на следующий день"),
-                    subtitle: L("В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт.")
-                )
+            if WorkoutScheduler.trainingCalendar().isDateInToday(workout.date) {
+                // 1. Сдвинуть на следующий день (очередь)
+                Button {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    profile.deferTodayWorkout()
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
+                    dismiss()
+                } label: {
+                    actionRow(
+                        icon: "arrow.right.circle.fill",
+                        title: L("Сдвинуть на следующий день"),
+                        subtitle: L("В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт.")
+                    )
+                }
+                .buttonStyle(.pressable)
             }
-            .buttonStyle(.pressable)
 
             // 2. Пропустить этот день с причиной
             VStack(alignment: .leading, spacing: 10) {
@@ -235,5 +238,6 @@ struct WorkoutRecoverySheet: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.tone(0.11), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
     }
 }

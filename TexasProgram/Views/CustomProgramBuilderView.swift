@@ -104,6 +104,8 @@ struct CustomProgramBuilderView: View {
                                         Text(verbatim: scheme(exercise) ?? exercise.detail).font(.strain(.caption)).foregroundStyle(.secondary)
                                     }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
                         }
                         .onDelete { offsets in
@@ -116,6 +118,8 @@ struct CustomProgramBuilderView: View {
                             choosingDay = day
                         } label: {
                             Label(L("Добавить упражнение"), systemImage: "plus.circle.fill")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                     } header: {
                         HStack {
@@ -267,7 +271,8 @@ private struct CustomExerciseForm: View {
                     } label: {
                         Label(draft.exercise == nil ? L("Добавить") : L("Сохранить"), systemImage: "checkmark.circle.fill")
                     }
-                    .disabled(trimmedName.isEmpty || (!weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && WeightFormat.input(weightText, minimum: 0.5) == nil)
+                    .disabled(trimmedName.isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || (!weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && WeightFormat.input(weightText, minimum: 0.5) == nil)
                               || (!incrementText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && number(incrementText) == nil))
 
                     if let existing = draft.exercise {

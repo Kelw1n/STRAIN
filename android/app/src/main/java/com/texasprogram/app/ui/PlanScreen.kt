@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -187,6 +188,23 @@ fun DaySummaryCard(
     onSkipChange: (String?) -> Unit,
     onSetCurrent: () -> Unit
 ) {
+    var confirmStart by remember(profile.id, week, day.number) { mutableStateOf(false) }
+    if (confirmStart) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmStart = false },
+            title = { Text(L("Начать с этого дня") + "?") },
+            text = { Text(L("Предыдущие дни, кроме пропусков, будут отмечены выполненными. Начиная с выбранного дня отметки и пропуски сбросятся.")) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmStart = false
+                    if (!WorkoutSessionManager.isRunning) onSetCurrent()
+                }) { Text(L("Продолжить")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmStart = false }) { Text(L("Отмена")) }
+            }
+        )
+    }
     val isDone = profile.isCompleted(week, day.number)
     val skip = profile.activeSkips.firstOrNull { it.week == week && it.day == day.number }
     val skipDate = skip?.let { LocalDate.ofEpochDay(it.epochDay) }
@@ -203,7 +221,7 @@ fun DaySummaryCard(
     }
 
     CardView(modifier) {
-        Row(Modifier.fillMaxWidth().pressable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pressable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(42.dp)
@@ -241,18 +259,19 @@ fun DaySummaryCard(
             }
             Box(
                 Modifier
-                    .size(32.dp)
-                    .pressable(onClick = onSetCurrent)
+                    .size(44.dp)
+                    .pressable(enabled = !WorkoutSessionManager.isRunning) { confirmStart = true }
                     .clip(CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.SportsScore, contentDescription = "Начать с этого дня", tint = Theme.textTertiary, modifier = Modifier.size(17.dp))
             }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.width(30.dp).height(18.dp))
         }
         if (!isDone && !running && (scheduled != null || skip != null)) {
             SecondaryButton(
                 if (skip == null) "Не смогу пойти" else "Вернуть тренировку",
+                modifier = Modifier.heightIn(min = 48.dp),
                 tint = if (skip == null) Theme.textSecondary else Theme.accent
             ) { onSkipChange(skip?.id) }
         }
@@ -279,6 +298,7 @@ fun DayDetailScreen(
     val running = WorkoutSessionManager.activeWorkout?.takeIf {
         it.week == week && it.day.number == day.number && WorkoutSessionManager.owns(it, profile)
     }
+    val skipped = !profile.isCompleted(week, day.number) && profile.isSkipped(week, day.number)
     val exercises = if (scheduled != null) profile.exercises(scheduled) else day.exercises
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -319,7 +339,11 @@ fun DayDetailScreen(
             }
         }
         val target = running ?: scheduled?.takeUnless { it.isCompleted }
-        if (target != null) {
+        if (skipped && running == null) {
+            item(key = "restore") {
+                SkipCard(profile, week, day.number, Modifier, onUpdateProfile)
+            }
+        } else if (target != null) {
             item(key = "startWorkout") {
                 StartWorkoutButton(isRunning = running != null) {
                     onStartWorkout(target.copy(day = day))
@@ -331,7 +355,7 @@ fun DayDetailScreen(
                 exercise = exercise,
                 modifier = Modifier.appearIn(index),
                 onOpenBench = onOpenBench,
-                sets = if (running != null) null else SetTracker(
+                sets = if (running != null || skipped) null else SetTracker(
                     onHold = { dot -> onHoldSet(exercise, dot) },
                     logged = profile.loggedSets(week, day.number, exercise),
                     done = profile.completedSets(week, day.number, exercise)
@@ -339,8 +363,8 @@ fun DayDetailScreen(
                 onOpenHistory = { onOpenHistory(exercise.name) },
                 hint = profile.accessoryHint(exercise, week, day.number),
                 step = profile.weightStep(exercise.name),
-                onSelectStep = if (running != null) null else { step -> onUpdateProfile(profile.setWeightStep(step, exercise.name)) },
-                onKeepWeight = if (running != null) null else { ->
+                onSelectStep = if (running != null || skipped) null else { step -> onUpdateProfile(profile.setWeightStep(step, exercise.name)) },
+                onKeepWeight = if (running != null || skipped) null else { ->
                     profile.history(exercise.name).lastOrNull { it.entries.isNotEmpty() }?.best?.let { working ->
                         onUpdateProfile(profile.dismissStall(exercise.name, working))
                     }
@@ -348,6 +372,10 @@ fun DayDetailScreen(
             )
         }
         if (running != null) return@LazyColumn
+        if (skipped) {
+            item(key = "note") { WorkoutNoteCard(profile, week, day.number, Modifier, onUpdateProfile) }
+            return@LazyColumn
+        }
         item(key = "asplanned") {
             AsPlannedButton(profile, week, day.number, Modifier, onUpdateProfile, scheduled?.benchSession)
         }
@@ -369,8 +397,7 @@ fun DayDetailScreen(
             WorkoutNoteCard(profile, week, day.number, Modifier, onUpdateProfile)
         }
 
-        if (running == null && !profile.isCompleted(week, day.number) &&
-            (scheduled != null || profile.isSkipped(week, day.number))) item(key = "skip") {
+        if (!profile.isCompleted(week, day.number) && scheduled != null) item(key = "skip") {
             SkipCard(profile, week, day.number, Modifier.padding(top = 4.dp), onUpdateProfile)
         }
 

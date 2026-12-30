@@ -1,6 +1,7 @@
 package com.texasprogram.app.ui
 
 import com.texasprogram.app.model.parseTrainingNumber
+import com.texasprogram.app.model.dayPlan
 import com.texasprogram.app.model.updatingAddition
 import com.texasprogram.app.model.restrictedPlanEdits
 import com.texasprogram.app.model.hasSamePlanSettings
@@ -107,6 +108,16 @@ fun DayCustomizeScreen(
     val canCommit = sourceProfile.planEdits == baseline.planEdits && sourceProfile.completedDayKeys == baseline.completedDayKeys &&
         sourceProfile.hasSamePlanSettings(baseline)
 
+    // restrictedPlanEdits сохранит варианты этой строки за пределами выбранных недель.
+    fun removeFromDraft(edit: PlanEdit): ProgramProfile {
+        if (edit.kind != PlanEditKind.ADD) return profile.removeEdit(edit)
+        val rowID = edit.addedRowID ?: edit.id
+        return profile.copy(planEdits = profile.planEdits.filterNot {
+            it.kind == PlanEditKind.ADD && it.day == edit.day && it.isPeaking == edit.isPeaking &&
+                (it.addedRowID ?: it.id) == rowID
+        })
+    }
+
     fun updateDraft(candidate: ProgramProfile, selected: PlanEditScope = scope, editing: PlanEdit? = null) {
         if (sourceProfile.isCompleted(week, dayNumber)) return
         val replacement = candidate.planEdits.lastOrNull()
@@ -120,7 +131,7 @@ fun DayCustomizeScreen(
         val custom = candidate.customProgram
         val initial = baseline.customProgram?.liftRules
         val next = if (custom != null && custom.liftRules != initial) {
-            val saved = baseline.planEdits.map { it.id }.toSet()
+            val saved = baseline.planEdits.map { it.addedRowID ?: it.id }.toSet()
             val pending = edits.filter { it.kind == PlanEditKind.ADD && (it.addedRowID ?: it.id) !in saved }
                 .mapNotNull { PersonalRule.liftID(it.name) }.toSet()
             val rules = initial.orEmpty().filterNot { it.lift in pending } + custom.liftRules.orEmpty().filter { it.lift in pending }
@@ -183,13 +194,14 @@ fun DayCustomizeScreen(
 
     val generated = profile.generatedExercises(week, dayNumber)
     val dayEdits = profile.edits(week, dayNumber)
+    val planned = profile.dayPlan(week, dayNumber)?.exercises.orEmpty()
     val added = dayEdits.filter { it.kind == PlanEditKind.ADD }
 
     val current = draft
     if (current != null) {
         ExerciseForm(
             draft = current,
-            initialScope = scope,
+            initialScope = if (current.existingEdit?.scope == PlanEditScope.SINGLE) PlanEditScope.SINGLE else scope,
             profile = profile,
             dayNumber = dayNumber,
             week = week,
@@ -203,7 +215,7 @@ fun DayCustomizeScreen(
                         profile.replaceExercise(target, value.trimmedName, value.sets, value.reps,
                             value.kilograms, value.load, week, dayNumber, selected)
                     } else {
-                        val base = value.existingEdit?.let { profile.removeEdit(it) } ?: profile
+                        val base = value.existingEdit?.let { removeFromDraft(it) } ?: profile
                         base.addExercise(value.trimmedName, value.sets, value.reps,
                             value.kilograms, value.load, week, dayNumber, selected)
                     }
@@ -217,19 +229,19 @@ fun DayCustomizeScreen(
                 }
                 draft = null
             },
-            onDelete = {
+            onDelete = { selected ->
                 val target = current.target
                 val edit = current.existingEdit
                 if (target != null) {
                     var next = if (edit != null) profile.removeEdit(edit) else profile
-                    next = next.hideExercise(target, week, dayNumber, scope)
-                    updateDraft(next)
+                    next = next.hideExercise(target, week, dayNumber, selected)
+                    updateDraft(next, selected)
                 } else if (edit != null) {
-                    updateDraft(profile.removeEdit(edit))
+                    updateDraft(removeFromDraft(edit), selected)
                 }
                 draft = null
             },
-            onReset = if (current.existingEdit != null) {
+            onReset = if (current.target != null && current.existingEdit != null) {
                 {
                     updateDraft(profile.removeEdit(current.existingEdit))
                     draft = null
@@ -338,15 +350,16 @@ fun DayCustomizeScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f, fill = false)) {
                             Text(edit.name, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            val row = planned.firstOrNull { it.id == edit.prescription.id && it.personal != null }
                             Text(
-                                edit.detail + " · " + edit.scope.title.lowercase(),
+                                (row?.let { subtitle(it) } ?: edit.detail) + " · " + edit.scope.title.lowercase(),
                                 color = Theme.textSecondary,
                                 fontSize = 11.sp
                             )
                         }
                         Spacer(Modifier.width(10.dp))
                         IconAction(Icons.Filled.Delete, "Удалить", Theme.record) {
-                            updateDraft(profile.removeEdit(edit))
+                            updateDraft(removeFromDraft(edit))
                         }
                     }
                 }
@@ -462,7 +475,7 @@ private fun ExerciseForm(
     contentPadding: PaddingValues,
     onCancel: () -> Unit,
     onSave: (ExerciseDraft, PlanEditScope) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (PlanEditScope) -> Unit,
     onReset: (() -> Unit)? = null
 ) {
     var value by remember(draft) { mutableStateOf(draft) }
@@ -536,7 +549,7 @@ private fun ExerciseForm(
                 }
             }
         }
-        if (adding) item(key = "scope") {
+        if (draft.target == null) item(key = "scope") {
             CardView {
                 SectionLabel("Куда применить")
                 SegmentedControl(PlanEditScope.entries.map { it.title }, PlanEditScope.entries.indexOf(scope)) {
@@ -559,7 +572,7 @@ private fun ExerciseForm(
                         "Удалить упражнение",
                         icon = Icons.Filled.Delete,
                         tint = Theme.record,
-                        onClick = onDelete
+                        onClick = { onDelete(scope) }
                     )
                 }
 
