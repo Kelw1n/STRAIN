@@ -11,6 +11,22 @@ struct ExerciseLibraryView: View {
     /// Выбор для шаблона или идущей тренировки. Нет — просто библиотека.
     var onPick: (([LibraryExercise]) -> Void)?
     var pickTitle = "Дальше"
+    /// Single selection opens a plan draft. Never mutate the library in this mode.
+    var onChoose: ((String) -> Void)? = nil
+    @State private var closing = false
+
+    private func choose(_ name: String) {
+        guard let onChoose, !closing else { return }
+        closing = true
+        searching = false
+        onChoose(name)
+        dismiss()
+    }
+
+    private func createExercise() {
+        if onChoose != nil { choose(query) } else { creating = true }
+    }
+
 
     @Environment(\.dismiss) private var dismiss
     @Namespace private var artZoom
@@ -23,7 +39,7 @@ struct ExerciseLibraryView: View {
     @State private var scanning = false
     @FocusState private var searching: Bool
 
-    private var isPicking: Bool { onPick != nil }
+    private var isPicking: Bool { onPick != nil || onChoose != nil }
 
     var body: some View {
         let items = ExerciseLibrary.filter(profile.exerciseLibrary, query: query, group: group, equipment: equipment)
@@ -34,6 +50,16 @@ struct ExerciseLibraryView: View {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
                         searchField
                             .padding(.bottom, 10)
+                        if onChoose != nil {
+                            Button(action: createExercise) {
+                                Label(L("Создать вручную"), systemImage: "square.and.pencil")
+                                    .font(.strain(size: 15, weight: .semibold))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 10)
+                            }
+                            .foregroundStyle(Theme.accent)
+                            .padding(.bottom, 6)
+                        }
                         Button { scanning = true } label: {
                             Label(L("Что за тренажёр?"), systemImage: "camera.viewfinder")
                                 .font(.strain(size: 15, weight: .bold))
@@ -63,7 +89,7 @@ struct ExerciseLibraryView: View {
                                 }
                             }
                         }
-                        Spacer(minLength: isPicking ? 110 : 40)
+                        Spacer(minLength: onPick != nil ? 110 : 40)
                     }
                     .padding(.horizontal, 16)
                 }
@@ -71,7 +97,7 @@ struct ExerciseLibraryView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .screenBackground()
 
-                if isPicking && !picked.isEmpty {
+                if onPick != nil && !picked.isEmpty {
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         onPick?(picked)
@@ -100,7 +126,7 @@ struct ExerciseLibraryView: View {
                         .foregroundStyle(Color.ink.opacity(0.7))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { creating = true } label: {
+                    Button(action: createExercise) {
                         Image(systemName: "plus")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.ink)
@@ -197,7 +223,7 @@ struct ExerciseLibraryView: View {
             Text(L("Ничего не нашлось"))
                 .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
-            Button(L("Создать «\(query.isEmpty ? "своё" : query)»")) { creating = true }
+            Button(L("Создать «\(query.isEmpty ? "своё" : query)»")) { createExercise() }
                 .font(.strain(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.accent)
         }
@@ -211,6 +237,7 @@ struct ExerciseLibraryView: View {
             Button {
                 if isPicking {
                     UISelectionFeedbackGenerator().selectionChanged()
+                    if onChoose != nil { choose(item.name); return }
                     withAnimation(Motion.snappy) {
                         if selected { picked.removeAll { $0.id == item.id } } else { picked.append(item) }
                     }
@@ -232,7 +259,7 @@ struct ExerciseLibraryView: View {
                             .foregroundStyle(Color.ink.opacity(0.45))
                     }
                     Spacer(minLength: 6)
-                    if isPicking {
+                    if onPick != nil {
                         ZStack {
                             Circle().strokeBorder(Color.ink.opacity(selected ? 0 : 0.25), lineWidth: 2)
                                 .background(Circle().fill(selected ? Theme.accent : Color.clear))
@@ -243,7 +270,7 @@ struct ExerciseLibraryView: View {
                             }
                         }
                         .frame(width: 26, height: 26)
-                    } else {
+                    } else if onChoose == nil {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Color.ink.opacity(0.3))
@@ -264,7 +291,7 @@ struct ExerciseLibraryView: View {
             }
         }
         .contextMenu {
-            if item.isCustom {
+            if item.isCustom && onChoose == nil {
                 Button(role: .destructive) {
                     profile.deleteCustomExercise(item.id)
                     picked.removeAll { $0.id == item.id }

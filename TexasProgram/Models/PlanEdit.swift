@@ -41,6 +41,8 @@ struct PlanEdit: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// Он же идентификатор упражнения, если правка добавляет своё. Префикс
     /// отделяет пользовательские упражнения от программных, у которых id — имя.
     var id: String
+    /// Разные версии одной строки по неделям сохраняют ключ порядка, суперсета и подходов.
+    var addedRowID: String? = nil
     var kind: PlanEditKind
     /// Номер дня программы: 1…3 у «Техаса», 1…4 у «Верх / Низ».
     var day: Int
@@ -117,7 +119,7 @@ struct PlanEdit: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// Упражнение, которое встанет в план.
     var prescription: ExercisePrescription {
         ExercisePrescription(
-            id: id,
+            id: kind == .add ? (addedRowID ?? id) : id,
             name: name,
             sets: sets,
             reps: reps,

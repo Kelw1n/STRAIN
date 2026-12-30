@@ -14,6 +14,9 @@ struct ExerciseDraft: Identifiable, Hashable {
     var weightText: String = ""
     var loadText: String = ""
 
+    var changedLift: String?
+    var rule: PersonalRule?
+
     var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Запятая как разделитель: на русской раскладке цифровой клавиатуры она под рукой.
@@ -29,6 +32,23 @@ struct ExerciseDraft: Identifiable, Hashable {
     }
 }
 
+private struct DayChanges: Equatable {
+    let edits: [PlanEdit]
+    let rules: [PersonalRule]?
+
+    init(_ profile: ProgramProfile) {
+        edits = profile.planEdits
+        rules = profile.customProgram?.liftRules
+    }
+
+    func apply(to profile: ProgramProfile) {
+        profile.planEdits = edits
+        if profile.customProgram?.liftRules != rules {
+            profile.customProgram?.liftRules = rules
+        }
+    }
+}
+
 /// Настройка одного дня программы: заменить, переименовать, убрать или дописать своё упражнение.
 struct DayCustomizeView: View {
     @Environment(\.dismiss) private var dismiss
@@ -38,9 +58,9 @@ struct DayCustomizeView: View {
     let week: Int
     let day: WorkoutDayPlan
 
-    @State private var baseline: [PlanEdit]
-    @State private var undoHistory: [[PlanEdit]] = []
-    @State private var savedUndo: [PlanEdit]?
+    @State private var baseline: ProgramProfile
+    @State private var undoHistory: [DayChanges] = []
+    @State private var savedUndo: DayChanges?
     @State private var reviewing = false
     @State private var confirmingExit = false
     @State private var saveError: String?
@@ -48,23 +68,31 @@ struct DayCustomizeView: View {
     init(profile: ProgramProfile, week: Int, day: WorkoutDayPlan) {
         original = profile
         _profile = State(initialValue: profile.planEditingCopy())
-        _baseline = State(initialValue: profile.planEdits)
+        _baseline = State(initialValue: profile.planEditingCopy())
         self.week = week
         self.day = day
     }
 
-    private var changed: Bool { profile.planEdits != baseline }
+    private var changed: Bool { DayChanges(profile) != DayChanges(baseline) }
 
     private var comparisons: [DayPlanComparison] {
-        let before = original.workoutPlan
-        return profile.workoutPlan.weeks.compactMap { item in
-            let old = before.weeks.first { $0.number == item.number }?.days.first { $0.number == day.number }?.exercises ?? []
-            let next = item.days.first { $0.number == day.number }?.exercises ?? []
-            return old == next ? nil : DayPlanComparison(id: item.number, before: old, after: next)
+        let before = baseline.workoutPlan
+        var result: [DayPlanComparison] = []
+        for item in profile.workoutPlan.weeks {
+            let previous = before.weeks.first { $0.number == item.number }
+            for next in item.days where !profile.isCompleted(week: item.number, day: next.number) {
+                let old = previous?.days.first { $0.number == next.number }?.exercises ?? []
+                if old != next.exercises {
+                    result.append(DayPlanComparison(week: item.number, day: next, before: old, after: next.exercises))
+                }
+            }
         }
+        return result
     }
 
     @State private var scope: PlanEditScope = .everyWeek
+    @State private var choosingExercise = false
+    @State private var pendingName: String?
     @State private var draft: ExerciseDraft?
     @State private var ordering: [ExercisePrescription] = []
 
@@ -99,7 +127,7 @@ struct DayCustomizeView: View {
                     }
                     if !undoHistory.isEmpty {
                         Button(L("Отменить последнюю правку"), systemImage: "arrow.uturn.backward") {
-                            if let previous = undoHistory.popLast() { profile.planEdits = previous }
+                            undoHistory.popLast()?.apply(to: profile)
                         }
                     }
                     if savedUndo != nil && !changed {
@@ -134,8 +162,24 @@ struct DayCustomizeView: View {
                 ExerciseFormView(
                     draft: value,
                     scope: scope,
-                    onSave: { saved in
-                        change { apply(saved) }
+                    profile: profile,
+                    dayExercises: current,
+                    onSave: { saved, selected in
+                        scope = selected
+                        if let old = saved.existingEdit, old.kind == .add,
+                           ProgramProfile.weightStepKey(old.name) == ProgramProfile.weightStepKey(saved.trimmedName) {
+                            updateAddition(old, value: saved, scope: selected)
+                            draft = nil
+                            return
+                        }
+                        change(selected) {
+                            apply(saved, scope: selected)
+                            if let lift = saved.changedLift, PersonalRule.liftID(saved.trimmedName) == lift {
+                                var rules = (profile.customProgram?.liftRules ?? []).filter { $0.lift != lift }
+                                if let rule = saved.rule { rules.append(rule) }
+                                profile.customProgram?.liftRules = rules.isEmpty ? nil : rules
+                            }
+                        }
                         draft = nil
                     },
                     onDelete: {
@@ -143,6 +187,12 @@ struct DayCustomizeView: View {
                         draft = nil
                     }
                 )
+            }
+            .sheet(isPresented: $choosingExercise, onDismiss: {
+                if let name = pendingName { draft = ExerciseDraft(name: name) }
+                pendingName = nil
+            }) {
+                ExerciseLibraryView(profile: original, onChoose: { pendingName = $0 })
             }
             .sheet(isPresented: $reviewing) { review }
             .confirmationDialog(L("Закрыть без сохранения?"), isPresented: $confirmingExit, titleVisibility: .visible) {
@@ -255,6 +305,7 @@ struct DayCustomizeView: View {
                     )
                 } label: {
                     HStack(spacing: 12) {
+                        ExerciseThumb(name: item.name, size: 44)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.name)
                                 .font(.strain(.body, weight: .medium))
@@ -280,7 +331,7 @@ struct DayCustomizeView: View {
             }
 
             Button {
-                draft = ExerciseDraft()
+                choosingExercise = true
             } label: {
                 Label(L("Добавить новое упражнение"), systemImage: "plus.circle.fill")
                     .font(.strain(.body, weight: .semibold))
@@ -329,12 +380,36 @@ struct DayCustomizeView: View {
 
     // MARK: - Логика
 
-    private func change(_ operation: () -> Void) {
+    private func updateAddition(_ old: PlanEdit, value: ExerciseDraft, scope: PlanEditScope) {
         guard !original.isCompleted(week: week, day: day.number) else { return }
-        let before = profile.planEdits
+        let edit = PlanEdit(kind: .add, day: day.number, week: scope == .single ? week : nil,
+                            isPeaking: profile.isPeaking, name: value.trimmedName, sets: value.sets,
+                            reps: value.reps, kilograms: value.kilograms, loadText: value.load)
+        let edits = profile.updatingAddition(old, with: edit, week: week, scope: scope)
+        guard edits != profile.planEdits else { return }
+        undoHistory.append(DayChanges(profile))
+        profile.planEdits = edits
+    }
+
+    private func change(_ selected: PlanEditScope? = nil, _ operation: () -> Void) {
+        guard !original.isCompleted(week: week, day: day.number) else { return }
+        let before = DayChanges(profile)
         operation()
-        profile.planEdits = original.restrictedPlanEdits(before: before, after: profile.planEdits, week: week, day: day.number, scope: scope)
-        if profile.planEdits != before { undoHistory.append(before) }
+        profile.planEdits = original.restrictedPlanEdits(before: before.edits, after: profile.planEdits,
+                                                       week: week, day: day.number, scope: selected ?? scope)
+        // Removing the new row must also discard its pending scheme, even with other edits in the draft.
+        if profile.customProgram?.liftRules != baseline.customProgram?.liftRules {
+            let saved = Set(baseline.planEdits.map(\.id))
+            let pending = Set(profile.planEdits.compactMap { item -> String? in
+                guard item.kind == .add, !saved.contains(item.addedRowID ?? item.id) else { return nil }
+                return PersonalRule.liftID(item.name)
+            })
+            let keep = (baseline.customProgram?.liftRules ?? []).filter { !pending.contains($0.lift) }
+            let added = (profile.customProgram?.liftRules ?? []).filter { pending.contains($0.lift) }
+            profile.customProgram?.liftRules = pending.isEmpty ? baseline.customProgram?.liftRules :
+                (keep.isEmpty && added.isEmpty ? nil : keep + added)
+        }
+        if DayChanges(profile) != before { undoHistory.append(before) }
     }
 
     private var review: some View {
@@ -345,7 +420,7 @@ struct DayCustomizeView: View {
                         .font(.strain(.body)).foregroundStyle(.secondary)
                     ForEach(comparisons) { item in
                         VStack(alignment: .leading, spacing: 12) {
-                            Text(L("Неделя \(item.id) · \(day.title)")).font(.strain(.headline))
+                            Text(L("Неделя \(item.week) · \(item.day.title)")).font(.strain(.headline))
                             Text(L("Было")).font(.strain(.subheadline, weight: .bold)).foregroundStyle(.secondary)
                             exerciseSummary(item.before)
                             Divider()
@@ -380,53 +455,53 @@ struct DayCustomizeView: View {
     }
 
     private func save() {
-        guard original.profileID == profile.profileID, original.planEdits == baseline,
+        guard original.profileID == profile.profileID, original.planEdits == baseline.planEdits,
               original.completedDayKeys == profile.completedDayKeys,
-              original.hasSamePlanSettings(as: profile) else {
+              original.hasSamePlanSettings(as: baseline) else {
             reviewing = false
             saveError = L("План изменился на другом экране. Закрой редактор и открой его заново — черновик не перезапишет новые данные.")
             return
         }
-        let previous = original.planEdits
-        original.planEdits = profile.planEdits
+        let previous = DayChanges(original)
+        DayChanges(profile).apply(to: original)
         do {
             try modelContext.save()
             savedUndo = previous
-            baseline = profile.planEdits
+            baseline = profile.planEditingCopy()
             undoHistory = []
             reviewing = false
             WidgetBridge.publish(original)
             SocialService.shared.scheduleSync(from: original)
         } catch {
-            original.planEdits = previous
+            previous.apply(to: original)
             reviewing = false
             saveError = error.localizedDescription
         }
     }
 
     private func undoSave() {
-        guard let previous = savedUndo, original.profileID == profile.profileID, original.planEdits == baseline,
+        guard let previous = savedUndo, original.profileID == profile.profileID, original.planEdits == baseline.planEdits,
               original.completedDayKeys == profile.completedDayKeys,
-              original.hasSamePlanSettings(as: profile) else {
+              original.hasSamePlanSettings(as: baseline) else {
             saveError = L("План уже изменился. Открой редактор заново, чтобы не потерять новые правки.")
             return
         }
-        let current = original.planEdits
-        original.planEdits = previous
+        let current = DayChanges(original)
+        previous.apply(to: original)
         do {
             try modelContext.save()
-            profile.planEdits = previous
-            baseline = previous
+            previous.apply(to: profile)
+            baseline = profile.planEditingCopy()
             savedUndo = nil
             WidgetBridge.publish(original)
             SocialService.shared.scheduleSync(from: original)
         } catch {
-            original.planEdits = current
+            current.apply(to: original)
             saveError = error.localizedDescription
         }
     }
 
-    private func apply(_ value: ExerciseDraft) {
+    private func apply(_ value: ExerciseDraft, scope: PlanEditScope) {
         if let existing = value.existingEdit {
             // Если редактировали уже существующий edit: убираем старый и ставим новый с новым именем/весом
             profile.removeEdit(existing)
@@ -498,6 +573,9 @@ struct DayCustomizeView: View {
 
     private func subtitle(of exercise: ExercisePrescription) -> String {
         let volume = exercise.sets > 0 ? "\(exercise.sets) × \(exercise.reps)" : exercise.reps
+        if let stage = exercise.personal {
+            return L(PersonalRule.title(stage.source)) + " · " + (stage.mixed ? L("По подходам") : volume + " · " + exercise.load.displayText)
+        }
         return volume + " · " + exercise.load.displayText
     }
 
@@ -508,7 +586,9 @@ struct DayCustomizeView: View {
 }
 
 private struct DayPlanComparison: Identifiable {
-    let id: Int
+    let week: Int
+    let day: WorkoutDayPlan
+    var id: String { "\(week)-\(day.number)" }
     let before: [ExercisePrescription]
     let after: [ExercisePrescription]
 }
@@ -517,15 +597,57 @@ private struct DayPlanComparison: Identifiable {
 
 private struct ExerciseFormView: View {
     @State var draft: ExerciseDraft
-    let scope: PlanEditScope
-    let onSave: (ExerciseDraft) -> Void
+    @State var scope: PlanEditScope
+    let profile: ProgramProfile
+    let dayExercises: [ExercisePrescription]
+    let onSave: (ExerciseDraft, PlanEditScope) -> Void
     let onDelete: (() -> Void)?
 
     private var isReplacing: Bool { draft.target != nil }
+    @State private var configuringRule = false
+    private var newExercise: Bool { !isReplacing && draft.existingEdit == nil }
+    private var lift: String? {
+        guard newExercise, profile.programKind == .custom, profile.customProgram != nil else { return nil }
+        return PersonalRule.liftID(draft.trimmedName)
+    }
+    private func selectedRule(_ id: String) -> PersonalRule? {
+        draft.changedLift == id ? draft.rule : profile.personalRule(for: id)
+    }
+    @ViewBuilder private var loadProgram: some View {
+        if let lift {
+            Section(L("Программа нагрузки")) {
+                if dayExercises.contains(where: { PersonalRule.liftID($0.name) == lift }) {
+                    Text(L("Это движение уже есть в этом дне. Схема применяется только к первому блоку."))
+                        .font(.footnote).foregroundStyle(Theme.warning)
+                } else {
+                    Button { configuringRule = true } label: {
+                        HStack {
+                            Text(L(PersonalRule.title(selectedRule(lift)?.source ?? "")))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                    }
+                    .sheet(isPresented: $configuringRule) {
+                        PersonalRuleEditor(name: draft.trimmedName, lift: lift, existing: selectedRule(lift), editable: true) { rule in
+                            draft.changedLift = lift
+                            draft.rule = rule
+                            return true
+                        }
+                    }
+                    if selectedRule(lift) != nil {
+                        Text(L("Схема задаёт вес, подходы и повторы во все дни с этим движением. Ручные значения останутся на случай отключения схемы."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
 
     var body: some View {
         Form {
             Section(L("Название и повторения")) {
+                if !draft.trimmedName.isEmpty { ExerciseThumb(name: draft.trimmedName, size: 64) }
                 TextField(L("Название упражнения"), text: $draft.name)
                     .textInputAutocapitalization(.sentences)
                     .font(.strain(.body, weight: .semibold))
@@ -544,13 +666,23 @@ private struct ExerciseFormView: View {
                 Text(L("Если указать вес числом, STRAIN рассчитает разминочные подходы и блины."))
             }
 
+            loadProgram
+            if newExercise {
+                Section(L("Куда применить")) {
+                    Picker(L("Куда применить"), selection: $scope) {
+                        ForEach(PlanEditScope.allCases) { Text(L($0.rawValue)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+
             Section {
                 Button {
-                    onSave(draft)
+                    onSave(draft, scope)
                 } label: {
                     HStack {
                         Spacer()
-                        Text(L("Сохранить изменения"))
+                        Text(L(newExercise ? "Добавить в черновик" : "Сохранить изменения"))
                             .font(.strain(.body, weight: .bold))
                             .foregroundStyle(.white)
                         Spacer()
@@ -558,7 +690,7 @@ private struct ExerciseFormView: View {
                     .padding(.vertical, 4)
                 }
                 .listRowBackground(draft.trimmedName.isEmpty ? Color.gray.opacity(0.3) : Theme.accent)
-                .disabled(draft.trimmedName.isEmpty || (!draft.weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.kilograms == nil))
+                .disabled(draft.trimmedName.isEmpty || draft.reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!draft.weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.kilograms == nil))
             } footer: {
                 Text(scope.explanation)
             }

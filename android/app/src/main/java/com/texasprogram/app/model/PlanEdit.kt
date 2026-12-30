@@ -66,6 +66,27 @@ fun ProgramProfile.restrictedPlanEdits(before: List<PlanEdit>, after: List<PlanE
     return retained + added
 }
 
+fun ProgramProfile.updatingAddition(old: PlanEdit, value: PlanEdit, week: Int, scope: PlanEditScope): List<PlanEdit> {
+    val rowID = old.addedRowID ?: old.id
+    val weeks = generatedPlan.weeks.map { it.number }
+    val affected = weeks.filter { (if (scope == PlanEditScope.SINGLE) it == week else it >= week) && !isCompleted(it, old.day) }
+    if (affected.isEmpty()) return planEdits
+    val result = mutableListOf<PlanEdit>()
+    for (edit in planEdits) {
+        if (edit.kind != PlanEditKind.ADD || edit.day != old.day || edit.isPeaking != old.isPeaking ||
+            (edit.addedRowID ?: edit.id) != rowID) {
+            result.add(edit)
+            continue
+        }
+        val active = weeks.filter { edit.matches(it, old.day, old.isPeaking) }
+        val remaining = active.filterNot { it in affected }
+        if (remaining.size == active.size) result.add(edit)
+        else if (remaining.isNotEmpty()) result.add(edit.copy(includedWeeks = remaining))
+        if (edit.id == old.id) result.add(value.copy(addedRowID = rowID, includedWeeks = affected))
+    }
+    return result
+}
+
 /// Пользовательская правка дня программы.
 ///
 /// Правки хранятся в профиле, а не в готовом плане: план пересчитывается заново
@@ -95,7 +116,9 @@ data class PlanEdit(
     /// Порядок упражнений дня для правки вида ORDER. Ключи, которых в списке
     /// нет, остаются в конце: план мог измениться после перестановки.
     val order: List<String>? = null,
-    val includedWeeks: List<Int>? = null
+    val includedWeeks: List<Int>? = null,
+    /// Общий ключ строки в порядке, суперсетах и журнале для разных версий по неделям.
+    val addedRowID: String? = null
 ) {
     val scope: PlanEditScope
         get() = if (week == null) PlanEditScope.EVERY_WEEK else PlanEditScope.SINGLE
@@ -123,7 +146,7 @@ data class PlanEdit(
             reps = reps,
             load = load,
             isOptional = true,
-            id = id
+            id = if (kind == PlanEditKind.ADD) addedRowID ?: id else id
         )
 
     /// Короткое описание для списка правок.

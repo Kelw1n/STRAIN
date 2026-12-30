@@ -8,6 +8,9 @@ struct CustomProgramBuilderView: View {
     var saveTitle = "Запустить программу"
 
     @State private var program: CustomProgram
+    @State private var catalog = ProgramProfile()
+    @State private var choosingDay: CustomDay?
+    @State private var pendingExercise: CustomExerciseDraft?
     @State private var editing: CustomExerciseDraft?
     @State private var editingLift: CustomExercise?
 
@@ -94,9 +97,12 @@ struct CustomProgramBuilderView: View {
                             Button {
                                 editing = CustomExerciseDraft(dayID: day.id, exercise: exercise)
                             } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(exercise.name).foregroundStyle(.primary)
-                                    Text(verbatim: scheme(exercise) ?? exercise.detail).font(.strain(.caption)).foregroundStyle(.secondary)
+                                HStack(spacing: 12) {
+                                    ExerciseThumb(name: exercise.name, size: 44)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(exercise.name).foregroundStyle(.primary)
+                                        Text(verbatim: scheme(exercise) ?? exercise.detail).font(.strain(.caption)).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
@@ -107,7 +113,7 @@ struct CustomProgramBuilderView: View {
                             day.exercises.move(fromOffsets: source, toOffset: destination)
                         }
                         Button {
-                            editing = CustomExerciseDraft(dayID: day.id, exercise: nil)
+                            choosingDay = day
                         } label: {
                             Label(L("Добавить упражнение"), systemImage: "plus.circle.fill")
                         }
@@ -159,6 +165,14 @@ struct CustomProgramBuilderView: View {
             } message: {
                 Text(L("Добавленные упражнения будут удалены, так как у новой схемы другой набор дней."))
             }
+            .sheet(item: $choosingDay, onDismiss: {
+                editing = pendingExercise
+                pendingExercise = nil
+            }) { day in
+                ExerciseLibraryView(profile: catalog, onChoose: { name in
+                    pendingExercise = CustomExerciseDraft(dayID: day.id, exercise: nil, initialName: name)
+                })
+            }
             .sheet(item: $editingLift) { row in
                 if let lift = PersonalRule.liftID(row.name) {
                     PersonalRuleEditor(name: row.name, lift: lift,
@@ -191,6 +205,7 @@ struct CustomProgramBuilderView: View {
 struct CustomExerciseDraft: Identifiable, Hashable {
     let dayID: String
     let exercise: CustomExercise?
+    var initialName = ""
 
     var id: String { dayID + "|" + (exercise?.id ?? "new") }
 }
@@ -221,6 +236,7 @@ private struct CustomExerciseForm: View {
         NavigationStack {
             Form {
                 Section(L("Упражнение")) {
+                    if !trimmedName.isEmpty { ExerciseThumb(name: trimmedName, size: 64) }
                     TextField(L("Название"), text: $name)
                     Stepper(L("Подходов: \(sets)"), value: $sets, in: 1...12)
                     TextField(L("Повторения, например 5 или 8–12"), text: $reps)
@@ -272,7 +288,7 @@ private struct CustomExerciseForm: View {
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
-                guard let exercise = draft.exercise else { return }
+                guard let exercise = draft.exercise else { name = draft.initialName; return }
                 name = exercise.name
                 sets = exercise.sets
                 reps = exercise.reps

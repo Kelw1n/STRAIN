@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.PersonalRule
 import com.texasprogram.app.model.CustomDay
 import com.texasprogram.app.model.CustomExercise
@@ -72,12 +73,23 @@ fun CustomProgramBuilder(
                 true
             }, dismiss = { editingLift = null })
     }
+    var choosingDay by remember { mutableStateOf<String?>(null) }
+    var initialName by remember { mutableStateOf("") }
+    choosingDay?.let { dayId ->
+        val catalog = remember { ProgramProfile() }
+        ExerciseLibrarySheet(catalog, onUpdateProfile = {}, onDismiss = { choosingDay = null },
+            onChoose = { name ->
+                initialName = name
+                editing = dayId to null
+            })
+    }
     val draft = editing
     if (draft != null) {
         androidx.activity.compose.BackHandler { editing = null }
         CustomExerciseForm(
             contentPadding = contentPadding,
             existing = draft.second,
+            initialName = initialName,
             onCancel = { editing = null },
             onDelete = { exerciseId ->
                 program = program.copy(days = program.days.map { day ->
@@ -174,7 +186,7 @@ fun CustomProgramBuilder(
                         }
                     )
                 }
-                SecondaryButton("Добавить упражнение", icon = Icons.Filled.Add) { editing = day.id to null }
+                SecondaryButton("Добавить упражнение", icon = Icons.Filled.Add) { choosingDay = day.id }
             }
         }
 
@@ -248,6 +260,8 @@ private fun ExerciseRow(
     onMove: (Int) -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        ExerciseThumb(exercise.name, 44.dp)
+        Spacer(Modifier.width(10.dp))
         Column(
             Modifier
                 .weight(1f, fill = false)
@@ -280,11 +294,12 @@ private fun ExerciseRow(
 private fun CustomExerciseForm(
     contentPadding: PaddingValues,
     existing: CustomExercise?,
+    initialName: String,
     onCancel: () -> Unit,
     onDelete: (String) -> Unit,
     onSave: (CustomExercise) -> Unit
 ) {
-    var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
+    var name by remember(existing) { mutableStateOf(existing?.name ?: initialName) }
     var setsText by remember(existing) { mutableStateOf((existing?.sets ?: 3).toString()) }
     var reps by remember(existing) { mutableStateOf(existing?.reps ?: "5") }
     var weight by remember(existing) { mutableStateOf(existing?.kilograms?.let { formatWeight(it) } ?: "") }
@@ -306,6 +321,7 @@ private fun CustomExerciseForm(
         item(key = "fields") {
             CardView(Modifier.appearIn(0)) {
                 SectionLabel("Упражнение")
+                if (name.isNotBlank()) ExerciseThumb(name.trim(), 64.dp)
                 TextRow(name, "Название") { name = it }
                 WeightStepper(label = "Подходов", text = setsText, step = 1.0, unit = null) { setsText = it }
                 TextRow(reps, "Повторения, например 5 или 8–12") { reps = it }

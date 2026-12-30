@@ -2030,7 +2030,7 @@ final class ProgramProfile {
         return own == theirs
     }
 
-    /// Detached editing state; never inserted into SwiftData. Only planEdits are committed.
+    /// Detached draft for plan changes and custom lift rules. Never inserted into SwiftData.
     func planEditingCopy() -> ProgramProfile {
         let copy = ProgramProfile(input: input, name: name)
         copy.profileID = profileID
@@ -2081,6 +2081,35 @@ final class ProgramProfile {
                 affected.contains($0) && edit.matches(week: $0, day: day, isPeaking: isPeaking)
             }
             if upcoming.includedWeeks?.isEmpty == false { result.append(upcoming) }
+        }
+        return result
+    }
+
+    /// Редактирование параметров добавленного движения не меняет его место и ключ журнала.
+    func updatingAddition(_ old: PlanEdit, with value: PlanEdit, week: Int, scope: PlanEditScope) -> [PlanEdit] {
+        let rowID = old.addedRowID ?? old.id
+        let weeks = generatedPlan.weeks.map(\.number)
+        let affected = Set(weeks.filter { (scope == .single ? $0 == week : $0 >= week) && !isCompleted(week: $0, day: old.day) })
+        guard !affected.isEmpty else { return planEdits }
+        var result: [PlanEdit] = []
+        for edit in planEdits {
+            guard edit.kind == .add, edit.day == old.day, edit.isPeaking == old.isPeaking,
+                  (edit.addedRowID ?? edit.id) == rowID else { result.append(edit); continue }
+            let active = weeks.filter { edit.matches(week: $0, day: old.day, isPeaking: old.isPeaking) }
+            let remaining = active.filter { !affected.contains($0) }
+            if remaining.count == active.count {
+                result.append(edit)
+            } else if !remaining.isEmpty {
+                var history = edit
+                history.includedWeeks = remaining
+                result.append(history)
+            }
+            if edit.id == old.id {
+                var updated = value
+                updated.addedRowID = rowID
+                updated.includedWeeks = weeks.filter { affected.contains($0) }
+                result.append(updated)
+            }
         }
         return result
     }

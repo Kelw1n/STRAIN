@@ -111,6 +111,7 @@ fun ExerciseLibrarySheet(
     onUpdateProfile: (ProgramProfile) -> Unit,
     onDismiss: () -> Unit,
     pickTitle: String = "Дальше",
+    onChoose: ((String) -> Unit)? = null,
     onPick: ((List<LibraryExercise>) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -129,23 +130,38 @@ fun ExerciseLibrarySheet(
         ExerciseLibrary.filter(current.exerciseLibrary, query, group, equipment)
     }
     val sections = remember(items, group) { ExerciseLibrary.sections(items, group) }
-    val picking = onPick != null
+    val picking = onPick != null || onChoose != null
+    var pending by remember { mutableStateOf<String?>(null) }
+    fun choose(name: String, close: () -> Unit) {
+        if (pending != null) return
+        pending = name
+        close()
+    }
 
     NutritionSheet(
         title = "Упражнения",
-        onDismiss = onDismiss,
+        onDismiss = {
+            val name = pending
+            onDismiss()
+            if (name != null) onChoose?.invoke(name)
+        },
         leading = if (picking) "Отмена" else "Готово",
-        action = "Создать",
+        action = if (onChoose == null) "Создать" else null,
         onAction = { creating = true },
         scrollable = false
     ) { close ->
         Box(Modifier.weight(1f)) {
             LazyColumn(
                 Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (picking) 110.dp else 32.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (onPick != null) 110.dp else 32.dp)
             ) {
                 item(key = "search") {
                     SearchField(query, "Поиск упражнения") { query = it }
+                }
+                if (onChoose != null) item(key = "manual") {
+                    NutritionButton("Создать вручную", Modifier.padding(top = 10.dp), Icons.Filled.Add, primary = false) {
+                        choose(query, close)
+                    }
                 }
                 item(key = "scan-equipment") {
                     NutritionButton("Что за тренажёр?", Modifier.padding(top = 10.dp), Icons.Filled.PhotoCamera, primary = false) {
@@ -167,7 +183,9 @@ fun ExerciseLibrarySheet(
                                 color = Theme.accent,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 8.dp).pressable { creating = true }
+                                modifier = Modifier.padding(top = 8.dp).pressable {
+                                    if (onChoose != null) choose(query, close) else creating = true
+                                }
                             )
                         }
                     }
@@ -188,17 +206,19 @@ fun ExerciseLibrarySheet(
                         LibraryRow(
                             item = item,
                             picking = picking,
+                            multiple = onPick != null,
                             selected = selected,
                             onClick = {
                                 if (picking) {
                                     haptics.selection()
-                                    if (selected) picked.removeAll { it.id == item.id } else picked.add(item)
+                                    if (onChoose != null) choose(item.name, close)
+                                    else if (selected) picked.removeAll { it.id == item.id } else picked.add(item)
                                 } else {
                                     detail = item
                                 }
                             },
-                            onInfo = { detail = item },
-                            onDelete = if (item.isCustom) ({
+                            onInfo = { if (pending == null) detail = item },
+                            onDelete = if (item.isCustom && onChoose == null) ({
                                 current = current.deleteCustomExercise(item.id)
                                 onUpdateProfile(current)
                                 picked.removeAll { it.id == item.id }
@@ -207,7 +227,7 @@ fun ExerciseLibrarySheet(
                     }
                 }
             }
-            if (picking && picked.isNotEmpty()) {
+            if (onPick != null && picked.isNotEmpty()) {
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -244,6 +264,7 @@ fun ExerciseLibrarySheet(
 private fun LibraryRow(
     item: LibraryExercise,
     picking: Boolean,
+    multiple: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onInfo: () -> Unit,
@@ -270,7 +291,7 @@ private fun LibraryRow(
                 )
             }
             if (picking) {
-                Box(
+                if (multiple) Box(
                     Modifier
                         .size(26.dp)
                         .clip(CircleShape)

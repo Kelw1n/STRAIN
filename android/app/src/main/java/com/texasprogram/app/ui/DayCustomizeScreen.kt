@@ -1,6 +1,7 @@
 package com.texasprogram.app.ui
 
 import com.texasprogram.app.model.parseTrainingNumber
+import com.texasprogram.app.model.updatingAddition
 import com.texasprogram.app.model.restrictedPlanEdits
 import com.texasprogram.app.model.hasSamePlanSettings
 
@@ -49,6 +50,10 @@ import com.texasprogram.app.model.LoadPrescription
 import com.texasprogram.app.model.PlanEdit
 import com.texasprogram.app.model.PlanEditKind
 import com.texasprogram.app.model.PlanEditScope
+import com.texasprogram.app.model.PersonalRule
+import com.texasprogram.app.model.TrainingProgramKind
+import com.texasprogram.app.model.personalRule
+import com.texasprogram.app.service.L
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.formatWeight
 
@@ -60,7 +65,9 @@ data class ExerciseDraft(
     val sets: Int = 3,
     val reps: String = "8–12",
     val weightText: String = "",
-    val loadText: String = ""
+    val loadText: String = "",
+    val changedLift: String? = null,
+    val rule: PersonalRule? = null
 ) {
     val trimmedName: String get() = name.trim()
 
@@ -69,6 +76,9 @@ data class ExerciseDraft(
 
     val load: String? get() = loadText.trim().ifBlank { null }
 }
+
+private fun ProgramProfile.withDraft(draft: ProgramProfile): ProgramProfile =
+    copy(planEdits = draft.planEdits, customProgram = draft.customProgram)
 
 /// Настройка одного дня программы: нажать на любое упражнение для правки/удаления или добавить своё.
 @Composable
@@ -82,28 +92,46 @@ fun DayCustomizeScreen(
     onClose: () -> Unit = {}
 ) {
     var profile by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(sourceProfile) }
-    var baseline by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(sourceProfile.planEdits) }
-    var undoHistory by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<List<List<PlanEdit>>>(emptyList()) }
-    var savedUndo by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<List<PlanEdit>?>(null) }
+    var baseline by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(sourceProfile) }
+    var undoHistory by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<List<ProgramProfile>>(emptyList()) }
+    var savedUndo by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<ProgramProfile?>(null) }
     var reviewing by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(false) }
     var confirmingExit by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(false) }
     var saveError by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<String?>(null) }
     var scope by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(PlanEditScope.EVERY_WEEK) }
     var draft by remember(sourceProfile.id, week, dayNumber) { mutableStateOf<ExerciseDraft?>(null) }
-    val changed = profile.planEdits != baseline
-    val canCommit = sourceProfile.planEdits == baseline && sourceProfile.completedDayKeys == profile.completedDayKeys &&
-        sourceProfile.hasSamePlanSettings(profile)
+    var choosing by remember(sourceProfile.id, week, dayNumber) { mutableStateOf(false) }
+    if (choosing) ExerciseLibrarySheet(sourceProfile, onUpdateProfile = {}, onDismiss = { choosing = false },
+        onChoose = { name -> draft = ExerciseDraft(name = name) })
+    val changed = profile.planEdits != baseline.planEdits || profile.customProgram != baseline.customProgram
+    val canCommit = sourceProfile.planEdits == baseline.planEdits && sourceProfile.completedDayKeys == baseline.completedDayKeys &&
+        sourceProfile.hasSamePlanSettings(baseline)
 
-    fun updateDraft(candidate: ProgramProfile) {
-        val edits = sourceProfile.restrictedPlanEdits(profile.planEdits, candidate.planEdits, week, dayNumber, scope)
+    fun updateDraft(candidate: ProgramProfile, selected: PlanEditScope = scope, editing: PlanEdit? = null) {
+        if (sourceProfile.isCompleted(week, dayNumber)) return
+        val replacement = candidate.planEdits.lastOrNull()
+        val edits = if (editing?.kind == PlanEditKind.ADD && replacement?.kind == PlanEditKind.ADD &&
+            ProgramProfile.weightStepKey(editing.name) == ProgramProfile.weightStepKey(replacement.name)) {
+            profile.updatingAddition(editing, replacement, week, selected)
+        } else sourceProfile.restrictedPlanEdits(profile.planEdits, candidate.planEdits, week, dayNumber, selected)
         if (edits == profile.planEdits) return
-        undoHistory = undoHistory + listOf(profile.planEdits)
-        // Existing mutators may clean up set logs. A plan draft changes only planEdits.
-        profile = profile.copy(planEdits = edits)
+        undoHistory = undoHistory + profile
+        // Discard any changes to logs made by the underlying edit operations.
+        val custom = candidate.customProgram
+        val initial = baseline.customProgram?.liftRules
+        val next = if (custom != null && custom.liftRules != initial) {
+            val saved = baseline.planEdits.map { it.id }.toSet()
+            val pending = edits.filter { it.kind == PlanEditKind.ADD && (it.addedRowID ?: it.id) !in saved }
+                .mapNotNull { PersonalRule.liftID(it.name) }.toSet()
+            val rules = initial.orEmpty().filterNot { it.lift in pending } + custom.liftRules.orEmpty().filter { it.lift in pending }
+            custom.copy(liftRules = if (pending.isEmpty()) initial else rules.takeIf { it.isNotEmpty() })
+        } else custom
+        profile = profile.copy(planEdits = edits, customProgram = next)
     }
 
     fun requestClose() {
         when {
+            choosing -> choosing = false
             reviewing -> reviewing = false
             draft != null -> draft = null
             changed -> confirmingExit = true
@@ -126,12 +154,15 @@ fun DayCustomizeScreen(
         confirmButton = { TextButton(onClick = { saveError = null }) { Text("Понятно") } }
     )
 
-    val comparisons = remember(profile.planEdits, sourceProfile) {
-        val before = sourceProfile.workoutPlan
-        profile.workoutPlan.weeks.mapNotNull { item ->
-            val old = before.weeks.firstOrNull { it.number == item.number }?.days?.firstOrNull { it.number == dayNumber }?.exercises.orEmpty()
-            val next = item.days.firstOrNull { it.number == dayNumber }?.exercises.orEmpty()
-            if (old == next) null else Triple(item.number, old, next)
+    val comparisons = remember(profile, baseline) {
+        val before = baseline.workoutPlan
+        profile.workoutPlan.weeks.flatMap { item ->
+            val previous = before.weeks.firstOrNull { it.number == item.number }
+            item.days.mapNotNull { day ->
+                val old = previous?.days?.firstOrNull { it.number == day.number }?.exercises.orEmpty()
+                if (old == day.exercises || profile.isCompleted(item.number, day.number)) null
+                else Triple(L("Неделя") + " " + item.number + " · " + L("День") + " " + day.number, old, day.exercises)
+            }
         }
     }
     if (reviewing) {
@@ -140,9 +171,9 @@ fun DayCustomizeScreen(
                 reviewing = false
                 saveError = "План изменился на другом экране. Закрой редактор и открой его заново — черновик не перезапишет новые данные."
             } else {
-                savedUndo = sourceProfile.planEdits
-                onUpdate(sourceProfile.copy(planEdits = profile.planEdits))
-                baseline = profile.planEdits
+                savedUndo = baseline
+                onUpdate(sourceProfile.withDraft(profile))
+                baseline = profile
                 undoHistory = emptyList()
                 reviewing = false
             }
@@ -158,36 +189,31 @@ fun DayCustomizeScreen(
     if (current != null) {
         ExerciseForm(
             draft = current,
-            scope = scope,
+            initialScope = scope,
+            profile = profile,
+            dayNumber = dayNumber,
+            week = week,
             contentPadding = contentPadding,
             onCancel = { draft = null },
-            onSave = { value ->
+            onSave = { value, selected ->
+                scope = selected
                 if (value.trimmedName.isNotEmpty()) {
                     val target = value.target
-                    if (target != null) {
-                        updateDraft(
-                            profile.replaceExercise(
-                                target, value.trimmedName, value.sets, value.reps,
-                                value.kilograms, value.load, week, dayNumber, scope
-                            )
-                        )
-                    } else if (value.existingEdit != null) {
-                        // Редактирование уже добавленного упражнения: заменяем старый edit на новый
-                        val withoutOld = profile.removeEdit(value.existingEdit)
-                        updateDraft(
-                            withoutOld.addExercise(
-                                value.trimmedName, value.sets, value.reps,
-                                value.kilograms, value.load, week, dayNumber, scope
-                            )
-                        )
+                    var next = if (target != null) {
+                        profile.replaceExercise(target, value.trimmedName, value.sets, value.reps,
+                            value.kilograms, value.load, week, dayNumber, selected)
                     } else {
-                        updateDraft(
-                            profile.addExercise(
-                                value.trimmedName, value.sets, value.reps,
-                                value.kilograms, value.load, week, dayNumber, scope
-                            )
-                        )
+                        val base = value.existingEdit?.let { profile.removeEdit(it) } ?: profile
+                        base.addExercise(value.trimmedName, value.sets, value.reps,
+                            value.kilograms, value.load, week, dayNumber, selected)
                     }
+                    val lift = value.changedLift
+                    val custom = next.customProgram
+                    if (lift != null && custom != null && PersonalRule.liftID(value.trimmedName) == lift) {
+                        val rules = custom.liftRules.orEmpty().filterNot { it.lift == lift } + listOfNotNull(value.rule)
+                        next = next.copy(customProgram = custom.copy(liftRules = rules.takeIf { it.isNotEmpty() }))
+                    }
+                    updateDraft(next, selected, value.existingEdit)
                 }
                 draft = null
             },
@@ -225,14 +251,14 @@ fun DayCustomizeScreen(
                 Text("Неделя $week · День $dayNumber", color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text("Изменения пока в черновике. Перед сохранением покажем результат для следующих тренировок.", color = Theme.textSecondary, fontSize = 14.sp)
                 if (undoHistory.isNotEmpty()) SecondaryButton("Отменить последнюю правку", icon = Icons.Filled.Undo) {
-                    profile = profile.copy(planEdits = undoHistory.last())
+                    profile = undoHistory.last()
                     undoHistory = undoHistory.dropLast(1)
                 }
                 if (savedUndo != null && !changed) SecondaryButton("Отменить сохранение", icon = Icons.Filled.Undo) {
                     if (!canCommit) saveError = "План уже изменился. Открой редактор заново, чтобы не потерять новые правки."
                     else savedUndo?.let { previous ->
-                        onUpdate(sourceProfile.copy(planEdits = previous))
-                        profile = profile.copy(planEdits = previous)
+                        onUpdate(sourceProfile.withDraft(previous))
+                        profile = previous
                         baseline = previous
                         savedUndo = null
                     }
@@ -308,6 +334,8 @@ fun DayCustomizeScreen(
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        ExerciseThumb(edit.name, 44.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f, fill = false)) {
                             Text(edit.name, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -322,8 +350,8 @@ fun DayCustomizeScreen(
                         }
                     }
                 }
-                SecondaryButton("Добавить своё упражнение", icon = Icons.Filled.Add) {
-                    draft = ExerciseDraft()
+                SecondaryButton("Добавить новое упражнение", icon = Icons.Filled.Add) {
+                    choosing = true
                 }
             }
         }
@@ -347,7 +375,7 @@ fun DayCustomizeScreen(
 
 @Composable
 private fun DayPlanReview(
-    comparisons: List<Triple<Int, List<ExercisePrescription>, List<ExercisePrescription>>>,
+    comparisons: List<Triple<String, List<ExercisePrescription>, List<ExercisePrescription>>>,
     contentPadding: PaddingValues, onBack: () -> Unit, onSave: () -> Unit
 ) {
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -361,7 +389,7 @@ private fun DayPlanReview(
         items(comparisons.size, key = { comparisons[it].first }) { index ->
             val (week, before, after) = comparisons[index]
             CardView {
-                Text("Неделя $week", color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(week, color = Theme.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text("Было", color = Theme.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 PlanExerciseSummary(before)
                 Text("Станет", color = Theme.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -427,16 +455,34 @@ private fun ProgramExerciseRow(
 @Composable
 private fun ExerciseForm(
     draft: ExerciseDraft,
-    scope: PlanEditScope,
+    initialScope: PlanEditScope,
+    profile: ProgramProfile,
+    week: Int,
+    dayNumber: Int,
     contentPadding: PaddingValues,
     onCancel: () -> Unit,
-    onSave: (ExerciseDraft) -> Unit,
+    onSave: (ExerciseDraft, PlanEditScope) -> Unit,
     onDelete: () -> Unit,
     onReset: (() -> Unit)? = null
 ) {
     var value by remember(draft) { mutableStateOf(draft) }
+    var scope by remember(draft) { mutableStateOf(initialScope) }
+    var configuring by remember(draft) { mutableStateOf(false) }
+    val adding = draft.target == null && draft.existingEdit == null
+    val lift = if (adding && profile.programKind == TrainingProgramKind.CUSTOM && profile.customProgram != null)
+        PersonalRule.liftID(value.trimmedName) else null
+    val duplicate = lift != null && profile.workoutPlan.weeks.firstOrNull { it.number == week }
+        ?.days?.firstOrNull { it.number == dayNumber }?.exercises?.any { PersonalRule.liftID(it.name) == lift } == true
+    val selected = if (lift == null) null else if (lift == value.changedLift) value.rule else profile.personalRule(lift)
+    if (configuring && lift != null && !duplicate) {
+        PersonalRuleDialog(value.trimmedName, lift, selected, true,
+            onSave = { rule ->
+                value = value.copy(changedLift = lift, rule = rule)
+                true
+            }, dismiss = { configuring = false })
+    }
     var setsText by remember(draft) { mutableStateOf(draft.sets.toString()) }
-    val sets = (setsText.toIntOrNull() ?: draft.sets).coerceIn(1, 12)
+    val sets = (setsText.toIntOrNull() ?: draft.sets).coerceIn(1, 15)
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -450,6 +496,7 @@ private fun ExerciseForm(
         item(key = "fields") {
             CardView(Modifier.appearIn(0)) {
                 SectionLabel("Упражнение")
+                if (value.trimmedName.isNotEmpty()) ExerciseThumb(value.trimmedName, 64.dp)
                 TextRow(value.name, "Название") { value = value.copy(name = it) }
                 WeightStepper(label = "Подходов", text = setsText, step = 1.0, unit = null) { setsText = it }
                 TextRow(value.reps, "Повторения, например 8–12") { value = value.copy(reps = it) }
@@ -473,13 +520,39 @@ private fun ExerciseForm(
             }
         }
 
+        if (lift != null) item(key = "rule") {
+            CardView {
+                SectionLabel("Программа нагрузки")
+                if (duplicate) {
+                    Text("Это движение уже есть в этом дне. Схема применяется только к первому блоку.",
+                        color = Theme.warning, fontSize = 13.sp)
+                } else {
+                    SecondaryButton(PersonalRule.title(selected?.source.orEmpty()), icon = Icons.Filled.ChevronRight) {
+                        configuring = true
+                    }
+                    if (selected != null) Text(
+                        "Схема задаёт вес, подходы и повторы во все дни с этим движением. Ручные значения останутся на случай отключения схемы.",
+                        color = Theme.textSecondary, fontSize = 13.sp)
+                }
+            }
+        }
+        if (adding) item(key = "scope") {
+            CardView {
+                SectionLabel("Куда применить")
+                SegmentedControl(PlanEditScope.entries.map { it.title }, PlanEditScope.entries.indexOf(scope)) {
+                    scope = PlanEditScope.entries[it]
+                }
+            }
+        }
+
         item(key = "save") {
             CardView(Modifier.appearIn(2)) {
                 SecondaryButton(
-                    if (draft.target != null || draft.existingEdit != null) "Сохранить изменения" else "Добавить упражнение",
+                    if (adding) "Добавить в черновик" else "Сохранить изменения",
                     icon = Icons.Filled.Check,
-                    enabled = value.trimmedName.isNotEmpty() && (value.weightText.isBlank() || parseTrainingNumber(value.weightText) != null)
-                ) { onSave(value.copy(sets = sets)) }
+                    enabled = value.trimmedName.isNotEmpty() && value.reps.isNotBlank() &&
+                        (setsText.toIntOrNull() ?: 0) in 1..15 && (value.weightText.isBlank() || value.kilograms != null)
+                ) { onSave(value.copy(sets = sets), scope) }
 
                 if (draft.target != null || draft.existingEdit != null) {
                     SecondaryButton(
@@ -531,5 +604,9 @@ private fun weightText(exercise: ExercisePrescription): String {
 
 private fun subtitle(exercise: ExercisePrescription): String {
     val volume = if (exercise.sets > 0) "${exercise.sets} × ${exercise.reps}" else exercise.reps
+    exercise.personal?.let { stage ->
+        return L(PersonalRule.title(stage.source)) + " · " +
+            (if (stage.mixed) L("По подходам") else volume + " · " + exercise.load.displayText)
+    }
     return volume + " · " + exercise.load.displayText
 }
