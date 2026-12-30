@@ -83,7 +83,18 @@ fun WorkoutRecoveryDialog(
                 }
             }
 
-            Text("ПОЧЕМУ НЕ ПОЛУЧИЛОСЬ", color = Theme.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            RecoveryActionTile(
+                icon = Icons.Filled.FastForward,
+                title = "Пропустить тренировку",
+                subtitle = com.texasprogram.app.service.RuDate.dayMonth(workout.date) + " · " +
+                    L("Без паузы и задержки весов. Вернуть можно в плане.")
+            ) {
+                onUpdateProfile(profile.markSkipped(workout.week, workout.day.number, false))
+                onDismiss()
+            }
+            Text("Чтобы пропустить другой день, выбери его в плане тренировок.",
+                color = Theme.textSecondary, fontSize = 13.sp)
+            Text("ДРУГИЕ ВАРИАНТЫ", color = Theme.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SkipReason.entries.forEach { item ->
                     val selected = reason == item
@@ -154,7 +165,7 @@ fun WorkoutRecoveryDialog(
                 }
                 RecoveryActionTile(
                     icon = Icons.Filled.FastForward,
-                    title = "Пропустить этот день и идти дальше",
+                    title = "Пропустить с указанной причиной",
                     subtitle = "В следующий тренировочный день будет уже следующая по плану тренировка."
                 ) {
                     onUpdateProfile(profile.markSkipped(workout.week, workout.day.number, holdWeights, reason))

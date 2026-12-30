@@ -153,10 +153,11 @@ fun SkipCard(
     val held = profile.holdCount(week + 1)
 
     CardView(modifier) {
-        if (profile.isSkipped(week, day)) {
-            Text("Тренировка отмечена пропущенной", color = Theme.warning, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        val skip = profile.activeSkips.firstOrNull { it.week == week && it.day == day }
+        if (skip != null) {
+            SecondaryButton("Вернуть тренировку") { onUpdate(profile.removeSkip(skip)) }
         } else {
-            SecondaryButton("Не пришёл на тренировку", icon = Icons.Filled.EventBusy, tint = Theme.warning) { asking = true }
+            SecondaryButton("Не смог пойти / Пропущу тренировку", icon = Icons.Filled.EventBusy, tint = Theme.warning) { asking = true }
         }
         if (held > 0) {
             Text(
@@ -171,10 +172,10 @@ fun SkipCard(
         AlertDialog(
             modifier = Modifier.popIn(),
             onDismissRequest = { asking = false },
-            title = { Text("Пропустил эту тренировку?") },
+            title = { Text("Пропустить эту тренировку?") },
             text = {
                 Text(
-                    "Тренировка останется в расписании, её можно закрыть позже. С задержкой следующие недели повторят текущие веса — вернёшься к той же штанге, а не к более тяжёлой.",
+                    "Отменить пропуск можно в плане. Если задержать веса, на следующей неделе они останутся прежними.",
                     color = Theme.textSecondary,
                     fontSize = 13.sp
                 )

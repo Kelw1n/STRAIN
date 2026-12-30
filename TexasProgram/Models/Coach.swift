@@ -143,7 +143,7 @@ enum Coach {
         }
         if let since = calendar.date(byAdding: .day, value: -42, to: calendar.startOfDay(for: now)) {
             let skips = profile.activeSkips
-                .filter { $0.date >= since }
+                .filter { $0.date >= since && $0.date <= now }
                 .sorted { $0.date > $1.date }
                 .prefix(10)
             if !skips.isEmpty {

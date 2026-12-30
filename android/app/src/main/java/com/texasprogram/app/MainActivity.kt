@@ -785,6 +785,16 @@ private fun MainScaffold(store: AppStore, profile: ProgramProfile, timer: RestTi
                     PlanScreen(
                         profile = profile,
                         onOpenDay = { week, day -> dayDetail = week to day },
+                        onSkipChange = { week, day, skipID ->
+                            store.update(profile.id) { latest ->
+                                val active = WorkoutSessionManager.activeWorkout
+                                if (latest.cycleNumber != profile.cycleNumber || latest.isPeaking != profile.isPeaking ||
+                                    latest.isCompleted(week, day) || (active?.week == week && active.day.number == day)) latest
+                                else if (skipID == null) latest.markSkipped(week, day, false)
+                                else latest.activeSkips.firstOrNull { it.id == skipID }?.let { latest.removeSkip(it) } ?: latest
+                            }
+                            syncProfileInBackground()
+                        },
                         onSetCurrent = { week, day ->
                             store.updateActive { it.setCurrentWorkout(week, day) }
                         },

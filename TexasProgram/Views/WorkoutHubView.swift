@@ -615,7 +615,7 @@ struct WorkoutHubView: View {
                         UISelectionFeedbackGenerator().selectionChanged()
                         recoveryWorkout = workout
                     } label: {
-                        Text(L("Не смог пойти / Пауза"))
+                        Text(L("Пропуск / Пауза"))
                             .font(.strain(size: 12.5, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.65))
                             .frame(maxWidth: .infinity)

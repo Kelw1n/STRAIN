@@ -158,11 +158,12 @@ object WorkoutScheduler {
             var cursor = if (occupiedToday) today.plusDays(1) else today
             var index = 0
             var guard = 0
-            val limit = pending.size * 7 + 14
+            val excluded = profile.activeSkips.map { it.epochDay }.toSet()
+            val limit = (pending.size + excluded.size) * 7 + 14
             while (index < pending.size && guard < limit) {
                 guard++
                 val weekday = RuDate.weekdayOf(cursor)
-                if (weekdays.contains(weekday)) {
+                if (weekdays.contains(weekday) && cursor.toEpochDay() !in excluded) {
                     val (week, day) = pending[index]
                     entries.add(ScheduledWorkout(week, day, cursor, weekday, isCompleted = false))
                     index++
@@ -190,8 +191,9 @@ object WorkoutScheduler {
         val trainedToday = profile.lastCompletionDate() == today
         val occupiedToday = trainedToday || profile.skippedOn(today) || profile.isDeferredToday(today)
         var cursor = if (occupiedToday) today.plusDays(1) else today
-        repeat(14) {
-            if (weekdays.contains(RuDate.weekdayOf(cursor))) return cursor
+        val excluded = profile.activeSkips.map { it.epochDay }.toSet()
+        repeat(14 + excluded.size * 7) {
+            if (weekdays.contains(RuDate.weekdayOf(cursor)) && cursor.toEpochDay() !in excluded) return cursor
             cursor = cursor.plusDays(1)
         }
         return cursor
@@ -217,6 +219,7 @@ object WorkoutScheduler {
 
         val entries = ArrayList<ScheduledWorkout>(plan.weeks.size * dayNumbers.size)
 
+        val excluded = profile.activeSkips.map { it.epochDay }.toSet()
         for (dayNumber in dayNumbers) {
             val weekday = profile.weekday(dayNumber)
             var cursor = nextOccurrence(weekday, today)
@@ -228,6 +231,7 @@ object WorkoutScheduler {
                 if (week.number < floorWeek) continue
                 val day = week.days.firstOrNull { it.number == dayNumber } ?: continue
                 if (profile.isCompleted(week.number, dayNumber) || profile.isSkipped(week.number, dayNumber)) continue
+                while (cursor.toEpochDay() in excluded) cursor = cursor.plusWeeks(1)
                 entries.add(ScheduledWorkout(week.number, day, cursor, weekday, isCompleted = false))
                 cursor = cursor.plusWeeks(1)
             }

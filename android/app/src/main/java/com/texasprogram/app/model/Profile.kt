@@ -677,10 +677,12 @@ data class ProgramProfile(
         reason: SkipReason? = null,
         today: LocalDate = LocalDate.now()
     ): ProgramProfile {
-        if (isSkipped(week, day)) return this
+        if (isCompleted(week, day) || isSkipped(week, day)) return this
+        // Reserve the selected workout's date, even if it is weeks away.
+        val target = schedule(today).allPending.firstOrNull { it.week == week && it.day.number == day } ?: return this
         return copy(skipped = skipped + SkippedWorkout(
             week = week, day = day, isPeaking = isPeaking,
-            epochDay = today.toEpochDay(), holdsProgression = holdsProgression,
+            epochDay = target.date.toEpochDay(), holdsProgression = holdsProgression,
             cycleNumber = cycleNumber, reason = reason
         ))
     }

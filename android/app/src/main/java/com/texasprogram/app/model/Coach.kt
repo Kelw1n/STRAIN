@@ -160,7 +160,7 @@ object Coach {
         }
         val skipSince = today.minusDays(42).toEpochDay()
         val skips = profile.activeSkips
-            .filter { it.epochDay >= skipSince }
+            .filter { it.epochDay in skipSince..today.toEpochDay() }
             .sortedByDescending { it.epochDay }
             .take(10)
         if (skips.isNotEmpty()) {

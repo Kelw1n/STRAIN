@@ -921,32 +921,36 @@ struct PlanView: View {
                     if let week = plan.weeks.first(where: { $0.number == selectedWeek }) ?? plan.weeks.first {
                         VStack(spacing: 14) {
                             ForEach(Array(week.days.enumerated()), id: \.element.id) { index, day in
-                                NavigationLink {
-                                    DayDetailView(
-                                        profile: profile,
-                                        week: week.number,
-                                        day: day,
-                                        scheduled: dates["\(week.number)-\(day.number)"],
-                                        onOpenBench: onOpenBench,
-                                        onStartWorkout: onStartWorkout
-                                    )
-                                } label: {
-                                    DaySummaryCard(
-                                        profile: profile,
-                                        week: week.number,
-                                        day: day,
-                                        scheduled: dates["\(week.number)-\(day.number)"]
-                                    )
-                                }
-                                .buttonStyle(.pressable)
-                                .contextMenu {
-                                    Button {
-                                        withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) {
-                                            profile.setCurrentWorkout(week: week.number, day: day.number)
-                                        }
+                                CardView(spacing: 10) {
+                                    NavigationLink {
+                                        DayDetailView(
+                                            profile: profile,
+                                            week: week.number,
+                                            day: day,
+                                            scheduled: dates["\(week.number)-\(day.number)"],
+                                            onOpenBench: onOpenBench,
+                                            onStartWorkout: onStartWorkout
+                                        )
                                     } label: {
-                                        Label(L("Начать с этого дня"), systemImage: "flag.checkered")
+                                        DaySummaryCard(
+                                            profile: profile,
+                                            week: week.number,
+                                            day: day,
+                                            scheduled: dates["\(week.number)-\(day.number)"]
+                                        )
                                     }
+                                    .buttonStyle(.pressable)
+                                    .contextMenu {
+                                        Button {
+                                            withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) {
+                                                profile.setCurrentWorkout(week: week.number, day: day.number)
+                                            }
+                                        } label: {
+                                            Label(L("Начать с этого дня"), systemImage: "flag.checkered")
+                                        }
+                                    }
+                                    PlanSkipAction(profile: profile, week: week.number, day: day.number,
+                                                   scheduled: dates["\(week.number)-\(day.number)"])
                                 }
                                 .appearIn(index)
                                 .softScroll()
@@ -1056,6 +1060,58 @@ struct PlanView: View {
     }
 }
 
+private struct PlanSkipAction: View {
+    @Environment(\.modelContext) private var modelContext
+    @Bindable var profile: ProgramProfile
+    let week: Int
+    let day: Int
+    var scheduled: ScheduledWorkout?
+    @State private var failed = false
+
+    private var skip: SkippedWorkout? {
+        profile.activeSkips.first { $0.week == week && $0.day == day }
+    }
+
+    private var running: Bool {
+        guard let active = WorkoutSessionManager.shared.activeWorkout else { return false }
+        return active.week == week && active.day.number == day && WorkoutSessionManager.shared.owns(active, profile: profile)
+    }
+
+    var body: some View {
+        let saved = skip
+        if !profile.isCompleted(week: week, day: day), !running, scheduled != nil || saved != nil {
+            Button {
+                guard !running, !profile.isCompleted(week: week, day: day) else { return }
+                let previous = profile.skipped
+                if let saved { profile.removeSkip(saved) }
+                else { profile.markSkipped(week: week, day: day, holdsProgression: false) }
+                guard previous != profile.skipped else { return }
+                do {
+                    try modelContext.save()
+                    ReminderScheduler.reschedule(for: profile)
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } catch {
+                    profile.skipped = previous
+                    failed = true
+                }
+            } label: {
+                Label(L(saved == nil ? "Не смогу пойти" : "Вернуть тренировку"),
+                      systemImage: saved == nil ? "calendar.badge.minus" : "arrow.uturn.backward")
+                    .font(.strain(size: 13, weight: .semibold))
+                    .foregroundStyle(saved == nil ? Color.ink.opacity(0.7) : Theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.pressable)
+            .alert(L("Не удалось сохранить изменение"), isPresented: $failed) {
+                Button(L("Понятно"), role: .cancel) {}
+            }
+        }
+    }
+}
+
 struct DaySummaryCard: View {
     let profile: ProgramProfile
     let week: Int
@@ -1063,6 +1119,9 @@ struct DaySummaryCard: View {
     var scheduled: ScheduledWorkout?
 
     private var isDone: Bool { profile.isCompleted(week: week, day: day.number) }
+    private var skip: SkippedWorkout? {
+        profile.activeSkips.first { $0.week == week && $0.day == day.number }
+    }
     private var isMissed: Bool {
         !isDone && scheduled == nil && (profile.isSkipped(week: week, day: day.number) || week < profile.schedulingFloorWeek())
     }
@@ -1075,42 +1134,48 @@ struct DaySummaryCard: View {
     /// Выполненный день показываем без дня недели, невыполненный — с реальной датой.
     private var title: String {
         if let scheduled { return scheduled.fullTitle }
+        if let skip {
+            let weekday = WorkoutScheduler.trainingCalendar().component(.weekday, from: skip.date)
+            return RuDate.full(weekday: weekday).uppercased() + " · " + day.title
+        }
         return isDone ? day.title : profile.fullTitle(forDay: day)
     }
 
     var body: some View {
-        CardView {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .fill(isDone ? AnyShapeStyle(Theme.successGradient) : AnyShapeStyle(Color.primary.opacity(0.07)))
-                        .frame(width: 42, height: 42)
-                    Image(systemName: isDone ? "checkmark" : "\(day.number).circle")
-                        .font(.system(size: isDone ? 16 : 20, weight: .bold))
-                        .foregroundStyle(isDone ? Color.ink : Color.primary.opacity(0.6))
-                        .symbolEffect(.bounce, value: isDone)
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title)
-                        .font(.strain(.subheadline, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 6) {
-                        Text(L("\(day.exercises.count) упражнений")).font(.strain(.caption)).foregroundStyle(.secondary)
-                        if let scheduled {
-                            Text("· \(RuDate.dayMonth(scheduled.date))").font(.strain(.caption)).foregroundStyle(.secondary)
-                        } else if isMissed {
-                            Text(L("· Пропущено")).font(.strain(.caption)).foregroundStyle(.secondary)
-                        }
-                        if let benchSession {
-                            OutlineBadge(text: "Жим №\(benchSession)")
-                        }
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(isDone ? AnyShapeStyle(Theme.successGradient) : AnyShapeStyle(Color.primary.opacity(0.07)))
+                    .frame(width: 42, height: 42)
+                Image(systemName: isDone ? "checkmark" : "\(day.number).circle")
+                    .font(.system(size: isDone ? 16 : 20, weight: .bold))
+                    .foregroundStyle(isDone ? Color.ink : Color.primary.opacity(0.6))
+                    .symbolEffect(.bounce, value: isDone)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .strikethrough(skip != nil)
+                    .font(.strain(.subheadline, weight: .bold))
+                    .foregroundStyle(skip == nil ? Color.primary : Color.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    Text(L("\(day.exercises.count) упражнений")).font(.strain(.caption)).foregroundStyle(.secondary)
+                    if let scheduled {
+                        Text("· \(RuDate.dayMonth(scheduled.date))").font(.strain(.caption)).foregroundStyle(.secondary)
+                    } else if let skip {
+                        Text(verbatim: "· " + RuDate.dayMonth(skip.date) + " · " + L("Пропуск"))
+                            .font(.strain(.caption)).foregroundStyle(Theme.warning)
+                    } else if isMissed {
+                        Text(L("· Пропущено")).font(.strain(.caption)).foregroundStyle(.secondary)
+                    }
+                    if let benchSession, skip == nil {
+                        OutlineBadge(text: "Жим №\(benchSession)")
                     }
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
             }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
         }
     }
 }
@@ -1142,6 +1207,8 @@ struct DayDetailView: View {
         // План с правками собирается один раз за проход body: обращаться к
         // `workoutPlan` из каждого вычисляемого свойства значило бы пересобирать
         // все двенадцать недель по нескольку раз на кадр.
+        let scheduled = profile.schedule.allPending.first { $0.week == week && $0.day.number == day.number }
+        let skipped = profile.isSkipped(week: week, day: day.number)
         let currentDay = self.currentDay
         let exercises = profile.exercises(day: currentDay, benchSession: scheduled?.benchSession, week: week)
         let targetWorkout = ScheduledWorkout(
@@ -1156,25 +1223,29 @@ struct DayDetailView: View {
         let running = WorkoutSessionManager.shared.owns(targetWorkout, profile: profile)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-                    onStartWorkout(targetWorkout)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14, weight: .bold))
-                        Text(running ? L("ПРОДОЛЖИТЬ ТРЕНИРОВКУ") : L("НАЧАТЬ ТРЕНИРОВКУ"))
-                            .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
-                            .tracking(1.0)
+                if skipped && !running {
+                    PlanSkipAction(profile: profile, week: week, day: day.number, scheduled: nil)
+                } else {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                        onStartWorkout(targetWorkout)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 14, weight: .bold))
+                            Text(running ? L("ПРОДОЛЖИТЬ ТРЕНИРОВКУ") : L("НАЧАТЬ ТРЕНИРОВКУ"))
+                                .font(.strain(size: 15, weight: .black, design: Theme.fontDesign))
+                                .tracking(1.0)
+                        }
+                        .foregroundStyle(.canvas)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(Color.ink, in: Capsule())
+                        .shadow(color: Color.ink.opacity(0.18), radius: 12, y: 4)
                     }
-                    .foregroundStyle(.canvas)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(Color.ink, in: Capsule())
-                    .shadow(color: Color.ink.opacity(0.18), radius: 12, y: 4)
+                    .buttonStyle(.pressable)
+                    .padding(.bottom, 4)
                 }
-                .buttonStyle(.pressable)
-                .padding(.bottom, 4)
 
                 ForEach(Array(exercises.enumerated()), id: \.element.id) { index, exercise in
                     ExerciseCard(
@@ -1247,9 +1318,11 @@ struct DayDetailView: View {
                     StallNotice(profile: profile).appearIn(exercises.count + 2)
                     WorkoutNoteCard(profile: profile, week: week, day: day.number)
                         .appearIn(exercises.count + 2)
-                    SkipButton(profile: profile, week: week, day: day.number)
-                        .padding(.top, 2)
-                        .appearIn(exercises.count + 2)
+                    if !skipped && scheduled != nil && !profile.isCompleted(week: week, day: day.number) {
+                        SkipButton(profile: profile, week: week, day: day.number)
+                            .padding(.top, 2)
+                            .appearIn(exercises.count + 2)
+                    }
                 }
             }
             .padding(.horizontal)
@@ -1609,7 +1682,7 @@ struct SkipButton: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "calendar.badge.minus")
-                        Text(L("Не пришёл на тренировку"))
+                        Text(L("Не смог пойти / Пропущу тренировку"))
                     }
                     .font(.strain(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.warning)
@@ -1624,7 +1697,7 @@ struct SkipButton: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .confirmationDialog(L("Пропустил эту тренировку?"), isPresented: $asking, titleVisibility: .visible) {
+        .confirmationDialog(L("Пропустить эту тренировку?"), isPresented: $asking, titleVisibility: .visible) {
             Button(L("Пропустить и задержать веса")) {
                 profile.markSkipped(week: week, day: day, holdsProgression: true)
                 ReminderScheduler.reschedule(for: profile)
@@ -1639,7 +1712,7 @@ struct SkipButton: View {
             }
             Button(L("Отмена"), role: .cancel) {}
         } message: {
-            Text(L("Тренировка останется в расписании, её можно закрыть позже. С задержкой следующие недели повторят текущие веса — вернёшься к той же штанге, а не к более тяжёлой."))
+            Text(L("Отменить пропуск можно в плане. Если задержать веса, на следующей неделе они останутся прежними."))
         }
     }
 }

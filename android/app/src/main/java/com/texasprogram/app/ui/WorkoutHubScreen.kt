@@ -1042,7 +1042,7 @@ private fun TodaysWorkoutPreviewCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Не смог пойти / Пауза",
+                                "Пропуск / Пауза",
                                 color = Theme.ink.copy(alpha = 0.65f),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,

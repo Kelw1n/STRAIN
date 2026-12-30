@@ -165,12 +165,13 @@ enum WorkoutScheduler {
             var cursor = occupiedToday ? (calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? startOfToday) : startOfToday
             var index = 0
             var guardCounter = 0
-            let limit = pending.count * 7 + 14
+            let excluded = Set(profile.activeSkips.map { calendar.startOfDay(for: $0.date) })
+            let limit = (pending.count + excluded.count) * 7 + 14
 
             while index < pending.count, guardCounter < limit {
                 guardCounter += 1
                 let weekday = calendar.component(.weekday, from: cursor)
-                if weekdays.contains(weekday) {
+                if weekdays.contains(weekday) && !excluded.contains(cursor) {
                     let item = pending[index]
                     entries.append(ScheduledWorkout(
                         week: item.week,
@@ -208,8 +209,9 @@ enum WorkoutScheduler {
         let trainedToday = profile.lastCompletionDate.map { calendar.isDate($0, inSameDayAs: startOfToday) } ?? false
         let occupiedToday = trainedToday || profile.skippedOn(startOfToday, calendar: calendar) || profile.isDeferredToday(now, calendar: calendar)
         var cursor = occupiedToday ? (calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? startOfToday) : startOfToday
-        for _ in 0..<14 {
-            if weekdays.contains(calendar.component(.weekday, from: cursor)) { return cursor }
+        let excluded = Set(profile.activeSkips.map { calendar.startOfDay(for: $0.date) })
+        for _ in 0..<(14 + excluded.count * 7) {
+            if weekdays.contains(calendar.component(.weekday, from: cursor)), !excluded.contains(cursor) { return cursor }
             cursor = calendar.date(byAdding: .day, value: 1, to: cursor) ?? cursor
         }
         return cursor
@@ -237,6 +239,7 @@ enum WorkoutScheduler {
         var entries: [ScheduledWorkout] = []
         entries.reserveCapacity(plan.weeks.count * dayNumbers.count)
 
+        let excluded = Set(profile.activeSkips.map { calendar.startOfDay(for: $0.date) })
         for dayNumber in dayNumbers {
             let weekday = profile.weekday(forDay: dayNumber)
             var cursor = nextOccurrence(of: weekday, from: startOfToday, calendar: calendar)
@@ -249,6 +252,10 @@ enum WorkoutScheduler {
                 guard let day = week.days.first(where: { $0.number == dayNumber }) else { continue }
                 guard !profile.isCompleted(week: week.number, day: dayNumber),
                       !profile.isSkipped(week: week.number, day: dayNumber) else { continue }
+                while excluded.contains(cursor) {
+                    guard let next = calendar.date(byAdding: .day, value: 7, to: cursor), next > cursor else { break }
+                    cursor = next
+                }
                 entries.append(ScheduledWorkout(
                     week: week.number,
                     day: day,

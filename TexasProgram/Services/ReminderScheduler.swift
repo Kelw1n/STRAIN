@@ -78,6 +78,12 @@ enum ReminderScheduler {
             || profile.isDeferredToday(now, calendar: calendar)
         let today = calendar.component(.weekday, from: now)
 
+        let start = calendar.startOfDay(for: now)
+        let excluded = Set(profile.activeSkips.map { calendar.startOfDay(for: $0.date) }.filter { $0 >= start })
+        let affected = Set(excluded.map { calendar.component(.weekday, from: $0) })
+        // Leave room for non-training notifications within the iOS limit.
+        let perDay = min(skipWeeks, max(1, 48 / max(1, profile.weekdays.count * profile.activeReminderOffsets.count)))
+
         return profile.weekdays.enumerated().flatMap { index, weekday -> [UNNotificationRequest] in
             let training = profile.trainingMinutes(weekday: weekday)
             return profile.activeReminderOffsets.flatMap { offset -> [UNNotificationRequest] in
@@ -89,22 +95,27 @@ enum ReminderScheduler {
                 content.sound = .default
                 let identifier = prefix + "\(weekday)" + suffix(offset)
 
-                // Утром уже потренировался — повторяющееся напоминание всё равно
-                // пришло бы вечером. Вместо него разовые на следующие недели;
-                // при следующем запуске приложения вернётся обычное.
-                if trainedToday, weekday == today,
-                   let tonight = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now) {
-                    return (1...skipWeeks).compactMap { week -> UNNotificationRequest? in
-                        guard let date = calendar.date(byAdding: .day, value: 7 * week, to: tonight) else { return nil }
-                        return UNNotificationRequest(
-                            identifier: identifier + "-\(week)",
+                // Weekly triggers cannot exclude one date. Schedule only the affected
+                // weekdays as individual occurrences until the next refresh.
+                if (trainedToday && weekday == today) || affected.contains(weekday) {
+                    var requests: [UNNotificationRequest] = []
+                    let first = (weekday - today + 7) % 7
+                    for index in 0..<(perDay + excluded.count + 2) {
+                        guard let day = calendar.date(byAdding: .day, value: first + index * 7, to: start),
+                              !excluded.contains(day), !(trainedToday && day == start),
+                              let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day),
+                              date > now else { continue }
+                        requests.append(UNNotificationRequest(
+                            identifier: identifier + "-\(requests.count + 1)",
                             content: content,
                             trigger: UNCalendarNotificationTrigger(
                                 dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date),
                                 repeats: false
                             )
-                        )
+                        ))
+                        if requests.count == perDay { break }
                     }
+                    return requests
                 }
 
                 var components = DateComponents()

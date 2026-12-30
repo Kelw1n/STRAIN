@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextDecoration
+import com.texasprogram.app.service.L
+import java.time.LocalDate
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ScheduleMode
 import com.texasprogram.app.model.WorkoutDayPlan
@@ -53,6 +56,7 @@ import com.texasprogram.app.service.WorkoutSessionManager
 fun PlanScreen(
     profile: ProgramProfile,
     onOpenDay: (Int, Int) -> Unit,
+    onSkipChange: (Int, Int, String?) -> Unit,
     onSetCurrent: (Int, Int) -> Unit,
     contentPadding: PaddingValues,
     onSwitchProgram: ((ProgramProfile) -> Unit)? = null
@@ -76,7 +80,7 @@ fun PlanScreen(
     val plan = profile.workoutPlan
     // Даты берём из расписания: в очереди день недели определяется местом в очереди,
     // а не номером дня в программе.
-    val schedule = remember(profile) { profile.schedule() }
+    val schedule = profile.schedule()
     val scheduled = remember(schedule) { schedule.allPending.associateBy { it.id } }
     // Открываемся на текущей неделе расписания, а не на первой. Дальше выбор за
     // пользователем, поэтому пересчёта на каждую перерисовку нет.
@@ -130,6 +134,7 @@ fun PlanScreen(
                     scheduled = scheduled["${week.number}-${day.number}"],
                     modifier = Modifier.appearIn(index),
                     onClick = { onOpenDay(week.number, day.number) },
+                    onSkipChange = { id -> onSkipChange(week.number, day.number, id) },
                     onSetCurrent = { onSetCurrent(week.number, day.number) }
                 )
             }
@@ -179,17 +184,26 @@ fun DaySummaryCard(
     scheduled: ScheduledWorkout? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onSkipChange: (String?) -> Unit,
     onSetCurrent: () -> Unit
 ) {
     val isDone = profile.isCompleted(week, day.number)
+    val skip = profile.activeSkips.firstOrNull { it.week == week && it.day == day.number }
+    val skipDate = skip?.let { LocalDate.ofEpochDay(it.epochDay) }
+    val running = WorkoutSessionManager.activeWorkout?.let { it.week == week && it.day.number == day.number } == true
     val isMissed = !isDone && scheduled == null && (profile.isSkipped(week, day.number) || week < profile.schedulingFloorWeek())
     // У запланированной тренировки номер жима приходит из волны.
     val benchSession = scheduled?.benchSession ?: day.exercises.firstNotNullOfOrNull { it.benchSession }
     // Выполненный день показываем без дня недели, невыполненный — с реальной датой.
-    val title = scheduled?.fullTitle ?: if (isDone) day.title else profile.fullTitle(day)
+    val title = when {
+        scheduled != null -> scheduled.fullTitle
+        isDone -> day.title
+        skipDate != null -> RuDate.full(RuDate.weekdayOf(skipDate)).uppercase() + " · " + day.title
+        else -> profile.fullTitle(day)
+    }
 
-    CardView(modifier.pressable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    CardView(modifier) {
+        Row(Modifier.fillMaxWidth().pressable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(42.dp)
@@ -207,7 +221,8 @@ fun DaySummaryCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     title,
-                    color = Theme.textPrimary,
+                    textDecoration = if (skip != null) TextDecoration.LineThrough else null,
+                    color = if (skip == null) Theme.textPrimary else Theme.textSecondary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2
@@ -216,10 +231,12 @@ fun DaySummaryCard(
                     Text("${day.exercises.size} упражнений", color = Theme.textSecondary, fontSize = 12.sp)
                     if (scheduled != null) {
                         Text("· ${RuDate.dayMonth(scheduled.date)}", color = Theme.textSecondary, fontSize = 12.sp)
+                    } else if (skipDate != null) {
+                        Text("· " + RuDate.dayMonth(skipDate) + " · " + L("Пропуск"), color = Theme.warning, fontSize = 12.sp)
                     } else if (isMissed) {
                         Text("· Пропущено", color = Theme.textSecondary, fontSize = 12.sp)
                     }
-                    if (benchSession != null) OutlineBadge("Жим №$benchSession")
+                    if (benchSession != null && skip == null) OutlineBadge("Жим №$benchSession")
                 }
             }
             Box(
@@ -232,6 +249,12 @@ fun DaySummaryCard(
                 Icon(Icons.Filled.SportsScore, contentDescription = "Начать с этого дня", tint = Theme.textTertiary, modifier = Modifier.size(17.dp))
             }
             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.size(18.dp))
+        }
+        if (!isDone && !running && (scheduled != null || skip != null)) {
+            SecondaryButton(
+                if (skip == null) "Не смогу пойти" else "Вернуть тренировку",
+                tint = if (skip == null) Theme.textSecondary else Theme.accent
+            ) { onSkipChange(skip?.id) }
         }
     }
 }
@@ -346,7 +369,8 @@ fun DayDetailScreen(
             WorkoutNoteCard(profile, week, day.number, Modifier, onUpdateProfile)
         }
 
-        item(key = "skip") {
+        if (running == null && !profile.isCompleted(week, day.number) &&
+            (scheduled != null || profile.isSkipped(week, day.number))) item(key = "skip") {
             SkipCard(profile, week, day.number, Modifier.padding(top = 4.dp), onUpdateProfile)
         }
 

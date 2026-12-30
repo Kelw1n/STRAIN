@@ -20,6 +20,17 @@ struct WorkoutRecoverySheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     headerCard
+                    Button {
+                        profile.markSkipped(week: workout.week, day: workout.day.number, holdsProgression: false)
+                        ReminderScheduler.reschedule(for: profile)
+                        WidgetBridge.publish(profile)
+                        SocialService.shared.scheduleSync(from: profile)
+                        dismiss()
+                    } label: {
+                        actionRow(icon: "calendar.badge.minus", title: L("Пропустить тренировку"),
+                                  subtitle: RuDate.dayMonth(workout.date) + " · " + L("Без паузы и задержки весов. Вернуть можно в плане."))
+                    }
+                    .buttonStyle(.pressable)
                     reasonPickerSection
                     actionsSection
                     deloadSection
@@ -48,7 +59,7 @@ struct WorkoutRecoverySheet: View {
             Text(L(workout.fullTitle))
                 .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
-            Text(L("Выбери причину и удобный способ продолжить программу без потери прогресса и серии."))
+            Text(L("Чтобы пропустить другой день, выбери его в плане тренировок."))
                 .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.55))
         }
@@ -59,7 +70,7 @@ struct WorkoutRecoverySheet: View {
 
     private var reasonPickerSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("ПОЧЕМУ НЕ ПОЛУЧИЛОСЬ"))
+            Text(L("ДРУГИЕ ВАРИАНТЫ"))
                 .font(.strain(size: 11, weight: .bold))
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.45))
@@ -143,7 +154,7 @@ struct WorkoutRecoverySheet: View {
                 } label: {
                     actionRow(
                         icon: "forward.end.fill",
-                        title: L("Пропустить этот день и идти дальше"),
+                        title: L("Пропустить с указанной причиной"),
                         subtitle: L("В следующий тренировочный день будет уже следующая по плану тренировка.")
                     )
                 }

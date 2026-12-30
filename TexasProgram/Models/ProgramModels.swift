@@ -1043,12 +1043,14 @@ final class ProgramProfile {
         }, isPeaking: plan.isPeaking)
     }
 
-    /// «Не пришёл на тренировку». Пропуск не отмечает день выполненным —
-    /// тренировка остаётся в расписании, её ещё можно закрыть.
+    /// Резервируем реальную дату занятия до пересчёта очереди. Нажатие заранее
+    /// не должно закрыть сегодняшний слот или сдвинуть на выходной следующую тренировку.
     func markSkipped(week: Int, day: Int, holdsProgression: Bool, reason: SkipReason? = nil, now: Date = Date()) {
-        guard !isSkipped(week: week, day: day) else { return }
+        guard !isCompleted(week: week, day: day), !isSkipped(week: week, day: day),
+              let target = WorkoutScheduler.build(profile: self, plan: workoutPlan, now: now)
+                .allPending.first(where: { $0.week == week && $0.day.number == day }) else { return }
         skipped.append(SkippedWorkout(
-            week: week, day: day, isPeaking: isPeaking, date: now,
+            week: week, day: day, isPeaking: isPeaking, date: target.date,
             holdsProgression: holdsProgression, cycleNumber: cycleNumber, reason: reason
         ))
     }
