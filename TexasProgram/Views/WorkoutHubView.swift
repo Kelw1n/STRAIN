@@ -559,7 +559,8 @@ struct WorkoutHubView: View {
 
                         Spacer(minLength: 8)
 
-                        Text(targetWeight.map { "\(setsLabel) · \($0)" } ?? setsLabel)
+                        Text(ex.personal?.mixed == true ? "\(ex.sets) · " + L("По подходам") :
+                             (targetWeight.map { "\(setsLabel) · \($0)" } ?? setsLabel))
                             .font(.strain(size: 13, weight: .bold, design: Theme.fontDesign))
                             .foregroundStyle(Color.ink.opacity(0.65))
                             .lineLimit(1)

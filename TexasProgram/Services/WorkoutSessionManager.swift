@@ -385,9 +385,10 @@ final class WorkoutSessionManager {
         swapUndo = ProgramProfile.SwapUndo()
 
         let histories = profile.allCyclesHistoryByName().points
-        exercises = profile.exercises(for: workout).map { presc in
+        let rows = profile.exercises(for: workout)
+        exercises = profile.currentPersonal(rows, week: workout.week, day: workout.day.number).map { presc in
             var state = activeState(for: presc, profile: profile, workout: workout, historyPoints: histories[presc.name] ?? [])
-            if let row = templateRows[presc.id] { apply(row, to: &state) }
+            if presc.personal == nil, let row = templateRows[presc.id] { apply(row, to: &state) }
             return state
         }
         templateRows = [:]
@@ -458,7 +459,7 @@ final class WorkoutSessionManager {
                                workout: ScheduledWorkout, history: [ExerciseHistoryPoint]) {
         let ex = state.prescription
         let free = workout.week == ProgramProfile.freeWeek
-        guard profile.accessoryProgressionEnabled, ex.benchSession == nil,
+        guard profile.accessoryProgressionEnabled, ex.personal == nil, ex.benchSession == nil,
               !profile.isPeaking, profile.deloadWeek != workout.week,
               !profile.isCompleted(week: workout.week, day: workout.day.number),
               ex.splitNames.isEmpty, let target = ex.topReps,
@@ -983,6 +984,37 @@ final class WorkoutSessionManager {
         }
     }
 
+    func canChangeRule(_ lift: String, profile: ProgramProfile) -> Bool {
+        guard profileID == profile.profileID, let workout = activeWorkout, workout.week != ProgramProfile.freeWeek,
+              profile.programKind == .custom, !profile.isCompleted(week: workout.week, day: workout.day.number)
+        else { return false }
+        let matches = exercises.filter { PersonalRule.liftID($0.prescription.name) == lift }
+        return matches.count == 1 && !matches.contains { $0.sets.contains(where: \.isDone) }
+    }
+
+    func changeRule(_ rule: PersonalRule?, lift: String, profile: ProgramProfile) -> Bool {
+        guard canChangeRule(lift, profile: profile), let workout = activeWorkout, var custom = profile.customProgram,
+              let index = exercises.firstIndex(where: { PersonalRule.liftID($0.prescription.name) == lift }) else { return false }
+        let old = exercises[index]
+        let previous = custom
+        var rules = (custom.liftRules ?? []).filter { $0.lift != lift }
+        if let rule { rules.append(rule) }
+        custom.liftRules = rules.isEmpty ? nil : rules
+        profile.customProgram = custom
+        let rows = profile.dayPlan(week: workout.week, day: workout.day.number)?.exercises ?? []
+        let fresh = profile.currentPersonal(rows, week: workout.week, day: workout.day.number)
+        guard var row = fresh.first(where: { $0.id == old.id }), PersonalRule.liftID(row.name) == lift else {
+            profile.customProgram = previous
+            return false
+        }
+        row.supersetID = old.prescription.supersetID
+        var state = activeState(for: row, profile: profile, workout: workout, rest: old.restSeconds)
+        state.completedWarmUp = old.completedWarmUp
+        exercises[index] = state
+        save()
+        return true
+    }
+
     /// Меняет шаг прибавки упражнения прямо в тренировке. Неотмеченные подходы
     /// с плановым весом сразу получают вес под новый шаг; то, что человек
     /// вписал руками или уже сделал, не трогаем.
@@ -1000,7 +1032,7 @@ final class WorkoutSessionManager {
         let fresh = profile.exercises(day: freshDay, benchSession: workout.benchSession, week: workout.week)
         for (offset, idx) in affected.enumerated() {
             exercises[idx].advice = nil
-            if let updated = fresh.first(where: { $0.id == exercises[idx].prescription.id }) {
+            if exercises[idx].prescription.personal == nil, let updated = fresh.first(where: { $0.id == exercises[idx].prescription.id }) {
                 exercises[idx].prescription = updated
             }
             let after = plannedWeight(for: exercises[idx].prescription, profile: profile, workout: workout)

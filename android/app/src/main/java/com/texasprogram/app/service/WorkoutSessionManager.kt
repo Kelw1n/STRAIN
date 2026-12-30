@@ -32,6 +32,8 @@ import androidx.compose.runtime.setValue
 import com.texasprogram.app.model.ExercisePrescription
 import com.texasprogram.app.model.LoadPrescription
 import com.texasprogram.app.model.PlanEdit
+import com.texasprogram.app.model.PersonalRule
+import com.texasprogram.app.model.currentPersonal
 import com.texasprogram.app.model.PersonalRecords
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.undoSwaps
@@ -474,9 +476,9 @@ object WorkoutSessionManager {
         snapshotLog = profile.setLog.filterKeys { it.startsWith(prefix) }
 
         exercises.clear()
-        exercises.addAll(profile.exercises(workout).map { presc ->
+        exercises.addAll(profile.currentPersonal(profile.exercises(workout), workout.week, workout.day.number).map { presc ->
             val state = buildExercise(presc, profile, workout)
-            val prepared = templateRows[presc.key]?.let { apply(it, state) } ?: state
+            val prepared = if (presc.personal == null) templateRows[presc.key]?.let { apply(it, state) } ?: state else state
             prepared.copy(advice = advice(prepared, profile, workout, today.toEpochDay()))
         })
         templateRows = emptyMap()
@@ -488,7 +490,7 @@ object WorkoutSessionManager {
         val ex = state.prescription
         val target = ex.topReps ?: return null
         val free = workout.week == ProgramProfile.FREE_WEEK
-        if (!profile.accessoryProgressionEnabled || profile.isPeaking || workout.week == profile.deloadWeek ||
+        if (ex.personal != null || !profile.accessoryProgressionEnabled || profile.isPeaking || workout.week == profile.deloadWeek ||
             profile.isCompleted(workout.week, workout.day.number) || ex.splitNames.isNotEmpty() ||
             ex.benchSession != null || ex.load is LoadPrescription.TestOneRepMax || state.doneCount > 0 ||
             (!free && !ex.needsOwnWeight && profile.programKind != TrainingProgramKind.CUSTOM)) return null
@@ -667,6 +669,32 @@ object WorkoutSessionManager {
     /// Меняет шаг прибавки упражнения прямо в тренировке. Неотмеченные подходы
     /// с плановым весом сразу получают вес под новый шаг; то, что человек
     /// вписал руками или уже сделал, не трогаем.
+    fun canChangeRule(lift: String, profile: ProgramProfile): Boolean {
+        val workout = activeWorkout ?: return false
+        if (profileId != profile.id || workout.week == ProgramProfile.FREE_WEEK ||
+            profile.programKind != com.texasprogram.app.model.TrainingProgramKind.CUSTOM ||
+            profile.isCompleted(workout.week, workout.day.number)) return false
+        return exercises.singleOrNull { PersonalRule.liftID(it.prescription.name) == lift }?.doneCount == 0
+    }
+
+    fun changeRule(rule: PersonalRule?, lift: String, profile: ProgramProfile, update: (ProgramProfile) -> Unit): Boolean {
+        if (!canChangeRule(lift, profile)) return false
+        val workout = activeWorkout ?: return false
+        val custom = profile.customProgram ?: return false
+        val index = exercises.indexOfFirst { PersonalRule.liftID(it.prescription.name) == lift }
+        val old = exercises.getOrNull(index) ?: return false
+        val rules = custom.liftRules.orEmpty().filterNot { it.lift == lift } + listOfNotNull(rule)
+        val updated = profile.copy(customProgram = custom.copy(liftRules = rules.takeIf { it.isNotEmpty() }))
+        val rows = updated.dayPlan(workout.week, workout.day.number)?.exercises ?: return false
+        val row = updated.currentPersonal(rows, workout.week, workout.day.number)
+            .firstOrNull { it.key == old.key && PersonalRule.liftID(it.name) == lift } ?: return false
+        val state = buildExercise(row.copy(supersetID = old.prescription.supersetID), updated, workout, rest = old.restSeconds)
+        update(updated)
+        exercises[index] = state.copy(id = old.id, completedWarmUp = old.completedWarmUp)
+        save()
+        return true
+    }
+
     fun changeWeightStep(step: Double, exIdx: Int, profile: ProgramProfile, onUpdateProfile: (ProgramProfile) -> Unit) {
         if (profileId != profile.id) return
         val workout = activeWorkout ?: return
@@ -683,7 +711,7 @@ object WorkoutSessionManager {
         val fresh = updated.exercises(freshDay, workout.benchSession, workout.week)
         affected.forEachIndexed { offset, idx ->
             val ex = exercises[idx]
-            val presc = fresh.firstOrNull { it.key == ex.key } ?: ex.prescription
+            val presc = if (ex.prescription.personal != null) ex.prescription else fresh.firstOrNull { it.key == ex.key } ?: ex.prescription
             val after = plannedWeight(presc, updated, workout)
             exercises[idx] = ex.copy(
                 prescription = presc,

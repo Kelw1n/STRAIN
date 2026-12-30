@@ -3,6 +3,7 @@ package com.texasprogram.app.model
 import com.texasprogram.app.service.L10n
 
 /// Тип подхода в волне из 14 жимовых тренировок.
+@kotlinx.serialization.Serializable
 enum class BenchSetKind(val title: String) {
     NORMAL("обычный"),
     NEGATIVE("негатив"),
@@ -21,6 +22,7 @@ enum class BenchSetKind(val title: String) {
 }
 
 /// Один подход жима: процент от 1ПМ, посчитанный вес и повторы.
+@kotlinx.serialization.Serializable
 data class BenchSetPlan(
     val id: Int,
     val percent: Double,

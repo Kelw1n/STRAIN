@@ -90,7 +90,8 @@ data class CustomProgram(
     val name: String = "Своя программа",
     val template: SplitTemplate = SplitTemplate.FULL_BODY,
     val weeks: Int = 8,
-    val days: List<CustomDay> = emptyList()
+    val days: List<CustomDay> = emptyList(),
+    val liftRules: List<PersonalRule>? = null
 ) {
     /// Готова ли программа к запуску: пустые дни тренировать нечем.
     val isRunnable: Boolean

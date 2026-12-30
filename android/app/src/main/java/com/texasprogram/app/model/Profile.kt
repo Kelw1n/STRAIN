@@ -162,11 +162,11 @@ data class ProgramProfile(
     /// Общий кэш остаётся — новый экземпляр с теми же входными данными
     /// (поменяли, например, время отдыха) берёт готовый план.
     val workoutPlan: WorkoutPlan by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, customProgram, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, deloadWeek, deferredEpochDay)
+        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, customProgram, if (!customProgram?.liftRules.isNullOrEmpty()) completedDayKeys else null, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, deloadWeek, deferredEpochDay)
         // Порядок обязателен: сначала задержка подменяет неделю расчёта, потом
         // правки подставляют свои упражнения. Наоборот задержка стёрла бы
         // то, что пользователь вписал руками.
-        PlanCache.resolve(id, key) { applySteps(applyDeload(applyEdits(applyAutoregulation(applyHolds(generatedPlan))))) }
+        PlanCache.resolve(id, key) { applyingPersonal(applySteps(applyDeload(applyEdits(applyAutoregulation(applyHolds(generatedPlan)))))) }
     }
 
     /// Расписание на сегодня — тоже один раз на экземпляр и дату.
@@ -1001,7 +1001,7 @@ data class ProgramProfile(
         val session = scheduledBench ?: completionLog.firstOrNull { it.key == dayKey(week, day) }?.benchSession
             ?: benchSession(week, day)
         var next = this
-        for (exercise in exercises(plan, session, week)) {
+        for (exercise in currentPersonal(exercises(plan, session, week), week, day)) {
             if (exercise.sets <= 0) continue
             val wave = benchSets(exercise, week)
             val load = if (wave.isEmpty()) plannedLoad(exercise, week, day) else null
@@ -1025,6 +1025,7 @@ data class ProgramProfile(
     }
 
     fun benchSets(exercise: ExercisePrescription, week: Int): List<BenchSetPlan> {
+        exercise.personal?.takeIf { it.mixed }?.let { return it.sets }
         val session = exercise.benchSession ?: return emptyList()
         val wave = benchWave.firstOrNull { it.id == session } ?: return emptyList()
         return if (deloadWeek == week) wave.deloaded(step = weightStep(wave.exerciseName)).sets else wave.sets
@@ -1304,7 +1305,7 @@ data class ProgramProfile(
                 val rows = day.exercises.mapNotNull { exercise ->
                     val id = setKey(week.number, day.number, exercise)
                     val count = if (legacy) exercise.sets else minOf(exercise.sets, setProgress[id] ?: 0)
-                    if (count <= 0 || id in setsByExercise || exercise.benchSession != null) return@mapNotNull null
+                    if (count <= 0 || id in setsByExercise || exercise.benchSession != null || exercise.personal?.mixed == true) return@mapNotNull null
                     val weight = (exercise.load as? LoadPrescription.Kilograms)?.value ?: return@mapNotNull null
                     val reps = exercise.plannedReps?.takeIf { it > 0 } ?: return@mapNotNull null
                     BackfillRow(exercise, count, reps, weight)
@@ -1685,7 +1686,7 @@ data class ProgramProfile(
             return setFreeCompleted(day, !isCompleted(week, day), now, durationSeconds, effort)
         }
         val done = !isCompleted(week, day)
-        var next = setDayCompleted(week, day, done)
+        var next = setDayCompleted(week, day, done, requireMarks = preserveSetProgress)
         // Возместил пропущенное — задержка и перенос снимаются сами.
         if (done) next = next.copy(
             skipped = next.skipped.filterNot { it.week == week && it.day == day && isCurrentSkip(it) },
@@ -1879,14 +1880,27 @@ data class ProgramProfile(
         }
     }
 
-    private fun setDayCompleted(week: Int, day: Int, done: Boolean): ProgramProfile {
+    private fun setDayCompleted(week: Int, day: Int, done: Boolean, requireMarks: Boolean = false): ProgramProfile {
         val key = dayKey(week, day)
         val keys = if (done) {
             if (completedDayKeys.contains(key)) completedDayKeys else completedDayKeys + key
         } else {
             completedDayKeys.filterNot { it == key }
         }
-        return copy(completedDayKeys = keys)
+        val custom = customProgram
+        if (programKind != TrainingProgramKind.CUSTOM || custom?.liftRules.isNullOrEmpty() || keys == completedDayKeys)
+            return copy(completedDayKeys = keys)
+        val rows = if (done) dayPlan(week, day)?.exercises.orEmpty() else emptyList()
+        val rules = custom?.liftRules?.map { rule ->
+            when {
+                !done -> rule.copy(completed = rule.completed - key)
+                key !in rule.completed && rows.any {
+                    PersonalRule.liftID(it.name) == rule.lift && (!requireMarks || completedSets(week, day, it) > 0)
+                } && rule.completed.size < rule.stages().size -> rule.copy(completed = rule.completed + key)
+                else -> rule
+            }
+        }
+        return copy(completedDayKeys = keys, customProgram = custom?.copy(liftRules = rules))
     }
 
     // MARK: - Волна «Жим 14»

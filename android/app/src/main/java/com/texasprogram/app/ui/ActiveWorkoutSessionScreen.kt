@@ -1,5 +1,12 @@
 package com.texasprogram.app.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.texasprogram.app.model.PersonalRule
+import com.texasprogram.app.model.PersonalStage
+import com.texasprogram.app.model.personalRule
+import com.texasprogram.app.model.TrainingProgramKind
+import com.texasprogram.app.service.FullBodyLevel
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
@@ -392,6 +399,11 @@ private class SessionActions(
     fun currentProfile(): ProgramProfile? = profile()
 
     fun step(name: String): Double = profile()?.weightStep(name) ?: com.texasprogram.app.model.AccessoryHint.STEP
+
+    fun changeRule(lift: String, rule: PersonalRule?): Boolean {
+        val active = profile() ?: return false
+        return manager.changeRule(rule, lift, active, update)
+    }
 
     fun changeStep(ex: Int, step: Double) = withProfile {
         haptics.light()
@@ -1046,7 +1058,7 @@ private fun WorkoutKeyboardBar(
                 KeyboardChip("+${formatWeight(step)}", Theme.accent) { onAdjustWeight(step) }
                 Row(
                     Modifier
-                        .weight(1f, fill = false)
+                        .weight(1f)
                         .height(34.dp)
                         .pressable(onClick = onOpenPlates)
                         .clip(RoundedCornerShape(10.dp))
@@ -1073,9 +1085,10 @@ private fun WorkoutKeyboardBar(
                 KeyboardChip("−1", Theme.ink) { onAdjustReps(-1) }
                 KeyboardChip("+1", Theme.accent) { onAdjustReps(1) }
             }
-            Spacer(Modifier.weight(1f))
+            if (!target.isWeight) Spacer(Modifier.weight(1f))
             Text(
                 L("Готово"),
+                maxLines = 1,
                 color = Theme.accent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -1540,6 +1553,15 @@ private fun ExerciseHeader(
     var showingQuickHistory by remember { mutableStateOf(false) }
     var plateCalcWeight by remember { mutableStateOf(60.0) }
     val name = exercise.prescription.name
+    var showingRule by remember(name) { mutableStateOf(false) }
+    val owner = actions.currentProfile()
+    val lift = if (owner?.programKind == TrainingProgramKind.CUSTOM &&
+        WorkoutSessionManager.activeWorkout?.week != ProgramProfile.FREE_WEEK) PersonalRule.liftID(name) else null
+    val existing = if (lift != null) owner?.personalRule(lift) else null
+    if (showingRule && lift != null && owner != null) {
+        PersonalRuleDialog(name, lift, existing, WorkoutSessionManager.canChangeRule(lift, owner),
+            onSave = { actions.changeRule(lift, it) }, dismiss = { showingRule = false })
+    }
     val savedNote = actions.exerciseNote(name)
     if (grouping) SupersetSelectionDialog(exercise.key, actions) { grouping = false }
     if (showingQuickHistory) {
@@ -1621,6 +1643,11 @@ private fun ExerciseHeader(
                 maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (existing != null) {
+                val caption = exercise.prescription.personal?.caption ?: (L(PersonalRule.title(existing.source)) + " · " + L("Настроить"))
+                Text(caption, color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { showingRule = true })
+            }
             if (!compact && exercise.prescription.supersetID != null) {
                 val groups = WorkoutSessionManager.exercises.mapNotNull { it.prescription.supersetID }.distinct()
                 Text("Суперсет ${groups.indexOf(exercise.prescription.supersetID) + 1}", color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1763,6 +1790,12 @@ private fun ExerciseHeader(
                     MenuItem("Техника", Icons.Filled.Info) {
                         menuExpanded = false
                         actions.chooseArt(name)
+                    }
+                    if (lift != null) {
+                        MenuItem(L("Программа нагрузки"), Icons.Filled.Scale) {
+                            menuExpanded = false
+                            showingRule = true
+                        }
                     }
                     // Шаг прибавки этого движения: у кого есть блины 1,25 — 2,5 кг,
                     // у кого нет — 5; на блоке бывает и 1 кг.
@@ -3291,4 +3324,123 @@ private fun QuickHistoryStatTile(title: String, value: String, accent: Boolean, 
         Text(title, color = Theme.ink.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(value, color = if (accent) Theme.accent else Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+private val PersonalStage.position: String
+    get() = L("Неделя") + " " + week + " · " + L("День") + " " + day
+
+private val PersonalStage.detail: String
+    get() {
+        val first = sets.firstOrNull() ?: return ""
+        if (!mixed) return sets.size.toString() + " × " + first.reps + " · " + first.weightText
+        return sets.joinToString("\n") { set ->
+            val hint = if (set.kind.isSpecial) " · " + L(set.kind.hint) else ""
+            set.weightText + " × " + L(set.reps) + hint
+        }
+    }
+
+private val PersonalStage.caption: String
+    get() {
+        val reps = sets.firstOrNull()?.reps.orEmpty()
+        val info = if (mixed) "\n" + detail else if (reps.contains("RPE")) "\n" + reps else ""
+        return L(PersonalRule.title(source)) + "\n" + position + info
+    }
+
+@Composable
+internal fun PersonalRuleDialog(
+    name: String,
+    lift: String,
+    existing: PersonalRule?,
+    editable: Boolean,
+    onSave: (PersonalRule?) -> Boolean,
+    dismiss: () -> Unit
+) {
+    var source by remember { mutableStateOf(existing?.source.orEmpty()) }
+    var maximum by remember { mutableStateOf(existing?.let { formatWeight(it.maximum) }.orEmpty()) }
+    var level by remember { mutableStateOf(existing?.level ?: 0) }
+    var restart by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val continues = source == existing?.source && (source != "FULL_BODY" || level == existing?.level)
+    val kg = maximum.trim().replace(',', '.').toDoubleOrNull()
+    val rule = if (source.isNotEmpty() && kg != null && kg in 20.0..600.0 && (source != "PRO_TEXAS" || kg >= 25.0)) {
+        PersonalRule(lift, source, kg, if (source == "FULL_BODY") level else 0,
+            if (continues && !restart) existing?.completed.orEmpty() else emptyList())
+    } else null
+    val upcoming = remember(rule) { rule?.stages()?.drop(rule.completed.size)?.take(3).orEmpty() }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        containerColor = Theme.tone(0xFF1C1C1F),
+        title = { Text(L("Программа нагрузки"), color = Theme.ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, color = Theme.ink, fontWeight = FontWeight.Bold)
+                (listOf("") + PersonalRule.sources).forEach { code ->
+                    RuleChoice(L(PersonalRule.title(code)), source == code, editable) {
+                        if ((source == "UPPER_LOWER") != (code == "UPPER_LOWER")) {
+                            maximum = existing?.takeIf { it.source == code }?.let { formatWeight(it.maximum) }.orEmpty()
+                        }
+                        source = code
+                        restart = false
+                    }
+                }
+                Text(L("Схема действует во все дни с этим движением. Пропущенная тренировка не сдвигает очередь."),
+                    color = Theme.ink.copy(alpha = 0.7f), fontSize = 13.sp)
+                if (source.isNotEmpty()) {
+                    if (source == "FULL_BODY") {
+                        Text(L("Стаж"), color = Theme.ink, fontWeight = FontWeight.Bold)
+                        FullBodyLevel.entries.forEachIndexed { index, item ->
+                            RuleChoice(L(item.title), index == level, editable) { level = index }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = maximum, onValueChange = { maximum = it }, singleLine = true, enabled = editable,
+                        label = { Text(L(if (source == "UPPER_LOWER") "1ПМ, кг" else "5ПМ, кг"), color = Theme.ink) },
+                        placeholder = { Text(if (source == "PRO_TEXAS") "25–600" else "20–600") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Theme.ink, unfocusedTextColor = Theme.ink, disabledTextColor = Theme.ink,
+                            focusedBorderColor = Theme.accent, cursorColor = Theme.accent
+                        )
+                    )
+                    if (maximum.isNotBlank() && rule == null) {
+                        Text(if (source == "PRO_TEXAS") "25–600" else "20–600", color = Theme.accent)
+                    }
+                    Text(L(if (source == "UPPER_LOWER") "Максимальный вес на одно повторение." else "Максимальный вес на пять повторений."),
+                        color = Theme.ink.copy(alpha = 0.7f), fontSize = 13.sp)
+                    if (continues && !existing?.completed.isNullOrEmpty()) {
+                        RuleChoice(L("Начать цикл заново"), restart, editable) { restart = !restart }
+                    }
+                    if (rule != null) {
+                        Text(L("Ближайшие тренировки"), color = Theme.ink, fontWeight = FontWeight.Bold)
+                        if (upcoming.isEmpty()) Text(L("Цикл завершён. Начни заново или верни свою нагрузку."), color = Theme.accent)
+                        upcoming.forEach { stage ->
+                            Text(stage.position, color = Theme.ink.copy(alpha = 0.7f), fontSize = 13.sp)
+                            Text(stage.detail, color = Theme.ink, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (!editable) Text(L("Схему можно менять до первого подхода. В плане должен быть один блок этого движения за день."), color = Theme.accent)
+                if (failed) Text(L("Не удалось обновить упражнение. Открой тренировку заново."), color = Theme.accent)
+            }
+        },
+        confirmButton = {
+            val enabled = editable && rule != existing && (source.isEmpty() || upcoming.isNotEmpty())
+            TextButton(enabled = enabled, onClick = { if (onSave(rule)) dismiss() else failed = true }) {
+                Text(L("Готово"), color = Theme.accent.copy(alpha = if (enabled) 1f else 0.4f))
+            }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(L("Отмена"), color = Theme.ink) } }
+    )
+}
+
+@Composable
+private fun RuleChoice(label: String, selected: Boolean, editable: Boolean, choose: () -> Unit) {
+    Text(
+        (if (selected) "✓  " else "") + label,
+        color = if (selected) Theme.accent else Theme.ink,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(Theme.ink.copy(alpha = 0.06f))
+            .clickable(enabled = editable, onClick = choose).padding(10.dp)
+    )
 }

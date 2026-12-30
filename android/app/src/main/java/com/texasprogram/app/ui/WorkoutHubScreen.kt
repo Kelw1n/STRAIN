@@ -945,7 +945,9 @@ private fun TodaysWorkoutPreviewCard(
             previewExercises.forEach { ex ->
                 val setsLabel = if (ex.sets > 0) "${ex.sets} × ${ex.reps}" else ex.reps
                 val targetWeight = profile.plannedLoad(ex, workout.week, workout.day.number)
-                val detailLabel = if (targetWeight != null && targetWeight > 0) {
+                val detailLabel = if (ex.personal?.mixed == true) {
+                    ex.sets.toString() + " · " + L("По подходам")
+                } else if (targetWeight != null && targetWeight > 0) {
                     "$setsLabel · ${formatWeight(targetWeight)} ${L("кг")}"
                 } else {
                     setsLabel

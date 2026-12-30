@@ -515,102 +515,108 @@ struct ActiveWorkoutSessionView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .keyboard) {
-            if let target = focusedField,
-               sessionManager.exercises.indices.contains(target.exerciseIndex),
-               sessionManager.exercises[target.exerciseIndex].sets.indices.contains(target.setIndex) {
-                let exercise = sessionManager.exercises[target.exerciseIndex]
-                let set = exercise.sets[target.setIndex]
-                if target.isWeight {
-                    let step = profile.weightStep(for: exercise.prescription.name)
-                    let _ = plateConfigVersion
-                    let plateHint = PlateCalculator.compactPerSideHint(
-                        weight: set.weight,
-                        exerciseName: exercise.prescription.name,
-                        bar: PlateCalculator.savedBarWeight,
-                        available: Array(PlateCalculator.savedEnabledPlates),
-                        custom: profile.customExercises
-                    )
-                    Button("−\(WeightFormat.plain(step))") {
-                        Haptics.tick()
-                        adjustFocusedWeight(target, delta: -step)
-                    }
-                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(.ink)
-
-                    Button("+\(WeightFormat.plain(step))") {
-                        Haptics.tick()
-                        adjustFocusedWeight(target, delta: step)
-                    }
-                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(Theme.accent)
-
-                    Button {
-                        Haptics.soft(0.55)
-                        dismissNumberKeyboard()
-                        plateTarget = FocusedPlateTarget(
-                            exerciseIndex: target.exerciseIndex,
-                            setIndex: target.setIndex,
+        ToolbarItem(placement: .keyboard) {
+            HStack(spacing: 7) {
+                if let target = focusedField,
+                   sessionManager.exercises.indices.contains(target.exerciseIndex),
+                   sessionManager.exercises[target.exerciseIndex].sets.indices.contains(target.setIndex) {
+                    let exercise = sessionManager.exercises[target.exerciseIndex]
+                    let set = exercise.sets[target.setIndex]
+                    if target.isWeight {
+                        let step = profile.weightStep(for: exercise.prescription.name)
+                        let _ = plateConfigVersion
+                        let plateHint = PlateCalculator.compactPerSideHint(
+                            weight: set.weight,
                             exerciseName: exercise.prescription.name,
-                            initialWeight: max(0, set.weight)
+                            bar: PlateCalculator.savedBarWeight,
+                            available: Array(PlateCalculator.savedEnabledPlates),
+                            custom: profile.customExercises
                         )
-                    } label: {
-                        if let plateHint {
-                            HStack(spacing: 4) {
-                                Image(systemName: "circle.grid.cross")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                Text(plateHint)
-                                    .font(.strain(size: 12.5, weight: .semibold, design: Theme.fontDesign))
-                                    .monospacedDigit()
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.72)
-                            }
-                            .foregroundStyle(.ink)
-                        } else {
-                            Label(L("Блины"), systemImage: "circle.grid.cross")
-                                .font(.strain(size: 14, weight: .semibold))
+                        Button("−\(WeightFormat.plain(step))") {
+                            Haptics.tick()
+                            adjustFocusedWeight(target, delta: -step)
                         }
-                    }
-                } else {
-                    Button("−1") {
-                        Haptics.tick()
-                        adjustFocusedReps(target, delta: -1)
-                    }
-                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(.ink)
+                        .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
 
-                    Button("+1") {
-                        Haptics.tick()
-                        adjustFocusedReps(target, delta: 1)
+                        Button("+\(WeightFormat.plain(step))") {
+                            Haptics.tick()
+                            adjustFocusedWeight(target, delta: step)
+                        }
+                        .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Theme.accent)
+
+                        Button {
+                            Haptics.soft(0.55)
+                            dismissNumberKeyboard()
+                            plateTarget = FocusedPlateTarget(
+                                exerciseIndex: target.exerciseIndex,
+                                setIndex: target.setIndex,
+                                exerciseName: exercise.prescription.name,
+                                initialWeight: max(0, set.weight)
+                            )
+                        } label: {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "circle.grid.cross")
+                                    Text(plateHint ?? L("Блины")).monospacedDigit()
+                                }
+                                .fixedSize()
+                                Image(systemName: "circle.grid.cross").frame(width: 26, height: 38)
+                            }
+                            .font(.strain(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.ink)
+                        }
+                        .accessibilityLabel(plateHint ?? L("Блины"))
+                        .layoutPriority(-1)
+                    } else {
+                        Button("−1") {
+                            Haptics.tick()
+                            adjustFocusedReps(target, delta: -1)
+                        }
+                        .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(.ink)
+
+                        Button("+1") {
+                            Haptics.tick()
+                            adjustFocusedReps(target, delta: 1)
+                        }
+                        .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Theme.accent)
                     }
-                    .font(.strain(size: 14, weight: .bold, design: Theme.fontDesign))
-                    .foregroundStyle(Theme.accent)
                 }
-            }
-            Spacer()
-            Button {
-                Haptics.tick()
-                numberNavigation.move(-1)
-            } label: {
-                Image(systemName: "chevron.up")
-            }
-            .disabled(!numberNavigation.canMove(-1))
-            .accessibilityLabel(L("Предыдущее поле"))
+                Spacer(minLength: 0)
+                Button {
+                    Haptics.tick()
+                    numberNavigation.move(-1)
+                } label: {
+                    Image(systemName: "chevron.up").frame(width: 30, height: 38)
+                }
+                .disabled(!numberNavigation.canMove(-1))
+                .accessibilityLabel(L("Предыдущее поле"))
 
-            Button {
-                Haptics.tick()
-                numberNavigation.move(1)
-            } label: {
-                Image(systemName: "chevron.down")
-            }
-            .disabled(!numberNavigation.canMove(1))
-            .accessibilityLabel(L("Следующее поле"))
+                Button {
+                    Haptics.tick()
+                    numberNavigation.move(1)
+                } label: {
+                    Image(systemName: "chevron.down").frame(width: 30, height: 38)
+                }
+                .disabled(!numberNavigation.canMove(1))
+                .accessibilityLabel(L("Следующее поле"))
 
-            Button(L("Готово")) {
-                Haptics.soft(0.5)
-                dismissNumberKeyboard()
-            }
+                Button(L("Готово")) {
+                    Haptics.soft(0.5)
+                    dismissNumberKeyboard()
+                }
                 .fontWeight(.bold)
+                .fixedSize()
+                .layoutPriority(2)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -1037,6 +1043,12 @@ private struct ExerciseSessionCard: View {
     /// кнопкой — подсказка, как убрать лишний (первые три раза).
     @State private var grouping = false
     @State private var editingExerciseNote = false
+    @State private var showingRule = false
+    private var ruleLift: String? {
+        guard profile.programKind == .custom, let workout = manager.activeWorkout,
+              workout.week != ProgramProfile.freeWeek else { return nil }
+        return PersonalRule.liftID(exercise.prescription.name)
+    }
     @State private var exerciseNoteDraft = ""
     @State private var showingPlateCalculator = false
     @State private var plateCalcWeight: Double = 60
@@ -1161,6 +1173,14 @@ private struct ExerciseSessionCard: View {
             Button(L("Отмена"), role: .cancel) {}
         } message: {
             Text(exercise.prescription.name)
+        }
+        .sheet(isPresented: $showingRule) {
+            if let lift = ruleLift {
+                PersonalRuleEditor(name: exercise.prescription.name, lift: lift, existing: profile.personalRule(for: lift),
+                                   editable: manager.canChangeRule(lift, profile: profile)) { rule in
+                    manager.changeRule(rule, lift: lift, profile: profile)
+                }
+            }
         }
         .sheet(isPresented: $showingPlateCalculator) {
             PlateCalculatorSheet(
@@ -1294,6 +1314,15 @@ private struct ExerciseSessionCard: View {
                         .contentShape(Rectangle())
                         .onTapGesture { manager.artTarget = ExerciseArtTarget(name: exercise.prescription.name, sourceID: exercise.id) }
                         .accessibilityAddTraits(.isButton)
+                    if let lift = ruleLift, let rule = profile.personalRule(for: lift) {
+                        Button { showingRule = true } label: {
+                            Text(verbatim: exercise.prescription.personal?.caption ?? (L(PersonalRule.title(rule.source)) + " · " + L("Настроить")))
+                                .font(.strain(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if exercise.prescription.supersetID != nil && !compact {
                         Label(groupLabel, systemImage: "link")
                             .font(.strain(size: 12, weight: .semibold))
@@ -1496,6 +1525,11 @@ private struct ExerciseSessionCard: View {
                 editingExerciseNote = true
             } label: {
                 Label(L("Заметка к упражнению"), systemImage: "note.text")
+            }
+            if ruleLift != nil {
+                Button { showingRule = true } label: {
+                    Label(L("Программа нагрузки"), systemImage: "calendar.badge.clock")
+                }
             }
             // Шаг прибавки этого движения: у кого есть блины 1,25 — 2,5 кг,
             // у кого нет — 5; на блоке бывает и 1 кг.
@@ -2731,6 +2765,147 @@ private struct RestWheel: UIViewRepresentable {
         }
         func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
             wheel.select(row)
+        }
+    }
+}
+
+private extension PersonalStage {
+    var position: String { L("Неделя") + " \(week) · " + L("День") + " \(day)" }
+    var caption: String {
+        var lines = [L(PersonalRule.title(source)), position]
+        if mixed { lines.append(detail) }
+        else if let reps = sets.first?.reps, reps.contains("RPE") { lines.append(reps) }
+        return lines.joined(separator: "\n")
+    }
+    var detail: String {
+        guard let first = sets.first else { return "" }
+        if !mixed { return "\(sets.count) × \(first.reps) · " + WeightFormat.kilograms(first.weight) }
+        return sets.map { set in
+            let hint = set.kind.isSpecial ? " · " + L(set.kind.hint) : ""
+            return WeightFormat.kilograms(set.weight) + " × " + L(set.reps) + hint
+        }.joined(separator: "\n")
+    }
+}
+
+struct PersonalRuleEditor: View {
+    let name: String
+    let lift: String
+    let existing: PersonalRule?
+    let editable: Bool
+    let save: (PersonalRule?) -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var source = ""
+    @State private var maximum = ""
+    @State private var level = 0
+    @State private var restart = false
+    @State private var failed = false
+
+    init(name: String, lift: String, existing: PersonalRule?, editable: Bool, save: @escaping (PersonalRule?) -> Bool) {
+        self.name = name
+        self.lift = lift
+        self.existing = existing
+        self.editable = editable
+        self.save = save
+        _source = State(initialValue: existing?.source ?? "")
+        _maximum = State(initialValue: existing.map { WeightFormat.plain($0.maximum) } ?? "")
+        _level = State(initialValue: existing?.level ?? 0)
+    }
+
+    private var continues: Bool {
+        source == existing?.source && (source != "FULL_BODY" || level == existing?.level)
+    }
+
+    private var draft: PersonalRule? {
+        guard !source.isEmpty, let kg = WeightFormat.input(maximum, minimum: source == "PRO_TEXAS" ? 25 : 20, maximum: 600) else { return nil }
+        let history = continues && !restart ? (existing?.completed ?? []) : []
+        return PersonalRule(lift: lift, source: source, maximum: kg, level: source == "FULL_BODY" ? level : 0, completed: history)
+    }
+
+    var body: some View {
+        let rule = draft
+        let upcoming = Array((rule?.stages() ?? []).dropFirst(rule?.completed.count ?? 0).prefix(3))
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach([""] + PersonalRule.sources, id: \.self) { code in
+                        Button {
+                            if (source == "UPPER_LOWER") != (code == "UPPER_LOWER") {
+                                maximum = code == existing?.source ? WeightFormat.plain(existing?.maximum ?? 0) : ""
+                            }
+                            source = code
+                            restart = false
+                        } label: {
+                            HStack {
+                                Text(L(PersonalRule.title(code))).foregroundStyle(.primary)
+                                Spacer()
+                                if source == code { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: { Text(verbatim: name) } footer: {
+                    Text(L("Схема действует во все дни с этим движением. Пропущенная тренировка не сдвигает очередь."))
+                }
+                if !source.isEmpty {
+                    Section {
+                        if source == "FULL_BODY" {
+                            Picker(L("Стаж"), selection: $level) {
+                                ForEach(FullBodyLevel.allCases.indices, id: \.self) { index in
+                                    Text(L(FullBodyLevel.allCases[index].rawValue)).tag(index)
+                                }
+                            }
+                        }
+                        HStack {
+                            Text(L(source == "UPPER_LOWER" ? "1ПМ, кг" : "5ПМ, кг"))
+                            TextField(source == "PRO_TEXAS" ? "25–600" : "20–600", text: $maximum)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        if continues, existing?.completed.isEmpty == false {
+                            Toggle(L("Начать цикл заново"), isOn: $restart)
+                        }
+                    } footer: {
+                        if !maximum.isEmpty && rule == nil {
+                            Text(source == "PRO_TEXAS" ? "25–600" : "20–600").foregroundStyle(Theme.accent)
+                        } else {
+                            Text(L(source == "UPPER_LOWER" ? "Максимальный вес на одно повторение." : "Максимальный вес на пять повторений."))
+                        }
+                    }
+                    if rule != nil {
+                        Section(L("Ближайшие тренировки")) {
+                            if upcoming.isEmpty { Text(L("Цикл завершён. Начни заново или верни свою нагрузку.")) }
+                            ForEach(upcoming.indices, id: \.self) { index in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(verbatim: upcoming[index].position).font(.caption).foregroundStyle(.secondary)
+                                    Text(verbatim: upcoming[index].detail).font(.headline)
+                                }
+                            }
+                        }
+                    }
+                }
+                if failed { Text(L("Не удалось обновить упражнение. Открой тренировку заново.")) }
+            }
+            .disabled(!editable)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                if !editable {
+                    Text(L("Схему можно менять до первого подхода. В плане должен быть один блок этого движения за день."))
+                        .font(.footnote).padding().background(.regularMaterial)
+                }
+            }
+            .tint(Theme.accent)
+            .navigationTitle(L("Программа нагрузки"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Готово")) {
+                        if save(rule) { dismiss() } else { failed = true }
+                    }
+                    .disabled(!editable || rule == existing || (!source.isEmpty && upcoming.isEmpty))
+                }
+            }
         }
     }
 }

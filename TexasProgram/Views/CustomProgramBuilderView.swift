@@ -9,6 +9,37 @@ struct CustomProgramBuilderView: View {
 
     @State private var program: CustomProgram
     @State private var editing: CustomExerciseDraft?
+    @State private var editingLift: CustomExercise?
+
+    private var lifts: [CustomExercise] {
+        var seen = Set<String>()
+        return program.days.flatMap(\.exercises).filter { row in
+            guard let lift = PersonalRule.liftID(row.name) else { return false }
+            return seen.insert(lift).inserted
+        }
+    }
+
+    private func scheme(_ row: CustomExercise) -> String? {
+        guard let lift = PersonalRule.liftID(row.name),
+              let rule = program.liftRules?.first(where: { $0.lift == lift }) else { return nil }
+        return L(PersonalRule.title(rule.source))
+    }
+
+    @ViewBuilder private var loadSection: some View {
+        if !lifts.isEmpty {
+            Section(L("Программа нагрузки")) {
+                ForEach(lifts) { row in
+                    Button { editingLift = row } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: row.name).foregroundStyle(.primary)
+                            Text(verbatim: scheme(row) ?? L("Своя нагрузка")).foregroundStyle(Theme.accent).font(.caption)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @State private var pendingTemplate: SplitTemplate?
 
     /// `initial` — готовая программа, например скопированная у друга из ленты.
@@ -65,7 +96,7 @@ struct CustomProgramBuilderView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(exercise.name).foregroundStyle(.primary)
-                                    Text(exercise.detail).font(.strain(.caption)).foregroundStyle(.secondary)
+                                    Text(verbatim: scheme(exercise) ?? exercise.detail).font(.strain(.caption)).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -89,9 +120,13 @@ struct CustomProgramBuilderView: View {
                     }
                 }
 
+                loadSection
                 Section {
                     Button {
-                        onSave(program)
+                        var result = program
+                        let active = Set(lifts.compactMap { PersonalRule.liftID($0.name) })
+                        result.liftRules = program.liftRules?.filter { active.contains($0.lift) }
+                        onSave(result)
                     } label: {
                         Label(saveTitle, systemImage: "play.circle.fill")
                     }
@@ -123,6 +158,17 @@ struct CustomProgramBuilderView: View {
                 Button(L("Отмена"), role: .cancel) { pendingTemplate = nil }
             } message: {
                 Text(L("Добавленные упражнения будут удалены, так как у новой схемы другой набор дней."))
+            }
+            .sheet(item: $editingLift) { row in
+                if let lift = PersonalRule.liftID(row.name) {
+                    PersonalRuleEditor(name: row.name, lift: lift,
+                                       existing: program.liftRules?.first { $0.lift == lift }, editable: true) { rule in
+                        var rules = (program.liftRules ?? []).filter { $0.lift != lift }
+                        if let rule { rules.append(rule) }
+                        program.liftRules = rules.isEmpty ? nil : rules
+                        return true
+                    }
+                }
             }
             .sheet(item: $editing) { draft in
                 CustomExerciseForm(draft: draft) { dayID, exercise in

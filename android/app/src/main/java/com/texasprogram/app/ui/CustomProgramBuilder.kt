@@ -31,8 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.texasprogram.app.model.PersonalRule
 import com.texasprogram.app.model.CustomDay
 import com.texasprogram.app.model.CustomExercise
 import com.texasprogram.app.model.CustomProgram
@@ -57,6 +59,19 @@ fun CustomProgramBuilder(
     var editing by remember { mutableStateOf<Pair<String, CustomExercise?>?>(null) }
     var pendingTemplate by remember { mutableStateOf<SplitTemplate?>(null) }
 
+    var editingLift by remember { mutableStateOf<CustomExercise?>(null) }
+    val lifts = program.days.flatMap { it.exercises }
+        .mapNotNull { row -> PersonalRule.liftID(row.name)?.let { it to row } }
+        .distinctBy { it.first }
+    editingLift?.let { row ->
+        val lift = PersonalRule.liftID(row.name) ?: return@let
+        PersonalRuleDialog(row.name, lift, program.liftRules?.firstOrNull { it.lift == lift }, true,
+            onSave = { rule ->
+                val rules = program.liftRules.orEmpty().filterNot { it.lift == lift } + listOfNotNull(rule)
+                program = program.copy(liftRules = rules.takeIf { it.isNotEmpty() })
+                true
+            }, dismiss = { editingLift = null })
+    }
     val draft = editing
     if (draft != null) {
         androidx.activity.compose.BackHandler { editing = null }
@@ -147,6 +162,8 @@ fun CustomProgramBuilder(
                 day.exercises.forEachIndexed { index, exercise ->
                     ExerciseRow(
                         exercise = exercise,
+                        scheme = program.liftRules?.firstOrNull { it.lift == PersonalRule.liftID(exercise.name) }
+                            ?.let { PersonalRule.title(it.source) },
                         canMoveUp = index > 0,
                         canMoveDown = index < day.exercises.size - 1,
                         onOpen = { editing = day.id to exercise },
@@ -161,9 +178,25 @@ fun CustomProgramBuilder(
             }
         }
 
+        if (lifts.isNotEmpty()) item(key = "load") {
+            CardView {
+                SectionLabel("Программа нагрузки")
+                lifts.forEach { (lift, row) ->
+                    val code = program.liftRules?.firstOrNull { it.lift == lift }?.source.orEmpty()
+                    Column(Modifier.fillMaxWidth().pressable { editingLift = row }.padding(vertical = 8.dp)) {
+                        Text(row.name, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(PersonalRule.title(code), color = Theme.accent, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
         item(key = "start") {
             CardView(Modifier.appearIn(program.days.size + 1)) {
-                GradientButton(saveTitle, enabled = program.isRunnable) { onSave(program) }
+                GradientButton(saveTitle, enabled = program.isRunnable) {
+                    val active = lifts.map { it.first }
+                    onSave(program.copy(liftRules = program.liftRules?.filter { it.lift in active }))
+                }
                 Text(
                     if (program.isRunnable)
                         "Дни лягут на календарь по настройкам расписания. Программу можно будет править из «Своих упражнений»."
@@ -208,6 +241,7 @@ private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
 @Composable
 private fun ExerciseRow(
     exercise: CustomExercise,
+    scheme: String?,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onOpen: () -> Unit,
@@ -220,7 +254,7 @@ private fun ExerciseRow(
                 .pressable(onClick = onOpen)
         ) {
             Text(exercise.name, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(exercise.detail, color = Theme.textSecondary, fontSize = 11.sp)
+            Text(scheme ?: exercise.detail, color = Theme.textSecondary, fontSize = 11.sp)
         }
         Spacer(Modifier.width(8.dp))
         if (canMoveUp) {

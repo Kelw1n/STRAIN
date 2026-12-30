@@ -213,6 +213,7 @@ struct ExercisePrescription: Identifiable, Equatable, Hashable, Codable, Sendabl
     /// Номер тренировки в волне «Жим 14», если упражнение — часть жимовой волны.
     let benchSession: Int?
     var supersetID: String? = nil
+    var personal: PersonalStage? = nil
 
     /// Старые планы хранили два движения в одном названии.
     var splitNames: [String] {
@@ -489,7 +490,7 @@ final class ProgramProfile {
     /// план берём из кэша, пока не поменялось ничего из того, от чего он зависит.
     var workoutPlan: WorkoutPlan {
         PlanCache.plan(for: planInputs, kind: .full) {
-            applySteps(to: applyDeload(to: applyEdits(to: applyAutoregulation(to: applyHolds(to: generatedPlan)))))
+            applyingPersonal(applySteps(to: applyDeload(to: applyEdits(to: applyAutoregulation(to: applyHolds(to: generatedPlan))))))
         }
     }
 
@@ -504,6 +505,7 @@ final class ProgramProfile {
             fullBodyLevel: fullBodyLevelRaw,
             euthanasia: euthanasiaInput,
             custom: customProgram,
+            ruleDays: customProgram?.liftRules?.isEmpty == false ? completedDayKeys : [],
             edits: planEdits,
             skipped: skipped,
             reports: liftReports,
@@ -1481,6 +1483,7 @@ final class ProgramProfile {
     }
 
     func benchSets(for exercise: ExercisePrescription, week: Int) -> [BenchSetPlan] {
+        if let stage = exercise.personal, stage.mixed { return stage.sets }
         guard let session = exercise.benchSession,
               let wave = benchWave.first(where: { $0.id == session }) else { return [] }
         return deloadWeek == week ? wave.deloaded(step: weightStep(for: wave.exerciseName)).sets : wave.sets
@@ -1490,7 +1493,8 @@ final class ProgramProfile {
         guard let plan = dayPlan(week: week, day: day) else { return }
         let session = scheduledBench ?? completionLog.first { $0.key == dayKey(week: week, day: day) }?.benchSession
             ?? benchSession(week: week, day: day)
-        for exercise in exercises(day: plan, benchSession: session, week: week) {
+        let rows = exercises(day: plan, benchSession: session, week: week)
+        for exercise in currentPersonal(rows, week: week, day: day) {
             guard exercise.sets > 0 else { continue }
             let wave = benchSets(for: exercise, week: week)
             let load = wave.isEmpty ? plannedLoad(for: exercise, week: week, day: day) : nil
@@ -1971,7 +1975,7 @@ final class ProgramProfile {
                 for exercise in day.exercises {
                     let id = setKey(week: week.number, day: day.number, exercise: exercise)
                     let count = legacy ? exercise.sets : min(exercise.sets, setProgress[id] ?? 0)
-                    guard count > 0, logged[id] == nil, exercise.benchSession == nil,
+                    guard count > 0, logged[id] == nil, exercise.benchSession == nil, exercise.personal?.mixed != true,
                           case .kilograms(let weight) = exercise.load,
                           let reps = exercise.plannedReps, reps > 0 else { continue }
                     rows.append(BackfillRow(exercise: exercise, count: count, reps: reps, weight: weight))
@@ -2272,7 +2276,7 @@ final class ProgramProfile {
             return
         }
         let done = !isCompleted(week: week, day: day)
-        setDayCompleted(week: week, day: day, done)
+        setDayCompleted(week: week, day: day, done, requireMarks: preserveSetProgress)
         var wave: Int?
         if carriesBenchWave(day: day) {
             let key = dayKey(week: week, day: day)
@@ -2528,8 +2532,25 @@ final class ProgramProfile {
         }
     }
 
-    private func setDayCompleted(week: Int, day: Int, _ done: Bool) {
+    private func setDayCompleted(week: Int, day: Int, _ done: Bool, requireMarks: Bool = false) {
         let key = dayKey(week: week, day: day)
+        if programKind == .custom, var custom = customProgram, var rules = custom.liftRules, !rules.isEmpty,
+           done != completedDayKeys.contains(key) {
+            let exercises = done ? (dayPlan(week: week, day: day)?.exercises ?? []) : []
+            for index in rules.indices {
+                let rule = rules[index]
+                if !done {
+                    rules[index].completed.removeAll { $0 == key }
+                } else if !rule.completed.contains(key), exercises.contains(where: {
+                    PersonalRule.liftID($0.name) == rule.lift &&
+                    (!requireMarks || completedSets(week: week, day: day, exercise: $0) > 0)
+                }), rule.completed.count < rule.stages().count {
+                    rules[index].completed.append(key)
+                }
+            }
+            custom.liftRules = rules
+            customProgram = custom
+        }
         if done {
             if !completedDayKeys.contains(key) { completedDayKeys.append(key) }
         } else {
@@ -2730,6 +2751,7 @@ fileprivate struct PlanInputs: Equatable {
     let fullBodyLevel: String
     let euthanasia: EuthanasiaInput?
     let custom: CustomProgram?
+    let ruleDays: [String]
     var edits: [PlanEdit]
     let skipped: [SkippedWorkout]
     let reports: [LiftReport]
