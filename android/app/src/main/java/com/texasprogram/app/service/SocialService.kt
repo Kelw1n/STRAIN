@@ -105,7 +105,8 @@ class SocialException(message: String, val status: Int = 0) : Exception(message)
 /// Состояние — в Compose-переменных: экраны перерисовываются сами, когда
 /// меняется профиль или очередь публикаций. Сеть — на фоновом потоке.
 object SocialService {
-    const val DEFAULT_SERVER = "https://kelw1n-strain.duckdns.org"
+    const val DEFAULT_SERVER = "https://kelw1n-strain.ddnsfree.com"
+    private const val LEGACY_SERVER = "https://kelw1n-strain.duckdns.org"
     private const val PREFS = "social"
 
     private lateinit var appContext: Context
@@ -222,7 +223,8 @@ object SocialService {
         get() {
             val saved = if (::appContext.isInitialized) prefs().getString("server", null) else null
             if (saved != null && (saved.startsWith("https://") || saved.startsWith("http://127.0.0.1") || saved.startsWith("http://localhost"))) {
-                return saved.trimEnd('/')
+                val address = saved.trimEnd('/')
+                return if (address.equals(LEGACY_SERVER, ignoreCase = true)) DEFAULT_SERVER else address
             }
             return DEFAULT_SERVER
         }
@@ -1475,7 +1477,10 @@ object SocialService {
 
     private val postQueueOwner: String?
         get() = token?.let { value ->
-            val data = MessageDigest.getInstance("SHA-256").digest("$serverUrl\n$value".toByteArray(Charsets.UTF_8))
+            // Оба адреса ведут на один VPS. Сохраняем ключ очереди из версии 3.9.0.
+            val address = serverUrl
+            val queueServer = if (address == DEFAULT_SERVER) LEGACY_SERVER else address
+            val data = MessageDigest.getInstance("SHA-256").digest("$queueServer\n$value".toByteArray(Charsets.UTF_8))
             java.util.Base64.getEncoder().encodeToString(data)
         }
 

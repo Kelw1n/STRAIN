@@ -121,7 +121,8 @@ final class SocialService {
 
     var isSignedIn: Bool { token != nil }
 
-    static let defaultServer = "https://kelw1n-strain.duckdns.org"
+    static let defaultServer = "https://kelw1n-strain.ddnsfree.com"
+    private static let legacyServer = "https://kelw1n-strain.duckdns.org"
 
     var serverURL: String {
         // Свой ключ, а не «strain_backend_url» бро-трекера: там мог остаться старый адрес.
@@ -130,7 +131,8 @@ final class SocialService {
               saved.hasPrefix("https://") || saved.hasPrefix("http://127.0.0.1") || saved.hasPrefix("http://localhost") else {
             return Self.defaultServer
         }
-        return saved.hasSuffix("/") ? String(saved.dropLast()) : saved
+        let address = saved.hasSuffix("/") ? String(saved.dropLast()) : saved
+        return address.lowercased() == Self.legacyServer ? Self.defaultServer : address
     }
 
     private static let pathSegmentAllowed: CharacterSet = {
@@ -1338,7 +1340,10 @@ final class SocialService {
 
     private var postQueueOwner: String? {
         token.map { value in
-            Data(SHA256.hash(data: Data((serverURL + "\n" + value).utf8))).base64EncodedString()
+            // Оба адреса ведут на один VPS. Сохраняем ключ очереди из версии 3.9.0.
+            let address = serverURL
+            let queueServer = address == Self.defaultServer ? Self.legacyServer : address
+            return Data(SHA256.hash(data: Data((queueServer + "\n" + value).utf8))).base64EncodedString()
         }
     }
 
