@@ -1177,7 +1177,7 @@ private struct ExerciseSessionCard: View {
         .sheet(isPresented: $showingRule) {
             if let lift = ruleLift {
                 PersonalRuleEditor(name: exercise.prescription.name, lift: lift, existing: profile.personalRule(for: lift),
-                                   editable: manager.canChangeRule(lift, profile: profile)) { rule in
+                                   editable: manager.canChangeRule(lift, profile: profile), activeProfile: profile) { rule in
                     manager.changeRule(rule, lift: lift, profile: profile)
                 }
             }
@@ -1316,7 +1316,7 @@ private struct ExerciseSessionCard: View {
                         .accessibilityAddTraits(.isButton)
                     if let lift = ruleLift, let rule = profile.personalRule(for: lift) {
                         Button { showingRule = true } label: {
-                            Text(verbatim: exercise.prescription.personal?.caption ?? (L(PersonalRule.title(rule.source)) + " · " + L("Настроить")))
+                            Text(verbatim: exercise.prescription.personal?.caption ?? (L(PersonalRule.title(rule.source)) + " · " + L(rule.completed.count >= rule.stages().count ? "Цикл завершён" : "Настроить")))
                                 .font(.strain(size: 12, weight: .semibold))
                                 .foregroundStyle(Theme.accent)
                                 .multilineTextAlignment(.leading)
@@ -2769,7 +2769,7 @@ private struct RestWheel: UIViewRepresentable {
     }
 }
 
-private extension PersonalStage {
+extension PersonalStage {
     var position: String { L("Неделя") + " \(week) · " + L("День") + " \(day)" }
     var caption: String {
         var lines = [L(PersonalRule.title(source)), position]
@@ -2793,6 +2793,8 @@ struct PersonalRuleEditor: View {
     let existing: PersonalRule?
     let editable: Bool
     let save: (PersonalRule?) -> Bool
+    let activeProfile: ProgramProfile?
+    @State private var extendCycle = false
     @Environment(\.dismiss) private var dismiss
     @State private var source = ""
     @State private var maximum = ""
@@ -2800,11 +2802,12 @@ struct PersonalRuleEditor: View {
     @State private var restart = false
     @State private var failed = false
 
-    init(name: String, lift: String, existing: PersonalRule?, editable: Bool, save: @escaping (PersonalRule?) -> Bool) {
+    init(name: String, lift: String, existing: PersonalRule?, editable: Bool, activeProfile: ProgramProfile? = nil, save: @escaping (PersonalRule?) -> Bool) {
         self.name = name
         self.lift = lift
         self.existing = existing
         self.editable = editable
+        self.activeProfile = activeProfile
         self.save = save
         _source = State(initialValue: existing?.source ?? "")
         _maximum = State(initialValue: existing.map { WeightFormat.plain($0.maximum) } ?? "")
@@ -2823,6 +2826,7 @@ struct PersonalRuleEditor: View {
 
     var body: some View {
         let rule = draft
+        let target = rule.flatMap { activeProfile?.suggestedCycle(proposing: $0) }
         let upcoming = Array((rule?.stages() ?? []).dropFirst(rule?.completed.count ?? 0).prefix(3))
         NavigationStack {
             Form {
@@ -2873,6 +2877,17 @@ struct PersonalRuleEditor: View {
                         }
                     }
                     if rule != nil {
+                        if let target, editable, rule != existing {
+                            Section {
+                                if target <= 52 {
+                                    Toggle(L("Продлить цикл до недели") + " \(target)", isOn: $extendCycle)
+                                } else {
+                                    Text(L("Потребуется ещё один цикл или больше дней с этим упражнением."))
+                                }
+                            } footer: {
+                                Text(L("Есть схемы, которые не успеют завершиться за этот цикл."))
+                            }
+                        }
                         Section(L("Ближайшие тренировки")) {
                             if upcoming.isEmpty { Text(L("Цикл завершён. Начни заново или верни свою нагрузку.")) }
                             ForEach(upcoming.indices, id: \.self) { index in
@@ -2895,13 +2910,23 @@ struct PersonalRuleEditor: View {
                 }
             }
             .tint(Theme.accent)
+            .onChange(of: target) { _, _ in extendCycle = false }
             .navigationTitle(L("Программа нагрузки"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Готово")) {
-                        if save(rule) { dismiss() } else { failed = true }
+                        if save(rule) {
+                            if let activeProfile {
+                                if extendCycle, let target, target <= 52 { activeProfile.resizeCycle(to: target) }
+                                activeProfile.pausedRules?.removeAll { $0.lift == lift }
+                                ReminderScheduler.reschedule(for: activeProfile)
+                                WidgetBridge.publish(activeProfile)
+                                SocialService.shared.scheduleSync(from: activeProfile)
+                            }
+                            dismiss()
+                        } else { failed = true }
                     }
                     .disabled(!editable || rule == existing || (!source.isEmpty && upcoming.isEmpty))
                 }

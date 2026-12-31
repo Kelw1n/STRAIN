@@ -2,6 +2,8 @@ package com.texasprogram.app.ui
 
 import com.texasprogram.app.model.parseTrainingNumber
 import com.texasprogram.app.model.dayPlan
+import com.texasprogram.app.model.suggestedCycle
+import com.texasprogram.app.model.resizeCycle
 import com.texasprogram.app.model.updatingAddition
 import com.texasprogram.app.model.restrictedPlanEdits
 import com.texasprogram.app.model.hasSamePlanSettings
@@ -79,7 +81,7 @@ data class ExerciseDraft(
 }
 
 private fun ProgramProfile.withDraft(draft: ProgramProfile): ProgramProfile =
-    copy(planEdits = draft.planEdits, customProgram = draft.customProgram)
+    copy(planEdits = draft.planEdits, customProgram = draft.customProgram, cycleWeeks = draft.cycleWeeks)
 
 /// Настройка одного дня программы: нажать на любое упражнение для правки/удаления или добавить своё.
 @Composable
@@ -285,6 +287,15 @@ fun DayCustomizeScreen(
             return@LazyColumn
         }
 
+        if (changed && !com.texasprogram.app.service.WorkoutSessionManager.isRunning) item(key = "extend") {
+            val target = remember(profile) { profile.suggestedCycle() }
+            if (target != null) CardView {
+                CycleExtensionOffer(target) {
+                    undoHistory = undoHistory + profile
+                    profile = profile.resizeCycle(target)
+                }
+            }
+        }
         item(key = "scope") {
             CardView(Modifier.appearIn(0)) {
                 SectionLabel("Куда применить")

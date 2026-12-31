@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextDecoration
 import com.texasprogram.app.service.L
 import java.time.LocalDate
+import com.texasprogram.app.model.flexibleCycle
+import com.texasprogram.app.model.rulesToPause
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.ScheduleMode
 import com.texasprogram.app.model.WorkoutDayPlan
@@ -56,6 +58,7 @@ import com.texasprogram.app.service.WorkoutSessionManager
 @Composable
 fun PlanScreen(
     profile: ProgramProfile,
+    onCycleUpdate: (ProgramProfile) -> Unit,
     onOpenDay: (Int, Int) -> Unit,
     onSkipChange: (Int, Int, String?) -> Unit,
     onSetCurrent: (Int, Int) -> Unit,
@@ -74,7 +77,7 @@ fun PlanScreen(
                 }
             },
             contentPadding = contentPadding,
-            switchingProgram = true
+            switchingProgram = true, carryRules = profile.rulesToPause(null).orEmpty()
         )
         return
     }
@@ -111,6 +114,7 @@ fun PlanScreen(
             }
         }
 
+        if (profile.flexibleCycle) item(key = "cycle") { CyclePlanControl(profile, onCycleUpdate) }
         item(key = "weeks") {
             LazyRow(
                 state = weekListState,

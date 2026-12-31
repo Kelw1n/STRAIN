@@ -96,6 +96,7 @@ struct ProgramOnboardingView: View {
     var onCancel: () -> Void = {}
     var onRestore: ((BackupArchive) throws -> Void)? = nil
     var switchingProgram = false
+    var carryRules: [PersonalRule] = []
     let onSave: (ProgramProfile) -> Void
     @State private var selectedProgram: TrainingProgramKind?
     @State private var draftProfile: ProgramProfile?
@@ -130,11 +131,17 @@ struct ProgramOnboardingView: View {
                     SetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(input: $0)) }
                         .transition(forward)
                 case .upperLower:
-                    UpperLowerSetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(upperLowerInput: $0)) }
+                    UpperLowerSetupView(onBack: { selectedProgram = nil }) { input, weeks in
+                        let built = ProgramProfile(upperLowerInput: input)
+                        built.cycleWeeks = weeks
+                        completeStepTwo(built)
+                    }
                         .transition(forward)
                 case .fullBody:
-                    FullBodySetupView(onBack: { selectedProgram = nil }) { input, level in
-                        completeStepTwo(ProgramProfile(fullBodyInput: input, level: level))
+                    FullBodySetupView(onBack: { selectedProgram = nil }) { input, level, weeks in
+                        let built = ProgramProfile(fullBodyInput: input, level: level)
+                        built.cycleWeeks = weeks
+                        completeStepTwo(built)
                     }
                     .transition(forward)
                 case .proTexas:
@@ -144,7 +151,7 @@ struct ProgramOnboardingView: View {
                     EuthanasiaSetupView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(euthanasia: $0)) }
                         .transition(forward)
                 case .custom:
-                    CustomProgramBuilderView(onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(customProgram: $0)) }
+                    CustomProgramBuilderView(carryRules: carryRules, onBack: { selectedProgram = nil }) { completeStepTwo(ProgramProfile(customProgram: $0)) }
                         .transition(forward)
                 case nil:
                     ProgramSelectionView(selection: $selectedProgram, canCancel: canCancel, onCancel: onCancel, onRestore: onRestore, switchingProgram: switchingProgram)
@@ -579,7 +586,8 @@ struct SetupView: View {
 
 struct UpperLowerSetupView: View {
     let onBack: () -> Void
-    let onSave: (UpperLowerInput) -> Void
+    let onSave: (UpperLowerInput, Int) -> Void
+    @State private var weeks = 7
     @State private var squat = "100"
     @State private var bench = "100"
     @State private var deadlift = "130"
@@ -589,7 +597,7 @@ struct UpperLowerSetupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     ScreenHeader(
-                        eyebrow: "7 недель · 4 дня",
+                        eyebrow: "4 дня в неделю",
                         title: "Верх / Низ",
                         subtitle: "Введи протестированные 1ПМ — базовые веса и волна из 14 жимовых тренировок рассчитаются автоматически."
                     )
@@ -620,15 +628,14 @@ struct UpperLowerSetupView: View {
                             }
                         }
                         Divider().opacity(0.4)
-                        Label(L("7 недель · 28 тренировок"), systemImage: "calendar")
-                            .font(.strain(.subheadline, weight: .semibold))
+                        CycleWeekPicker(weeks: $weeks, upper: true)
                         Text(L("Понедельник — тяжёлый верх, вторник — тяжёлый низ, четверг — объёмный верх, пятница — объёмный низ. Дни недели можно поменять в настройках."))
                             .font(.strain(.caption)).foregroundStyle(.secondary)
                     }
                     .appearIn(2)
 
                     Button {
-                        onSave(UpperLowerInput(squat1RM: value(squat), bench1RM: value(bench), deadlift1RM: value(deadlift)))
+                        onSave(UpperLowerInput(squat1RM: value(squat), bench1RM: value(bench), deadlift1RM: value(deadlift)), weeks)
                     } label: {
                         Label(L("Построить программу"), systemImage: "arrow.right")
                     }

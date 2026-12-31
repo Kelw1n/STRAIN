@@ -52,6 +52,7 @@ import com.texasprogram.app.model.CustomProgram
 import com.texasprogram.app.model.CycleFeel
 import com.texasprogram.app.model.CycleGrowth
 import com.texasprogram.app.model.NextCycleStart
+import com.texasprogram.app.model.rulesToPause
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.model.cycleFeelHint
@@ -130,6 +131,7 @@ fun CycleFinishSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit
     var feel by remember(profile.id, initialFeel) { mutableStateOf(initialFeel) }
     var editing by remember(profile.id) { mutableStateOf<CustomProgram?>(null) }
     var manual by remember(profile.id) { mutableStateOf(false) }
+    var switching by remember(profile.id) { mutableStateOf(false) }
     var confirmRepeat by remember(profile.id) { mutableStateOf(false) }
     val next = remember(profile, feel) { feel?.let { profile.nextCycleStart(it) } }
     val isCustom = profile.programKind == TrainingProgramKind.CUSTOM
@@ -139,6 +141,18 @@ fun CycleFinishSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit
         com.texasprogram.app.service.WorkoutSessionManager.forgetProfile(profile.id)
         onUpdate(updated)
         onDismiss()
+    }
+
+    if (switching) {
+        Dialog(onDismissRequest = { switching = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Theme.canvas)) {
+                OnboardingScreen(canCancel = true, onCancel = { switching = false },
+                    onSave = { next ->
+                        if (!com.texasprogram.app.service.WorkoutSessionManager.isRunning) finish(profile.switchProgram(next))
+                    }, contentPadding = WindowInsets.systemBars.asPaddingValues(), switchingProgram = true, carryRules = profile.rulesToPause(null).orEmpty())
+            }
+        }
+        return
     }
 
     val body: @Composable () -> Unit = {
@@ -152,6 +166,9 @@ fun CycleFinishSheet(profile: ProgramProfile, onUpdate: (ProgramProfile) -> Unit
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Text("Цикл ${profile.cycleNumber} пройден", color = Theme.ink, fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 4.dp))
+
+            CyclePlanControl(profile, onUpdate, finishing = true, didResize = onDismiss)
+            if (!com.texasprogram.app.service.WorkoutSessionManager.isRunning) SecondaryButton("Сменить программу") { switching = true }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile("${recap.workouts}", RuPlural.word(recap.workouts, "тренировка", "тренировки", "тренировок"), Modifier.weight(1f))

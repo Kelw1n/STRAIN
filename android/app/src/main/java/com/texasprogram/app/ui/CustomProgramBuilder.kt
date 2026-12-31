@@ -1,5 +1,6 @@
 package com.texasprogram.app.ui
 
+import com.texasprogram.app.service.L
 import com.texasprogram.app.model.parseTrainingNumber
 
 import androidx.compose.foundation.background
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.texasprogram.app.model.suggestedCycle
 import com.texasprogram.app.model.ProgramProfile
 import com.texasprogram.app.model.PersonalRule
 import com.texasprogram.app.model.CustomDay
@@ -48,15 +50,15 @@ fun CustomProgramBuilder(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     /// Готовая программа, например скопированная у друга из ленты.
+    carryRules: List<PersonalRule> = emptyList(),
     initial: CustomProgram? = null,
     title: String = "Своя программа",
     saveTitle: String = "Запустить программу",
     onSave: (CustomProgram) -> Unit
 ) {
     var program by remember {
-        mutableStateOf(initial ?: CustomProgram.skeleton(SplitTemplate.FULL_BODY, "Своя программа", 8))
+        mutableStateOf(initial?.copy(weeks = initial.weeks.coerceIn(1, 52)) ?: CustomProgram.skeleton(SplitTemplate.FULL_BODY, "Своя программа", 8))
     }
-    var weeksText by remember(initial) { mutableStateOf(program.weeks.toString()) }
     var editing by remember { mutableStateOf<Pair<String, CustomExercise?>?>(null) }
     var pendingTemplate by remember { mutableStateOf<SplitTemplate?>(null) }
 
@@ -83,6 +85,7 @@ fun CustomProgramBuilder(
                 editing = dayId to null
             })
     }
+    val suggestion = remember(program) { program.suggestedCycle }
     val draft = editing
     if (draft != null) {
         androidx.activity.compose.BackHandler { editing = null }
@@ -153,15 +156,7 @@ fun CustomProgramBuilder(
                     }
                 }
                 Text(program.template.explanation, color = Theme.textTertiary, fontSize = 11.sp)
-                WeightStepper(label = "Недель", text = weeksText, step = 1.0, unit = null) { value ->
-                    val digits = value.filter { it.isDigit() }.take(2)
-                    weeksText = digits
-                    digits.toIntOrNull()?.let {
-                        val clamped = it.coerceIn(1, 24)
-                        program = program.copy(weeks = clamped)
-                        if (digits != clamped.toString() && value.length > 2) weeksText = clamped.toString()
-                    }
-                }
+                CycleWeekPicker(program.weeks) { program = program.copy(weeks = it) }
             }
         }
 
@@ -199,10 +194,20 @@ fun CustomProgramBuilder(
                         Text(row.name, color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(PersonalRule.title(code), color = Theme.accent, fontSize = 13.sp)
                     }
+                    val saved = carryRules.firstOrNull { it.lift == lift }
+                    if (code.isEmpty() && saved != null) {
+                        SecondaryButton(L("Продолжить схему") + " · " + L(PersonalRule.title(saved.source)) +
+                            " · " + formatWeight(saved.maximum) + " " + L("кг")) {
+                            program = program.copy(liftRules = program.liftRules.orEmpty() + saved)
+                        }
+                    }
                 }
             }
         }
 
+        if (suggestion != null) item(key = "extend") {
+            CardView { CycleExtensionOffer(suggestion) { program = program.copy(weeks = suggestion) } }
+        }
         item(key = "start") {
             CardView(Modifier.appearIn(program.days.size + 1)) {
                 GradientButton(saveTitle, enabled = program.isRunnable) {

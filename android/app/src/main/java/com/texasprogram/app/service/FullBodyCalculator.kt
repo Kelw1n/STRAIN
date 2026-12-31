@@ -91,11 +91,11 @@ object FullBodyCalculator {
 
     @Volatile private var cache: Pair<List<Any>, WorkoutPlan>? = null
 
-    fun generate(input: ProgramInput, level: FullBodyLevel): WorkoutPlan {
-        val key = listOf(input, level)
+    fun generate(input: ProgramInput, level: FullBodyLevel, weeks: Int = WEEK_COUNT): WorkoutPlan {
+        val key = listOf(input, level, weeks)
         cache?.let { if (it.first == key) return it.second }
         val plan = WorkoutPlan(
-            weeks = (1..WEEK_COUNT).map { week(it, input, level) },
+            weeks = (1..weeks.coerceIn(1, 52)).map { week(it, input, level) },
             isPeaking = false
         )
         cache = key to plan

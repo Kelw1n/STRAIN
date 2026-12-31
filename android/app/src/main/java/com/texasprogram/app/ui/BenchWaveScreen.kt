@@ -103,7 +103,18 @@ fun BenchWaveScreen(
         item(key = "chart") {
             CardView(Modifier.appearIn(1), padding = 16.dp, spacing = 12.dp) {
                 Text("Верхний вес по тренировкам", color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                BenchWaveChart(sessions, completed, expanded) { expanded = it }
+                val pages = sessions.chunked(14)
+                var page by remember(expanded, sessions.size) {
+                    mutableStateOf((((expanded ?: next ?: sessions.size) - 1) / 14).coerceIn(0, maxOf(0, pages.lastIndex)))
+                }
+                if (pages.size > 1) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.TextButton(onClick = { page-- }, enabled = page > 0) { Text("‹", fontSize = 22.sp) }
+                    Spacer(Modifier.weight(1f))
+                    Text((page * 14 + 1).toString() + "–" + minOf(sessions.size, page * 14 + 14), color = Theme.textPrimary)
+                    Spacer(Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = { page++ }, enabled = page < pages.lastIndex) { Text("›", fontSize = 22.sp) }
+                }
+                BenchWaveChart(pages.getOrNull(page).orEmpty(), completed, expanded?.takeIf { (it - 1) / 14 == page }) { expanded = it }
             }
         }
 

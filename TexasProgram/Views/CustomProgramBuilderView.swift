@@ -7,6 +7,7 @@ struct CustomProgramBuilderView: View {
     var title = "Своя программа"
     var saveTitle = "Запустить программу"
 
+    let carryRules: [PersonalRule]
     @State private var program: CustomProgram
     @State private var catalog = ProgramProfile()
     @State private var choosingDay: CustomDay?
@@ -38,6 +39,15 @@ struct CustomProgramBuilderView: View {
                             Text(verbatim: scheme(row) ?? L("Своя нагрузка")).foregroundStyle(Theme.accent).font(.caption)
                         }
                     }
+                    if let id = PersonalRule.liftID(row.name), scheme(row) == nil,
+                       let saved = carryRules.first(where: { $0.lift == id }) {
+                        Button {
+                            program.liftRules = (program.liftRules ?? []) + [saved]
+                        } label: {
+                            Text(verbatim: L("Продолжить схему") + " · " + L(PersonalRule.title(saved.source)) +
+                                 " · " + WeightFormat.kilograms(saved.maximum))
+                        }
+                    }
                 }
             }
         }
@@ -47,17 +57,21 @@ struct CustomProgramBuilderView: View {
 
     /// `initial` — готовая программа, например скопированная у друга из ленты.
     init(
+        carryRules: [PersonalRule] = [],
         initial: CustomProgram? = nil,
         title: String = "Своя программа",
         saveTitle: String = "Запустить программу",
         onBack: @escaping () -> Void = {},
         onSave: @escaping (CustomProgram) -> Void
     ) {
+        self.carryRules = carryRules
         self.onBack = onBack
         self.onSave = onSave
         self.title = title
         self.saveTitle = saveTitle
-        _program = State(initialValue: initial ?? CustomProgram.skeleton(template: .fullBody, name: "Своя программа", weeks: 8))
+        var base = initial ?? CustomProgram.skeleton(template: .fullBody, name: "Своя программа", weeks: 8)
+        base.weeks = min(52, max(1, base.weeks))
+        _program = State(initialValue: base)
     }
 
     var body: some View {
@@ -83,7 +97,7 @@ struct CustomProgramBuilderView: View {
                     )) {
                         ForEach(SplitTemplate.allCases) { Text($0.rawValue).tag($0) }
                     }
-                    Stepper(L("Недель: \(program.weeks)"), value: $program.weeks, in: 1...24)
+                    CycleWeekPicker(weeks: $program.weeks)
                 } header: {
                     Text(L("Разбивка"))
                 } footer: {
@@ -130,6 +144,9 @@ struct CustomProgramBuilderView: View {
                     }
                 }
 
+                if let target = program.suggestedCycle {
+                    Section { CycleExtensionOffer(count: target) { program.weeks = target } }
+                }
                 loadSection
                 Section {
                     Button {

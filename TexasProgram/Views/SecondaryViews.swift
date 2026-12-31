@@ -482,7 +482,7 @@ struct SettingsView: View {
                         HStack {
                             Label(L("Отмечено тренировок"), systemImage: "waveform.path.ecg")
                             Spacer()
-                            Text("\(profile.completedBenchCount) / \(UpperLowerCalculator.benchSessionCount)")
+                            Text("\(profile.completedBenchCount) / \(profile.cycleBenchCount)")
                                 .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                                 .foregroundStyle(Theme.recordGradient)
                         }

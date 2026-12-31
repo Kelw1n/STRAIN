@@ -23,8 +23,17 @@ struct UpperLowerCalculator {
         return floor(scaled + 0.5) * 5
     }
 
-    private static let planMemo = PlanMemo<UpperLowerInput, WorkoutPlan>()
-    private static let waveMemo = PlanMemo<UpperLowerInput, [BenchSessionPlan]>()
+    private struct Key: Equatable {
+        let input: UpperLowerInput
+        let weeks: Int
+        init(_ input: UpperLowerInput, _ weeks: Int) {
+            self.input = input
+            self.weeks = min(52, max(1, weeks))
+        }
+    }
+
+    private static let planMemo = PlanMemo<Key, WorkoutPlan>()
+    private static let waveMemo = PlanMemo<Key, [BenchSessionPlan]>()
 
     static func clearMemo() {
         planMemo.clear()
@@ -32,12 +41,13 @@ struct UpperLowerCalculator {
     }
 
     /// Полная волна из 14 жимовых тренировок с посчитанными весами.
-    static func benchWave(input: UpperLowerInput) -> [BenchSessionPlan] {
-        waveMemo.resolve(input) { buildWave(input: $0) }
+    static func benchWave(input: UpperLowerInput, weeks: Int = 7) -> [BenchSessionPlan] {
+        waveMemo.resolve(Key(input, weeks)) { buildWave(input: $0.input, weeks: $0.weeks) }
     }
 
-    private static func buildWave(input: UpperLowerInput) -> [BenchSessionPlan] {
-        benchSessions.enumerated().map { index, sets in
+    private static func buildWave(input: UpperLowerInput, weeks: Int) -> [BenchSessionPlan] {
+        (0..<(weeks * 2)).map { index in
+            let sets = benchSessions[index % benchSessions.count]
             let number = index + 1
             let isFirstOfWeek = number % 2 == 1
             return BenchSessionPlan(
@@ -58,13 +68,13 @@ struct UpperLowerCalculator {
         }
     }
 
-    static func generate(input: UpperLowerInput) -> WorkoutPlan {
-        planMemo.resolve(input) { buildPlan(input: $0) }
+    static func generate(input: UpperLowerInput, weeks: Int = 7) -> WorkoutPlan {
+        planMemo.resolve(Key(input, weeks)) { buildPlan(input: $0.input, count: $0.weeks) }
     }
 
-    private static func buildPlan(input: UpperLowerInput) -> WorkoutPlan {
-        let wave = benchWave(input: input)
-        let weeks = (1...7).map { week in
+    private static func buildPlan(input: UpperLowerInput, count: Int) -> WorkoutPlan {
+        let wave = benchWave(input: input, weeks: count)
+        let weeks = (1...count).map { week in
             let firstBenchSession = (week - 1) * 2 + 1
             let secondBenchSession = firstBenchSession + 1
             return WorkoutWeekPlan(

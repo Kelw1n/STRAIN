@@ -79,6 +79,8 @@ data class ProgramProfile(
     /// Какой проход программы идёт. Первый цикл ключи не меняет.
     val cycleNumber: Int = 1,
     /// Своя программа, если выбран этот вид. У остальных не используется.
+    val cycleWeeks: Int? = null,
+    val pausedRules: List<PersonalRule>? = null,
     val customProgram: CustomProgram? = null,
     /// Стаж для фулбади: от него зависит схема прогрессии.
     val fullBodyLevel: FullBodyLevel = FullBodyLevel.ABOUT_YEAR,
@@ -162,7 +164,7 @@ data class ProgramProfile(
     /// Общий кэш остаётся — новый экземпляр с теми же входными данными
     /// (поменяли, например, время отдыха) берёт готовый план.
     val workoutPlan: WorkoutPlan by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, customProgram, if (!customProgram?.liftRules.isNullOrEmpty()) completedDayKeys else null, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, deloadWeek, deferredEpochDay)
+        val key = listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core, back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, planEdits, skipped, cycleWeeks, customProgram, if (!customProgram?.liftRules.isNullOrEmpty()) completedDayKeys else null, fullBodyLevel, euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, deloadWeek, deferredEpochDay)
         // Порядок обязателен: сначала задержка подменяет неделю расчёта, потом
         // правки подставляют свои упражнения. Наоборот задержка стёрла бы
         // то, что пользователь вписал руками.
@@ -184,8 +186,8 @@ data class ProgramProfile(
             TrainingProgramKind.TEXAS ->
                 if (isPeaking) ProgramCalculator.generatePeaking(peakingInput)
                 else ProgramCalculator.generate(input)
-            TrainingProgramKind.UPPER_LOWER -> UpperLowerCalculator.generate(upperLowerInput)
-            TrainingProgramKind.FULL_BODY -> FullBodyCalculator.generate(input, fullBodyLevel)
+            TrainingProgramKind.UPPER_LOWER -> UpperLowerCalculator.generate(upperLowerInput, cycleWeeks ?: 7)
+            TrainingProgramKind.FULL_BODY -> FullBodyCalculator.generate(input, fullBodyLevel, cycleWeeks ?: 12)
             TrainingProgramKind.PRO_TEXAS -> ProTexasCalculator.generate(input)
             TrainingProgramKind.EUTHANASIA ->
                 euthanasiaInput?.let { EuthanasiaCalculator.generate(it) } ?: WorkoutPlan(emptyList(), false)
@@ -225,7 +227,7 @@ data class ProgramProfile(
         })
     }
 
-    private fun applyEdits(plan: WorkoutPlan): WorkoutPlan {
+    internal fun applyEdits(plan: WorkoutPlan, planEdits: List<PlanEdit> = this.planEdits): WorkoutPlan {
         // Быстрый выход: у профиля без правок расчёт остаётся прежним.
         if (planEdits.isEmpty()) return plan
         val peaking = isPeaking
@@ -1500,6 +1502,8 @@ data class ProgramProfile(
             core = next.core,
             back = next.back,
             press = next.press,
+            cycleWeeks = next.cycleWeeks,
+            pausedRules = rulesToPause(next.customProgram),
             customProgram = next.customProgram,
             euthanasiaInput = next.euthanasiaInput,
             planEdits = emptyList(),
@@ -1907,12 +1911,13 @@ data class ProgramProfile(
 
     // MARK: - Волна «Жим 14»
 
-    val benchWave: List<BenchSessionPlan>
-        get() = if (programKind == TrainingProgramKind.UPPER_LOWER) {
-            UpperLowerCalculator.benchWave(upperLowerInput)
-        } else {
-            emptyList()
-        }
+    val cycleBenchCount: Int get() = (cycleWeeks ?: 7).coerceIn(1, 52) * 2
+
+    val benchWave: List<BenchSessionPlan> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (programKind == TrainingProgramKind.UPPER_LOWER)
+            UpperLowerCalculator.benchWave(upperLowerInput, cycleWeeks ?: 7)
+        else emptyList()
+    }
 
     /// Номер тренировки волны для дня программы: понедельник и четверг — жимовые.
     fun benchSession(week: Int, day: Int): Int? {
@@ -1933,7 +1938,7 @@ data class ProgramProfile(
     val completedBenchCount: Int get() = completedBenchSessions.toSet().size
 
     val nextBenchSession: Int?
-        get() = (1..UpperLowerCalculator.benchSessionCount).firstOrNull { !isBenchCompleted(it) }
+        get() = (1..cycleBenchCount).firstOrNull { !isBenchCompleted(it) }
 
     /// Отметка жима синхронно двигает день программы.
     fun toggleBenchCompleted(session: Int, today: LocalDate = LocalDate.now()): ProgramProfile {
@@ -2050,7 +2055,7 @@ data class ProgramProfile(
             }
         }
         val benches = if (benchDone > 0) {
-            (1..minOf(benchDone, UpperLowerCalculator.benchSessionCount)).toList()
+            (1..minOf(benchDone, cycleBenchCount)).toList()
         } else {
             emptyList()
         }

@@ -74,7 +74,8 @@ fun OnboardingScreen(
     /// Восстановить из файла копии — сразу, без пустого профиля.
     onRestore: (() -> Unit)? = null,
     restoreMessage: String? = null,
-    switchingProgram: Boolean = false
+    switchingProgram: Boolean = false,
+    carryRules: List<com.texasprogram.app.model.PersonalRule> = emptyList()
 ) {
     var selected by remember { mutableStateOf<TrainingProgramKind?>(null) }
     var createdProfile by remember { mutableStateOf<ProgramProfile?>(null) }
@@ -117,11 +118,11 @@ fun OnboardingScreen(
             TrainingProgramKind.TEXAS -> TexasSetup(contentPadding, onBack = { selected = null }) {
                 finishOrAdvance(ProgramProfile.texas(it))
             }
-            TrainingProgramKind.UPPER_LOWER -> UpperLowerSetup(contentPadding, onBack = { selected = null }) {
-                finishOrAdvance(ProgramProfile.upperLower(it))
+            TrainingProgramKind.UPPER_LOWER -> UpperLowerSetup(contentPadding, onBack = { selected = null }) { input, weeks ->
+                finishOrAdvance(ProgramProfile.upperLower(input).copy(cycleWeeks = weeks))
             }
-            TrainingProgramKind.FULL_BODY -> FullBodySetup(contentPadding, onBack = { selected = null }) { input, level ->
-                finishOrAdvance(ProgramProfile.fullBody(input, level))
+            TrainingProgramKind.FULL_BODY -> FullBodySetup(contentPadding, onBack = { selected = null }) { input, level, weeks ->
+                finishOrAdvance(ProgramProfile.fullBody(input, level).copy(cycleWeeks = weeks))
             }
             TrainingProgramKind.PRO_TEXAS -> TexasSetup(contentPadding, onBack = { selected = null }) {
                 finishOrAdvance(ProgramProfile.proTexas(it))
@@ -129,7 +130,7 @@ fun OnboardingScreen(
             TrainingProgramKind.EUTHANASIA -> EuthanasiaSetup(contentPadding, onBack = { selected = null }) {
                 finishOrAdvance(ProgramProfile.euthanasia(it))
             }
-            TrainingProgramKind.CUSTOM -> CustomProgramBuilder(contentPadding, onBack = { selected = null }) {
+            TrainingProgramKind.CUSTOM -> CustomProgramBuilder(contentPadding, onBack = { selected = null }, carryRules = carryRules) {
                 finishOrAdvance(ProgramProfile.custom(it))
             }
         }
@@ -296,11 +297,9 @@ private fun ProgramSelection(
             }
         }
 
-        if (switchingProgram) {
-            item(key = TrainingProgramKind.CUSTOM.name) {
-                ProgramOptionCard(TrainingProgramKind.CUSTOM, Modifier.appearIn(TrainingProgramKind.ready.size + 1)) {
-                    onPick(TrainingProgramKind.CUSTOM)
-                }
+        item(key = TrainingProgramKind.CUSTOM.name) {
+            ProgramOptionCard(TrainingProgramKind.CUSTOM, Modifier.appearIn(TrainingProgramKind.ready.size + 1)) {
+                onPick(TrainingProgramKind.CUSTOM)
             }
         }
 
@@ -469,8 +468,9 @@ private fun TexasSetup(
 private fun UpperLowerSetup(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
-    onSave: (UpperLowerInput) -> Unit
+    onSave: (UpperLowerInput, Int) -> Unit
 ) {
+    var weeks by remember { mutableStateOf(7) }
     var squat by remember { mutableStateOf("100") }
     var bench by remember { mutableStateOf("100") }
     var deadlift by remember { mutableStateOf("130") }
@@ -484,7 +484,7 @@ private fun UpperLowerSetup(
         item(key = "bar") { TopBar("Верх / Низ", onBack = onBack) }
         item(key = "head") {
             ScreenHeader(
-                "7 недель · 4 дня",
+                "4 дня в неделю",
                 "Верх / Низ",
                 "Введи протестированные 1ПМ — базовые веса и волна из 14 жимовых тренировок рассчитаются автоматически.",
                 Modifier.appearIn(0)
@@ -520,7 +520,7 @@ private fun UpperLowerSetup(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("7 недель · 28 тренировок", color = Theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    CycleWeekPicker(weeks, upper = true) { weeks = it }
                 }
                 Text(
                     "Понедельник — тяжёлый верх, вторник — тяжёлый низ, четверг — объёмный верх, пятница — объёмный низ. Дни недели можно поменять в настройках.",
@@ -531,7 +531,7 @@ private fun UpperLowerSetup(
         }
         item(key = "cta") {
             GradientButton("Построить программу", Modifier.appearIn(3), icon = Icons.Filled.AutoAwesome, enabled = valid) {
-                onSave(UpperLowerInput(parseWeight(squat), parseWeight(bench), parseWeight(deadlift)))
+                onSave(UpperLowerInput(parseWeight(squat), parseWeight(bench), parseWeight(deadlift)), weeks)
             }
         }
     }

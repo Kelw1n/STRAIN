@@ -5,7 +5,8 @@ import SwiftUI
 /// Стаж спрашиваем первым: от него зависит вся схема, а не только числа.
 struct FullBodySetupView: View {
     var onBack: () -> Void = {}
-    let onSave: (ProgramInput, FullBodyLevel) -> Void
+    let onSave: (ProgramInput, FullBodyLevel, Int) -> Void
+    @State private var weeks = 12
 
     @State private var level: FullBodyLevel = .aboutYear
     @State private var squat = "100"
@@ -74,6 +75,8 @@ struct FullBodySetupView: View {
                     Text(L("Идёт в каждой тренировке. Не выберешь — подставятся стандартные. На другом стаже набор слотов другой."))
                 }
 
+                Section { CycleWeekPicker(weeks: $weeks) }
+
                 Section {
                     Button {
                         guard let squatValue = number(squat),
@@ -91,7 +94,7 @@ struct FullBodySetupView: View {
                                 back: chosen[.back],
                                 press: chosen[.press]
                             ),
-                            level
+                            level, weeks
                         )
                     } label: {
                         Label(L("Начать программу"), systemImage: "play.circle.fill")

@@ -257,7 +257,7 @@ object WorkoutScheduler {
     /// вспомогательные упражнения и при этом правильный по счёту жим.
     private fun assignBenchSessions(entries: MutableList<ScheduledWorkout>, profile: ProgramProfile) {
         var next = profile.nextBenchSession ?: return
-        val total = UpperLowerCalculator.benchSessionCount
+        val total = profile.cycleBenchCount
         for (index in entries.indices) {
             if (!profile.carriesBenchWave(entries[index].day.number)) continue
             while (next <= total && profile.isBenchCompleted(next)) next++

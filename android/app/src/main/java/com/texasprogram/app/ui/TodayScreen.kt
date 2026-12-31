@@ -327,7 +327,7 @@ private fun BenchTeaser(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "Жим 14 · тренировка $session из 14",
+                    "Жим 14 · тренировка $session из " + profile.cycleBenchCount,
                     color = Theme.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold

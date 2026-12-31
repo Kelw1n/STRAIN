@@ -684,7 +684,8 @@ object WorkoutSessionManager {
         val index = exercises.indexOfFirst { PersonalRule.liftID(it.prescription.name) == lift }
         val old = exercises.getOrNull(index) ?: return false
         val rules = custom.liftRules.orEmpty().filterNot { it.lift == lift } + listOfNotNull(rule)
-        val updated = profile.copy(customProgram = custom.copy(liftRules = rules.takeIf { it.isNotEmpty() }))
+        val updated = profile.copy(customProgram = custom.copy(liftRules = rules.takeIf { it.isNotEmpty() }),
+            pausedRules = profile.pausedRules?.filterNot { it.lift == lift })
         val rows = updated.dayPlan(workout.week, workout.day.number)?.exercises ?: return false
         val row = updated.currentPersonal(rows, workout.week, workout.day.number)
             .firstOrNull { it.key == old.key && PersonalRule.liftID(it.name) == lift } ?: return false

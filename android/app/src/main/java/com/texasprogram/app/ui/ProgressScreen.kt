@@ -196,7 +196,7 @@ fun ProgressScreen(
 
                 if (profile.programKind == TrainingProgramKind.UPPER_LOWER) {
                     item(key = "bench") {
-                        val benchTotal = UpperLowerCalculator.benchSessionCount
+                        val benchTotal = profile.cycleBenchCount
                         val benchDone = profile.completedBenchCount
                         CardView(Modifier.appearIn(2)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

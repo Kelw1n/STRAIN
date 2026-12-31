@@ -1,6 +1,7 @@
 package com.texasprogram.app.data
 
 import com.texasprogram.app.model.CompletionRecord
+import com.texasprogram.app.model.PersonalRule
 import com.texasprogram.app.model.CustomProgram
 import com.texasprogram.app.model.SkippedWorkout
 import com.texasprogram.app.model.LiftOutcome
@@ -63,6 +64,8 @@ data class ProfileSnapshot(
     val skipped: List<SkippedSnapshot> = emptyList(),
     val keepScreenOn: Boolean = true,
     val cycleNumber: Int = 1,
+    val cycleWeeks: Int? = null,
+    val pausedRules: List<PersonalRule>? = null,
     val customProgram: CustomProgram? = null,
     val fullBodyLevel: String? = null,
     val euthanasiaInput: EuthanasiaInput? = null,
@@ -333,6 +336,8 @@ object BackupService {
         },
         keepScreenOn = profile.keepScreenOn,
         cycleNumber = profile.cycleNumber,
+        cycleWeeks = profile.cycleWeeks,
+        pausedRules = profile.pausedRules,
         customProgram = profile.customProgram,
         fullBodyLevel = profile.fullBodyLevel.name,
         euthanasiaInput = profile.euthanasiaInput,
@@ -411,6 +416,8 @@ object BackupService {
         },
         keepScreenOn = snapshot.keepScreenOn,
         cycleNumber = snapshot.cycleNumber.coerceAtLeast(1),
+        cycleWeeks = snapshot.cycleWeeks,
+        pausedRules = snapshot.pausedRules,
         customProgram = snapshot.customProgram,
         // С iPhone стаж приходит подписью («Меньше года»), а не именем константы.
         fullBodyLevel = snapshot.fullBodyLevel

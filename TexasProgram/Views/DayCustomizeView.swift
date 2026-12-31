@@ -34,14 +34,20 @@ struct ExerciseDraft: Identifiable, Hashable {
 
 private struct DayChanges: Equatable {
     let edits: [PlanEdit]
+    let cycleWeeks: Int?
+    let customWeeks: Int?
     let rules: [PersonalRule]?
 
     init(_ profile: ProgramProfile) {
         edits = profile.planEdits
+        cycleWeeks = profile.cycleWeeks
+        customWeeks = profile.customProgram?.weeks
         rules = profile.customProgram?.liftRules
     }
 
     func apply(to profile: ProgramProfile) {
+        profile.cycleWeeks = cycleWeeks
+        if let customWeeks { profile.customProgram?.weeks = customWeeks }
         profile.planEdits = edits
         if profile.customProgram?.liftRules != rules {
             profile.customProgram?.liftRules = rules
@@ -132,6 +138,14 @@ struct DayCustomizeView: View {
                     }
                     if savedUndo != nil && !changed {
                         Button(L("Отменить сохранение"), systemImage: "arrow.uturn.backward") { undoSave() }
+                    }
+                }
+                if changed, !WorkoutSessionManager.shared.isRunning, let target = profile.suggestedCycle() {
+                    Section {
+                        CycleExtensionOffer(count: target) {
+                            let old = DayChanges(profile)
+                            if profile.resizeCycle(to: target) { undoHistory.append(old) }
+                        }
                     }
                 }
                 scopeSection
@@ -472,6 +486,7 @@ struct DayCustomizeView: View {
             baseline = profile.planEditingCopy()
             undoHistory = []
             reviewing = false
+            ReminderScheduler.reschedule(for: original)
             WidgetBridge.publish(original)
             SocialService.shared.scheduleSync(from: original)
         } catch {
@@ -495,6 +510,7 @@ struct DayCustomizeView: View {
             previous.apply(to: profile)
             baseline = profile.planEditingCopy()
             savedUndo = nil
+            ReminderScheduler.reschedule(for: original)
             WidgetBridge.publish(original)
             SocialService.shared.scheduleSync(from: original)
         } catch {

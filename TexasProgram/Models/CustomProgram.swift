@@ -112,7 +112,7 @@ struct CustomProgram: Codable, Equatable, Hashable, Sendable {
     }
 
     var plan: WorkoutPlan {
-        WorkoutPlan(weeks: (1...max(weeks, 1)).map { week in
+        WorkoutPlan(weeks: (1...min(52, max(weeks, 1))).map { week in
             WorkoutWeekPlan(id: week, number: week, days: days.map { day in
                 WorkoutDayPlan(
                     id: "\(week)-\(day.number)",

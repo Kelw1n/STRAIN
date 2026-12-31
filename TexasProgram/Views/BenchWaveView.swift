@@ -10,6 +10,7 @@ struct BenchWaveView: View {
     var onClose: (() -> Void)?
 
     @State private var expanded: Int?
+    @State private var chartPage: Int?
     @State private var pulsing: Int?
     @State private var pendingStart: BenchSessionPlan?
 
@@ -203,10 +204,25 @@ struct BenchWaveView: View {
         CardView(padding: 16, spacing: 12) {
             Text(L("Верхний вес по тренировкам"))
                 .font(.strain(.subheadline, weight: .semibold))
+            let page = min(chartPage ?? ((expanded ?? nextSession ?? sessions.count) - 1) / 14,
+                           max(0, (sessions.count - 1) / 14))
+            if sessions.count > 14 {
+                HStack {
+                    Button { chartPage = page - 1 } label: {
+                        Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.disabled(page == 0)
+                    Spacer()
+                    Text(verbatim: "\(page * 14 + 1)–\(min(sessions.count, page * 14 + 14))")
+                    Spacer()
+                    Button { chartPage = page + 1 } label: {
+                        Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.disabled((page + 1) * 14 >= sessions.count)
+                }.tint(Theme.accent)
+            }
             BenchWaveChart(
-                sessions: sessions,
+                sessions: Array(sessions.dropFirst(max(0, page * 14)).prefix(14)),
                 completed: completed,
-                selected: expanded,
+                selected: expanded.flatMap { ($0 - 1) / 14 == page ? $0 : nil },
                 onSelect: { id in
                     withAnimation(Motion.maybe(Motion.card, reduce: reduceMotion)) { expanded = id }
                 }
@@ -279,6 +295,7 @@ struct BenchWaveChart: View {
                             .foregroundStyle(isSelected ? session.accentColor : Color.secondary)
                     }
                     .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
                 .accessibilityLabel(L("Тренировка \(session.id), до \(Int(min(max(session.topWeight.isFinite ? session.topWeight : 0, 0), 10000))) кг"))

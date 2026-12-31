@@ -573,7 +573,7 @@ fun SettingsScreen(
                         Text("Отмечено тренировок", color = Theme.textPrimary, fontSize = 14.sp)
                         Spacer(Modifier.weight(1f))
                         GradientText(
-                            "${profile.completedBenchCount} / ${UpperLowerCalculator.benchSessionCount}",
+                            "${profile.completedBenchCount} / ${profile.cycleBenchCount}",
                             fontSize = 15.sp,
                             weight = FontWeight.Bold,
                             gradient = Theme.recordGradient

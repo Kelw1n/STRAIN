@@ -2,6 +2,8 @@ package com.texasprogram.app.ui
 
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import com.texasprogram.app.model.suggestedCycle
+import com.texasprogram.app.model.resizeCycle
 import com.texasprogram.app.model.PersonalRule
 import com.texasprogram.app.model.PersonalStage
 import com.texasprogram.app.model.personalRule
@@ -400,8 +402,9 @@ private class SessionActions(
 
     fun step(name: String): Double = profile()?.weightStep(name) ?: com.texasprogram.app.model.AccessoryHint.STEP
 
-    fun changeRule(lift: String, rule: PersonalRule?): Boolean {
-        val active = profile() ?: return false
+    fun changeRule(lift: String, rule: PersonalRule?, extendTo: Int? = null): Boolean {
+        val current = profile() ?: return false
+        val active = if (extendTo != null && extendTo > current.workoutPlan.weeks.size) current.resizeCycle(extendTo) else current
         return manager.changeRule(rule, lift, active, update)
     }
 
@@ -1560,7 +1563,8 @@ private fun ExerciseHeader(
     val existing = if (lift != null) owner?.personalRule(lift) else null
     if (showingRule && lift != null && owner != null) {
         PersonalRuleDialog(name, lift, existing, WorkoutSessionManager.canChangeRule(lift, owner),
-            onSave = { actions.changeRule(lift, it) }, dismiss = { showingRule = false })
+            onSave = { actions.changeRule(lift, it) }, dismiss = { showingRule = false },
+            activeProfile = owner, saveExtended = { rule, count -> actions.changeRule(lift, rule, count) })
     }
     val savedNote = actions.exerciseNote(name)
     if (grouping) SupersetSelectionDialog(exercise.key, actions) { grouping = false }
@@ -1644,7 +1648,7 @@ private fun ExerciseHeader(
                 overflow = TextOverflow.Ellipsis
             )
             if (existing != null) {
-                val caption = exercise.prescription.personal?.caption ?: (L(PersonalRule.title(existing.source)) + " · " + L("Настроить"))
+                val caption = exercise.prescription.personal?.caption ?: (L(PersonalRule.title(existing.source)) + " · " + L(if (existing.completed.size >= existing.stages().size) "Цикл завершён" else "Настроить"))
                 Text(caption, color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { showingRule = true })
             }
@@ -3326,10 +3330,10 @@ private fun QuickHistoryStatTile(title: String, value: String, accent: Boolean, 
     }
 }
 
-private val PersonalStage.position: String
+internal val PersonalStage.position: String
     get() = L("Неделя") + " " + week + " · " + L("День") + " " + day
 
-private val PersonalStage.detail: String
+internal val PersonalStage.detail: String
     get() {
         val first = sets.firstOrNull() ?: return ""
         if (!mixed) return sets.size.toString() + " × " + first.reps + " · " + first.weightText
@@ -3353,7 +3357,9 @@ internal fun PersonalRuleDialog(
     existing: PersonalRule?,
     editable: Boolean,
     onSave: (PersonalRule?) -> Boolean,
-    dismiss: () -> Unit
+    dismiss: () -> Unit,
+    activeProfile: ProgramProfile? = null,
+    saveExtended: ((PersonalRule?, Int) -> Boolean)? = null
 ) {
     var source by remember { mutableStateOf(existing?.source.orEmpty()) }
     var maximum by remember { mutableStateOf(existing?.let { formatWeight(it.maximum) }.orEmpty()) }
@@ -3366,6 +3372,10 @@ internal fun PersonalRuleDialog(
         PersonalRule(lift, source, kg, if (source == "FULL_BODY") level else 0,
             if (continues && !restart) existing?.completed.orEmpty() else emptyList())
     } else null
+    val target = remember(rule, activeProfile) {
+        if (rule != null && rule != existing && editable) activeProfile?.suggestedCycle(rule) else null
+    }
+    var extend by remember(target) { mutableStateOf(false) }
     val upcoming = remember(rule) { rule?.stages()?.drop(rule.completed.size)?.take(3).orEmpty() }
     AlertDialog(
         onDismissRequest = dismiss,
@@ -3411,6 +3421,11 @@ internal fun PersonalRuleDialog(
                         RuleChoice(L("Начать цикл заново"), restart, editable) { restart = !restart }
                     }
                     if (rule != null) {
+                        if (target != null) {
+                            Text(L("Есть схемы, которые не успеют завершиться за этот цикл."), color = Theme.warning, fontSize = 13.sp)
+                            if (target <= 52) RuleChoice(L("Продлить цикл до недели") + " " + target, extend, true) { extend = !extend }
+                            else Text(L("Потребуется ещё один цикл или больше дней с этим упражнением."), color = Theme.textSecondary)
+                        }
                         Text(L("Ближайшие тренировки"), color = Theme.ink, fontWeight = FontWeight.Bold)
                         if (upcoming.isEmpty()) Text(L("Цикл завершён. Начни заново или верни свою нагрузку."), color = Theme.accent)
                         upcoming.forEach { stage ->
@@ -3425,7 +3440,11 @@ internal fun PersonalRuleDialog(
         },
         confirmButton = {
             val enabled = editable && rule != existing && (source.isEmpty() || upcoming.isNotEmpty())
-            TextButton(enabled = enabled, onClick = { if (onSave(rule)) dismiss() else failed = true }) {
+            TextButton(enabled = enabled, onClick = {
+                val ok = if (extend && target != null && target <= 52 && saveExtended != null)
+                    saveExtended(rule, target) else onSave(rule)
+                if (ok) dismiss() else failed = true
+            }) {
                 Text(L("Готово"), color = Theme.accent.copy(alpha = if (enabled) 1f else 0.4f))
             }
         },

@@ -217,7 +217,10 @@ fun ProgramProfile.nextCycleStart(feel: CycleFeel): NextCycleStart? {
 
 /// Следующий цикл своей программы с новыми весами.
 fun ProgramProfile.startNewCustomCycle(program: CustomProgram, today: LocalDate = LocalDate.now()): ProgramProfile =
-    copy(customProgram = program).startNewCycle(squat5RM, bench5RM, deadlift5RM, today)
+    startNewCycle(squat5RM, bench5RM, deadlift5RM, today).copy(
+        customProgram = program, cycleWeeks = program.weeks, pausedRules = rulesToPause(program),
+        planEdits = extendedEdits(workoutPlan.weeks.size)
+    )
 
 /// Повтор цикла с теми же весами.
 fun ProgramProfile.repeatCycle(today: LocalDate = LocalDate.now()): ProgramProfile =

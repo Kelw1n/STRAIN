@@ -287,7 +287,7 @@ enum WorkoutScheduler {
     /// вспомогательные упражнения и при этом правильный по счёту жим.
     private static func assignBenchSessions(_ entries: inout [ScheduledWorkout], profile: ProgramProfile) {
         guard profile.programKind.hasBenchWave, var next = profile.nextBenchSession else { return }
-        let total = UpperLowerCalculator.benchSessionCount
+        let total = profile.cycleBenchCount
         for index in entries.indices where profile.carriesBenchWave(day: entries[index].day.number) {
             while next <= total && profile.isBenchCompleted(next) { next += 1 }
             guard next <= total else { return }

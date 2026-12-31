@@ -108,6 +108,7 @@ enum FullBodyCalculator {
     /// хешируемым не объявлен.
     private struct Key: Equatable {
         let input: ProgramInput
+        let count: Int
         let level: FullBodyLevel
     }
 
@@ -115,10 +116,10 @@ enum FullBodyCalculator {
 
     static func clearMemo() { memo.clear() }
 
-    static func generate(input: ProgramInput, level: FullBodyLevel) -> WorkoutPlan {
-        memo.resolve(Key(input: input, level: level)) { key in
+    static func generate(input: ProgramInput, level: FullBodyLevel, weeks: Int = 12) -> WorkoutPlan {
+        memo.resolve(Key(input: input, count: min(52, max(1, weeks)), level: level)) { key in
             WorkoutPlan(
-                weeks: (1...weekCount).map { week($0, input: key.input, level: key.level) },
+                weeks: (1...key.count).map { week($0, input: key.input, level: key.level) },
                 isPeaking: false
             )
         }

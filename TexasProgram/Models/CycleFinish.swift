@@ -276,8 +276,13 @@ extension ProgramProfile {
 
     /// Начинает следующий цикл своей программы с новыми весами.
     func startNewCustomCycle(_ program: CustomProgram, now: Date = Date()) {
-        customProgram = program
+        let edits = extendedEdits(from: workoutPlan.weeks.count)
+        let saved = rulesToPause(for: program)
         startNewCycle(squat: squat5RM, bench: bench5RM, deadlift: deadlift5RM, now: now)
+        planEdits = edits
+        cycleWeeks = program.weeks
+        pausedRules = saved
+        customProgram = program
     }
 
     /// Повтор цикла с теми же весами.

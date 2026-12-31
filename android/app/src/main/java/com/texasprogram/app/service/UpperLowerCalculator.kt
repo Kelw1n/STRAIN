@@ -23,8 +23,9 @@ object UpperLowerCalculator {
     fun roundToFive(value: Double): Double = floor(value / 5 + 0.5) * 5
 
     /// Полная волна из 14 жимовых тренировок с посчитанными весами.
-    fun benchWave(input: UpperLowerInput): List<BenchSessionPlan> =
-        benchSessions.mapIndexed { index, sets ->
+    fun benchWave(input: UpperLowerInput, weeks: Int = 7): List<BenchSessionPlan> =
+        (0 until (weeks.coerceIn(1, 52) * 2)).map { index ->
+            val sets = benchSessions[index % benchSessions.size]
             val number = index + 1
             val isFirstOfWeek = number % 2 == 1
             BenchSessionPlan(
@@ -44,9 +45,9 @@ object UpperLowerCalculator {
             )
         }
 
-    fun generate(input: UpperLowerInput): WorkoutPlan {
-        val wave = benchWave(input)
-        val weeks = (1..7).map { week ->
+    fun generate(input: UpperLowerInput, count: Int = 7): WorkoutPlan {
+        val wave = benchWave(input, count)
+        val weeks = (1..count.coerceIn(1, 52)).map { week ->
             val firstBench = (week - 1) * 2 + 1
             val secondBench = firstBench + 1
             WorkoutWeekPlan(

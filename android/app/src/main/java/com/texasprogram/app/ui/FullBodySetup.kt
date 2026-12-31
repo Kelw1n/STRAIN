@@ -43,8 +43,9 @@ import com.texasprogram.app.service.FullBodyLevel
 fun FullBodySetup(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
-    onSave: (ProgramInput, FullBodyLevel) -> Unit
+    onSave: (ProgramInput, FullBodyLevel, Int) -> Unit
 ) {
+    var weeks by remember { mutableStateOf(12) }
     var level by remember { mutableStateOf(FullBodyLevel.ABOUT_YEAR) }
     var squat by remember { mutableStateOf("100") }
     var bench by remember { mutableStateOf("100") }
@@ -130,6 +131,7 @@ fun FullBodySetup(
             }
         }
 
+        item(key = "length") { CardView { CycleWeekPicker(weeks) { weeks = it } } }
         item(key = "start") {
             CardView(Modifier.appearIn(3)) {
                 GradientButton("Начать программу", enabled = isReady) {
@@ -148,7 +150,7 @@ fun FullBodySetup(
                             back = chosen[AdditionalExerciseCategory.BACK],
                             press = chosen[AdditionalExerciseCategory.PRESS]
                         ),
-                        level
+                        level, weeks
                     )
                 }
             }

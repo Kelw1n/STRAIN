@@ -41,14 +41,14 @@ enum class PlanEditScope(val title: String) {
 fun ProgramProfile.hasSamePlanSettings(other: ProgramProfile): Boolean {
     fun key(profile: ProgramProfile) = with(profile) {
         listOf(programKind, cycleNumber, cycleStartedEpochDay, squat5RM, bench5RM, deadlift5RM, level, pull, arms, core,
-            back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, customProgram, fullBodyLevel,
+            back, press, isPeaking, peakSquat5RM, peakBench5RM, peakDeadlift5RM, cycleWeeks, customProgram, fullBodyLevel,
             euthanasiaInput, autoregulationEnabled, liftReports, weightSteps, defaultWeightStep, skipped, deloadWeek)
     }
     return key(this) == key(other)
 }
 
 fun ProgramProfile.restrictedPlanEdits(before: List<PlanEdit>, after: List<PlanEdit>, week: Int, day: Int, scope: PlanEditScope): List<PlanEdit> {
-    val allWeeks = generatedPlan.weeks.map { it.number }
+    val allWeeks = if (cycleWeeks != null && flexibleCycle) (1..52).toList() else generatedPlan.weeks.map { it.number }
     val affected = allWeeks.filter {
         (if (scope == PlanEditScope.SINGLE) it == week else it >= week) && !isCompleted(it, day)
     }.toSet()
@@ -70,7 +70,7 @@ fun ProgramProfile.updatingAddition(old: PlanEdit, value: PlanEdit, week: Int, s
     if (old.scope == scope && old.name == value.name && old.sets == value.sets && old.reps == value.reps &&
         old.kilograms == value.kilograms && old.loadText == value.loadText) return planEdits
     val rowID = old.addedRowID ?: old.id
-    val weeks = generatedPlan.weeks.map { it.number }
+    val weeks = if (cycleWeeks != null && flexibleCycle) (1..52).toList() else generatedPlan.weeks.map { it.number }
     val affected = weeks.filter { (if (scope == PlanEditScope.SINGLE) it == week else it >= week) && !isCompleted(it, old.day) }
     if (affected.isEmpty()) return planEdits
     val result = mutableListOf<PlanEdit>()

@@ -74,6 +74,7 @@ struct CycleFinishView: View {
     @State private var showingEditor = false
     @State private var manualTarget: SuggestedMaxes?
     @State private var showingPeaking = false
+    @State private var switching = false
     @State private var confirmRepeat = false
 
     private struct SuggestedMaxes: Identifiable {
@@ -101,6 +102,12 @@ struct CycleFinishView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
+                    CyclePlanControl(profile: profile, finishing: true, didResize: { dismiss() })
+                    if profile.isProgramFinished {
+                        Button(L("Сменить программу")) { switching = true }
+                            .buttonStyle(.bordered)
+                            .disabled(WorkoutSessionManager.shared.isRunning)
+                    }
                     if !recap.growth.isEmpty { growthSection }
                     question
                     if let next { preview(next) }
@@ -116,6 +123,18 @@ struct CycleFinishView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
+            }
+            .sheet(isPresented: $switching) {
+                ProgramOnboardingView(canCancel: true, onCancel: { switching = false }, switchingProgram: true,
+                                      carryRules: profile.rulesToPause(for: nil) ?? []) { selected in
+                    guard !WorkoutSessionManager.shared.isRunning else { return }
+                    profile.switchProgram(to: selected)
+                    ReminderScheduler.reschedule(for: profile)
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
+                    switching = false
+                    dismiss()
+                }
             }
             .sheet(isPresented: $showingEditor) { editor }
             .sheet(item: $manualTarget) { sug in

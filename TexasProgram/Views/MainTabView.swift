@@ -853,7 +853,7 @@ struct BenchTeaser: View {
                         .background(isDone ? Theme.successGradient : (plan?.accent ?? Theme.accentGradient),
                                     in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L("Жим 14 · тренировка \(session) из \(UpperLowerCalculator.benchSessionCount)"))
+                        Text(L("Жим 14 · тренировка \(session) из \(profile.cycleBenchCount)"))
                             .font(.strain(.subheadline, weight: .semibold))
                             .foregroundStyle(.primary)
                         if isDone {
@@ -917,6 +917,8 @@ struct PlanView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
+                    CyclePlanControl(profile: profile)
+                        .padding(.horizontal)
                     weekSelector
                     if let week = plan.weeks.first(where: { $0.number == selectedWeek }) ?? plan.weeks.first {
                         VStack(spacing: 14) {
@@ -989,7 +991,7 @@ struct PlanView: View {
                 ProgramOnboardingView(
                     canCancel: true,
                     onCancel: { switchingProgram = false },
-                    switchingProgram: true
+                    switchingProgram: true, carryRules: profile.rulesToPause(for: nil) ?? []
                 ) { selected in
                     guard !WorkoutSessionManager.shared.isRunning else { return }
                     profile.switchProgram(to: selected)

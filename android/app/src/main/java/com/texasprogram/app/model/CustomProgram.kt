@@ -99,7 +99,7 @@ data class CustomProgram(
 
     val plan: WorkoutPlan
         get() = WorkoutPlan(
-            weeks = (1..maxOf(weeks, 1)).map { week ->
+            weeks = (1..weeks.coerceIn(1, 52)).map { week ->
                 WorkoutWeekPlan(
                     number = week,
                     days = days.map { day ->

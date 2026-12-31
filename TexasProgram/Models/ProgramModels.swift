@@ -17,8 +17,8 @@ enum TrainingProgramKind: String, CaseIterable, Codable, Identifiable, Sendable 
     var subtitle: String {
         switch self {
         case .texas: return "12 недель · 3 тренировки в неделю · расчёт по 5ПМ"
-        case .upperLower: return "7 недель · 4 тренировки в неделю · расчёт по 1ПМ"
-        case .fullBody: return "12 недель · 3 тренировки в неделю · всё тело каждый раз"
+        case .upperLower: return "1–52 недели · 4 тренировки в неделю · расчёт по 1ПМ"
+        case .fullBody: return "1–52 недели · 3 тренировки в неделю · всё тело каждый раз"
         case .proTexas: return "20 недель · 10 двухнедельных блоков · расчёт по 5ПМ"
         case .euthanasia: return "8 недель · 3 тренировки · прогрессия по плотности"
         case .custom: return "Своя схема, свои упражнения, свои недели"
@@ -318,7 +318,10 @@ final class ProgramProfile {
     var keepScreenOn: Bool = true
     /// Какой проход программы идёт. Первый цикл ключи не меняет.
     var cycleNumber: Int = 1
-    /// Своя программа, если выбран этот вид. У остальных не используется.
+    /// nil сохраняет исходную длительность старого профиля.
+    var cycleWeeks: Int?
+    /// Незавершённые схемы при смене программы.
+    var pausedRules: [PersonalRule]?
     var customProgram: CustomProgram?
     /// Стаж для фулбади: от него зависит схема прогрессии.
     var fullBodyLevelRaw: String = FullBodyLevel.aboutYear.rawValue
@@ -504,6 +507,7 @@ final class ProgramProfile {
             peakingInput: peakingInput,
             fullBodyLevel: fullBodyLevelRaw,
             euthanasia: euthanasiaInput,
+            cycleWeeks: cycleWeeks,
             custom: customProgram,
             ruleDays: customProgram?.liftRules?.isEmpty == false ? completedDayKeys : [],
             edits: planEdits,
@@ -531,9 +535,9 @@ final class ProgramProfile {
                 ? ProgramCalculator.generatePeaking(input: peakingInput)
                 : ProgramCalculator.generate(input: input)
         case .upperLower:
-            return UpperLowerCalculator.generate(input: upperLowerInput)
+            return UpperLowerCalculator.generate(input: upperLowerInput, weeks: cycleWeeks ?? 7)
         case .fullBody:
-            return FullBodyCalculator.generate(input: input, level: fullBodyLevel)
+            return FullBodyCalculator.generate(input: input, level: fullBodyLevel, weeks: cycleWeeks ?? 12)
         case .proTexas:
             return ProTexasCalculator.generate(input: input)
         case .euthanasia:
@@ -543,7 +547,8 @@ final class ProgramProfile {
         }
     }
 
-    private func applyEdits(to plan: WorkoutPlan) -> WorkoutPlan {
+    func applyEdits(to plan: WorkoutPlan, using overrideEdits: [PlanEdit]? = nil) -> WorkoutPlan {
+        let planEdits = overrideEdits ?? self.planEdits
         // Быстрый выход: у профиля без правок расчёт остаётся прежним.
         guard !planEdits.isEmpty else { return plan }
         let peaking = isPeaking
@@ -664,6 +669,8 @@ final class ProgramProfile {
         core = next.core
         back = next.back
         press = next.press
+        cycleWeeks = next.cycleWeeks
+        pausedRules = rulesToPause(for: next.customProgram)
         customProgram = next.customProgram
         euthanasiaInput = next.euthanasiaInput
         // Эти изменения привязаны к упражнениям и дням прежнего плана.
@@ -2037,6 +2044,8 @@ final class ProgramProfile {
         let copy = ProgramProfile(input: input, name: name)
         copy.profileID = profileID
         copy.programKindRaw = programKindRaw
+        copy.cycleWeeks = cycleWeeks
+        copy.pausedRules = pausedRules
         copy.customProgram = customProgram
         copy.fullBodyLevelRaw = fullBodyLevelRaw
         copy.euthanasiaInput = euthanasiaInput
@@ -2053,6 +2062,7 @@ final class ProgramProfile {
         copy.defaultWeightStep = defaultWeightStep
         copy.deloadWeek = deloadWeek
         copy.deloadAccessoryWeights = deloadAccessoryWeights
+        copy.completionLog = completionLog
         copy.completedDayKeys = completedDayKeys
         copy.planEdits = planEdits
         return copy
@@ -2060,7 +2070,7 @@ final class ProgramProfile {
 
     /// Limit a draft operation to upcoming, unfinished occurrences. Keep historical edits and logs.
     func restrictedPlanEdits(before: [PlanEdit], after: [PlanEdit], week: Int, day: Int, scope: PlanEditScope) -> [PlanEdit] {
-        let allWeeks = generatedPlan.weeks.map(\.number)
+        let allWeeks = cycleWeeks != nil && flexibleCycle ? Array(1...52) : generatedPlan.weeks.map(\.number)
         let affected = Set(allWeeks.filter {
             (scope == .single ? $0 == week : $0 >= week) && !isCompleted(week: $0, day: day)
         })
@@ -2092,7 +2102,7 @@ final class ProgramProfile {
         if old.scope == scope, old.name == value.name, old.sets == value.sets, old.reps == value.reps,
            old.kilograms == value.kilograms, old.loadText == value.loadText { return planEdits }
         let rowID = old.addedRowID ?? old.id
-        let weeks = generatedPlan.weeks.map(\.number)
+        let weeks = cycleWeeks != nil && flexibleCycle ? Array(1...52) : generatedPlan.weeks.map(\.number)
         let affected = Set(weeks.filter { (scope == .single ? $0 == week : $0 >= week) && !isCompleted(week: $0, day: old.day) })
         guard !affected.isEmpty else { return planEdits }
         var result: [PlanEdit] = []
@@ -2694,7 +2704,7 @@ final class ProgramProfile {
             custom.liftRules = rules
             customProgram = custom
         }
-        if benchDone > 0 { completedBenchSessions = Array(1...min(benchDone, UpperLowerCalculator.benchSessionCount)) }
+        if benchDone > 0 { completedBenchSessions = Array(1...min(benchDone, cycleBenchCount)) }
         // Привязка к календарной неделе больше не используется: оба режима считают
         // даты от сегодняшнего дня и от того, что осталось невыполненным.
         scheduleAnchorWeek = 0
@@ -2711,7 +2721,7 @@ final class ProgramProfile {
 
     var benchWave: [BenchSessionPlan] {
         guard programKind.hasBenchWave else { return [] }
-        return UpperLowerCalculator.benchWave(input: upperLowerInput)
+        return UpperLowerCalculator.benchWave(input: upperLowerInput, weeks: cycleWeeks ?? 7)
     }
 
     /// Номер жимовой тренировки волны для дня программы «Верх / Низ».
@@ -2765,7 +2775,7 @@ final class ProgramProfile {
 
     /// Первая неотмеченная жимовая тренировка волны.
     var nextBenchSession: Int? {
-        (1...UpperLowerCalculator.benchSessionCount).first { !isBenchCompleted($0) }
+        (1...max(1, cycleBenchCount)).first { !isBenchCompleted($0) }
     }
 
     var peakingInput: ProgramInput {
@@ -2795,6 +2805,7 @@ fileprivate struct PlanInputs: Equatable {
     let peakingInput: ProgramInput
     let fullBodyLevel: String
     let euthanasia: EuthanasiaInput?
+    let cycleWeeks: Int?
     let custom: CustomProgram?
     let ruleDays: [String]
     var edits: [PlanEdit]

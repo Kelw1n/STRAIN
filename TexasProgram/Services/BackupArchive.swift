@@ -43,6 +43,8 @@ struct ProfileSnapshot: Codable, Equatable, Sendable {
     var keepScreenOn: Bool?
     /// Номер цикла и своя программа. Необязательные — в старых копиях их нет.
     var cycleNumber: Int?
+    var cycleWeeks: Int?
+    var pausedRules: [PersonalRule]?
     var customProgram: CustomProgram?
     var fullBodyLevel: String?
     var euthanasiaInput: EuthanasiaInput?
@@ -309,6 +311,8 @@ enum BackupService {
             },
             keepScreenOn: profile.keepScreenOn,
             cycleNumber: profile.cycleNumber,
+            cycleWeeks: profile.cycleWeeks,
+            pausedRules: profile.pausedRules,
             customProgram: profile.customProgram,
             fullBodyLevel: profile.fullBodyLevelRaw,
             euthanasiaInput: profile.euthanasiaInput,
@@ -501,6 +505,8 @@ enum BackupService {
         }
         result.keepScreenOn = snapshot.keepScreenOn ?? true
         result.cycleNumber = max(1, snapshot.cycleNumber ?? 1)
+        result.cycleWeeks = snapshot.cycleWeeks
+        result.pausedRules = snapshot.pausedRules
         result.customProgram = snapshot.customProgram
         // С Android стаж приходит именем константы («UNDER_YEAR»).
         result.fullBodyLevelRaw = snapshot.fullBodyLevel.flatMap { BackupEnum.value(FullBodyLevel.self, $0) }?.rawValue
