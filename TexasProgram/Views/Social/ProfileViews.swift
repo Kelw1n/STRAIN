@@ -22,7 +22,6 @@ struct ProfileTabView: View {
     @State private var next: String?
     @State private var loadingPosts = false
     @State private var postsError: String?
-    @State private var showingEdit = false
     @State private var showingLocalLevel = false
     @State private var showingSigningDetails = false
     @State private var statsCache = ProfileStatsCache()
@@ -55,7 +54,7 @@ struct ProfileTabView: View {
                             postsError: postsError,
                             path: pathBinding,
                             primaryAction: {
-                                Button { showingEdit = true } label: {
+                                Button { path.append(ProfileRoute.edit) } label: {
                                     Text(L("Редактировать"))
                                         .font(.strain(size: 16, weight: .bold))
                                         .foregroundStyle(.ink)
@@ -129,15 +128,14 @@ struct ProfileTabView: View {
             })
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
+                case .edit:
+                    EditProfileView(profile: profile)
                 case .achievements:
                     AchievementsView(progress: statsCache.stats(for: profile).progress)
                 }
             }
             .sheet(isPresented: $showingSigningDetails) {
                 AppSigningDetailsView()
-            }
-            .edgeBackSheet(isPresented: $showingEdit) {
-                EditProfileView(profile: profile)
             }
         }
         .onAppear { social.scheduleSync(from: profile) }
@@ -175,6 +173,7 @@ struct ProfileTabView: View {
 }
 
 enum ProfileRoute: Hashable {
+    case edit
     case achievements
 }
 
@@ -929,7 +928,7 @@ struct EditProfileView: View {
     private var social: SocialService { .shared }
 
     var body: some View {
-        NavigationStack {
+        Group {
             ScrollView {
                 VStack(spacing: 18) {
                     covers
@@ -949,12 +948,10 @@ struct EditProfileView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle(L("Профиль"))
+            .navigationTitle(L("Редактировать"))
+            .toolbar(.visible, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                StrainToolbarItem(placement: .cancellationAction) {
-                    Button(L("Отмена")) { dismiss() }
-                }
                 StrainToolbarItem(placement: .confirmationAction) {
                     Button(action: save) {
                         if saving { ProgressView() } else { Text(L("Готово")).bold() }

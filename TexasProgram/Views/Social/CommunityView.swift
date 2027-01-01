@@ -6,13 +6,19 @@ struct CommunityView: View {
     var onCreateProfile: () -> Void
     var navigationPath: Binding<NavigationPath>? = nil
     var embedded = false
-    var reselectTick: Int = 0
-    var openPeopleTick: Int = 0
+
+    init(onCreateProfile: @escaping () -> Void, navigationPath: Binding<NavigationPath>? = nil,
+         embedded: Bool = false, initialSection: Part = .messages) {
+        self.onCreateProfile = onCreateProfile
+        self.navigationPath = navigationPath
+        self.embedded = embedded
+        _section = State(initialValue: initialSection)
+    }
 
     enum Part: Hashable { case messages, people, rating }
 
     @Environment(\.accountNavigation) private var account
-    @State private var section: Part = .messages
+    @State private var section: Part
     @State private var query = ""
     @State private var people: [SocialUserShort] = []
     @State private var loading = false
@@ -55,51 +61,42 @@ struct CommunityView: View {
             guard !Task.isCancelled else { return }
             await search()
         }
-        .onChange(of: openPeopleTick) { _, _ in
-            section = .people
-        }
     }
 
     private var communityScroll: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Color.clear.frame(height: 0).id("community-top")
-                    if social.isSignedIn {
-                        StrainSegments(options: [Part.messages, .people, .rating], selection: $section) { item in
-                            switch item {
-                            case .messages: return social.unreadMessages > 0 ? L("Чаты · \(social.unreadMessages)") : L("Чаты")
-                            case .people: return L("Люди")
-                            case .rating: return social.challengeInvites > 0 ? L("Рейтинг · \(social.challengeInvites)") : L("Рейтинг")
-                            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if social.isSignedIn {
+                    StrainSegments(options: [Part.messages, .people, .rating], selection: $section) { item in
+                        switch item {
+                        case .messages: return social.unreadMessages > 0 ? L("Чаты · \(social.unreadMessages)") : L("Чаты")
+                        case .people: return L("Люди")
+                        case .rating: return social.challengeInvites > 0 ? L("Рейтинг · \(social.challengeInvites)") : L("Рейтинг")
                         }
                     }
-                    if section == .messages && social.isSignedIn {
-                        ChatListView { path.append(FeedRoute.chat($0)) }
-                    } else if section == .rating && social.isSignedIn {
-                        ChallengesSection()
-                            .id(ratingVersion)
-                        LeaderboardView { path.append(FeedRoute.user($0)) }
-                            .id(ratingVersion)
-                    } else {
-                        peopleSection
-                    }
-                    Spacer(minLength: 110)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .modifier(ConditionalTabScrollAnchor(tab: .community, active: !embedded))
+                if section == .messages && social.isSignedIn {
+                    ChatListView { path.append(FeedRoute.chat($0)) }
+                } else if section == .rating && social.isSignedIn {
+                    ChallengesSection()
+                        .id(ratingVersion)
+                    LeaderboardView { path.append(FeedRoute.user($0)) }
+                        .id(ratingVersion)
+                } else {
+                    peopleSection
+                }
+                Spacer(minLength: 110)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .refreshable {
-                if section == .people { await search() } else { await social.refreshUnread() }
-                if section == .rating { ratingVersion += 1 }
-            }
-            .background(Color.canvas.ignoresSafeArea())
-            .onChange(of: reselectTick) { _, _ in
-                withAnimation(Motion.snappy) { proxy.scrollTo("community-top", anchor: .top) }
-            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .modifier(ConditionalTabScrollAnchor(tab: .community, active: !embedded))
         }
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            if section == .people { await search() } else { await social.refreshUnread() }
+            if section == .rating { ratingVersion += 1 }
+        }
+        .background(Color.canvas.ignoresSafeArea())
     }
 
     @ViewBuilder
