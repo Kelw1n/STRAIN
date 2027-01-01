@@ -37,6 +37,8 @@ struct ExerciseLibraryView: View {
     @State private var detail: LibraryExercise?
     @State private var creating = false
     @State private var scanning = false
+    @State private var filterOpen = false
+    @State private var filterByGroup = true
     @FocusState private var searching: Bool
 
     private var isPicking: Bool { onPick != nil || onChoose != nil }
@@ -120,6 +122,9 @@ struct ExerciseLibraryView: View {
                 }
             }
             .animation(Motion.snappy, value: picked.isEmpty)
+            .strainMenu($filterOpen, leading: filterByGroup) {
+                filterRows
+            }
             .navigationTitle(L("Упражнения"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -178,30 +183,36 @@ struct ExerciseLibraryView: View {
 
     private var filters: some View {
         HStack(spacing: 10) {
-            filterMenu(title: "Мышцы", value: group, options: ExerciseLibrary.groups) { group = $0 }
-            filterMenu(title: "Инвентарь", value: equipment, options: ExerciseLibrary.equipment) { equipment = $0 }
+            filterMenu(byGroup: true, title: "Мышцы", value: group, options: ExerciseLibrary.groups)
+            filterMenu(byGroup: false, title: "Инвентарь", value: equipment, options: ExerciseLibrary.equipment)
+        }
+        .strainMenuSource()
+    }
+
+    @ViewBuilder private var filterRows: some View {
+        let options = filterByGroup ? ExerciseLibrary.groups : ExerciseLibrary.equipment
+        let current = filterByGroup ? group : equipment
+        StrainMenuRow(title: L("Все"), symbol: "square.grid.2x2", selected: current == nil) { selectFilter(nil) }
+        ForEach(options) { option in
+            StrainMenuRow(title: L(option.title), symbol: filterByGroup ? "figure.strengthtraining.traditional" : "dumbbell",
+                          selected: current == option.id) { selectFilter(option.id) }
         }
     }
 
-    private func filterMenu(title: String, value: String?, options: [ExerciseLibrary.Option], set: @escaping (String?) -> Void) -> some View {
-        Menu {
-            Button {
-                Haptics.tick()
-                set(nil)
-            } label: {
-                if value == nil { Label(L("Все"), systemImage: "checkmark") } else { Text(L("Все")) }
-            }
-            ForEach(options) { option in
-                Button {
-                    Haptics.tick()
-                    set(option.id)
-                } label: {
-                    if value == option.id { Label(option.title, systemImage: "checkmark") } else { Text(option.title) }
-                }
-            }
+    private func selectFilter(_ id: String?) {
+        filterOpen = false
+        if filterByGroup { group = id } else { equipment = id }
+        Haptics.tick()
+    }
+
+    private func filterMenu(byGroup: Bool, title: String, value: String?, options: [ExerciseLibrary.Option]) -> some View {
+        Button {
+            searching = false
+            filterByGroup = byGroup
+            filterOpen = true
         } label: {
             HStack {
-                Text(options.first { $0.id == value }?.title ?? title)
+                Text(L(options.first { $0.id == value }?.title ?? title))
                     .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(value == nil ? Color.ink.opacity(0.85) : Theme.accent)
                     .lineLimit(1)
@@ -211,10 +222,11 @@ struct ExerciseLibraryView: View {
                     .foregroundStyle(Color.ink.opacity(0.5))
             }
             .padding(.horizontal, 14)
-            .frame(height: 42)
+            .frame(minHeight: 46)
             .background(Color.tone(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(value == nil ? Color.clear : Theme.accent.opacity(0.6), lineWidth: 1))
         }
+        .buttonStyle(.pressableQuiet)
     }
 
     private var empty: some View {
@@ -225,6 +237,10 @@ struct ExerciseLibraryView: View {
             Text(L("Ничего не нашлось"))
                 .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
+            if group != nil || equipment != nil {
+                Button(L("Сбросить фильтры")) { group = nil; equipment = nil }
+                    .frame(minHeight: 44)
+            }
             Button(L("Создать «\(query.isEmpty ? "своё" : query)»")) { createExercise() }
                 .font(.strain(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.accent)

@@ -701,7 +701,7 @@ private fun PublishSection(checked: Boolean, onChange: (Boolean) -> Unit) {
                 Icon(Icons.Filled.PersonAdd, contentDescription = null, tint = Theme.accent)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Создай профиль во вкладке «Профиль» — и тренировки можно будет публиковать в ленту.",
+                    "Создай профиль через аватар вверху главного экрана, чтобы публиковать тренировки в ленте.",
                     color = Theme.ink.copy(alpha = 0.6f),
                     fontSize = 13.sp
                 )

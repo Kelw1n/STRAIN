@@ -177,6 +177,9 @@ fun ExerciseLibrarySheet(
                 if (sections.isEmpty()) {
                     item(key = "empty") {
                         Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (group != null || equipment != null) {
+                                SecondaryButton("Сбросить фильтры") { group = null; equipment = null }
+                            }
                             Text("Ничего не нашлось", color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Text(
                                 "Создать «${query.ifBlank { "своё" }}»",
@@ -312,7 +315,7 @@ private fun LibraryRow(
             }
         }
         if (onDelete != null) {
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
                 DropdownMenuItem(
                     text = { Text("Удалить своё упражнение", color = Theme.record) },
                     leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = Theme.record) },
@@ -366,7 +369,7 @@ private fun FilterMenu(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(48.dp)
                 .pressable { open = true }
                 .clip(RoundedCornerShape(12.dp))
                 .background(NutritionColors.field)
@@ -385,7 +388,7 @@ private fun FilterMenu(
             )
             Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = Theme.ink.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
             DropdownMenuItem(text = { Text("Все") }, onClick = { open = false; onSelect(null) },
                 trailingIcon = { if (value == null) Icon(Icons.Filled.Check, contentDescription = null) })
             options.forEach { option ->
@@ -795,7 +798,7 @@ fun TemplatesSheet(
                 )
             }
             else -> when {
-                !signedIn -> Message("Создай профиль STRAIN во вкладке «Профиль», чтобы видеть программы других людей.")
+                !signedIn -> Message("Нажми на аватар вверху и создай профиль, чтобы видеть программы других людей.")
                 loading && community.isEmpty() -> Message("Загружаю…")
                 error != null && community.isEmpty() -> Message(error ?: "")
                 community.isEmpty() -> Message("Пока никто не показал свои тренировки. Покажи свою: «…» → «Показывать в профиле».")
@@ -881,7 +884,7 @@ private fun TemplateRow(title: String, subtitle: String, badge: String?, onOpen:
             Box(Modifier.size(36.dp).pressable { menu = true }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.MoreHoriz, contentDescription = "Действия: $title", tint = Theme.ink.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
                 actions.forEach { action ->
                     DropdownMenuItem(
                         text = { Text(action.title, color = if (action.destructive) Theme.record else Color.Unspecified) },
@@ -1060,7 +1063,7 @@ private fun EditorExercise(
                 Box(Modifier.size(36.dp).pressable { menu = true }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.MoreHoriz, contentDescription = "Действия: ${exercise.name}", tint = Theme.ink.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
                     if (index > 0) DropdownMenuItem(text = { Text("Выше") }, leadingIcon = { Icon(Icons.Filled.ArrowUpward, null) }, onClick = { menu = false; onMove(-1) })
                     if (index < count - 1) DropdownMenuItem(text = { Text("Ниже") }, leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) }, onClick = { menu = false; onMove(1) })
                     DropdownMenuItem(

@@ -403,7 +403,7 @@ private fun CollectingCard(
             StageMenu(
                 listOf(
                     MenuAction("Начать неделю заново", Icons.Filled.Refresh) { actions.startObservation() },
-                    MenuAction("Выйти из метода", Icons.Filled.Close, destructive = true) { actions.resetPlan() }
+                    MenuAction("Сбросить план питания", Icons.Filled.Close, destructive = true) { actions.resetPlan() }
                 )
             )
         }
@@ -499,8 +499,8 @@ private fun GoalCard(plan: NutritionPlan, weights: List<BodyWeightEntry>, today:
                         add(MenuAction("Цель: ${other.title.lowercase()}", Icons.Filled.TrackChanges) { actions.choose(other, maintenance) })
                     }
                 }
-                add(MenuAction("Заново найти поддержку", Icons.Filled.Refresh) { actions.startObservation() })
-                add(MenuAction("Выйти из метода", Icons.Filled.Close, destructive = true) { actions.resetPlan() })
+                add(MenuAction("Заново найти норму калорий", Icons.Filled.Refresh) { actions.startObservation() })
+                add(MenuAction("Сбросить план питания", Icons.Filled.Close, destructive = true) { actions.resetPlan() })
             })
         }
         plan.target?.let { target ->
@@ -596,17 +596,33 @@ private class MenuAction(val title: String, val icon: ImageVector, val destructi
 
 @Composable
 private fun StageMenu(items: List<MenuAction>) {
+    var confirmReset by remember { mutableStateOf(false) }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Сбросить план питания?", color = Theme.ink) },
+            text = { Text("Записи о еде и весе сохранятся.", color = Theme.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    items.firstOrNull { it.destructive }?.onClick?.invoke()
+                }) { Text("Сбросить план", color = Theme.record) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Отмена", color = Theme.ink) } },
+            containerColor = Theme.dialog
+        )
+    }
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
             Modifier
-                .size(width = 36.dp, height = 28.dp)
+                .size(48.dp)
                 .pressable { open = true },
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.MoreHoriz, contentDescription = "Ещё", tint = Theme.ink.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
             items.forEach { item ->
                 val tint = if (item.destructive) Theme.record else Theme.ink
                 DropdownMenuItem(
@@ -614,7 +630,7 @@ private fun StageMenu(items: List<MenuAction>) {
                     leadingIcon = { Icon(item.icon, contentDescription = null, tint = tint) },
                     onClick = {
                         open = false
-                        item.onClick()
+                        if (item.destructive) confirmReset = true else item.onClick()
                     }
                 )
             }
@@ -845,7 +861,7 @@ private fun AddButtons(onPhoto: (Boolean) -> Unit, onManual: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.weight(1f)) {
             AddButton("Сфоткать еду", Icons.Filled.CameraAlt, primary = true) { choosing = true }
-            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
                 DropdownMenuItem(
                     text = { Text("Снять", color = Theme.ink) },
                     leadingIcon = { Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = Theme.ink) },
@@ -926,7 +942,7 @@ private fun EntryRow(entry: FoodEntry, onOpen: () -> Unit, onDelete: () -> Unit)
                 Text(NutritionFormat.macros(entry.nutrients), color = Theme.ink.copy(alpha = 0.4f), fontSize = 11.sp)
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
             DropdownMenuItem(
                 text = { Text("Удалить", color = Theme.record) },
                 leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = Theme.record) },

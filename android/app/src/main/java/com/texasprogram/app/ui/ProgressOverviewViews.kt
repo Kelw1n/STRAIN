@@ -57,7 +57,7 @@ internal fun SummaryCard(profile: ProgramProfile, data: ProgressOverview, period
                     Text(period.title, color = Theme.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Icon(Icons.Filled.KeyboardArrowDown, null, tint = Theme.accent, modifier = Modifier.size(18.dp))
                 }
-                DropdownMenu(expanded = ranges, onDismissRequest = { ranges = false }, containerColor = Theme.surface) {
+                DropdownMenu(expanded = ranges, onDismissRequest = { ranges = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
                     ProgressPeriod.entries.forEach { range ->
                         DropdownMenuItem(text = { Text(range.title, color = if (range == period) Theme.accent else Theme.ink) },
                             onClick = { ranges = false; onPeriod(range) })
@@ -66,7 +66,7 @@ internal fun SummaryCard(profile: ProgramProfile, data: ProgressOverview, period
             }
             Box {
                 IconButton(onClick = { actions = true }) { Icon(Icons.Filled.MoreHoriz, L("Отчёты"), tint = Theme.ink) }
-                DropdownMenu(expanded = actions, onDismissRequest = { actions = false }, containerColor = Theme.surface) {
+                DropdownMenu(expanded = actions, onDismissRequest = { actions = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
                     DropdownMenuItem(text = { Text("Итоги недели", color = Theme.ink) }, onClick = { actions = false; onWeek() })
                     if (periods.isNotEmpty()) {
                         Text("Итоги в слайдах", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -167,7 +167,7 @@ internal fun JournalSearch(query: String, onChange: (String) -> Unit, history: (
                 focusedBorderColor = Theme.accent, unfocusedBorderColor = Theme.hairline, cursorColor = Theme.accent))
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreHoriz, L("Действия журнала"), tint = Theme.ink) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
                 DropdownMenuItem(text = { Text("История упражнений", color = Theme.ink) }, onClick = { menu = false; history() })
                 DropdownMenuItem(text = { Text("Заметки", color = Theme.ink) }, onClick = { menu = false; notes() })
                 if (restore != null) {

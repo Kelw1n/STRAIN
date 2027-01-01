@@ -550,7 +550,7 @@ struct WorkoutCompletionSummaryView: View {
                         Image(systemName: "person.crop.circle.badge.plus")
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(Theme.accent)
-                        Text(L("Создай профиль во вкладке «Профиль» — и тренировки можно будет публиковать в ленту."))
+                        Text(L("Создай профиль через аватар вверху главного экрана, чтобы публиковать тренировки в ленте."))
                             .font(.strain(size: 13))
                             .foregroundStyle(Color.ink.opacity(0.6))
                             .fixedSize(horizontal: false, vertical: true)

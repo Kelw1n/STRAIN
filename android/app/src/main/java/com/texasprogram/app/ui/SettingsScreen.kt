@@ -151,6 +151,7 @@ fun SettingsScreen(
 ) {
     var showAISettings by remember { mutableStateOf(false) }
     if (showAISettings) GeminiKeySheet(onDismiss = { showAISettings = false })
+    var resetBench by remember(profile.id) { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showNewCycle by remember { mutableStateOf(false) }
 
@@ -363,8 +364,8 @@ fun SettingsScreen(
                                 gradient = Theme.recordGradient
                             )
                         }
-                        SecondaryButton("Сбросить отметки жима", tint = Theme.warning) {
-                            onUpdate(profile.copy(completedBenchSessions = emptyList()))
+                        if (profile.completedBenchCount > 0) {
+                            SecondaryButton("Сбросить отметки жима", tint = Theme.warning) { resetBench = true }
                         }
                     }
                 }
@@ -758,6 +759,22 @@ fun SettingsScreen(
         }
     }
 
+    if (resetBench) {
+        AlertDialog(
+            onDismissRequest = { resetBench = false },
+            title = { Text("Сбросить отметки «Жим 14»?", color = Theme.ink) },
+            text = { Text("Сами тренировки останутся в журнале.", color = Theme.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    resetBench = false
+                    onUpdate(profile.copy(completedBenchSessions = emptyList()))
+                }) { Text("Сбросить", color = Theme.record) }
+            },
+            dismissButton = { TextButton(onClick = { resetBench = false }) { Text("Отмена", color = Theme.ink) } },
+            containerColor = Theme.dialog
+        )
+    }
+
     if (showDelete) {
         AlertDialog(
             modifier = Modifier.popIn(),
@@ -841,7 +858,7 @@ private fun WeekdayRow(label: String, weekday: Int, onSelect: (Int) -> Unit) {
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.size(16.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
             RuDate.weekOrder.forEach { value ->
                 DropdownMenuItem(
                     text = { Text(RuDate.full(value).replaceFirstChar { it.uppercase() }) },
@@ -887,7 +904,7 @@ fun ExercisePicker(category: AdditionalExerciseCategory, value: String?, onSelec
             Spacer(Modifier.width(6.dp))
             Icon(Icons.Filled.UnfoldMore, contentDescription = null, tint = Theme.textSecondary, modifier = Modifier.size(15.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Theme.surface, shape = RoundedCornerShape(16.dp)) {
             DropdownMenuItem(text = { Text("Не выбрано") }, onClick = { onSelect(null); open = false })
             category.options.forEach { option ->
                 DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); open = false })
@@ -1005,7 +1022,7 @@ private fun CloudBackupCard(profiles: List<ProgramProfile>, activeProfileId: Str
         SectionLabel("Облачная копия STRAIN")
         if (!SocialService.isSignedIn) {
             Text(
-                "Войди в профиль STRAIN во вкладке «Профиль», чтобы сохранять тренировочные данные в облако и переносить их между устройствами без файла.",
+                "Для облачной копии войди в аккаунт через аватар на главном экране.",
                 color = Theme.textSecondary,
                 fontSize = 12.sp
             )

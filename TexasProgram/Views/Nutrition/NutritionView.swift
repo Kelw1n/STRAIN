@@ -19,6 +19,8 @@ struct NutritionView: View {
     @State private var editing: FoodEntry?
     @State private var addingManually = false
     @State private var showingGuide = false
+    @State private var stageOpen = false
+    @State private var confirmReset = false
     @State private var showingKey = false
     @State private var showingManualGoal = false
     @State private var hasAI = GeminiKeychain.load() != nil
@@ -102,6 +104,13 @@ struct NutritionView: View {
                     Spacer()
                     Button(L("Готово")) { typingWeight = false }
                 }
+            }
+            .strainMenu($stageOpen) { stageOptions }
+            .confirmationDialog(L("Сбросить план питания?"), isPresented: $confirmReset, titleVisibility: .visible) {
+                Button(L("Сбросить план"), role: .destructive) { store.resetPlan() }
+                Button(L("Отмена"), role: .cancel) {}
+            } message: {
+                Text(L("Записи о еде и весе сохранятся."))
             }
             .navigationScreen(isPresented: $showingGuide) { NutritionGuideView() }
         }
@@ -212,7 +221,7 @@ struct NutritionView: View {
                 HStack {
                     NutritionCaption(text: "Неделя наблюдения · день \(min(dayNumber, 7)) из 7", color: Theme.accent)
                     Spacer()
-                    restartMenu
+                    stageButton
                 }
                 weekDots(week.start)
                 Text(L("Ничего не меняй в питании — просто записывай еду и вес натощак каждое утро. Норма калорий рассчитается сама после недели наблюдения."))
@@ -317,7 +326,7 @@ struct NutritionView: View {
             HStack {
                 NutritionCaption(text: "\(plan.goal?.title ?? "") · норма на день", color: Theme.accent)
                 Spacer()
-                goalMenu(plan)
+                stageButton
             }
             if let target = plan.target {
                 kcalHeadline(target.kcal)
@@ -413,55 +422,37 @@ struct NutritionView: View {
         }
     }
 
-    private var restartMenu: some View {
-        Menu {
-            Button {
-                store.startObservation()
-            } label: {
-                Label(L("Начать неделю заново"), systemImage: "arrow.clockwise")
-            }
-            Button(role: .destructive) {
-                store.resetPlan()
-            } label: {
-                Label(L("Выйти из метода"), systemImage: "xmark")
-            }
-        } label: {
-            menuLabel
+    private var stageButton: some View {
+        Button { typingWeight = false; stageOpen = true } label: {
+            Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Color.ink.opacity(0.7))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
+        .buttonStyle(.pressableQuiet)
+        .accessibilityLabel(L("План питания"))
+        .strainMenuSource()
     }
 
-    private func goalMenu(_ plan: NutritionPlan) -> some View {
-        Menu {
-            if let maintenance = plan.maintenance {
+    @ViewBuilder private var stageOptions: some View {
+        if let plan = store.data.plan {
+            if plan.goal != nil, let maintenance = plan.maintenance {
                 ForEach(NutritionGoal.allCases.filter { $0 != plan.goal }) { goal in
-                    Button {
+                    StrainMenuRow(title: L("Цель: \(goal.title.lowercased())"), symbol: "target") {
+                        stageOpen = false
                         store.choose(goal, maintenance: maintenance)
-                    } label: {
-                        Label(L("Цель: \(goal.title.lowercased())"), systemImage: "target")
                     }
                 }
             }
-            Button {
+            StrainMenuRow(title: L(plan.goal == nil ? "Начать неделю заново" : "Заново найти норму калорий"), symbol: "arrow.clockwise") {
+                stageOpen = false
                 store.startObservation()
-            } label: {
-                Label(L("Заново найти поддержку"), systemImage: "arrow.clockwise")
             }
-            Button(role: .destructive) {
-                store.resetPlan()
-            } label: {
-                Label(L("Выйти из метода"), systemImage: "xmark")
+            Divider()
+            StrainMenuRow(title: L("Сбросить план питания"), symbol: "xmark", destructive: true) {
+                stageOpen = false
+                confirmReset = true
             }
-        } label: {
-            menuLabel
         }
-    }
-
-    private var menuLabel: some View {
-        Image(systemName: "ellipsis")
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(Color.ink.opacity(0.5))
-            .frame(width: 32, height: 28)
-            .contentShape(Rectangle())
     }
 
     private func kcalHeadline(_ kcal: Double) -> some View {

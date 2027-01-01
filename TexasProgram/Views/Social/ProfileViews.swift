@@ -839,7 +839,7 @@ struct SignUpView: View {
 
                 DisclosureGroup(isExpanded: $showingCode) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(L("Код входа есть в настройках профиля на старом телефоне («Редактировать» → «Код входа»). Он же лежит в резервной копии STRAIN."))
+                        Text(L("На старом телефоне открой профиль → «Редактировать» → «Аккаунт и приватность» → «Код входа на другом телефоне». Код также есть в резервной копии STRAIN."))
                             .font(.strain(size: 13))
                             .foregroundStyle(Color.ink.opacity(0.55))
                             .fixedSize(horizontal: false, vertical: true)

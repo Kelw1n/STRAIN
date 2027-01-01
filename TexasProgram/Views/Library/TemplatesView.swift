@@ -305,7 +305,7 @@ struct TemplatesView: View {
     @ViewBuilder
     private var communityList: some View {
         if SocialService.shared.token == nil {
-            message("Создай профиль STRAIN во вкладке «Профиль», чтобы видеть программы других людей.")
+            message("Нажми на аватар вверху и создай профиль, чтобы видеть программы других людей.")
         } else if loading && community.isEmpty {
             ProgressView().padding(.top, 30)
         } else if let communityError, community.isEmpty {
@@ -347,7 +347,7 @@ struct TemplatesView: View {
     }
 
     private func message(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.strain(size: 14))
             .foregroundStyle(Color.ink.opacity(0.55))
             .multilineTextAlignment(.center)

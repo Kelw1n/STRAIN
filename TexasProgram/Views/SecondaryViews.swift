@@ -79,7 +79,7 @@ struct InstructionsView: View {
                 id: "app-pause",
                 icon: "pause.circle.fill",
                 title: "Пропустил день или заболел?",
-                text: "Нажми «Не смог пойти / Пауза» под кнопкой старта. Можно пропустить один день, поставить серию на паузу на время болезни или отпуска и вернуться с неделей разгрузки −20%. Тренировку с пометкой «Завтра» можно начать сразу сегодня — расписание подстроится."
+                text: "Под кнопкой старта нажми «Изменить расписание». Можно пропустить день, перенести сегодняшнюю тренировку, поставить программу на паузу или снизить веса на 20% на неделю."
             ),
             GuideItem(
                 id: "app-workout",
@@ -169,7 +169,7 @@ struct InstructionsView: View {
                 .font(.strain(.caption, weight: .bold))
                 .frame(width: 58, alignment: .leading)
             LineMeter(value: value, gradient: value >= 0.95 ? Theme.recordGradient : Theme.accentGradient, height: 6)
-            Text(detail)
+            Text(L(detail))
                 .font(.strain(.caption))
                 .foregroundStyle(.secondary)
                 .frame(width: 130, alignment: .trailing)
@@ -191,7 +191,7 @@ private struct GuideCard: View {
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    Text(item.title).font(.strain(.headline)).foregroundStyle(.primary)
+                    Text(L(item.title)).font(.strain(.headline)).foregroundStyle(.primary)
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.bold))
@@ -203,7 +203,7 @@ private struct GuideCard: View {
             .buttonStyle(.pressable)
 
             if isOpen {
-                Text(item.text)
+                Text(L(item.text))
                     .font(.strain(.subheadline))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -229,6 +229,7 @@ struct SettingsView: View {
     @State private var showGuide = false
     @State private var showNewCycle = false
     @State private var showReset = false
+    @State private var resetBench = false
     @State private var showImporter = false
     @State private var shareItem: ShareItem?
     @State private var backupMessage: String?
@@ -505,9 +506,13 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.recordGradient)
                 }
                 Button(L("Сбросить отметки жима"), role: .destructive) {
-                    withAnimation(Motion.card) { profile.completedBenchSessions = [] }
+                    resetBench = true
                 }
                 .disabled(profile.completedBenchCount == 0)
+                .confirmationDialog(L("Сбросить отметки «Жим 14»?"), isPresented: $resetBench, titleVisibility: .visible) {
+                    Button(L("Сбросить"), role: .destructive) { profile.completedBenchSessions = [] }
+                    Button(L("Отмена"), role: .cancel) {}
+                } message: { Text(L("Сами тренировки останутся в журнале.")) }
             }
         }
     }
