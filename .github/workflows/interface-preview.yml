@@ -2,7 +2,8 @@ name: STRAIN Interface Preview
 
 on:
   push:
-    branches: ["codex/interface-preview"]
+    branches: ["develop/4.0"]
+    paths: [".github/preview-build"]
 
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
         working-directory: android
         env:
           STRAIN_VERSION_CODE: ${{ github.run_number }}
-          STRAIN_VERSION_NAME: 3.1-preview.${{ github.run_number }}
+          STRAIN_VERSION_NAME: 4.0-preview.${{ github.run_number }}
           STRAIN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle -PstrainPreview=true assembleRelease
       - name: Verify and name the APK
@@ -51,6 +52,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: STRAIN-preview-Android
+          retention-days: 7
           path: android/STRAIN-preview.apk
           if-no-files-found: error
 
@@ -94,7 +96,7 @@ jobs:
           xcodebuild build -project TexasProgram.xcodeproj -scheme TexasProgram \
             -configuration Release -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" MARKETING_VERSION=3.1.0
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" MARKETING_VERSION=4.0.0
           app=build/Build/Products/Release-iphoneos/TexasProgram.app
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.texasprogram.app.preview
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = "STRAIN Preview"
@@ -105,5 +107,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: STRAIN-preview-iPhone
+          retention-days: 7
           path: STRAIN-preview.ipa
           if-no-files-found: error
