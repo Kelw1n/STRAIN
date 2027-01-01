@@ -1761,13 +1761,14 @@ private struct AccountNavigation: ViewModifier {
     @Environment(\.accountNavigation) private var account
     @Binding var path: NavigationPath
     var handlesFeedRoutes: Bool = false
+    var customHeader = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if let account {
             content
                 .toolbar {
-                    if path.isEmpty {
+                    if path.isEmpty && !customHeader {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button { path.append(AccountRoute.profile) } label: {
                                 AvatarView(imageId: SocialService.shared.me?.avatar,
@@ -1800,8 +1801,8 @@ private struct AccountNavigation: ViewModifier {
 }
 
 extension View {
-    func accountNavigation(path: Binding<NavigationPath>, handlesFeedRoutes: Bool = false) -> some View {
-        modifier(AccountNavigation(path: path, handlesFeedRoutes: handlesFeedRoutes))
+    func accountNavigation(path: Binding<NavigationPath>, handlesFeedRoutes: Bool = false, customHeader: Bool = false) -> some View {
+        modifier(AccountNavigation(path: path, handlesFeedRoutes: handlesFeedRoutes, customHeader: customHeader))
     }
 }
 
@@ -1823,5 +1824,129 @@ private struct SystemWorkoutAccessory: ViewModifier {
         #else
         content
         #endif
+    }
+}
+
+// Shared root chrome. Keep navigation destinations on the native stack.
+struct StrainHeader<Title: View, Actions: View>: View {
+    @Environment(\.accountNavigation) private var account
+    @Binding var path: NavigationPath
+    @ViewBuilder var title: () -> Title
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        HStack(spacing: 0) {
+            title().lineLimit(1).minimumScaleFactor(0.65)
+            Spacer(minLength: 2)
+            actions()
+            if let account {
+                Button { path.append(AccountRoute.profile) } label: {
+                    AvatarView(imageId: SocialService.shared.me?.avatar,
+                               username: SocialService.shared.me?.username ?? account.profile.name, size: 31)
+                        .overlay(alignment: .topTrailing) { AppSigningAlertDot() }
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel(L("Профиль"))
+            }
+        }
+        .font(.system(size: 20, weight: .medium))
+        .foregroundStyle(Color.ink)
+        .buttonStyle(.pressableQuiet)
+        .padding(.leading, 16).padding(.trailing, 10).frame(minHeight: 54)
+        .background(Color.canvas)
+    }
+}
+
+struct StrainTitle: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        Text(title).font(.strain(size: 29, weight: .heavy, design: Theme.fontDesign))
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct MenuSource: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+extension View {
+    func strainMenuSource() -> some View {
+        anchorPreference(key: MenuSource.self, value: .bounds) { $0 }
+    }
+
+    func strainMenu<Rows: View>(_ visible: Binding<Bool>, leading: Bool = false,
+                               @ViewBuilder rows: @escaping () -> Rows) -> some View {
+        overlayPreferenceValue(MenuSource.self) { anchor in
+            if let anchor {
+                GeometryReader { proxy in
+                    StrainPopup(visible: visible, source: proxy[anchor], size: proxy.size,
+                                leading: leading, rows: rows)
+                }
+            }
+        }
+        .onDisappear { visible.wrappedValue = false }
+    }
+}
+
+private struct StrainPopup<Rows: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Binding var visible: Bool
+    let source: CGRect
+    let size: CGSize
+    let leading: Bool
+    let rows: () -> Rows
+
+    var body: some View {
+        let width = min(272, max(0, size.width - 24))
+        let left = max(12, min(size.width - width - 12, leading ? source.minX : source.maxX - width))
+        let above = source.midY > size.height / 2
+        let space = max(0, (above ? source.minY : size.height - source.maxY) - 12)
+        let pivot: UnitPoint = above ? (leading ? .bottomLeading : .bottomTrailing) : (leading ? .topLeading : .topTrailing)
+        ZStack(alignment: above ? .bottomLeading : .topLeading) {
+            if visible {
+                Color.black.opacity(0.16).contentShape(Rectangle())
+                    .onTapGesture { visible = false }.transition(.opacity)
+                ViewThatFits(in: .vertical) {
+                    items
+                    ScrollView { items }
+                }
+                .frame(width: width).frame(maxHeight: space, alignment: above ? .bottom : .top)
+                .offset(x: left, y: above ? source.minY - size.height - 4 : source.maxY + 4)
+                .transition(reduce ? .opacity : .scale(scale: 0.96, anchor: pivot).combined(with: .opacity))
+                .accessibilityAddTraits(.isModal)
+                .accessibilityAction(.escape) { visible = false }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .animation(.easeOut(duration: reduce ? 0.1 : 0.18), value: visible)
+    }
+
+    private var items: some View {
+        VStack(spacing: 0) { rows() }
+            .padding(.vertical, 5).frame(maxWidth: .infinity)
+            .background(Color.tone(0.115), in: RoundedRectangle(cornerRadius: 16))
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
+    }
+}
+
+struct StrainMenuRow: View {
+    let title: String
+    let symbol: String
+    var selected = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                Image(systemName: symbol).frame(width: 22)
+                Text(title).font(.strain(size: 16, weight: .medium)).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if selected { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+            }
+            .foregroundStyle(Color.ink).padding(.horizontal, 15)
+            .frame(minHeight: 46).contentShape(Rectangle())
+        }.buttonStyle(.pressableQuiet)
     }
 }

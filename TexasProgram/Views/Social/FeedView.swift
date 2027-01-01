@@ -9,6 +9,7 @@ struct FeedView: View {
     var reselectTick: Int = 0
     var postUpdate: SocialPostUpdate? = nil
 
+    @Binding var requestedScope: SocialService.FeedScope
     @Environment(\.accountNavigation) private var account
     @State private var scope: SocialService.FeedScope = .all
     @State private var posts: [SocialPost] = []
@@ -36,7 +37,7 @@ struct FeedView: View {
     var body: some View {
         Group {
             if embedded {
-                feedScroll
+                feedScroll.onChange(of: requestedScope) { _, next in selectScope(next) }
             } else {
                 NavigationStack(path: pathBinding) {
                     feedScroll
@@ -109,11 +110,6 @@ struct FeedView: View {
                             .padding(.vertical, 12)
                             .transition(.opacity)
                     }
-                    if embedded && social.isSignedIn {
-                        embeddedScopeBar
-                            .padding(.top, 8)
-                            .padding(.bottom, 4)
-                    }
                     if !social.isSignedIn {
                         signUpTeaser.padding(.bottom, 8)
                     }
@@ -171,36 +167,6 @@ struct FeedView: View {
                 triggerTabRefresh()
             }
         }
-    }
-
-    private var embeddedScopeBar: some View {
-        HStack(spacing: 8) {
-            scopePill(.all, title: L("Все"))
-            scopePill(.following, title: L("Подписки"))
-            scopePill(.saved, title: L("Сохранённое"), icon: "bookmark.fill")
-            Spacer()
-        }
-    }
-
-    private func scopePill(_ item: SocialService.FeedScope, title: String, icon: String? = nil) -> some View {
-        let active = scope == item
-        return Button {
-            withAnimation(Motion.snappy) { selectScope(item) }
-        } label: {
-            HStack(spacing: 5) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.system(size: 11, weight: .bold))
-                }
-                Text(title)
-                    .font(.strain(size: 13, weight: .bold))
-            }
-            .foregroundStyle(active ? Color.canvas : Color.ink.opacity(0.72))
-            .padding(.horizontal, 14)
-            .frame(height: 32)
-            .background(active ? Color.ink : Color.tone(0.12), in: Capsule())
-        }
-        .buttonStyle(.pressable)
     }
 
     private func triggerTabRefresh() {

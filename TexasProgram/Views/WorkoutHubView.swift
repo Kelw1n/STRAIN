@@ -14,6 +14,7 @@ struct WorkoutHubView: View {
     @AppStorage("workout_hub_compact_cards") private var compactCards = ""
     @Namespace private var hubZoom
     @State private var path = NavigationPath()
+    @State private var menuOpen = false
     @State private var editing = false
     @State private var showingGoalSheet = false
     @State private var showingStreak = false
@@ -66,6 +67,38 @@ struct WorkoutHubView: View {
         return result
     }
 
+    private func option(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        StrainMenuRow(title: L(title), symbol: symbol) {
+            menuOpen = false
+            action()
+        }
+    }
+
+    @ViewBuilder private var workoutMenu: some View {
+        if editing {
+            ForEach(WorkoutHubCard.allCases.filter { !layout.contains($0) }) { card in
+                option(card.title, card.icon) {
+                    var next = layout
+                    next.insert(card, at: next.firstIndex(of: .todayPlan) ?? 0)
+                    saveLayout(next)
+                }
+            }
+        } else {
+            option("План", "calendar") { showingProgramCatalog = true }
+            option("План на сегодня", "list.bullet.rectangle") { showingToday = true }
+            option("Свободная тренировка", "plus.circle") { WorkoutSessionManager.shared.startEmpty(profile: profile) }
+            option("Калькулятор блинов", "circle.grid.cross") { showingPlateCalculator = true }
+            ForEach(WorkoutHubCard.allCases.filter {
+                $0 != .todayPlan && $0 != .program && !layout.contains($0)
+            }) { card in
+                option(card.title, card.icon) { open(card) }
+            }
+            Divider()
+            option("Настроить экран", "slider.horizontal.3") { updateLayout { editing = true } }
+            option("Настройки", "gearshape") { path.append(AccountRoute.settings) }
+        }
+    }
+
     private var layout: [WorkoutHubCard] {
         var seen: Set<WorkoutHubCard> = []
         let saved = storedCards.split(separator: ",")
@@ -105,74 +138,25 @@ struct WorkoutHubView: View {
                 draggingCard = nil
             }
             .screenBackground()
-            .accountNavigation(path: $path)
-            .navigationTitle(L("Тренировка"))
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                if editing {
-                    let available = WorkoutHubCard.allCases.filter { !cards.contains($0) }
-                    if !available.isEmpty {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Menu {
-                                ForEach(available) { card in
-                                    Button {
-                                        var next = cards
-                                        next.insert(card, at: cards.firstIndex(of: .todayPlan) ?? 0)
-                                        saveLayout(next)
-                                    } label: {
-                                        Label(L(card.title), systemImage: card.icon)
-                                    }
-                                }
-                            } label: {
-                                Label(L("Добавить карточку"), systemImage: "plus")
-                                    .labelStyle(.iconOnly)
-                            }
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
+            .accountNavigation(path: $path, customHeader: true)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                StrainHeader(path: $path) { StrainTitle(L("Тренировка")) } actions: {
+                    if editing {
                         Button(L("Готово")) { updateLayout { editing = false } }
-                            .fontWeight(.semibold)
+                            .font(.strain(size: 16, weight: .bold)).foregroundStyle(Theme.accent)
+                            .frame(minHeight: 44)
                     }
-                } else {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button { showingProgramCatalog = true } label: {
-                                Label(L("План"), systemImage: "calendar")
-                            }
-                            Button { showingToday = true } label: {
-                                Label(L("План на сегодня"), systemImage: "list.bullet.rectangle")
-                            }
-                            Button {
-                                WorkoutSessionManager.shared.startEmpty(profile: profile)
-                            } label: {
-                                Label(L("Свободная тренировка"), systemImage: "plus.circle")
-                            }
-                            Button { showingPlateCalculator = true } label: {
-                                Label(L("Калькулятор блинов"), systemImage: "circle.grid.cross")
-                            }
-                            ForEach(WorkoutHubCard.allCases.filter {
-                                $0 != .todayPlan && $0 != .program && !cards.contains($0)
-                            }) { card in
-                                Button { open(card) } label: { Label(L(card.title), systemImage: card.icon) }
-                            }
-                            Divider()
-                            Button {
-                                updateLayout { editing = true }
-                            } label: {
-                                Label(L("Настроить экран"), systemImage: "slider.horizontal.3")
-                            }
-                            Button {
-                                path.append(AccountRoute.settings)
-                            } label: {
-                                Label(L("Настройки"), systemImage: "gearshape")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                        }
-                        .accessibilityLabel(L("Ещё"))
+                    Button { menuOpen.toggle() } label: {
+                        Image(systemName: editing ? "plus" : "ellipsis")
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
+                    .accessibilityLabel(editing ? L("Добавить карточку") : L("Ещё"))
+                    .strainMenuSource()
+                    .disabled(editing && cards.count == WorkoutHubCard.allCases.count)
                 }
             }
+            .strainMenu($menuOpen) { workoutMenu }
             .tint(.ink)
             .zoomScreen(isPresented: $showingGoalSheet, sourceID: WorkoutHubCard.goal, in: hubZoom) {
                 GoalSettingsSheet(profile: profile)

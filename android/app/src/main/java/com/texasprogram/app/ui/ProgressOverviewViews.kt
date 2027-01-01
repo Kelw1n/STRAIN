@@ -13,6 +13,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,31 +91,49 @@ internal fun SummaryCard(profile: ProgramProfile, data: ProgressOverview, period
                 }
             }
         }
+        var metric by rememberSaveable { mutableIntStateOf(1) }
+        val labels = listOf("Время", "Объём", "Тренировки")
+        val bars = remember(data, metric) {
+            if (metric == 1) data.bars else {
+                val buckets = data.records.groupBy { data.scale.start(LocalDate.ofEpochDay(it.epochDay)) }
+                data.bars.map { (date, _) ->
+                    val rows = buckets[data.scale.start(date)].orEmpty()
+                    date to if (metric == 0) rows.sumOf { (it.durationSeconds ?: 0).coerceAtLeast(0).toDouble() }
+                        else rows.size.toDouble()
+                }
+            }
+        }
         when {
-            data.total > 0 -> VolumeBars(data)
+            bars.any { it.second > 0 } -> VolumeBars(data, bars, metric, labels[metric])
             else -> Text(when {
                 profile.completionLog.isEmpty() -> "Появятся после первой тренировки"
                 data.records.isEmpty() -> "За этот период тренировок нет"
+                metric == 0 -> "Нет данных о времени"
                 else -> "Запишите вес и повторы, чтобы увидеть график объёма"
             }, color = Theme.textSecondary, fontSize = 13.sp)
         }
+        SegmentedControl(labels, metric) { metric = it }
     }
 }
 
 @Composable
-private fun VolumeBars(data: ProgressOverview) {
-    val bars = data.bars
+private fun VolumeBars(data: ProgressOverview, bars: List<Pair<LocalDate, Double>>, metric: Int, label: String) {
+    fun value(amount: Double) = when (metric) {
+        0 -> if (amount > 0) elapsed(amount.toInt()) else "0"
+        1 -> formatTonnage(amount)
+        else -> amount.toInt().toString()
+    }
     val peak = bars.indices.maxBy { bars[it].second }
-    var selected by remember(data) { mutableStateOf<Int?>(null) }
+    var selected by remember(data, metric) { mutableStateOf<Int?>(null) }
     val focus = selected ?: peak
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(data.scale.title, Modifier.weight(1f), color = Theme.textSecondary, fontSize = 12.sp)
-        Text(data.scale.label(bars[focus].first) + " · " + formatTonnage(bars[focus].second),
+        Text(if (metric == 1) data.scale.title else label, Modifier.weight(1f), color = Theme.textSecondary, fontSize = 12.sp)
+        Text(data.scale.label(bars[focus].first) + " · " + value(bars[focus].second),
             color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
     Row(Modifier.fillMaxWidth().height(104.dp), verticalAlignment = Alignment.Bottom) {
         bars.forEachIndexed { index, (date, volume) ->
-            val summary = data.scale.label(date) + " · " + formatTonnage(volume)
+            val summary = data.scale.label(date) + " · " + value(volume)
             Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription = summary }
                 .clickable { selected = if (selected == index) null else index }
                 .padding(horizontal = 2.dp), contentAlignment = Alignment.BottomCenter) {

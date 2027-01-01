@@ -36,16 +36,8 @@ extension View {
         self.padding(.horizontal, 15).frame(minHeight: 50)
             .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
     }
-    @ViewBuilder func betaGlass() -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26, *) {
-            self.glassEffect(.regular, in: Capsule())
-        } else {
-            self.background(.thinMaterial, in: Capsule())
-        }
-        #else
-        self.background(.thinMaterial, in: Capsule())
-        #endif
+    func betaGlass() -> some View {
+        background(Color.tone(0.13), in: Capsule())
     }
 }
 

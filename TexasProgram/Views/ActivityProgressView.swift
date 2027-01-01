@@ -20,6 +20,11 @@ struct ActivityProgressView: View {
     @State var section: ProgressSection = .overview
     @State private var recap: TrainingRecap?
     @State private var reportDate = Date()
+    private enum Metric: String, CaseIterable {
+        case time = "Время", volume = "Объём", count = "Тренировки"
+    }
+    @State private var metric: Metric = .volume
+    @State private var periodOpen = false
     @State private var selectedPeriod = "3 месяца"
     @State private var showingWeightSheet = false
     @State private var showingBodyRecovery = false
@@ -43,12 +48,7 @@ struct ActivityProgressView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 12) {
-                    Picker("", selection: $section.animation(Motion.maybe(Motion.snappy, reduce: reduceMotion))) {
-                        ForEach(ProgressSection.allCases) { item in
-                            Text(L(item.rawValue)).tag(item)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    StrainSegments(options: ProgressSection.allCases, selection: $section)
                     .sensoryFeedback(.selection, trigger: section)
 
                     Group {
@@ -129,9 +129,21 @@ struct ActivityProgressView: View {
             .sensoryFeedback(.selection, trigger: selectedPeriod)
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
-            .accountNavigation(path: $path)
-            .navigationTitle(L("Прогресс"))
-            .navigationBarTitleDisplayMode(.large)
+            .accountNavigation(path: $path, customHeader: true)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                StrainHeader(path: $path) { StrainTitle(L("Прогресс")) } actions: {
+                    EmptyView()
+                }
+            }
+            .strainMenu($periodOpen) {
+                ForEach(periods, id: \.self) { period in
+                    StrainMenuRow(title: L(period), symbol: "calendar", selected: selectedPeriod == period) {
+                        periodOpen = false
+                        selectedPeriod = period
+                    }
+                }
+            }
             .scrollDismissesKeyboard(.interactively)
             .fullScreenCover(item: $recap) { report in
                 TrainingRecapView(recap: report)
@@ -232,18 +244,14 @@ struct ActivityProgressView: View {
 
     private func volumeAndWorkoutsCard(_ series: ProgressVolumeSeries) -> some View {
         let records = series.records
-        let recent = series.bars
-        let totalTonnage = recent.reduce(0) { $0 + $1.1 }
+        let recent = metric == .volume ? series.bars : (metric == .time ? series.timeBars : series.countBars)
+        let totalTonnage = series.bars.reduce(0) { $0 + $1.1 }
         let totalSeconds = records.compactMap(\.durationSeconds).reduce(0, +)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
                 Text(L("Тренировки")).font(.strain(size: 18, weight: .bold)).foregroundStyle(.ink)
                 Spacer(minLength: 0)
-                Menu {
-                    Picker(L("Период"), selection: $selectedPeriod) {
-                        ForEach(periods, id: \.self) { p in Text(L(p)).tag(p) }
-                    }
-                } label: {
+                Button { periodOpen.toggle() } label: {
                     HStack(spacing: 5) {
                         Text(L(selectedPeriod))
                         Image(systemName: "chevron.down").font(.caption2.bold())
@@ -251,6 +259,7 @@ struct ActivityProgressView: View {
                     .font(.strain(size: 14, weight: .bold)).foregroundStyle(Theme.accent)
                     .frame(minHeight: 44)
                 }
+                .buttonStyle(.pressableQuiet).strainMenuSource()
                 reportsMenu
             }
 
@@ -261,13 +270,15 @@ struct ActivityProgressView: View {
             }
 
             if let peak = recent.indices.max(by: { recent[$0].1 < recent[$1].1 }), recent[peak].1 > 0 {
-                volumeChart(series, peak: peak)
+                volumeChart(series, bars: recent, peak: peak)
             } else {
                 Text(L(records.isEmpty
                        ? (profile.completionLog.isEmpty ? "Появятся после первой тренировки" : "За этот период тренировок нет")
-                       : "Запишите вес и повторы, чтобы увидеть график объёма"))
+                       : (metric == .time ? "Нет данных о времени" : "Запишите вес и повторы, чтобы увидеть график объёма")))
                     .font(.strain(size: 13)).foregroundStyle(Color.ink.opacity(0.6))
             }
+            StrainSegments(options: Metric.allCases, selection: $metric)
+                .onChange(of: metric) { _, _ in selectedVolumeBar = nil }
         }
         .padding(18)
         .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -275,26 +286,33 @@ struct ActivityProgressView: View {
 
     /// Сразу рисуем фактическую высоту. Подпись выбранного столбца находится
     /// над графиком, так что крайние значения не обрезаются шириной столбца.
-    private func volumeChart(_ series: ProgressVolumeSeries, peak: Int) -> some View {
-        let bars = series.bars
+    private func metricValue(_ value: Double) -> String {
+        switch metric {
+        case .time: return value > 0 ? L(Self.duration(Int(value))) : "0"
+        case .volume: return WeightFormat.tonnage(value)
+        case .count: return String(Int(value))
+        }
+    }
+
+    private func volumeChart(_ series: ProgressVolumeSeries, bars: [(Date, Double)], peak: Int) -> some View {
         let focused = selectedVolumeBar.flatMap { Int($0) }.flatMap { bars.indices.contains($0) ? $0 : nil } ?? peak
         let positive = bars.map(\.1).filter { $0 > 0 }
         let average = positive.reduce(0, +) / Double(positive.count)
         return VStack(spacing: 9) {
             HStack {
-                Text(L(series.label))
+                Text(L(metric == .volume ? series.label : metric.rawValue))
                 Spacer(minLength: 4)
-                Text("\(series.caption(focused)) · \(WeightFormat.tonnage(bars[focused].1))")
+                Text("\(series.caption(focused)) · \(metricValue(bars[focused].1))")
                     .foregroundStyle(Theme.accent).monospacedDigit()
             }
             .font(.strain(size: 12, weight: .semibold)).foregroundStyle(Color.ink.opacity(0.65))
             Chart {
                 ForEach(bars.indices, id: \.self) { idx in
-                    BarMark(x: .value(L("Период"), String(idx)), y: .value(L("Объём"), bars[idx].1))
+                    BarMark(x: .value(L("Период"), String(idx)), y: .value(L(metric.rawValue), bars[idx].1))
                         .foregroundStyle(Theme.accent.opacity(volumeBarOpacity(idx: idx, isPeak: idx == peak)))
                         .cornerRadius(5)
                         .accessibilityLabel(Text(series.caption(idx)))
-                        .accessibilityValue(Text(WeightFormat.tonnage(bars[idx].1)))
+                        .accessibilityValue(Text(metricValue(bars[idx].1)))
                 }
                 if positive.count >= 2 {
                     RuleMark(y: .value(L("Среднее"), average))
@@ -1071,6 +1089,8 @@ private struct ProgressGoalCard: View {
 struct ProgressVolumeSeries {
     let records: [CompletionRecord]
     let bars: [(Date, Double)]
+    let timeBars: [(Date, Double)]
+    let countBars: [(Date, Double)]
     let unit: Calendar.Component
 
     init(records all: [CompletionRecord], tonnage: [String: Double], period: String,
@@ -1091,18 +1111,28 @@ struct ProgressVolumeSeries {
         }
         let end = cal.date(byAdding: .day, value: 1, to: today) ?? now
         records = all.filter { $0.date >= start && $0.date < end }
+        var times: [Date: Double] = [:]
+        var counts: [Date: Double] = [:]
         var totals: [Date: Double] = [:]
         for record in records {
             let key = cal.dateInterval(of: unit, for: record.date)?.start ?? today
+            times[key, default: 0] += Double(max(0, record.durationSeconds ?? 0))
+            counts[key, default: 0] += 1
             totals[key, default: 0] += tonnage[record.key] ?? 0
         }
         var result: [(Date, Double)] = []
+        var durations: [(Date, Double)] = []
+        var workouts: [(Date, Double)] = []
         var cursor = cal.dateInterval(of: unit, for: start)?.start ?? start
         while cursor <= today {
+            durations.append((max(start, cursor), times[cursor] ?? 0))
+            workouts.append((max(start, cursor), counts[cursor] ?? 0))
             result.append((max(start, cursor), totals[cursor] ?? 0))
             guard let next = cal.date(byAdding: unit, value: 1, to: cursor), next > cursor else { break }
             cursor = next
         }
+        timeBars = durations
+        countBars = workouts
         bars = result
     }
 
@@ -1135,5 +1165,37 @@ struct ProgressVolumeSeries {
             return String(format: "%02d.%02d", cal.component(.month, from: date), cal.component(.year, from: date) % 100)
         }
         return RuDate.shortDayMonth(date)
+    }
+}
+
+private struct StrainSegments<Option: RawRepresentable & Hashable>: View where Option.RawValue == String {
+    let options: [Option]
+    @Binding var selection: Option
+    @Namespace private var highlight
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { item in
+                Button {
+                    withAnimation(reduce ? nil : .easeOut(duration: 0.18)) { selection = item }
+                } label: {
+                    Text(L(item.rawValue)).font(.strain(size: 14, weight: .bold))
+                        .foregroundStyle(Color.ink.opacity(selection == item ? 1 : 0.68))
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if item == selection {
+                                RoundedRectangle(cornerRadius: 9).fill(Color.tone(0.19))
+                                    .matchedGeometryEffect(id: "selection", in: highlight)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressableQuiet)
+                .accessibilityAddTraits(item == selection ? .isSelected : [])
+            }
+        }
+        .padding(3).background(Color.tone(0.105), in: RoundedRectangle(cornerRadius: 12))
     }
 }

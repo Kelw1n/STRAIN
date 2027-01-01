@@ -80,11 +80,10 @@ struct NutritionView: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(Color.canvas.ignoresSafeArea())
-            .accountNavigation(path: $path)
-            .navigationTitle(L("Питание"))
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+            .accountNavigation(path: $path, customHeader: true)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                StrainHeader(path: $path) { StrainTitle(L("Питание")) } actions: {
                     Button { showingKey = true } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "sparkles")
@@ -93,12 +92,12 @@ struct NutritionView: View {
                                 .font(.strain(size: 13, weight: .bold))
                         }
                         .foregroundStyle(hasAI ? Theme.accent : Color.ink.opacity(0.9))
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .background(Color.tone(0.14), in: Capsule())
+                        .frame(minWidth: 48, minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel(L("Настройки ИИ еды"))
                 }
+            }
+            .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button(L("Готово")) { typingWeight = false }

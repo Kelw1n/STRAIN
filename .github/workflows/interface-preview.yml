@@ -93,6 +93,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if ! xcrun metal --version; then xcodebuild -downloadComponent MetalToolchain; fi
+          rm -rf TexasProgram/Assets.xcassets TexasProgram/AppIcon{,Dark,Light}.appiconset
           xcodebuild build -project TexasProgram.xcodeproj -scheme TexasProgram \
             -configuration Release -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \

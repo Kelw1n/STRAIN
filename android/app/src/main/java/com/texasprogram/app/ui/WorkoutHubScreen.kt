@@ -414,7 +414,7 @@ fun WorkoutHubScreen(
                             IconButton(onClick = { showingMenu = true }) {
                                 Icon(Icons.Filled.MoreHoriz, L10n.tr("Ещё"), tint = Theme.ink)
                             }
-                            DropdownMenu(expanded = showingMenu, onDismissRequest = { showingMenu = false }) {
+                            DropdownMenu(containerColor = Theme.surface, expanded = showingMenu, onDismissRequest = { showingMenu = false }) {
                                 val items = listOf(
                                     "План" to onOpenPlan,
                                     "План на сегодня" to onOpenToday,
@@ -725,7 +725,7 @@ private fun WorkoutLayoutToolbar(
                 IconButton(onClick = { showingCatalog = true }) {
                     Icon(Icons.Filled.Add, L10n.tr("Добавить карточку"), tint = Theme.ink)
                 }
-                DropdownMenu(expanded = showingCatalog, onDismissRequest = { showingCatalog = false }) {
+                DropdownMenu(containerColor = Theme.surface, expanded = showingCatalog, onDismissRequest = { showingCatalog = false }) {
                     available.forEach { card ->
                         DropdownMenuItem(
                             text = { Text(card.title) },

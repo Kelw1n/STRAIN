@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Check
@@ -135,6 +137,14 @@ fun SocialHubScreen(
         }
     }
 
+    var filter by rememberSaveable { mutableStateOf(SocialService.FeedScope.ALL) }
+    var menu by remember { mutableStateOf(false) }
+    LaunchedEffect(SocialService.isSignedIn) {
+        if (!SocialService.isSignedIn) {
+            menu = false
+            filter = SocialService.FeedScope.ALL
+        }
+    }
     val friendsBadge = SocialService.unreadMessages + SocialService.challengeInvites
     val innerPadding = PaddingValues(
         start = 16.dp,
@@ -163,24 +173,49 @@ fun SocialHubScreen(
                         bottom = 8.dp
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.Start
             ) {
+                Box(Modifier.weight(1f)) {
+                    Row(Modifier.height(48.dp).pressable(enabled = segment == 1 || SocialService.isSignedIn) {
+                        if (segment == 1) segment = 0 else menu = true
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        if (segment == 1) Icon(Icons.Filled.ChevronLeft, "Лента", tint = Theme.ink)
+                        Text(if (segment == 1) "Чаты" else when (filter) {
+                            SocialService.FeedScope.ALL -> "Лента"
+                            SocialService.FeedScope.FOLLOWING -> "Подписки"
+                            SocialService.FeedScope.SAVED -> "Сохранённое"
+                        }, Modifier.weight(1f, fill = false), color = Theme.ink,
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontSize = if (segment == 0 && filter != SocialService.FeedScope.ALL) 20.sp else 28.sp)
+                        if (segment == 0 && SocialService.isSignedIn)
+                            Icon(Icons.Filled.KeyboardArrowDown, "Выбрать ленту", tint = Theme.textSecondary)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Theme.surface) {
+                        SocialService.FeedScope.entries.forEach { item ->
+                            DropdownMenuItem(text = {
+                                Text(when (item) {
+                                    SocialService.FeedScope.ALL -> "Все"
+                                    SocialService.FeedScope.FOLLOWING -> "Подписки"
+                                    SocialService.FeedScope.SAVED -> "Сохранённое"
+                                }, color = Theme.ink)
+                            }, trailingIcon = {
+                                if (item == filter) Icon(Icons.Filled.Check, null, tint = Theme.accent)
+                            }, onClick = { menu = false; filter = item })
+                        }
+                    }
+                }
+                if (segment == 0) {
+                    Box(Modifier.size(48.dp).pressable { openedFriends = true; segment = 1 }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.ChatBubbleOutline, "Чаты", tint = Theme.ink)
+                        if (friendsBadge > 0) Text(if (friendsBadge > 99) "99+" else friendsBadge.toString(),
+                            Modifier.align(Alignment.TopEnd).background(Theme.accent, CircleShape)
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                }
+                if (SocialService.isSignedIn) ActivityBell { navigator.push(SocialRoute.Activity) }
                 androidx.compose.material3.IconButton(onClick = { league = true }) {
-                    androidx.compose.material3.Icon(Icons.Filled.EmojiEvents, "Лига", tint = Theme.accent)
-                }
-                if (SocialService.isSignedIn) {
-                    ActivityBell { navigator.push(SocialRoute.Activity) }
-                }
-                SegmentedControl(
-                    options = listOf(
-                        "Лента",
-                        if (friendsBadge > 0) "Чаты · $friendsBadge" else "Чаты"
-                    ),
-                    selectedIndex = segment,
-                    modifier = Modifier.weight(1f)
-                ) { next ->
-                    if (next == 1) openedFriends = true
-                    segment = next
+                    Icon(Icons.Filled.EmojiEvents, "Лига", tint = Theme.accent)
                 }
                 ProfileAvatarButton(profile, onOpenProfile)
             }
@@ -211,6 +246,7 @@ fun SocialHubScreen(
                         externalNavigator = navigator,
                         reselectTick = feedReselectTick,
                         postUpdate = postUpdate,
+                        requestedScope = filter,
                         postUpdateTick = postUpdateTick
                     )
                 }
@@ -256,6 +292,7 @@ fun FeedScreen(
     externalNavigator: SocialNavigator? = null,
     reselectTick: Int = 0,
     postUpdate: Pair<String, SocialPost?>? = null,
+    requestedScope: SocialService.FeedScope? = null,
     postUpdateTick: Int = 0
 ) {
     val ownNavigator = rememberSocialNavigator()
@@ -308,6 +345,8 @@ fun FeedScreen(
         posts.addAll(cached?.posts.orEmpty())
         next = cached?.olderCursor
     }
+
+    LaunchedEffect(requestedScope) { requestedScope?.let { selectScope(it) } }
 
     suspend fun reload() {
         // Без профиля подписок и сохранённого нет: смена ленты сама перезапустит загрузку.
@@ -493,23 +532,6 @@ fun FeedScreen(
                         }
                     }
                 }
-            } else if (SocialService.isSignedIn) {
-                item(key = "embedded-scope") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FeedScopePill("Все", selected = feedScope == SocialService.FeedScope.ALL) {
-                            selectScope(SocialService.FeedScope.ALL)
-                        }
-                        FeedScopePill("Подписки", selected = feedScope == SocialService.FeedScope.FOLLOWING) {
-                            selectScope(SocialService.FeedScope.FOLLOWING)
-                        }
-                        FeedScopePill("Сохранённое", selected = feedScope == SocialService.FeedScope.SAVED) {
-                            selectScope(SocialService.FeedScope.SAVED)
-                        }
-                    }
-                }
             }
             if (tabRefreshing) {
                 item(key = "refreshing") {
@@ -577,26 +599,6 @@ fun FeedScreen(
         }) {
             FeedBody()
         }
-    }
-}
-
-@Composable
-private fun FeedScopePill(title: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .height(32.dp)
-            .pressable(onClick = onClick)
-            .clip(CircleShape)
-            .background(if (selected) Theme.ink else Theme.tone(0xFF202022))
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            title,
-            color = if (selected) Theme.canvas else Theme.ink.copy(alpha = 0.72f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
