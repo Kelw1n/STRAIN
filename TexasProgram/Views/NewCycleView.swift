@@ -68,7 +68,7 @@ struct NewCycleView: View {
             .navigationTitle(L("Новый цикл"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
             }
             .confirmationDialog(L("Начать новый цикл?"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(L("Начать")) {

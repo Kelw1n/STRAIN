@@ -41,7 +41,7 @@ struct NutritionGuideView: View {
             .navigationTitle(L("Как это работает"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
@@ -166,7 +166,7 @@ struct GeminiKeySheet: View {
             }
             .navigationTitle(L(title.isEmpty ? "ИИ и API" : title))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.disabled(checking) } }
+            .toolbar { StrainToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.disabled(checking) } }
         }
         .onChange(of: mode) { _, value in
             GeminiKeychain.mode = value; key = ""; saved = GeminiKeychain.savedKey() != nil; message = nil

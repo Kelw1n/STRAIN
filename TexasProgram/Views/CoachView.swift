@@ -198,7 +198,7 @@ struct CoachView: View {
             .navigationTitle(L("ИИ-тренер"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button { showingKey = true } label: { Label(L("Настройки ИИ"), systemImage: "key") }
                         Button(role: .destructive) { confirmClear = true } label: { Label(L("Очистить переписку"), systemImage: "trash") }
@@ -207,7 +207,7 @@ struct CoachView: View {
                         Image(systemName: "ellipsis.circle").foregroundStyle(.ink)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)

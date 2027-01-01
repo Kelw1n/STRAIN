@@ -423,7 +423,7 @@ struct ChatView: View {
                 }
                 .buttonStyle(.pressable)
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            StrainToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: 14) {
                     Button { showingSearch = true } label: {
                         Image(systemName: "magnifyingglass")

@@ -48,7 +48,7 @@ struct BodyWeightScreen: View {
             .navigationTitle(L("Замеры веса"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
@@ -434,10 +434,10 @@ struct BodyWeightScreen: View {
             .navigationTitle(L("Обхваты тела"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button(L("Отмена")) { showingMeasurements = false }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Сохранить")) {
                         profile.recordBodyMeasurement(
                             waist: parseCm(waistInput),

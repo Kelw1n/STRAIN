@@ -514,7 +514,7 @@ struct TodayView: View {
             .navigationTitle(L("Сегодня"))
             .toolbar {
                 if !isPushed {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    StrainToolbarItem(placement: .topBarTrailing) {
                         Button(L("Готово")) { dismiss() }
                             .fontWeight(.bold)
                     }
@@ -981,7 +981,7 @@ struct PlanView: View {
             .navigationTitle(L("План"))
             .toolbar {
                 if !isPushed {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    StrainToolbarItem(placement: .topBarTrailing) {
                         Button(L("Готово")) { dismiss() }
                             .fontWeight(.bold)
                     }
@@ -1352,7 +1352,7 @@ struct DayDetailView: View {
                          : L("Неделя \(week) · \(profile.shortWeekdayName(forDay: day.number).uppercased())"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            StrainToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showCustomize = true
                 } label: {
@@ -1769,7 +1769,7 @@ private struct AccountNavigation: ViewModifier {
             content
                 .toolbar {
                     if path.isEmpty && !customHeader {
-                        ToolbarItem(placement: .topBarTrailing) {
+                        StrainToolbarItem(placement: .topBarTrailing) {
                             Button { path.append(AccountRoute.profile) } label: {
                                 AvatarView(imageId: SocialService.shared.me?.avatar,
                                            username: SocialService.shared.me?.username ?? account.profile.name,
@@ -1936,17 +1936,37 @@ struct StrainMenuRow: View {
     let title: String
     let symbol: String
     var selected = false
+    var destructive = false
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
+        Button(role: destructive ? .destructive : nil, action: action) {
             HStack(spacing: 11) {
                 Image(systemName: symbol).frame(width: 22)
                 Text(title).font(.strain(size: 16, weight: .medium)).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if selected { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
             }
-            .foregroundStyle(Color.ink).padding(.horizontal, 15)
+            .foregroundStyle(destructive ? Color.red : Color.ink).padding(.horizontal, 15)
             .frame(minHeight: 46).contentShape(Rectangle())
         }.buttonStyle(.pressableQuiet)
+    }
+}
+
+// Keep native toolbar placement, shortcuts, accessibility and navigation gestures.
+struct StrainToolbarItem<Content: View>: ToolbarContent {
+    let placement: ToolbarItemPlacement
+    @ViewBuilder var content: () -> Content
+
+    @ToolbarContentBuilder var body: some ToolbarContent {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: placement) { content() }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { content() }
+        }
+        #else
+        ToolbarItem(placement: placement) { content() }
+        #endif
     }
 }

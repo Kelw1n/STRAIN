@@ -75,7 +75,7 @@ struct PlateCalculatorSheet: View {
             .navigationTitle(L("Калькулятор блинов"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)

@@ -80,7 +80,7 @@ struct EuthanasiaSetupView: View {
             .navigationTitle(L("Эвтаназия худобы"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button(L("Назад"), action: onBack) }
+                StrainToolbarItem(placement: .topBarLeading) { Button(L("Назад"), action: onBack) }
             }
         }
     }

@@ -346,8 +346,8 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier, trailing: @Composab
             .padding(top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, color = Theme.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.weight(1f))
+        Text(text, modifier = Modifier.weight(1f), color = Theme.textPrimary, fontSize = 29.sp,
+            fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         trailing?.invoke()
     }
 }

@@ -79,7 +79,7 @@ struct ChatTargetSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
             }
             .task {
                 recent = await ChatRecipients.load()
@@ -305,7 +305,7 @@ struct ChatWorkoutDetail: View {
             .navigationTitle(workout.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } }
+                StrainToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -424,7 +424,7 @@ struct ChatSearchSheet: View {
             .navigationTitle(L("Поиск в чате"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
             }
             .task(id: trimmed) {
                 guard !trimmed.isEmpty else {
@@ -624,7 +624,7 @@ struct ChatMediaSheet: View {
             .navigationTitle(L("Медиа · @\(username)"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
             }
             .task(id: kind) {
                 await reload()

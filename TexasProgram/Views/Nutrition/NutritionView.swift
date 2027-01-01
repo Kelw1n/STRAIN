@@ -985,7 +985,7 @@ private struct ManualNutritionGoalSheet: View {
             .navigationTitle(L("Своя норма калорий"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button(L("Закрыть")) { dismiss() }
                 }
                 ToolbarItemGroup(placement: .keyboard) {

@@ -98,7 +98,7 @@ struct WorkoutCompletionSummaryView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         sessionManager.showingSummary = false
@@ -888,7 +888,7 @@ struct WorkoutCompletionSummaryView: View {
             .navigationTitle(L("Время тренировки"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Закрыть")) {
                         showingDurationPicker = false
                     }

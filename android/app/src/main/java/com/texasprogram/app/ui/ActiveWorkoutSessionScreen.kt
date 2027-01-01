@@ -1987,10 +1987,10 @@ private fun SetRow(
     val rowShape = RoundedCornerShape(14.dp)
     val marker by animateFloatAsState(if (isCurrent) 1f else 0f, Motion.snappy(), label = "currentSet")
     val markerColor = Theme.accent
-    val rowAlpha by animateFloatAsState(if (!set.isDone && !isCurrent) 0.56f else 1f, Motion.snappy(), label = "rowAlpha")
+    val rowAlpha by animateFloatAsState(if (!set.isDone && !isCurrent) 0.78f else 1f, Motion.snappy(), label = "rowAlpha")
     val rowBg = when {
-        set.isDone -> Theme.success.copy(alpha = 0.06f)
-        isCurrent -> Theme.accent.copy(alpha = 0.08f)
+        set.isDone -> Color.Transparent
+        isCurrent -> Theme.accent.copy(alpha = 0.045f)
         else -> Color.Transparent
     }
     SwipeToDelete(
@@ -2476,7 +2476,7 @@ private fun SetNumberField(
         singleLine = true,
         textStyle = TextStyle(fontFamily = Theme.fontFamily,
             // План — приглушённым, текущий и факт — белым.
-            color = if (isDone || isCurrent || focused) Theme.ink else Theme.ink.copy(alpha = 0.55f),
+            color = if (isCurrent || focused) Theme.ink else Theme.ink.copy(alpha = if (isDone) 0.56f else 0.78f),
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,

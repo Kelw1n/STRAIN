@@ -72,7 +72,7 @@ struct BenchWaveView: View {
             .screenBackground()
             .navigationTitle(L("Жим 14"))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     if let onClose {
                         Button(L("Готово"), action: onClose).font(.strain(.body, weight: .semibold))
                     }

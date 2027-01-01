@@ -57,7 +57,7 @@ struct EquipmentScannerSheet: View {
             .navigationTitle(L("Что за тренажёр?"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Закрыть")) { dismiss() }
                         .foregroundStyle(Color.ink)
                 }

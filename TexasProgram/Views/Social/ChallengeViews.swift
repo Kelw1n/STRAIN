@@ -343,7 +343,7 @@ struct ChallengeDetailSheet: View {
             .navigationTitle(L("Челлендж"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
@@ -512,7 +512,7 @@ struct NewChallengeSheet: View {
             .navigationTitle(L("Новый челлендж"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Отмена")) { dismiss() }.foregroundStyle(.ink)
                 }
             }
@@ -690,7 +690,7 @@ struct WeekWinnersSheet: View {
             .navigationTitle(L("Победители недель"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)

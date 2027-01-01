@@ -25,6 +25,7 @@ struct ActivityProgressView: View {
     }
     @State private var metric: Metric = .volume
     @State private var periodOpen = false
+    @State private var showingReports = false
     @State private var selectedPeriod = "3 месяца"
     @State private var showingWeightSheet = false
     @State private var showingBodyRecovery = false
@@ -137,12 +138,7 @@ struct ActivityProgressView: View {
                 }
             }
             .strainMenu($periodOpen) {
-                ForEach(periods, id: \.self) { period in
-                    StrainMenuRow(title: L(period), symbol: "calendar", selected: selectedPeriod == period) {
-                        periodOpen = false
-                        selectedPeriod = period
-                    }
-                }
+                progressOptions
             }
             .scrollDismissesKeyboard(.interactively)
             .fullScreenCover(item: $recap) { report in
@@ -222,23 +218,34 @@ struct ActivityProgressView: View {
         }
     }
 
-    private var reportsMenu: some View {
-        Menu {
-            Button { showingBetaWeek = true } label: {
-                Label(L("Итоги недели"), systemImage: "chart.bar")
+    @ViewBuilder private var progressOptions: some View {
+        if showingReports {
+            StrainMenuRow(title: L("Итоги недели"), symbol: "chart.bar") {
+                periodOpen = false
+                showingBetaWeek = true
             }
-            let periods = TrainingRecap.periods(profile.completionLog)
-            if !periods.isEmpty {
-                Section(L("Итоги в слайдах")) {
-                    ForEach(periods) { period in
-                        Button(period.title) { recap = TrainingRecap.build(profile, period: period) }
-                    }
+            ForEach(TrainingRecap.periods(profile.completionLog)) { period in
+                StrainMenuRow(title: period.title, symbol: "rectangle.stack") {
+                    periodOpen = false
+                    recap = TrainingRecap.build(profile, period: period)
                 }
             }
-        } label: {
+        } else {
+            ForEach(periods, id: \.self) { period in
+                StrainMenuRow(title: L(period), symbol: "calendar", selected: selectedPeriod == period) {
+                    periodOpen = false
+                    selectedPeriod = period
+                }
+            }
+        }
+    }
+
+    private var reportsMenu: some View {
+        Button { showingReports = true; periodOpen = true } label: {
             Image(systemName: "ellipsis").foregroundStyle(Color.ink)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
+        .buttonStyle(.pressableQuiet)
         .accessibilityLabel(L("Отчёты"))
     }
 
@@ -251,7 +258,7 @@ struct ActivityProgressView: View {
             HStack(spacing: 4) {
                 Text(L("Тренировки")).font(.strain(size: 18, weight: .bold)).foregroundStyle(.ink)
                 Spacer(minLength: 0)
-                Button { periodOpen.toggle() } label: {
+                Button { showingReports = false; periodOpen = true } label: {
                     HStack(spacing: 5) {
                         Text(L(selectedPeriod))
                         Image(systemName: "chevron.down").font(.caption2.bold())
@@ -259,9 +266,10 @@ struct ActivityProgressView: View {
                     .font(.strain(size: 14, weight: .bold)).foregroundStyle(Theme.accent)
                     .frame(minHeight: 44)
                 }
-                .buttonStyle(.pressableQuiet).strainMenuSource()
+                .buttonStyle(.pressableQuiet)
                 reportsMenu
             }
+            .strainMenuSource()
 
             HStack(spacing: 0) {
                 periodStat("\(records.count)", RuPlural.word(records.count, "тренировка", "тренировки", "тренировок"))
@@ -607,7 +615,7 @@ struct MuscleGroupsDetailSheet: View {
             .navigationTitle(L("Группы мышц"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(Theme.accent)

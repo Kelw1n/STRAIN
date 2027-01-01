@@ -162,7 +162,7 @@ struct RecordsSheet: View {
             .navigationTitle(profile == nil ? L("Рекорды @\(username)") : L("Рекорды"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)

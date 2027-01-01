@@ -149,7 +149,7 @@ struct AppSigningDetailsView: View {
             }
             .navigationTitle(L("Срок подписи"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } } }
+            .toolbar { StrainToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }

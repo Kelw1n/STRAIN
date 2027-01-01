@@ -123,11 +123,11 @@ struct ExerciseLibraryView: View {
             .navigationTitle(L("Упражнения"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(isPicking ? L("Отмена") : L("Готово")) { dismiss() }
                         .foregroundStyle(Color.ink.opacity(0.7))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(action: createExercise) {
                         Image(systemName: "plus")
                             .font(.system(size: 15, weight: .bold))
@@ -645,8 +645,8 @@ struct CustomExerciseSheet: View {
             .navigationTitle(L("Создать упражнение"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button(L("Отмена")) { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarLeading) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Сохранить")) {
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                         onSave(.custom(name: trimmed, group: group, equipment: equipment))

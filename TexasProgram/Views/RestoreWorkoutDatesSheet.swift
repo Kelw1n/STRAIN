@@ -51,8 +51,8 @@ struct RestoreWorkoutDatesSheet: View {
             .navigationTitle(L("Восстановить историю"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Сохранить")) {
                         onRestore(dates.filter { !excluded.contains($0.key) })
                         dismiss()

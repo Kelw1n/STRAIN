@@ -262,7 +262,7 @@ private struct OnboardingScheduleView: View {
             .navigationTitle(L("Расписание"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(action: onBack) { Label(L("Назад"), systemImage: "chevron.left") }
                         .buttonStyle(.pressable)
                 }
@@ -343,7 +343,7 @@ struct ProgramSelectionView: View {
             .screenBackground()
             .toolbar {
                 if canCancel {
-                    ToolbarItem(placement: .topBarLeading) {
+                    StrainToolbarItem(placement: .topBarLeading) {
                         Button(L("Отмена"), action: onCancel)
                     }
                 }
@@ -567,7 +567,7 @@ struct SetupView: View {
             .navigationTitle(L(isProTexas ? "Продвинутый техас" : "Техасский метод"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(action: onBack) { Label(L("Назад"), systemImage: "chevron.left") }
                         .buttonStyle(.pressable)
                 }
@@ -652,7 +652,7 @@ struct UpperLowerSetupView: View {
             .navigationTitle(L("Верх / Низ"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(action: onBack) { Label(L("Назад"), systemImage: "chevron.left") }
                         .buttonStyle(.pressable)
                 }

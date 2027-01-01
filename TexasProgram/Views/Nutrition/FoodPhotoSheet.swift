@@ -61,11 +61,11 @@ struct FoodPhotoSheet: View {
             .navigationTitle(title.isEmpty ? L("Фото еды") : title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Отмена")) { dismiss() }
                         .foregroundStyle(Color.ink.opacity(0.7))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Добавить")) {
                         guard !added else { return }
                         guard onAdd(items) else { failure = "Не удалось сохранить дневник питания"; return }

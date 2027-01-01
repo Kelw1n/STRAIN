@@ -213,7 +213,7 @@ struct GoalSettingsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !isPushed {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button {
                         dismiss()
                     } label: {

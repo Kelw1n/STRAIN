@@ -122,7 +122,7 @@ struct SetEntrySheet: View {
             .navigationTitle(L("Результат подхода"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button(L("Отмена")) { dismiss() }
                 }
                 ToolbarItemGroup(placement: .keyboard) {

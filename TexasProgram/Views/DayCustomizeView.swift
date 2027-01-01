@@ -158,12 +158,12 @@ struct DayCustomizeView: View {
             .navigationTitle(L("Настройка упражнений"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button(L("Закрыть")) {
                         if changed { confirmingExit = true } else { dismiss() }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Просмотр")) { reviewing = true }
                         .font(.strain(.body, weight: .semibold)).disabled(!changed || comparisons.isEmpty)
                 }
@@ -452,8 +452,8 @@ struct DayCustomizeView: View {
             .navigationTitle(L("Изменения плана"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Назад")) { reviewing = false } }
-                ToolbarItem(placement: .confirmationAction) { Button(L("Сохранить")) { save() }.disabled(comparisons.isEmpty) }
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Назад")) { reviewing = false } }
+                StrainToolbarItem(placement: .confirmationAction) { Button(L("Сохранить")) { save() }.disabled(comparisons.isEmpty) }
             }
         }
     }

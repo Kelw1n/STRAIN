@@ -368,7 +368,7 @@ struct MotionAvatarViewer: View {
             .background(Color.canvas.ignoresSafeArea())
             .navigationTitle("@\(username)")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Готово")) { dismiss() } } }
+            .toolbar { StrainToolbarItem(placement: .cancellationAction) { Button(L("Готово")) { dismiss() } } }
         }
     }
 }

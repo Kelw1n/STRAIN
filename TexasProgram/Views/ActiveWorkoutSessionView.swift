@@ -47,6 +47,7 @@ struct ActiveWorkoutSessionView: View {
     @State private var addingExercises = false
     @State private var confirmingFinish = false
     @State private var editingNumbers = false
+    @State private var sessionMenuOpen = false
     @State private var timerPicker = false
     @State private var stopwatchOpen = false
     @State private var numberNavigation = WorkoutNumberNavigation()
@@ -208,6 +209,7 @@ struct ActiveWorkoutSessionView: View {
             }
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: restTimer.isRunning && !editingNumbers)
             .animation(Motion.maybe(Motion.sheet, reduce: reduceMotion), value: sessionManager.showingZeroSetsAlert)
+            .strainMenu($sessionMenuOpen) { sessionMenu }
             .toolbar(.hidden, for: .navigationBar)
             .toolbar { toolbar }
             .sheet(isPresented: $stopwatchOpen) {
@@ -380,6 +382,33 @@ struct ActiveWorkoutSessionView: View {
 
     // MARK: - Шапка
 
+    @ViewBuilder private var sessionMenu: some View {
+        StrainMenuRow(title: L10n.isEnglish ? "Timer" : "Таймер", symbol: "timer") {
+            sessionMenuOpen = false
+            timerPicker = true
+        }
+        StrainMenuRow(title: L10n.isEnglish ? "Stopwatch" : "Секундомер", symbol: "stopwatch") {
+            sessionMenuOpen = false
+            stopwatchOpen = true
+        }
+        StrainMenuRow(title: restTimer.isSoundEnabled
+                      ? (L10n.isEnglish ? "Mute" : "Выключить звук")
+                      : (L10n.isEnglish ? "Unmute" : "Включить звук"),
+                      symbol: restTimer.isSoundEnabled ? "speaker.slash" : "speaker.wave.2") {
+            sessionMenuOpen = false
+            restTimer.isSoundEnabled.toggle()
+        }
+        StrainMenuRow(title: L("Заметка к тренировке"), symbol: "note.text") {
+            sessionMenuOpen = false
+            sessionManager.showingNoteSheet = true
+        }
+        Divider()
+        StrainMenuRow(title: L("Отменить тренировку"), symbol: "trash", destructive: true) {
+            sessionMenuOpen = false
+            sessionManager.showingZeroSetsAlert = true
+        }
+    }
+
     private var sessionHeader: some View {
         HStack(spacing: 7) {
             Button {
@@ -399,33 +428,13 @@ struct ActiveWorkoutSessionView: View {
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
-            Menu {
-                Button { timerPicker = true } label: {
-                    Label(L10n.isEnglish ? "Timer" : "Таймер", systemImage: "timer")
-                }
-                Button { stopwatchOpen = true } label: {
-                    Label(L10n.isEnglish ? "Stopwatch" : "Секундомер", systemImage: "stopwatch")
-                }
-                Button { restTimer.isSoundEnabled.toggle() } label: {
-                    Label(restTimer.isSoundEnabled
-                        ? (L10n.isEnglish ? "Mute" : "Выключить звук")
-                        : (L10n.isEnglish ? "Unmute" : "Включить звук"),
-                        systemImage: restTimer.isSoundEnabled ? "speaker.slash" : "speaker.wave.2")
-                }
-                Button { sessionManager.showingNoteSheet = true } label: {
-                    Label(L("Заметка к тренировке"), systemImage: "note.text")
-                }
-                Divider()
-                Button(role: .destructive) {
-                    sessionManager.showingZeroSetsAlert = true
-                } label: {
-                    Label(L("Отменить тренировку"), systemImage: "trash")
-                }
-            } label: {
-                headerIcon("ellipsis")
-            }
-            .buttonStyle(.plain)
+            Button {
+                dismissNumberKeyboard()
+                sessionMenuOpen.toggle()
+            } label: { headerIcon("ellipsis") }
+            .buttonStyle(.pressableQuiet)
             .accessibilityLabel(L10n.isEnglish ? "Menu" : "Меню")
+            .strainMenuSource()
             .sheet(isPresented: $timerPicker) {
                 RestWheelSheet(initial: profile.defaultRestSeconds, manual: true) { seconds in
                     timerPicker = false
@@ -758,7 +767,7 @@ struct ActiveWorkoutSessionView: View {
             .navigationTitle(L("Заметка к тренировке"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) {
                         sessionManager.showingNoteSheet = false
                     }
@@ -1687,15 +1696,15 @@ private struct SetRowView: View {
     var body: some View {
         let isUpcoming = !set.isDone && !isCurrent
         rowContent
-            .opacity(isUpcoming ? 0.56 : 1)
+            .opacity(isUpcoming ? 0.78 : 1)
             .padding(.horizontal, 4)
             .padding(.vertical, 3)
             .background {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(
                         set.isDone
-                            ? Theme.success.opacity(0.06)
-                            : (isCurrent ? Theme.accent.opacity(0.08) : Color.clear)
+                            ? Color.clear
+                            : (isCurrent ? Theme.accent.opacity(0.045) : Color.clear)
                     )
             }
             .overlay(alignment: .leading) {
@@ -1703,7 +1712,6 @@ private struct SetRowView: View {
                     .frame(width: 3, height: 26)
                     .scaleEffect(y: isCurrent ? 1 : 0.01)
                     .opacity(isCurrent ? 1 : 0)
-                    .offset(x: -3)
                     .allowsHitTesting(false)
             }
             .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: isCurrent)
@@ -2255,7 +2263,7 @@ private struct SetNumberField: View {
             .multilineTextAlignment(.center)
             .font(.strain(.body, weight: .bold))
             .monospacedDigit()
-            .foregroundStyle(isDone || isCurrent || focused ? Color.ink : Color.ink.opacity(0.55))
+            .foregroundStyle(isCurrent || focused ? Color.ink : Color.ink.opacity(isDone ? 0.56 : 0.78))
             .focused($focused)
             .preference(key: WorkoutNumberFocusKey.self, value: focused)
             .frame(maxWidth: .infinity, minHeight: 44)
@@ -2486,8 +2494,8 @@ private struct SupersetSelectionView: View {
             .navigationTitle(L("Объединить в суперсет"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Объединить")) {
                         WorkoutSessionManager.shared.joinSuperset(selected, profile: profile)
                         dismiss()
@@ -2609,7 +2617,7 @@ private struct QuickExerciseHistorySheet: View {
             .navigationTitle(exerciseName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Готово")) { dismiss() }
                         .fontWeight(.bold)
                         .foregroundStyle(Theme.accent)
@@ -2914,8 +2922,8 @@ struct PersonalRuleEditor: View {
             .navigationTitle(L("Программа нагрузки"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Готово")) {
                         if save(rule) {
                             if let activeProfile {

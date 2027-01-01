@@ -77,7 +77,7 @@ jobs:
 
           for name in ("TexasProgram.xcodeproj/project.pbxproj", "TexasProgram.entitlements",
                        "StrainWidgets.entitlements", "StrainWidgets/WidgetSnapshot.swift",
-                       "TexasProgram/Services/Localization.swift"):
+                       "TexasProgram/Services/Localization.swift", "TexasProgram-Info.plist"):
               path = Path(name)
               source = path.read_text().replace("com.texasprogram.app", "com.texasprogram.app.preview")
               if path.suffix == ".pbxproj":

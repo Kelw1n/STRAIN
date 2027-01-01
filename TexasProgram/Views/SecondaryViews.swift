@@ -139,7 +139,7 @@ struct InstructionsView: View {
             .screenBackground()
             .navigationTitle(L("Гид по STRAIN"))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     if let onClose {
                         Button(L("Готово"), action: onClose).font(.strain(.body, weight: .semibold))
                     }
@@ -674,7 +674,7 @@ struct SettingsView: View {
             .screenBackground()
             .navigationTitle(L("Настройки"))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Готово")) { dismiss() }.font(.strain(.body, weight: .semibold))
                 }
             }
@@ -1014,7 +1014,7 @@ struct PeakingView: View {
             .navigationTitle(L("Пикирование"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Готово")) { dismiss() }.font(.strain(.body, weight: .semibold))
                 }
             }

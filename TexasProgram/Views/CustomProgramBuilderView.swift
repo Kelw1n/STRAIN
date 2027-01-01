@@ -167,7 +167,7 @@ struct CustomProgramBuilderView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Назад"), action: onBack)
                 }
             }
@@ -305,7 +305,7 @@ private struct CustomExerciseForm: View {
             .navigationTitle(draft.exercise == nil ? L("Новое упражнение") : L("Упражнение"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
             }
             .onAppear {
                 guard !loaded else { return }

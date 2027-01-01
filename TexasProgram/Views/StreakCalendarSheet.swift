@@ -102,7 +102,7 @@ struct StreakCalendarSheet: View {
             .navigationTitle(L("Серия активности"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .fontWeight(.bold)
                 }

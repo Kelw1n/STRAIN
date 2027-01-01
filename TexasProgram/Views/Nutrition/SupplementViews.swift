@@ -304,11 +304,11 @@ struct SupplementSheet: View {
             .navigationTitle(original == nil ? L("Новая добавка") : L("Добавка"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Отмена")) { dismiss() }
                         .foregroundStyle(Color.ink.opacity(0.7))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Сохранить"), action: save)
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(trimmedName.isEmpty ? Color.ink.opacity(0.3) : Theme.accent)

@@ -44,7 +44,7 @@ struct WorkoutRecoverySheet: View {
             .navigationTitle(L("Пропуск или пауза"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Закрыть")) { dismiss() }
                         .font(.strain(.body, weight: .semibold))
                         .foregroundStyle(Theme.accent)

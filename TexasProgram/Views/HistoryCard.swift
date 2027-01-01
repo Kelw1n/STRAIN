@@ -423,10 +423,10 @@ struct WorkoutEditSheet: View {
             .navigationTitle(L("Редактировать тренировку"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button(L("Отмена")) { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Сохранить")) { save() }
                         .disabled(!validDraft)
                         .fontWeight(.bold)
@@ -497,8 +497,8 @@ struct WorkoutDateEditSheet: View {
             .navigationTitle(L("Изменить дату тренировки"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Сохранить")) {
                         onSave(date)
                         dismiss()

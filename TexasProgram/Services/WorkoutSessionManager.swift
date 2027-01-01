@@ -587,6 +587,9 @@ final class WorkoutSessionManager {
         guard profileID == profile.profileID, let workout = activeWorkout else { return }
         // Опыт до и после — разница уйдёт на экран «+N опыта» и новый уровень.
         let xpBefore = Progression.xp(for: profile)
+        let awardDate = Date()
+        let previousLevels = Dictionary(uniqueKeysWithValues:
+            AchievementCalculator.progress(for: profile, now: awardDate).map { ($0.id, $0.level) })
         profile.setNote(noteText, week: workout.week, day: workout.day.number)
 
         for ex in exercises {
@@ -627,7 +630,9 @@ final class WorkoutSessionManager {
         dismissReplace(fallback: profile)
         reset()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        ProgressionEvents.shared.celebrate(before: xpBefore, after: Progression.xp(for: profile))
+        let earned = AchievementCalculator.progress(for: profile, now: awardDate)
+            .filter { $0.level > (previousLevels[$0.id] ?? 0) }
+        ProgressionEvents.shared.celebrate(before: xpBefore, after: Progression.xp(for: profile), earned: earned)
     }
 
     func discardWorkout(profile: ProgramProfile) {

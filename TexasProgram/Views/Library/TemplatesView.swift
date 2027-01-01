@@ -73,10 +73,10 @@ struct TemplatesView: View {
             .navigationTitle(L("Мои тренировки"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Закрыть")) { dismiss() }.foregroundStyle(Color.ink.opacity(0.7))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button {
                         editing = EditorTarget(template: WorkoutTemplate(name: ""), isNew: true)
                     } label: {
@@ -475,7 +475,7 @@ struct TemplatePreviewView: View {
             .screenBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.fontWeight(.bold) }
+                StrainToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.fontWeight(.bold) }
             }
         }
         .presentationDetents([.medium, .large])

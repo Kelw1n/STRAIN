@@ -195,8 +195,8 @@ private struct CycleLengthSheet: View {
             .screenBackground()
             .navigationTitle(L("Длительность цикла")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(L("Сохранить")) {
                         if weeks < original { confirm = true } else { commit() }
                     }.disabled(weeks == original || weeks < minimum || WorkoutSessionManager.shared.isRunning)

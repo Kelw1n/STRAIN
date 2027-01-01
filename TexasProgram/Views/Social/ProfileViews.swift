@@ -93,19 +93,19 @@ struct ProfileTabView: View {
             .background(Color.canvas.ignoresSafeArea())
             .toolbar {
                 if social.me == nil {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    StrainToolbarItem(placement: .topBarTrailing) {
                         Button { showingLocalLevel = true } label: {
                             Image(systemName: "trophy").accessibilityLabel(L("Открыть уровень"))
                         }
                     }
                 }
                 if AppSigningStatus.shared.info != nil {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    StrainToolbarItem(placement: .topBarTrailing) {
                         AppSigningBadgeButton { showingSigningDetails = true }
                     }
                 }
                 if let me = social.me {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    StrainToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: L("Я тренируюсь в STRAIN — найди меня: @\(me.username)")) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 17, weight: .semibold))
@@ -113,7 +113,7 @@ struct ProfileTabView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(action: onSettings) {
                         Image(systemName: "gearshape")
                             .font(.system(size: 18, weight: .semibold))
@@ -954,10 +954,10 @@ struct EditProfileView: View {
             .navigationTitle(L("Профиль"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button(L("Отмена")) { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     Button(action: save) {
                         if saving { ProgressView() } else { Text(L("Готово")).bold() }
                     }

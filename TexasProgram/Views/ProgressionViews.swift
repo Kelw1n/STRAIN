@@ -15,13 +15,14 @@ final class ProgressionEvents {
         let id = UUID()
         let before: Int
         let after: Int
+        var earned: [AchievementProgress] = []
     }
 
     var pending: Gain?
 
-    func celebrate(before: Int, after: Int) {
-        guard after > before else { return }
-        pending = Gain(before: before, after: after)
+    func celebrate(before: Int, after: Int, earned: [AchievementProgress] = []) {
+        guard after > before || !earned.isEmpty else { return }
+        pending = Gain(before: before, after: max(before, after), earned: earned)
     }
 }
 
@@ -231,7 +232,7 @@ struct LevelSheet: View {
             .navigationTitle(L("Уровень"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
@@ -329,7 +330,7 @@ struct UserLevelSheet: View {
             .navigationTitle(L("Уровень"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Готово")) { dismiss() }
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(Theme.accent)
@@ -530,6 +531,8 @@ struct LevelUpOverlay: View {
     let gain: ProgressionEvents.Gain
     let onClose: () -> Void
 
+    @State private var awardsSeen = false
+    @State private var medalsVisible = false
     @State private var barLevel: Int
     @State private var barFraction: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -548,7 +551,56 @@ struct LevelUpOverlay: View {
     private var end: Progression.Level { Progression.level(forXP: gain.after) }
 
     var body: some View {
-        darkContent.alwaysDark()
+        Group {
+            if !awardsSeen && !gain.earned.isEmpty {
+                awards
+            } else {
+                darkContent
+            }
+        }.alwaysDark()
+    }
+
+    private var awards: some View {
+        VStack(spacing: 20) {
+            Spacer(minLength: 0)
+            Text(L("Достижения").uppercased())
+                .font(.strain(size: 14, weight: .bold)).tracking(1.6).foregroundStyle(Theme.accent)
+            ViewThatFits(in: .vertical) {
+                medalList
+                ScrollView { medalList }
+            }
+            Spacer(minLength: 0)
+            Button {
+                if gain.after == gain.before { onClose() }
+                else { awardsSeen = true }
+            } label: {
+                Text(gain.after == gain.before ? L("Готово") : L("Дальше"))
+                    .font(.strain(size: 17, weight: .bold)).foregroundStyle(Color.black)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(.pressableQuiet)
+        }
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+        .accessibilityAddTraits(.isModal)
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.32)) { medalsVisible = true }
+        }
+    }
+
+    private var medalList: some View {
+        VStack(spacing: 24) {
+            ForEach(gain.earned) { award in
+                VStack(spacing: 8) {
+                    MedalView(kind: award.kind, level: award.level, size: gain.earned.count == 1 ? 156 : 84)
+                        .scaleEffect(medalsVisible || reduceMotion ? 1 : 0.8)
+                    Text(L(award.kind.title)).font(.strain(size: 24, weight: .heavy))
+                    Text(L("Уровень") + " " + String(award.level))
+                        .font(.strain(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                }
+            }
+        }
+        .multilineTextAlignment(.center).foregroundStyle(.white).frame(maxWidth: .infinity)
     }
 
     @ViewBuilder

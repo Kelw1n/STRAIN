@@ -1,6 +1,7 @@
 package com.texasprogram.app.service
 
 import com.texasprogram.app.model.LoadAdvice
+import com.texasprogram.app.model.AchievementCalculator
 import com.texasprogram.app.model.TrainingProgramKind
 import com.texasprogram.app.model.plannedLoad
 import android.app.AlarmManager
@@ -779,6 +780,7 @@ object WorkoutSessionManager {
         val workout = activeWorkout ?: return
         if (profileId != profile.id) return
         val xpBefore = Progression.xp(profile)
+        val previousLevels = AchievementCalculator.progress(profile).associate { it.kind to it.level }
         var next = profile.setNote(noteText, workout.week, workout.day.number)
         for (ex in exercises) {
             for (set in ex.sets) {
@@ -811,7 +813,8 @@ object WorkoutSessionManager {
         }
         onUpdateProfile(next)
         reset()
-        ProgressionEvents.celebrate(xpBefore, Progression.xp(next))
+        val earned = AchievementCalculator.progress(next).filter { it.level > (previousLevels[it.kind] ?: 0) }
+        ProgressionEvents.celebrate(xpBefore, Progression.xp(next), earned)
     }
 
     /// Отмена возвращает день к отметкам на момент старта. Возвращает профиль

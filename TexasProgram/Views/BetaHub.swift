@@ -103,7 +103,7 @@ struct BetaDestination: View {
             .navigationBarTitleDisplayMode(.inline)
             .environment(\.locale, Locale(identifier: "ru_RU"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
                     }.accessibilityLabel("Назад")

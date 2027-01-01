@@ -22,6 +22,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -463,6 +467,34 @@ fun LevelUpOverlay(gain: ProgressionEvents.Gain, onClose: () -> Unit) {
     var reached by remember(gain) { mutableStateOf<Int?>(null) }
 
     BackHandler(onBack = onClose)
+    var awardsSeen by remember(gain) { mutableStateOf(false) }
+    if (!awardsSeen && gain.earned.isNotEmpty()) {
+        val appear = remember(gain) { MutableTransitionState(false).apply { targetState = true } }
+        Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }
+            .systemBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Достижения", color = Theme.accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                AnimatedVisibility(visibleState = appear, enter = scaleIn(initialScale = 0.86f) + fadeIn()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        gain.earned.forEach { award ->
+                            MedalView(award.kind, award.level, if (gain.earned.size == 1) 156.dp else 84.dp)
+                            Text(award.kind.title, color = Color.White, fontSize = 24.sp,
+                                textAlign = TextAlign.Center, fontWeight = FontWeight.Black)
+                            Text("Уровень " + award.level, color = Theme.accent, fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(52.dp).background(Color.White, RoundedCornerShape(14.dp))
+                .pressable { if (gain.before == gain.after) onClose() else awardsSeen = true },
+                contentAlignment = Alignment.Center) {
+                Text(if (gain.before == gain.after) "Готово" else "Дальше", color = Color.Black,
+                    fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+        }
+        return
+    }
 
     LaunchedEffect(gain) {
         delay(250)

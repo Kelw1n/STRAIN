@@ -42,8 +42,8 @@ struct FeedView: View {
                 NavigationStack(path: pathBinding) {
                     feedScroll
                         .toolbar {
-                            ToolbarItem(placement: .topBarLeading) { scopeMenu }
-                            ToolbarItem(placement: .topBarTrailing) {
+                            StrainToolbarItem(placement: .topBarLeading) { scopeMenu }
+                            StrainToolbarItem(placement: .topBarTrailing) {
                                 HStack(spacing: 18) {
                                     if social.isSignedIn {
                                         Button { path.append(FeedRoute.activity) } label: {

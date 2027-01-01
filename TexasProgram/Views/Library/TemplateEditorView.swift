@@ -75,13 +75,13 @@ struct TemplateEditorView: View {
             .navigationTitle(isNew ? L("Новая тренировка") : L("Тренировка"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Отмена")) {
                         if changed { confirmingExit = true } else { dismiss() }
                     }
                     .foregroundStyle(Color.ink.opacity(0.7))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Сохранить"), action: save)
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(canSave ? Theme.accent : Color.ink.opacity(0.3))

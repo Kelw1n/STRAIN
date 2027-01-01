@@ -54,11 +54,11 @@ struct FoodEntrySheet: View {
             .navigationTitle(original == nil ? L("Добавить еду") : L("Запись"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Отмена")) { dismiss() }
                         .foregroundStyle(Color.ink.opacity(0.7))
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                StrainToolbarItem(placement: .topBarTrailing) {
                     Button(L("Сохранить"), action: save)
                         .font(.strain(.body, weight: .bold))
                         .foregroundStyle(effectiveKcal > 0 ? Theme.accent : Color.ink.opacity(0.3))

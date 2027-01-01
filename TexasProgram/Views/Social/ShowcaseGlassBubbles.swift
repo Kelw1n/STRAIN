@@ -1,14 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// UIKit owns both the interactive glass and its spring motion. Only bubble hit areas
+/// UIKit manages the draggable medals and their spring motion. Only bubble hit areas
 /// participate in gestures; empty space is transparent to the profile's controls.
 struct ShowcaseGlassBubbles: UIViewRepresentable {
     let badges: [SocialBadge]
     let positions: [String: ShowcaseBadgePosition]
     let avatarSize: CGFloat
     let onMove: ((String, ShowcaseBadgePosition) -> Void)?
-    @AppStorage(GlassPreference.storageKey) private var clearGlass = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
@@ -17,7 +16,7 @@ struct ShowcaseGlassBubbles: UIViewRepresentable {
     func makeUIView(context: Context) -> ShowcaseGlassCanvas { ShowcaseGlassCanvas() }
     func updateUIView(_ view: ShowcaseGlassCanvas, context: Context) {
         view.configure(badges: badges, positions: positions, avatarSize: avatarSize,
-                       clear: clearGlass, light: scheme == .light, reduceMotion: reduceMotion, animateIdle: scenePhase == .active,
+                       light: scheme == .light, reduceMotion: reduceMotion, animateIdle: scenePhase == .active,
                        onMove: enabled ? onMove : nil)
     }
     static func dismantleUIView(_ view: ShowcaseGlassCanvas, coordinator: ()) { view.stop() }
@@ -46,21 +45,13 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
         let gesture = UILongPressGestureRecognizer(target: self, action: #selector(track(_:)))
         gesture.minimumPressDuration = 0.28
         gesture.allowableMovement = 14
-        gesture.cancelsTouchesInView = false // Keep UIKit's own glass touch interaction alive.
+        gesture.cancelsTouchesInView = false // Preserve tap handling while dragging.
         gesture.delegate = self
         return gesture
     }()
 
     override init(frame: CGRect) {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            let effect = UIGlassContainerEffect()
-            effect.spacing = 8
-            container = UIVisualEffectView(effect: effect)
-        } else { container = UIVisualEffectView(effect: nil) }
-        #else
         container = UIVisualEffectView(effect: nil)
-        #endif
         super.init(frame: frame)
         backgroundColor = .clear
         clipsToBounds = false
@@ -71,7 +62,7 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(badges: [SocialBadge], positions: [String: ShowcaseBadgePosition], avatarSize: CGFloat,
-                   clear: Bool, light: Bool, reduceMotion: Bool, animateIdle: Bool,
+                   light: Bool, reduceMotion: Bool, animateIdle: Bool,
                    onMove: ((String, ShowcaseBadgePosition) -> Void)?) {
         let ids = Set(badges.map(\.id))
         if let activeID, !ids.contains(activeID) || onMove == nil || reduceMotion != self.reduceMotion || !animateIdle { cancelDrag() }
@@ -93,7 +84,7 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
                 bubbles[badge.id] = bubble
                 container.contentView.addSubview(bubble)
             }
-            bubble.configure(badge: badge, diameter: diameter, clear: clear, light: light, interactive: onMove != nil)
+            bubble.configure(badge: badge, diameter: diameter, light: light, interactive: onMove != nil)
             if reduceMotion || !animateIdle { bubble.stopFloating() }
             bubble.accessibilityCustomActions = onMove == nil ? [] : [
                 accessibilityAction("Сдвинуть влево", id: badge.id, dx: -0.12, dy: 0),
@@ -155,7 +146,7 @@ final class ShowcaseGlassCanvas: UIView, UIGestureRecognizerDelegate {
     }
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        // The glass's native recognizers continue receiving the same touch.
+        // Keep the badge recognizers active during the drag.
         // Scrolling waits until the captured drag has finished.
         if otherGestureRecognizer.view is UIScrollView { return false }
         return otherGestureRecognizer.view?.isDescendant(of: container) == true
@@ -287,7 +278,6 @@ private final class ShowcaseGlassBubble: UIView {
     private let icon = UIImageView()
     private var diameter: CGFloat = 52
     private var imageKey = ""
-    private var styleKey = ""
     var settling: UIViewPropertyAnimator?
     private let floatingKey = "showcase.idleFloat"
 
@@ -305,7 +295,7 @@ private final class ShowcaseGlassBubble: UIView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(badge: SocialBadge, diameter: CGFloat, clear: Bool, light: Bool, interactive: Bool) {
+    func configure(badge: SocialBadge, diameter: CGFloat, light: Bool, interactive: Bool) {
         let newImageKey = "\(badge.id)-\(badge.level)-\(diameter)-\(light)"
         if imageKey != newImageKey {
             let renderer = ImageRenderer(content: MedalView(kind: AchievementKind(rawValue: badge.id), level: badge.level, size: diameter * 36 / 52)
@@ -314,22 +304,7 @@ private final class ShowcaseGlassBubble: UIView {
             icon.image = renderer.uiImage
             imageKey = newImageKey
         }
-        let newStyleKey = "\(clear)-\(light)-\(interactive)"
-        if styleKey != newStyleKey {
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                let effect = UIGlassEffect(style: clear ? .clear : .regular)
-                effect.isInteractive = interactive
-                if clear { effect.tintColor = (light ? UIColor.white : UIColor.black).withAlphaComponent(0.12) }
-                glass.effect = effect
-                glass.cornerConfiguration = .capsule()
-                glass.clipsToBounds = false
-            } else { glass.effect = UIBlurEffect(style: light ? .systemUltraThinMaterialLight : .systemUltraThinMaterialDark) }
-            #else
-            glass.effect = UIBlurEffect(style: light ? .systemUltraThinMaterialLight : .systemUltraThinMaterialDark)
-            #endif
-            styleKey = newStyleKey
-        }
+        glass.backgroundColor = light ? UIColor(white: 0.94, alpha: 1) : UIColor(white: 0.12, alpha: 1)
         accessibilityLabel = AchievementKind(rawValue: badge.id)?.title ?? badge.id
         accessibilityValue = L("Уровень награды: \(badge.level)")
         accessibilityHint = interactive ? L("Удерживай и перетащи награду рядом с аватаркой") : nil
@@ -347,12 +322,8 @@ private final class ShowcaseGlassBubble: UIView {
         glass.center = CGPoint(x: bounds.midX, y: bounds.midY)
         icon.center = glass.center
         icon.transform = .identity
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {} else { glass.layer.cornerRadius = diameter / 2; glass.clipsToBounds = true }
-        #else
         glass.layer.cornerRadius = diameter / 2
         glass.clipsToBounds = true
-        #endif
     }
     func pull(towards target: CGPoint) {
         let dx = target.x - center.x, dy = target.y - center.y

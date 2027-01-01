@@ -122,7 +122,7 @@ struct CycleFinishView: View {
             .navigationTitle(profile.isProgramFinished ? L("Цикл \(profile.cycleNumber) пройден") : L("Новый цикл"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
+                StrainToolbarItem(placement: .cancellationAction) { Button(L("Закрыть")) { dismiss() } }
             }
             .sheet(isPresented: $switching) {
                 ProgramOnboardingView(canCancel: true, onCancel: { switching = false }, switchingProgram: true,

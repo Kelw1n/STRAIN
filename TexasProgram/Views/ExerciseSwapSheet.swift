@@ -60,7 +60,7 @@ struct ExerciseSwapSheet: View {
             .navigationTitle(L("Заменить упражнение"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                StrainToolbarItem(placement: .topBarLeading) {
                     Button(L("Отмена")) { dismiss() }.foregroundStyle(.ink)
                 }
             }

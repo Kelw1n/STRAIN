@@ -585,10 +585,10 @@ struct PostEditSheet: View {
             .navigationTitle(L("Редактировать пост"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                StrainToolbarItem(placement: .cancellationAction) {
                     Button(L("Отмена")) { dismiss() }.disabled(saving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                StrainToolbarItem(placement: .confirmationAction) {
                     if saving {
                         ProgressView().tint(.ink)
                     } else {
@@ -1126,7 +1126,7 @@ struct PostDetailView: View {
                     .navigationTitle(post.title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { showingSets = false } }
+                        StrainToolbarItem(placement: .confirmationAction) { Button(L("Готово")) { showingSets = false } }
                     }
             }
             .presentationDetents([.medium, .large])
