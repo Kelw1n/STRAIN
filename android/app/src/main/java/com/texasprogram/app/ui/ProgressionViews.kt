@@ -474,7 +474,7 @@ fun LevelUpOverlay(gain: ProgressionEvents.Gain, onClose: () -> Unit) {
             .systemBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Достижения", color = Theme.accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AnimatedVisibility(visibleState = appear, enter = scaleIn(initialScale = 0.86f) + fadeIn()) {
+                androidx.compose.animation.AnimatedVisibility(visibleState = appear, enter = scaleIn(initialScale = 0.86f) + fadeIn()) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         gain.earned.forEach { award ->
