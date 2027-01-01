@@ -142,13 +142,13 @@ struct GeminiKeySheet: View {
                 if mode == "strain" {
                 Section {
                         Text(L("Gemini 3.8 Flash через RusAPIX. Войди в профиль STRAIN, чтобы пользоваться общим доступом. Свой ключ не требуется."))
-                        Button(L(checking ? "Проверяю…" : "Проверить доступность")) { Task { await check() } }.disabled(checking)
+                        Button(L(checking ? L("Проверяю…") : L("Проверить доступность"))) { Task { await check() } }.disabled(checking)
                     } footer: { Text(L("Общий ключ хранится на сервере. До 60 запросов в сутки на аккаунт; доступ зависит от баланса и лимитов провайдера.")) }
                 } else if mode == "google" || mode == "rusapix" {
                 Section {
                         SecureField(saved ? L("Вставь новый ключ для замены") : L("API-ключ"), text: $key)
                             .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(checking)
-                        Button(L(checking ? "Проверяю…" : "Проверить и сохранить")) { Task { await check() } }
+                        Button(L(checking ? L("Проверяю…") : L("Проверить и сохранить"))) { Task { await check() } }
                             .disabled(checking || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if saved {
                             Button(L("Удалить личный ключ"), role: .destructive) {
@@ -156,15 +156,15 @@ struct GeminiKeySheet: View {
                             }.disabled(checking)
                         }
                     } footer: {
-                        Text(L(mode == "rusapix" ? "Ключ из кабинета RusAPIX. Используется Gemini 3.8 Flash; запросы расходуют баланс твоего аккаунта RusAPIX." : "Ключ из Google AI Studio. Запросы идут напрямую в Google и расходуют квоту твоего аккаунта."))
+                        Text(L(mode == "rusapix" ? L("Ключ из кабинета RusAPIX. Используется Gemini 3.8 Flash; запросы расходуют баланс твоего аккаунта RusAPIX.") : L("Ключ из Google AI Studio. Запросы идут напрямую в Google и расходуют квоту твоего аккаунта.")))
                     }
-                    Link(L(mode == "rusapix" ? "Открыть RusAPIX" : "Открыть Google AI Studio"), destination: URL(string: mode == "rusapix" ? "https://rusapix.ru/chat" : "https://aistudio.google.com/apikey")!)
+                    Link(L(mode == "rusapix" ? L("Открыть RusAPIX") : L("Открыть Google AI Studio")), destination: URL(string: mode == "rusapix" ? "https://rusapix.ru/chat" : "https://aistudio.google.com/apikey")!)
                 } else {
                     Text(L("ИИ выключен. Для включения выбери ИИ STRAIN или свой ключ."))
                 }
                 if let message { Text(L(message)).foregroundStyle(success ? Theme.success : Theme.warning) }
             }
-            .navigationTitle(L(title.isEmpty ? "ИИ и API" : title))
+            .navigationTitle(L(title.isEmpty ? L("ИИ и API") : title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { StrainToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.disabled(checking) } }
         }

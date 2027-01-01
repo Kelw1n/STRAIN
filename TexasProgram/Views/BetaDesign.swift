@@ -50,7 +50,7 @@ struct BetaTrend: View {
         let pad = max(1, (high - low) * 0.2)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Динамика").font(.strain(.headline))
+                Text(L("Динамика")).font(.strain(.headline))
                 Spacer()
                 let delta = (values.last ?? 0) - (values.first ?? 0)
                 Text(verbatim: (delta > 0 ? "+" : "") + BetaFormat.number(delta) + " " + unit)
@@ -66,7 +66,7 @@ struct BetaTrend: View {
                         .foregroundStyle(Theme.accent).symbolSize(i == values.count - 1 ? 60 : 16)
                 }.chartXAxis(.hidden).chartYScale(domain: (low-pad)...(high+pad)).frame(height: 126)
             } else {
-                Text("График появится после второго замера.").font(.strain(.subheadline)).foregroundStyle(.secondary)
+                Text(L("График появится после второго замера.")).font(.strain(.subheadline)).foregroundStyle(.secondary)
             }
         }.betaPanel()
     }

@@ -738,7 +738,7 @@ struct WorkoutCompletionSummaryView: View {
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(L(sharePreset == .sticker ? "Прозрачный стикер" : "Карточка для сторис"))
+                    Text(L(sharePreset == .sticker ? L("Прозрачный стикер") : L("Карточка для сторис")))
                         .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                     Text(shareSubtitle)
@@ -771,7 +771,7 @@ struct WorkoutCompletionSummaryView: View {
                                 copiedSticker = false
                             }
                         } label: {
-                            Label(L(copiedSticker ? "Скопировано" : "PNG"), systemImage: copiedSticker ? "checkmark" : "doc.on.doc")
+                            Label(L(copiedSticker ? L("Скопировано") : "PNG"), systemImage: copiedSticker ? "checkmark" : "doc.on.doc")
                                 .font(.strain(size: 13, weight: .bold))
                                 .foregroundStyle(copiedSticker ? Theme.success : .ink)
                                 .padding(.horizontal, 12)

@@ -68,8 +68,8 @@ struct BetaBody: View {
         }
         .task(id: first) { await load(first, side: 0) }
         .task(id: second) { await load(second, side: 1) }
-        .confirmationDialog("Удалить все снимки формы?", isPresented: $deleting) {
-            Button("Удалить все", role: .destructive) {
+        .confirmationDialog(L("Удалить все снимки формы?"), isPresented: $deleting) {
+            Button(L("Удалить все"), role: .destructive) {
                 first = nil
                 second = nil
                 do {

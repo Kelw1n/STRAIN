@@ -256,7 +256,7 @@ struct DayCustomizeView: View {
                 } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(currentEdit.flatMap { $0.name.isEmpty ? nil : $0.name } ?? exercise.name)
+                            Text(L(currentEdit.flatMap { $0.name.isEmpty ? nil : $0.name } ?? exercise.name))
                                 .font(.strain(.body, weight: .medium))
                                 .foregroundStyle(currentEdit?.kind == .hide ? .secondary : .primary)
                                 .strikethrough(currentEdit?.kind == .hide)
@@ -321,7 +321,7 @@ struct DayCustomizeView: View {
                     HStack(spacing: 12) {
                         ExerciseThumb(name: item.name, size: 44)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(item.name)
+                            Text(L(item.name))
                                 .font(.strain(.body, weight: .medium))
                                 .foregroundStyle(.primary)
                             Text(detail(of: item) + " · " + item.scope.rawValue.lowercased())
@@ -366,7 +366,7 @@ struct DayCustomizeView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "line.3.horizontal")
                         .font(.footnote).foregroundStyle(.tertiary)
-                    Text(exercise.name).fixedSize(horizontal: false, vertical: true)
+                    Text(L(exercise.name)).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .onMove { source, destination in
@@ -463,7 +463,7 @@ struct DayCustomizeView: View {
             if exercises.isEmpty { Text(L("Нет упражнений")).foregroundStyle(.secondary) }
             ForEach(exercises) { exercise in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise.name).font(.strain(.body))
+                    Text(L(exercise.name)).font(.strain(.body))
                     Text(subtitle(of: exercise)).font(.strain(.caption)).foregroundStyle(.secondary)
                 }
             }
@@ -714,7 +714,7 @@ private struct ExerciseFormView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Text(L(newExercise ? "Добавить в черновик" : "Сохранить изменения"))
+                        Text(L(newExercise ? L("Добавить в черновик") : L("Сохранить изменения")))
                             .font(.strain(.body, weight: .bold))
                             .foregroundStyle(.white)
                         Spacer()

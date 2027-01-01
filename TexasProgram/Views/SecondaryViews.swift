@@ -672,6 +672,8 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
+            .listSectionSpacing(16)
+            .environment(\.defaultMinListRowHeight, 48)
             .navigationTitle(L("Настройки"))
             .toolbar {
                 StrainToolbarItem(placement: .confirmationAction) {

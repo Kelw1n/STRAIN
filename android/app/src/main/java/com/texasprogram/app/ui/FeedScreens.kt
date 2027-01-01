@@ -145,6 +145,9 @@ fun SocialHubScreen(
             filter = SocialService.FeedScope.ALL
         }
     }
+    androidx.activity.compose.BackHandler(
+        enabled = LocalTabActive.current && segment == 1 && navigator.stack.isEmpty() && !league && !menu
+    ) { segment = 0 }
     val friendsBadge = SocialService.unreadMessages + SocialService.challengeInvites
     val innerPadding = PaddingValues(
         start = 16.dp,

@@ -424,7 +424,7 @@ struct WorkoutHubView: View {
                     if isCompact { next.remove(card.rawValue) } else { next.insert(card.rawValue) }
                     updateLayout { compactCards = next.sorted().joined(separator: ",") }
                 } label: {
-                    Text(L(isCompact ? "Компактная" : "Подробная"))
+                    Text(L(isCompact ? L("Компактная") : L("Подробная")))
                         .font(.strain(.caption, weight: .semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
@@ -536,7 +536,7 @@ struct WorkoutHubView: View {
                             .foregroundStyle(Color.ink.opacity(0.45))
                             .frame(width: 24)
 
-                        Text(verbatim: ex.name)
+                        Text(L(ex.name))
                             .font(.strain(size: 14, weight: .semibold))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
@@ -997,7 +997,7 @@ private struct WorkoutStreakHeroCard: View {
                             .animation(Motion.maybe(Motion.snappy, reduce: reduceMotion), value: weeks)
                             .offset(y: 7)
                     }
-                    Text(L(RuPlural.word(weeks, "неделя", "недели", "недель")))
+                    Text(L(RuPlural.word(weeks, L("неделя"), L("недели"), L("недель"))))
                         .font(.strain(size: 13, weight: .bold))
                         .foregroundStyle(weeks > 0 ? .ink : Color.ink.opacity(0.65))
                 }

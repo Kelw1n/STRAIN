@@ -49,7 +49,7 @@ struct ActivityProgressView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 12) {
-                    StrainSegments(options: ProgressSection.allCases, selection: $section)
+                    StrainSegments(options: ProgressSection.allCases, selection: $section) { L($0.rawValue) }
                     .sensoryFeedback(.selection, trigger: section)
 
                     Group {
@@ -281,11 +281,11 @@ struct ActivityProgressView: View {
                 volumeChart(series, bars: recent, peak: peak)
             } else {
                 Text(L(records.isEmpty
-                       ? (profile.completionLog.isEmpty ? "Появятся после первой тренировки" : "За этот период тренировок нет")
-                       : (metric == .time ? "Нет данных о времени" : "Запишите вес и повторы, чтобы увидеть график объёма")))
+                       ? (profile.completionLog.isEmpty ? L("Появятся после первой тренировки") : L("За этот период тренировок нет"))
+                       : (metric == .time ? L("Нет данных о времени") : L("Запишите вес и повторы, чтобы увидеть график объёма"))))
                     .font(.strain(size: 13)).foregroundStyle(Color.ink.opacity(0.6))
             }
-            StrainSegments(options: Metric.allCases, selection: $metric)
+            StrainSegments(options: Metric.allCases, selection: $metric) { L($0.rawValue) }
                 .onChange(of: metric) { _, _ in selectedVolumeBar = nil }
         }
         .padding(18)
@@ -1176,9 +1176,10 @@ struct ProgressVolumeSeries {
     }
 }
 
-private struct StrainSegments<Option: RawRepresentable & Hashable>: View where Option.RawValue == String {
+struct StrainSegments<Option: Hashable>: View {
     let options: [Option]
     @Binding var selection: Option
+    let label: (Option) -> String
     @Namespace private var highlight
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -1188,7 +1189,7 @@ private struct StrainSegments<Option: RawRepresentable & Hashable>: View where O
                 Button {
                     withAnimation(reduce ? nil : .easeOut(duration: 0.18)) { selection = item }
                 } label: {
-                    Text(L(item.rawValue)).font(.strain(size: 14, weight: .bold))
+                    Text(label(item)).font(.strain(size: 14, weight: .bold))
                         .foregroundStyle(Color.ink.opacity(selection == item ? 1 : 0.68))
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: 44)

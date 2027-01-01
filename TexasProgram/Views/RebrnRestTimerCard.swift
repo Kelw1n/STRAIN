@@ -68,6 +68,6 @@ struct RebrnRestTimerCard: View {
         .buttonStyle(.pressableQuiet)
         .accessibilityLabel(L10n.isEnglish
             ? (delta < 0 ? "Minus 15 seconds" : "Plus 15 seconds")
-            : (delta < 0 ? "Минус 15 секунд" : "Плюс 15 секунд"))
+            : (delta < 0 ? L("Минус 15 секунд") : L("Плюс 15 секунд")))
     }
 }

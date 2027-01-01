@@ -433,7 +433,7 @@ struct ActiveWorkoutSessionView: View {
                 sessionMenuOpen.toggle()
             } label: { headerIcon("ellipsis") }
             .buttonStyle(.pressableQuiet)
-            .accessibilityLabel(L10n.isEnglish ? "Menu" : "Меню")
+            .accessibilityLabel(L10n.isEnglish ? "Menu" : L("Меню"))
             .strainMenuSource()
             .sheet(isPresented: $timerPicker) {
                 RestWheelSheet(initial: profile.defaultRestSeconds, manual: true) { seconds in
@@ -475,7 +475,7 @@ struct ActiveWorkoutSessionView: View {
 
     private var stopwatchPanel: some View {
         VStack(spacing: 18) {
-            Text(L10n.isEnglish ? "Stopwatch" : "Секундомер")
+            Text(L10n.isEnglish ? "Stopwatch" : L("Секундомер"))
                 .font(.strain(size: 18, weight: .bold))
             TimelineView(.animation(minimumInterval: 0.1, paused: sessionManager.stopwatchStart == nil)) { tick in
                 let elapsed = sessionManager.stopwatchBank + (sessionManager.stopwatchStart.map { max(0, tick.date.timeIntervalSince($0)) } ?? 0)
@@ -490,7 +490,7 @@ struct ActiveWorkoutSessionView: View {
                     sessionManager.stopwatchStart = nil
                     sessionManager.writeNow()
                 } label: {
-                    Text(L10n.isEnglish ? "Reset" : "Сброс")
+                    Text(L10n.isEnglish ? "Reset" : L("Сброс"))
                         .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.ink)
                         .frame(maxWidth: .infinity)
@@ -506,7 +506,7 @@ struct ActiveWorkoutSessionView: View {
                     } else { sessionManager.stopwatchStart = Date() }
                     sessionManager.writeNow()
                 } label: {
-                    Text(sessionManager.stopwatchStart == nil ? (L10n.isEnglish ? "Start" : "Старт") : (L10n.isEnglish ? "Pause" : "Пауза"))
+                    Text(sessionManager.stopwatchStart == nil ? (L10n.isEnglish ? "Start" : L("Старт")) : (L10n.isEnglish ? "Pause" : L("Пауза")))
                         .font(.strain(size: 15, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -824,7 +824,7 @@ private struct FinishWorkoutPrompt: View {
                     .font(.system(size: 30))
                     .foregroundStyle(Theme.accent)
                     .scaleEffect(1 + progress * 0.22)
-                Text(L10n.isEnglish ? "Finish workout?" : "Завершить тренировку?")
+                Text(L10n.isEnglish ? "Finish workout?" : L("Завершить тренировку?"))
                     .font(.strain(size: 20, weight: .bold))
                     .foregroundStyle(.ink)
                 SlideToConfirmView(title: L("Завершить").uppercased(), finishing: true,
@@ -1098,21 +1098,21 @@ private struct ExerciseSessionCard: View {
     }
     private func adviceCard(_ advice: LoadAdvice) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Прогрессия · только сегодня", systemImage: "chart.line.uptrend.xyaxis").font(.strain(.caption, weight: .bold)).foregroundStyle(Theme.accent)
-            Text(verbatim: "\(BetaFormat.number(advice.base)) → \(BetaFormat.number(advice.proposed)) кг")
+            Label(L("Прогрессия · только сегодня"), systemImage: "chart.line.uptrend.xyaxis").font(.strain(.caption, weight: .bold)).foregroundStyle(Theme.accent)
+            Text(verbatim: "\(BetaFormat.number(advice.base)) → \(BetaFormat.number(advice.proposed)) " + L("кг"))
                 .font(.strain(.title2, weight: .bold)).monospacedDigit()
-            Text(verbatim: "Три тренировки с выполненными подходами." + (advice.easing ? " По твоим оценкам тренировки стали легче." : ""))
+            Text(L("Три тренировки с выполненными подходами.") + (advice.easing ? L(" По твоим оценкам тренировки стали легче.") : ""))
                 .font(.strain(.footnote)).foregroundStyle(.secondary)
             Button {
                 adviceFailed = !manager.toggleAdvice(id: exercise.id, expected: advice, profile: profile)
             } label: {
-                Text(verbatim: advice.accepted ? "Отменить прибавку" : "Применить ко всем подходам")
+                Text(L(advice.accepted ? "Отменить прибавку" : "Применить ко всем подходам"))
                     .font(.strain(.subheadline, weight: .bold)).frame(maxWidth: .infinity, minHeight: 46)
-                    .background(Theme.accent.opacity(0.18), in: Capsule()).contentShape(Rectangle())
+                    .background(Color.tone(0.18), in: Capsule()).contentShape(Rectangle())
             }.buttonStyle(.pressable)
         }
-        .padding(12).background(Theme.accent.opacity(0.075), in: RoundedRectangle(cornerRadius: 16))
-        .alert("Не удалось применить вес. Проверь подходы.", isPresented: $adviceFailed) { Button("OK") {} }
+        .padding(12).background(Color.tone(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .alert(L("Не удалось применить вес. Проверь подходы."), isPresented: $adviceFailed) { Button("OK") {} }
     }
 
     private var groupLabel: String {
@@ -1148,12 +1148,12 @@ private struct ExerciseSessionCard: View {
                 }
             }
         }
-        .padding(compact ? 12 : (isDoneCollapsed ? 14 : 16))
+        .padding(compact ? 12 : 14)
         .frame(height: compact ? ExerciseReorder.rowHeight : nil, alignment: .top)
-        .background(Color.tone(lifted ? 0.12 : 0.086), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Color.tone(lifted ? 0.12 : 0.086), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
             if prFlash {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [Theme.warning, Theme.accent, Theme.warning],
@@ -1163,9 +1163,9 @@ private struct ExerciseSessionCard: View {
                         lineWidth: 2
                     )
             } else {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(
-                        lifted ? Theme.accent.opacity(0.7) : Color.clear,
+                        lifted ? Color.ink.opacity(0.28) : Color.clear,
                         lineWidth: lifted ? 1.5 : 0
                     )
             }
@@ -1181,7 +1181,7 @@ private struct ExerciseSessionCard: View {
             }
             Button(L("Отмена"), role: .cancel) {}
         } message: {
-            Text(exercise.prescription.name)
+            Text(L(exercise.prescription.name))
         }
         .sheet(isPresented: $showingRule) {
             if let lift = ruleLift {
@@ -1254,7 +1254,7 @@ private struct ExerciseSessionCard: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
-        .accessibilityLabel(L("Техника") + ", " + exercise.prescription.name)
+        .accessibilityLabel(L("Техника") + ", " + L(exercise.prescription.name))
     }
 
     private var collapsedDoneRow: some View {
@@ -1266,7 +1266,7 @@ private struct ExerciseSessionCard: View {
             artButton(size: 40)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(exercise.prescription.name)
+                Text(L(exercise.prescription.name))
                     .font(.strain(size: 16, weight: .bold))
                     .foregroundStyle(Color.ink.opacity(0.9))
                     .lineLimit(1)
@@ -1315,7 +1315,7 @@ private struct ExerciseSessionCard: View {
                 artButton(size: compact ? 48 : 52)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(exercise.prescription.name)
+                    Text(L(exercise.prescription.name))
                         .font(.strain(size: 16, weight: .bold))
                         .foregroundStyle(.ink)
                         .lineLimit(compact ? 1 : 2)
@@ -1699,14 +1699,6 @@ private struct SetRowView: View {
             .opacity(isUpcoming ? 0.78 : 1)
             .padding(.horizontal, 4)
             .padding(.vertical, 3)
-            .background {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(
-                        set.isDone
-                            ? Color.clear
-                            : (isCurrent ? Theme.accent.opacity(0.045) : Color.clear)
-                    )
-            }
             .overlay(alignment: .leading) {
                 Capsule().fill(Theme.accent)
                     .frame(width: 3, height: 26)
@@ -1718,7 +1710,7 @@ private struct SetRowView: View {
             .overlay {
                 if showWave && rowWidth > 0 {
                     LinearGradient(
-                        colors: [.clear, Theme.accent.opacity(0.28), .clear],
+                        colors: [.clear, Color.ink.opacity(0.06), .clear],
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -1950,16 +1942,9 @@ private struct SetRowView: View {
             Text("\(position + 1)")
                 .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
                 .monospacedDigit()
-                .foregroundStyle(set.isRecord ? .canvas : (isCurrent ? Theme.accent : .ink))
+                .foregroundStyle(set.isRecord ? Color.canvas : Color.ink.opacity(set.isDone ? 0.58 : 1))
                 .frame(width: 34, height: 34)
                 .background(numberFill, in: Circle())
-                .overlay {
-                    if isCurrent && !set.isRecord {
-                        Circle()
-                            .strokeBorder(Theme.accent.opacity(0.55), lineWidth: 1.2)
-                            .allowsHitTesting(false)
-                    }
-                }
                 .overlay {
                     if highlighted {
                         Circle()
@@ -1998,7 +1983,6 @@ private struct SetRowView: View {
     private var numberFill: AnyShapeStyle {
         if set.isRecord { return AnyShapeStyle(Theme.accent) }
         if highlighted { return AnyShapeStyle(Theme.accent.opacity(0.35)) }
-        if isCurrent { return AnyShapeStyle(Theme.accent.opacity(0.18)) }
         return AnyShapeStyle(Color.tone(0.15))
     }
 
@@ -2017,7 +2001,7 @@ private struct SetRowView: View {
                         .allowsHitTesting(false)
                 }
                 Circle()
-                    .strokeBorder(isCurrent ? Theme.accent.opacity(0.85) : Color.ink.opacity(0.32), lineWidth: 2)
+                    .strokeBorder(Color.ink.opacity(0.38), lineWidth: 2)
                     .opacity(set.isDone ? 0 : 1)
                 Circle()
                     .fill(Theme.accent)
@@ -2031,8 +2015,8 @@ private struct SetRowView: View {
                     .opacity(set.isDone ? 1 : 0)
             }
             .animation(Motion.maybe(Motion.bouncy, reduce: reduceMotion), value: set.isDone)
-            .frame(width: 30, height: 30)
-            .frame(width: 40, height: 44)
+            .frame(width: 25, height: 25)
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
@@ -2094,7 +2078,10 @@ struct MinimizedWorkoutBar: View {
                         .background(Color.ink.opacity(0.08), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(workout.weekdayName.localizedCapitalized + " · " + workout.day.title)
+                        let next = sessionManager.exercises.first { exercise in
+                            exercise.sets.contains { !$0.isDone }
+                        }
+                        Text(next.map { L($0.prescription.name) } ?? (L(workout.weekdayName.localizedCapitalized) + " · " + L(workout.day.title)))
                             .font(.strain(size: 13, weight: .semibold, design: Theme.fontDesign))
                             .foregroundStyle(.ink)
                             .lineLimit(1)
@@ -2124,7 +2111,7 @@ struct MinimizedWorkoutBar: View {
                     .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Theme.accent.opacity(0.15), in: Capsule())
+                    .background(Color.ink.opacity(0.07), in: Capsule())
                     .fixedSize(horizontal: true, vertical: false)
 
                     Image(systemName: "chevron.up")
@@ -2267,8 +2254,8 @@ private struct SetNumberField: View {
             .focused($focused)
             .preference(key: WorkoutNumberFocusKey.self, value: focused)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color.tone(focused ? 0.19 : (isCurrent ? 0.16 : 0.13)), in: shape)
-            .overlay(shape.strokeBorder(Theme.accent, lineWidth: 1.5).opacity(focused ? 1 : 0))
+            .background(Color.tone(focused ? 0.17 : 0.115), in: shape)
+            .overlay(shape.strokeBorder(Color.ink.opacity(0.52), lineWidth: 1.25).opacity(focused ? 1 : 0))
             .animation(.easeOut(duration: 0.15), value: focused)
             .accessibilityLabel(accessibilityName)
             .id(fieldID)
@@ -2478,7 +2465,7 @@ private struct SupersetSelectionView: View {
                             }
                         } label: {
                             HStack {
-                                Text(exercise.prescription.name).foregroundStyle(Color.ink)
+                                Text(L(exercise.prescription.name)).foregroundStyle(Color.ink)
                                 Spacer()
                                 Image(systemName: selected.contains(exercise.id) ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(selected.contains(exercise.id) ? Theme.accent : Color.secondary)
@@ -2690,7 +2677,7 @@ struct RestWheelSheet: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(manual ? (L10n.isEnglish ? "Timer" : "Таймер") : L("Отдых между подходами"))
+            Text(manual ? (L10n.isEnglish ? "Timer" : L("Таймер")) : L("Отдых между подходами"))
                 .font(.strain(size: 15, weight: .bold))
                 .foregroundStyle(Color.ink.opacity(0.62))
             HStack(spacing: 12) {
@@ -2706,7 +2693,7 @@ struct RestWheelSheet: View {
                 Button {
                     select(duration)
                 } label: {
-                    Text(L10n.isEnglish ? "Start" : "Старт")
+                    Text(L10n.isEnglish ? "Start" : L("Старт"))
                         .font(.strain(size: 16, weight: .bold))
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .foregroundStyle(Color.canvas)
@@ -2869,7 +2856,7 @@ struct PersonalRuleEditor: View {
                             }
                         }
                         HStack {
-                            Text(L(source == "UPPER_LOWER" ? "1ПМ, кг" : "5ПМ, кг"))
+                            Text(L(source == "UPPER_LOWER" ? L("1ПМ, кг") : L("5ПМ, кг")))
                             TextField(source == "PRO_TEXAS" ? "25–600" : "20–600", text: $maximum)
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
@@ -2881,7 +2868,7 @@ struct PersonalRuleEditor: View {
                         if !maximum.isEmpty && rule == nil {
                             Text(source == "PRO_TEXAS" ? "25–600" : "20–600").foregroundStyle(Theme.accent)
                         } else {
-                            Text(L(source == "UPPER_LOWER" ? "Максимальный вес на одно повторение." : "Максимальный вес на пять повторений."))
+                            Text(L(source == "UPPER_LOWER" ? L("Максимальный вес на одно повторение.") : L("Максимальный вес на пять повторений.")))
                         }
                     }
                     if rule != nil {

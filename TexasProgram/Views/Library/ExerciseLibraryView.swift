@@ -362,7 +362,7 @@ struct ExerciseDetailView: View {
                                 if tab != i { Haptics.tick() }
                                 withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) { tab = i }
                             } label: {
-                                Text([L("Техника"), L("Прогресс"), L10n.isEnglish ? "Leaderboard" : "Таблица лидеров"][i])
+                                Text([L("Техника"), L("Прогресс"), L10n.isEnglish ? "Leaderboard" : L("Таблица лидеров")][i])
                                     .font(.strain(size: 15, weight: tab == i ? .bold : .regular))
                                     .foregroundStyle(Color.ink.opacity(tab == i ? 1 : 0.55))
                                     .frame(height: 44)
@@ -488,17 +488,17 @@ struct ExerciseDetailView: View {
 
     private var standings: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(L10n.isEnglish ? "Best set per athlete in recent feed posts, ranked by weight then reps." : "Лучший подход каждого автора в недавних публикациях ленты. Сначала по весу, затем по повторениям.")
+            Text(L10n.isEnglish ? "Best set per athlete in recent feed posts, ranked by weight then reps." : L("Лучший подход каждого автора в недавних публикациях ленты. Сначала по весу, затем по повторениям."))
                 .font(.strain(size: 14)).foregroundStyle(Color.ink.opacity(0.6))
             if loading {
                 ProgressView()
             } else if failed || !leaders.isEmpty {
                 if failed {
-                    Button(L10n.isEnglish ? "Couldn’t load all results. Retry" : "Не все результаты загружены. Повторить") { request += 1 }
+                    Button(L10n.isEnglish ? "Couldn’t load all results. Retry" : L("Не все результаты загружены. Повторить")) { request += 1 }
                 }
                 leaderRows
             } else {
-                Text(L10n.isEnglish ? "No recent results for this exercise." : "В недавних публикациях нет результатов по этому упражнению.")
+                Text(L10n.isEnglish ? "No recent results for this exercise." : L("В недавних публикациях нет результатов по этому упражнению."))
             }
         }
         .task(id: request) { await loadLeaders() }
@@ -510,7 +510,7 @@ struct ExerciseDetailView: View {
                 Text("\(rank + 1)").foregroundStyle(Theme.accent)
                 Text("@" + row.username).lineLimit(1)
                 Spacer()
-                Text(row.weight > 0 ? "\(WeightFormat.kilogramsPrecise(row.weight)) × \(row.reps)" : "\(row.reps) " + (L10n.isEnglish ? "reps" : "повт."))
+                Text(row.weight > 0 ? "\(WeightFormat.kilogramsPrecise(row.weight)) × \(row.reps)" : "\(row.reps) " + (L10n.isEnglish ? "reps" : L("повт.")))
             }
             .font(.strain(size: 15, weight: .bold))
             Divider()

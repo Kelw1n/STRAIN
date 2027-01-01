@@ -66,12 +66,13 @@ struct CommunityView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Color.clear.frame(height: 0).id("community-top")
                     if social.isSignedIn {
-                        Picker(L("Раздел"), selection: $section) {
-                            Text(social.unreadMessages > 0 ? L("Чаты · \(social.unreadMessages)") : L("Чаты")).tag(Part.messages)
-                            Text(L("Люди")).tag(Part.people)
-                            Text(social.challengeInvites > 0 ? L("Рейтинг · \(social.challengeInvites)") : L("Рейтинг")).tag(Part.rating)
+                        StrainSegments(options: [Part.messages, .people, .rating], selection: $section) { item in
+                            switch item {
+                            case .messages: return social.unreadMessages > 0 ? L("Чаты · \(social.unreadMessages)") : L("Чаты")
+                            case .people: return L("Люди")
+                            case .rating: return social.challengeInvites > 0 ? L("Рейтинг · \(social.challengeInvites)") : L("Рейтинг")
+                            }
                         }
-                        .pickerStyle(.segmented)
                     }
                     if section == .messages && social.isSignedIn {
                         ChatListView { path.append(FeedRoute.chat($0)) }

@@ -303,7 +303,7 @@ struct ExerciseHistoryList: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(name).font(.strain(.subheadline, weight: .semibold))
                                         .foregroundStyle(.primary)
-                                    Text(subtitles[name] ?? "нет записей").font(.strain(.caption)).foregroundStyle(.secondary)
+                                    Text(subtitles[name] ?? L("нет записей")).font(.strain(.caption)).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.right")

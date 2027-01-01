@@ -33,7 +33,7 @@ struct RunningDay: View {
                     .foregroundStyle(.ink)
             }
             if let next = manager.exercises.first(where: { $0.sets.contains { !$0.isDone } }) {
-                Text(verbatim: L("Дальше") + " · " + next.prescription.name)
+                Text(verbatim: L("Дальше") + " · " + L(next.prescription.name))
                     .font(.strain(size: 13))
                     .foregroundStyle(Color.ink.opacity(0.55))
             }
@@ -71,16 +71,16 @@ struct FinishedDay: View {
         let seconds = today.reduce(0) { $0 + ($1.durationSeconds ?? 0) }
         let records = newRecords(logs, names, keys)
         return VStack(alignment: .leading, spacing: 13) {
-            Label("Сегодня выполнено · \(today.count)", systemImage: "checkmark.circle.fill")
+            Label(L("Сегодня выполнено · \(today.count)"), systemImage: "checkmark.circle.fill")
                 .font(.strain(.headline)).foregroundStyle(Theme.success)
-            Text(verbatim: "\(BetaFormat.number(tonnage)) кг  ·  \(seconds / 60) мин")
+            Text(L("\(BetaFormat.number(tonnage)) кг  ·  \(seconds / 60) мин"))
                 .font(.strain(.title, weight: .bold)).minimumScaleFactor(0.7).lineLimit(1)
             if let latest = today.last, let prior = profile.completionLog.filter({ $0.date < latest.date && $0.key != latest.key }).max(by: { $0.date < $1.date }) {
                 let previous = profile.tonnage(forDayKey: prior.key)
                 let current = profile.tonnage(forDayKey: latest.key)
                 if previous > 0 && current > 0 {
                     let change = current - previous
-                    Text(verbatim: "Последняя тренировка к предыдущей  " + (change > 0 ? "+" : "") + BetaFormat.number(change) + " кг")
+                    Text(L("Последняя тренировка к предыдущей  ") + (change > 0 ? "+" : "") + BetaFormat.number(change) + " " + L("кг"))
                         .font(.strain(.footnote)).foregroundStyle(.secondary)
                 }
             }
@@ -93,15 +93,15 @@ struct FinishedDay: View {
                         AnatomicalBodyView(side: .front, mode: .worked(primary: groups.primary, secondary: groups.secondary)).frame(width: 56, height: 108)
                         AnatomicalBodyView(side: .back, mode: .worked(primary: groups.primary, secondary: groups.secondary)).frame(width: 56, height: 108)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Нагрузка").font(.strain(.headline))
-                            Text(verbatim: groups.primary.map(\.title).sorted().joined(separator: ", ")).font(.strain(.caption)).foregroundStyle(.secondary)
+                            Text(L("Нагрузка")).font(.strain(.headline))
+                            Text(verbatim: groups.primary.map { L($0.title) }.sorted().joined(separator: ", ")).font(.strain(.caption)).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.pressable)
             }
-            Button(action: start) { Text("Начать ещё одну тренировку").betaAction() }.buttonStyle(.pressable)
+            Button(action: start) { Text(L("Начать ещё одну тренировку")).betaAction() }.buttonStyle(.pressable)
         }.betaPanel(Theme.success)
     }
 

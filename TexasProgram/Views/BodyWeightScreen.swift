@@ -404,7 +404,7 @@ struct BodyWeightScreen: View {
                 .font(.strain(size: 11, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.5))
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value.map { "\(WeightFormat.decimal($0)) см" } ?? "—")
+                Text(value.map { L("\(WeightFormat.decimal($0)) см") } ?? "—")
                     .font(.strain(size: 17, weight: .bold, design: Theme.fontDesign))
                     .foregroundStyle(.ink)
                 if let delta, abs(delta) >= 0.1 {

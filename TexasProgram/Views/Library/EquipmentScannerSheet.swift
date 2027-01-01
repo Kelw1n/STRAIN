@@ -112,7 +112,7 @@ struct EquipmentScannerSheet: View {
                 }
             }
             PhotosPicker(selection: selection, matching: .images) {
-                Label(L(sideView ? "Выбрать фото сбоку" : "Выбрать фото тренажёра"), systemImage: "photo")
+                Label(L(sideView ? L("Выбрать фото сбоку") : L("Выбрать фото тренажёра")), systemImage: "photo")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
             }

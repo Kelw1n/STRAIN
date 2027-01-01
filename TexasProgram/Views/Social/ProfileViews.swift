@@ -426,11 +426,9 @@ struct ProfileContent<Action: View>: View {
                 }
                 achievementsCard
                 recordsCard
-                Picker("", selection: $tab) {
-                    Text(L("Тренировки")).tag(0)
-                    Text(L("Программы")).tag(1)
+                StrainSegments(options: [0, 1], selection: $tab) {
+                    $0 == 0 ? L("Тренировки") : L("Программы")
                 }
-                .pickerStyle(.segmented)
             }
             .padding(.bottom, 18)
             if tab == 0 { postsList } else { programsList }

@@ -78,12 +78,12 @@ struct BetaLeague: View {
     }
     private func crest(_ points: Int, _ tier: Int) -> some View {
         VStack(spacing: 12) {
-            Text(verbatim: "СЕЗОН   /   " + BetaFormat.date(season.start) + " — " + BetaFormat.date(season.end.addingTimeInterval(-1)))
+            Text(verbatim: L("СЕЗОН   /   ") + BetaFormat.date(season.start) + " — " + BetaFormat.date(season.end.addingTimeInterval(-1)))
                 .font(.strain(.caption, weight: .bold)).tracking(1).foregroundStyle(.secondary)
             badge(tier, size: 108).scaleEffect(promoted ? 1.1 : 1)
                 .rotation3DEffect(.degrees(promoted ? 360 : 0), axis: (x: 0, y: 1, z: 0))
             Text(verbatim: names[tier]).font(.strain(.largeTitle, weight: .bold))
-            Text("\(points) очков").monospacedDigit().foregroundStyle(.secondary)
+            Text(L("\(points) очков")).monospacedDigit().foregroundStyle(.secondary)
             HStack(spacing: 5) {
                 ForEach(0..<5, id: \.self) { i in
                     Capsule().fill(points >= (i+1)*25 ? colors[tier] : Color.secondary.opacity(0.22))
@@ -97,16 +97,16 @@ struct BetaLeague: View {
                 }
             }
             if tier < 5 {
-                Text(verbatim: "До уровня «\(names[tier+1])» ещё \((tier+1)*25-points) очк.").font(.strain(.subheadline, weight: .bold))
-            } else { Text("Высшая лига").bold() }
+                Text(L("До уровня «\(names[tier+1])» ещё \((tier+1)*25-points) очк.")).font(.strain(.subheadline, weight: .bold))
+            } else { Text(L("Высшая лига")).bold() }
             DisclosureGroup("Как заработать очки") {
-                Text("10 очков за день с тренировкой, до трёх дней за каждые 7 дней сезона. По 10 бонусных очков за выполнение цели недели и рост рабочего веса в базовом упражнении один раз за сезон.").padding(.top, 8)
+                Text(L("10 очков за день с тренировкой, до трёх дней за каждые 7 дней сезона. По 10 бонусных очков за выполнение цели недели и рост рабочего веса в базовом упражнении один раз за сезон.")).padding(.top, 8)
             }.font(.strain(.footnote)).foregroundStyle(.secondary)
         }.betaPanel(colors[tier])
     }
     private func podium(_ ranking: [BetaFriend]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Пьедестал").font(.strain(.title2, weight: .bold))
+            Text(L("Пьедестал")).font(.strain(.title2, weight: .bold))
             HStack(alignment: .bottom, spacing: 8) {
                 ForEach([1,0,2], id: \.self) { i in
                     let row = ranking.indices.contains(i) ? ranking[i] : nil
@@ -115,8 +115,8 @@ struct BetaLeague: View {
                         Image(systemName: row == nil ? "person.badge.plus" : "person.fill")
                             .font(.title3).foregroundStyle(color).frame(width: 42, height: 42)
                             .background(color.opacity(0.14), in: Circle()).overlay(Circle().stroke(color, lineWidth: 2))
-                        Text(verbatim: row?.name ?? "Свободно").lineLimit(1).minimumScaleFactor(0.65).font(.strain(.subheadline, weight: .bold))
-                        Text(verbatim: row.map { "\($0.score) очк." } ?? "—").font(.strain(.caption)).foregroundStyle(.secondary)
+                        Text(verbatim: row?.name ?? L("Свободно")).lineLimit(1).minimumScaleFactor(0.65).font(.strain(.subheadline, weight: .bold))
+                        Text(verbatim: row.map { L("\($0.score) очк.") } ?? "—").font(.strain(.caption)).foregroundStyle(.secondary)
                         Text("\(i+1)").font(.strain(.title, weight: .bold)).foregroundStyle(color)
                             .frame(maxWidth: .infinity).frame(height: CGFloat(80-i*18))
                             .background(LinearGradient(colors: [color.opacity(0.32), color.opacity(0.05)], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 14))
@@ -134,12 +134,12 @@ struct BetaLeague: View {
     }
     private func sharing(_ me: BetaFriend) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("С друзьями").font(.strain(.title2, weight: .bold))
-            TextField("Имя в лиге", text: $nickname).betaField()
+            Text(L("С друзьями")).font(.strain(.title2, weight: .bold))
+            TextField(L("Имя в лиге"), text: $nickname).betaField()
                 .onChange(of: nickname) { _, value in nickname = String(value.prefix(40)) }
-            ShareLink(item: me.code) { Label("Поделиться результатом", systemImage: "square.and.arrow.up").betaAction() }
+            ShareLink(item: me.code) { Label(L("Поделиться результатом"), systemImage: "square.and.arrow.up").betaAction() }
             DisclosureGroup("Добавить результат друга") {
-                TextField("Вставь код друга", text: $input).textInputAutocapitalization(.never).autocorrectionDisabled().betaField().padding(.vertical, 10)
+                TextField(L("Вставь код друга"), text: $input).textInputAutocapitalization(.never).autocorrectionDisabled().betaField().padding(.vertical, 10)
                 Button {
                     guard let friend = BetaFriend(code: input, season: key), friend.name != "Вы", friend.name != me.name else {
                         error = "Нужен код друга из текущего сезона."
@@ -148,16 +148,16 @@ struct BetaLeague: View {
                     friendsData = (try? JSONEncoder().encode(opponents.filter { $0.name != friend.name } + [friend])) ?? friendsData
                     input = ""
                     error = ""
-                } label: { Text("Обновить таблицу").betaAction() }
+                } label: { Text(L("Обновить таблицу")).betaAction() }
                 if !error.isEmpty { Text(verbatim: error) }
-                Text("Результаты обновляются по имени без проверки сервером.").font(.strain(.caption))
+                Text(L("Результаты обновляются по имени без проверки сервером.")).font(.strain(.caption))
             }.padding(.vertical, 6)
         }.betaPanel()
     }
     private var collection: some View {
         let unlocked = awards.values.max() ?? -1
         return VStack(alignment: .leading, spacing: 14) {
-            Text("Мои награды").font(.strain(.title2, weight: .bold))
+            Text(L("Мои награды")).font(.strain(.title2, weight: .bold))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 18) {
                 ForEach(names.indices, id: \.self) { index in
                     VStack {
@@ -272,16 +272,16 @@ struct BetaReport: View {
     var body: some View {
         let poster = card
         BetaCanvas {
-            Picker("Период", selection: $previous) {
-                Text("Эта неделя").tag(false)
-                Text("Прошлая").tag(true)
+            Picker(L("Период"), selection: $previous) {
+                Text(L("Эта неделя")).tag(false)
+                Text(L("Прошлая")).tag(true)
             }.pickerStyle(.segmented)
             poster
-            Button { export(poster) } label: { Label("Поделиться карточкой", systemImage: "square.and.arrow.up").betaAction() }
+            Button { export(poster) } label: { Label(L("Поделиться карточкой"), systemImage: "square.and.arrow.up").betaAction() }
             ShareLink(item: poster.rows.joined(separator: "\n")) {
-                Label("Отправить текстом", systemImage: "text.alignleft").font(.strain(.subheadline, weight: .bold)).frame(maxWidth: .infinity, minHeight: 44).betaGlass()
+                Label(L("Отправить текстом"), systemImage: "text.alignleft").font(.strain(.subheadline, weight: .bold)).frame(maxWidth: .infinity, minHeight: 44).betaGlass()
             }
-            Toggle("В воскресенье в 20:00", isOn: $notify)
+            Toggle(L("В воскресенье в 20:00"), isOn: $notify)
                 .onChange(of: notify) { _, enabled in Task { await schedule(enabled) } }
                 .tint(Theme.accent).betaPanel(.secondary)
             if !issue.isEmpty { Text(verbatim: issue) }
@@ -349,12 +349,12 @@ private struct BetaWeekPoster: View {
             Text(verbatim: rows.dropFirst().first ?? "").font(.strain(.title2, weight: .bold)).minimumScaleFactor(0.75).lineLimit(2)
             weekBars
             HStack {
-                Label("Выбрано", systemImage: "circle.fill").foregroundStyle(Theme.accent)
+                Label(L("Выбрано"), systemImage: "circle.fill").foregroundStyle(Theme.accent)
                 Spacer()
-                Label("Неделей ранее", systemImage: "circle.fill").foregroundStyle(.secondary)
+                Label(L("Неделей ранее"), systemImage: "circle.fill").foregroundStyle(.secondary)
             }.font(.strain(.caption, weight: .bold))
             if active.reduce(0,+) == 0 {
-                Text("Записей пока нет. После тренировки здесь появятся результаты.").font(.strain(.subheadline)).foregroundStyle(.secondary)
+                Text(L("Записей пока нет. После тренировки здесь появятся результаты.")).font(.strain(.subheadline)).foregroundStyle(.secondary)
             }
             ForEach(Array(rows.indices.dropFirst(2)), id: \.self) { i in
                 if i == rows.count - 1 {

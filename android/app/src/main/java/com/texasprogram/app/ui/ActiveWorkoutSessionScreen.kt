@@ -190,7 +190,7 @@ import kotlin.math.roundToInt
 private val ScreenBlack: Color get() = Theme.tone(0xFF000000)
 private val CardColor: Color get() = Theme.tone(0xFF161616)
 private val CardLifted: Color get() = Theme.tone(0xFF1F1F1F)
-private val FieldColor: Color get() = Theme.tone(0xFF242424)
+private val FieldColor: Color get() = Theme.tone(0xFF1D1D1D)
 private val FieldFocused: Color get() = Theme.tone(0xFF303030)
 
 /// Высота свёрнутой карточки при перестановке и зазор между ними.
@@ -279,7 +279,8 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier, timer: RestTimer? = null)
 
         Column(Modifier.weight(1f)) {
             Text(
-                text = "${workout.weekdayName.lowercase().replaceFirstChar { it.titlecase() }} · ${workout.day.title}",
+                text = WorkoutSessionManager.exercises.firstOrNull { ex -> ex.sets.any { !it.isDone } }
+                    ?.prescription?.name ?: "${workout.weekdayName.lowercase().replaceFirstChar { it.titlecase() }} · ${workout.day.title}",
                 color = Theme.ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -299,7 +300,7 @@ fun MinimizedWorkoutBar(modifier: Modifier = Modifier, timer: RestTimer? = null)
 
         Row(
             Modifier
-                .background(Theme.accent.copy(alpha = 0.15f), CircleShape)
+                .background(Theme.ink.copy(alpha = 0.08f), CircleShape)
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1377,7 +1378,7 @@ private fun ExerciseSessionCard(
         }
     }
 
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(16.dp)
     val background by animateColorAsState(if (lifted) CardLifted else CardColor, Motion.fade(200), label = "card")
     val borderAlpha by animateFloatAsState(if (lifted) 0.7f else 0f, Motion.fade(200), label = "border")
     val prBorderAlpha by animateFloatAsState(if (prFlash) 1f else 0f, Motion.fade(260), label = "prBorder")
@@ -1400,7 +1401,7 @@ private fun ExerciseSessionCard(
                     shape
                 )
             } else {
-                Modifier.border(1.5.dp, Theme.accent.copy(alpha = borderAlpha), shape)
+                Modifier.border(1.5.dp, Theme.ink.copy(alpha = borderAlpha * 0.4f), shape)
             }
         )
 
@@ -1988,11 +1989,6 @@ private fun SetRow(
     val marker by animateFloatAsState(if (isCurrent) 1f else 0f, Motion.snappy(), label = "currentSet")
     val markerColor = Theme.accent
     val rowAlpha by animateFloatAsState(if (!set.isDone && !isCurrent) 0.78f else 1f, Motion.snappy(), label = "rowAlpha")
-    val rowBg = when {
-        set.isDone -> Color.Transparent
-        isCurrent -> Theme.accent.copy(alpha = 0.045f)
-        else -> Color.Transparent
-    }
     SwipeToDelete(
         enabled = canDelete,
         onDelete = {
@@ -2005,7 +2001,6 @@ private fun SetRow(
             Modifier
                 .fillMaxWidth()
                 .clip(rowShape)
-                .background(rowBg)
                 .drawBehind {
                     if (marker > 0f) {
                         val half = 13.dp.toPx() * marker
@@ -2018,7 +2013,7 @@ private fun SetRow(
                         val startX = -bandWidth + wave.value * (size.width + bandWidth * 2f)
                         drawRect(
                             brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, Theme.accent.copy(alpha = 0.28f), Color.Transparent),
+                                colors = listOf(Color.Transparent, Theme.ink.copy(alpha = 0.06f), Color.Transparent),
                                 startX = startX,
                                 endX = startX + bandWidth
                             ),
@@ -2169,7 +2164,6 @@ private fun SetNumber(
         when {
             set.isRecord -> Theme.accent
             highlighted -> Theme.accent.copy(alpha = 0.35f)
-            isCurrent -> Theme.accent.copy(alpha = 0.18f)
             else -> Theme.tone(0xFF262626)
         },
         Motion.fade(220),
@@ -2185,13 +2179,12 @@ private fun SetNumber(
                 .size(34.dp)
                 .pressable(enabled = hasMenu) { menuExpanded = true }
                 .background(fill, CircleShape)
-                .border(1.2.dp, if (isCurrent && !set.isRecord) Theme.accent.copy(alpha = 0.55f) else Color.Transparent, CircleShape)
                 .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "${position + 1}",
-                color = if (set.isRecord) Theme.canvas else if (isCurrent) Theme.accent else Theme.ink,
+                color = if (set.isRecord) Theme.canvas else Theme.ink.copy(alpha = if (set.isDone) 0.58f else 1f),
                 style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
             )
         }
@@ -2403,7 +2396,7 @@ private fun CheckButton(done: Boolean, isCurrent: Boolean = false, onClick: () -
             Modifier
                 .size(30.dp)
                 .graphicsLayer { alpha = 1f - progress.coerceIn(0f, 1f) }
-                .border(2.dp, if (isCurrent) Theme.accent.copy(alpha = 0.85f) else Theme.ink.copy(alpha = 0.32f), CircleShape)
+                .border(2.dp, Theme.ink.copy(alpha = 0.38f), CircleShape)
         )
         Box(
             Modifier
@@ -2495,12 +2488,11 @@ private fun SetNumberField(
             .background(
                 when {
                     focused -> FieldFocused
-                    isCurrent -> Theme.tone(0xFF28282B)
                     else -> FieldColor
                 },
                 shape
             )
-            .border(1.5.dp, if (focused) Theme.accent else Color.Transparent, shape)
+            .border(1.5.dp, if (focused) Theme.ink.copy(alpha = 0.52f) else Color.Transparent, shape)
             .onFocusChanged { state ->
                 if (!focused && state.isFocused) text = text.copy(selection = TextRange(0, text.text.length))
                 if (focused && !state.isFocused) {

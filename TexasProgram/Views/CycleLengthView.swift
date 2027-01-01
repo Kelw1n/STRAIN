@@ -68,7 +68,7 @@ struct CyclePlanControl: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
                             Image(systemName: "calendar").foregroundStyle(Theme.accent)
-                            Text(L(finishing && count < 52 ? "Продлить цикл" : "Длительность цикла"))
+                            Text(L(finishing && count < 52 ? L("Продлить цикл") : L("Длительность цикла")))
                                 .font(.strain(.subheadline, weight: .bold))
                             Spacer(minLength: 4)
                             Text(verbatim: L("Неделя") + " \(profile.currentWeek)/\(count)")
@@ -244,7 +244,7 @@ private struct CycleLengthSheet: View {
                     _ = persist { profile.setPlanRule(row.rule, lift: row.id) }
                 }.disabled(row.available == 0)
             } else {
-                Button(L(row.finished ? "Новый цикл или смена схемы" : "Настроить")) { editing = row }
+                Button(L(row.finished ? L("Новый цикл или смена схемы") : L("Настроить"))) { editing = row }
             }
         }
         .font(.strain(.footnote)).tint(Theme.accent)

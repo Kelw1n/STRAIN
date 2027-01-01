@@ -32,6 +32,8 @@ struct SocialHubView: View {
     @State private var scope: SocialService.FeedScope = .all
     @State private var scopeOpen = false
     @State private var segment: Segment = .feed
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.18))) private var backDistance: CGFloat = 0
     @State private var openedFriends = false
     @Namespace private var leagueZoom
     @State private var showingBetaLeague = false
@@ -46,7 +48,7 @@ struct SocialHubView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack {
+            GeometryReader { proxy in
                 FeedView(
                     onFindPeople: {
                         withAnimation(Motion.snappy) {
@@ -62,10 +64,8 @@ struct SocialHubView: View {
                     postUpdate: postUpdate,
                     requestedScope: $scope
                 )
-                .opacity(segment == .feed ? 1 : 0)
                 .allowsHitTesting(segment == .feed)
                 .accessibilityHidden(segment != .feed)
-                .zIndex(segment == .feed ? 1 : 0)
 
                 if openedFriends || segment == .friends {
                     CommunityView(
@@ -75,10 +75,13 @@ struct SocialHubView: View {
                         reselectTick: friendsReselectTick,
                         openPeopleTick: openPeopleTick
                     )
-                    .opacity(segment == .friends ? 1 : 0)
+                    .background(Color.canvas)
+                    .offset(x: reduceMotion ? 0 : (segment == .friends ? backDistance : proxy.size.width))
+                    .opacity(reduceMotion && segment != .friends ? 0 : 1)
+                    .transition(reduceMotion ? .identity : .move(edge: .trailing))
+                    .simultaneousGesture(chatBackGesture, including: segment == .friends && path.isEmpty ? .all : .subviews)
                     .allowsHitTesting(segment == .friends)
                     .accessibilityHidden(segment != .friends)
-                    .zIndex(segment == .friends ? 1 : 0)
                 }
             }
             .background(Color.canvas.ignoresSafeArea())
@@ -116,10 +119,31 @@ struct SocialHubView: View {
         }
     }
 
+    private var chatBackGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($backDistance) { drag, distance, _ in
+                let move = drag.translation
+                guard drag.startLocation.x < 38, move.width > abs(move.height) * 1.5 else { return }
+                distance = move.width
+            }
+            .onEnded { drag in
+                let move = drag.translation
+                guard path.isEmpty, segment == .friends, !showingBetaLeague,
+                      drag.startLocation.x < 38, move.width > abs(move.height) * 1.5,
+                      move.width > 84 || (move.width > 32 && drag.predictedEndTranslation.width > 135)
+                else { return }
+                returnToFeed()
+            }
+    }
+
+    private func returnToFeed() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { segment = .feed }
+    }
+
     private var communityHeader: some View {
         StrainHeader(path: $path) {
             Button {
-                if segment == .friends { segment = .feed } else { scopeOpen.toggle() }
+                if segment == .friends { returnToFeed() } else { scopeOpen.toggle() }
             } label: {
                 HStack(spacing: 5) {
                     if segment == .friends { Image(systemName: "chevron.left") }
@@ -133,7 +157,7 @@ struct SocialHubView: View {
             .strainMenuSource()
         } actions: {
             if segment == .feed {
-                Button { openedFriends = true; segment = .friends } label: {
+                Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { openedFriends = true; segment = .friends } } label: {
                     Image(systemName: "paperplane")
                         .overlay(alignment: .topTrailing) {
                             if friendsBadgeCount > 0 {

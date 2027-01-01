@@ -1109,7 +1109,7 @@ private struct PlanSkipAction: View {
                     failed = true
                 }
             } label: {
-                Label(L(saved == nil ? "Не смогу пойти" : "Вернуть тренировку"),
+                Label(L(saved == nil ? L("Не смогу пойти") : L("Вернуть тренировку")),
                       systemImage: saved == nil ? "calendar.badge.minus" : "arrow.uturn.backward")
                     .font(.strain(size: 13, weight: .semibold))
                     .foregroundStyle(saved == nil ? Color.ink.opacity(0.7) : Theme.accent)

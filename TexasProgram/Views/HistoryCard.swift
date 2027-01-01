@@ -79,12 +79,12 @@ struct HistoryCard<Actions: View>: View {
                 .accessibilityLabel(L("Действия журнала"))
             }
             if results.isEmpty {
-                Text(L(entries.isEmpty ? "Появятся после первой тренировки" : "Ничего не найдено"))
+                Text(L(entries.isEmpty ? L("Появятся после первой тренировки") : L("Ничего не найдено")))
                     .foregroundStyle(.secondary).padding(.vertical, 24)
             } else {
                 LazyVStack(spacing: 0) {
                     HStack {
-                        Text(L(term.isEmpty ? "Тренировки" : "Результаты")).font(.strain(size: 17, weight: .bold))
+                        Text(L(term.isEmpty ? L("Тренировки") : L("Результаты"))).font(.strain(size: 17, weight: .bold))
                         Spacer()
                         Text(String(results.count)).foregroundStyle(.secondary)
                     }
@@ -98,7 +98,7 @@ struct HistoryCard<Actions: View>: View {
                         Divider()
                     }
                     if results.count > 8 {
-                        Button(L(results.count > limit ? "Показать ещё" : "Свернуть")) {
+                        Button(L(results.count > limit ? L("Показать ещё") : L("Свернуть"))) {
                             Haptics.tick()
                             withAnimation(Motion.card) {
                                 limit = results.count > limit ? limit + 20 : 8
@@ -234,7 +234,7 @@ struct WorkoutEditSheet: View {
                             .foregroundStyle(Theme.accent)
 
                         if !validDraft {
-                            Text(L10n.isEnglish ? "Check minutes (0–1440), weight (0–1000 kg) and reps (0–999)." : "Проверьте минуты (0–1440), вес (0–1000 кг) и повторы (0–999).")
+                            Text(L10n.isEnglish ? "Check minutes (0–1440), weight (0–1000 kg) and reps (0–999)." : L("Проверьте минуты (0–1440), вес (0–1000 кг) и повторы (0–999)."))
                                 .font(.strain(.caption)).foregroundStyle(Theme.warning)
                         }
                         DatePicker(L("Дата"), selection: $date, in: ...Date(), displayedComponents: .date)

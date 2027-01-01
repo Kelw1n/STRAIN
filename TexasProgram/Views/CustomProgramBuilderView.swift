@@ -35,7 +35,7 @@ struct CustomProgramBuilderView: View {
                 ForEach(lifts) { row in
                     Button { editingLift = row } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: row.name).foregroundStyle(.primary)
+                            Text(L(row.name)).foregroundStyle(.primary)
                             Text(verbatim: scheme(row) ?? L("Своя нагрузка")).foregroundStyle(Theme.accent).font(.caption)
                         }
                     }
@@ -114,7 +114,7 @@ struct CustomProgramBuilderView: View {
                                 HStack(spacing: 12) {
                                     ExerciseThumb(name: exercise.name, size: 44)
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(exercise.name).foregroundStyle(.primary)
+                                        Text(L(exercise.name)).foregroundStyle(.primary)
                                         Text(verbatim: scheme(exercise) ?? exercise.detail).font(.strain(.caption)).foregroundStyle(.secondary)
                                     }
                                 }

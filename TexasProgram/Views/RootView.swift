@@ -564,7 +564,7 @@ struct SetupView: View {
             }
             .scrollIndicators(.hidden)
             .screenBackground()
-            .navigationTitle(L(isProTexas ? "Продвинутый техас" : "Техасский метод"))
+            .navigationTitle(L(isProTexas ? L("Продвинутый техас") : L("Техасский метод")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 StrainToolbarItem(placement: .topBarLeading) {

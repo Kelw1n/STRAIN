@@ -401,10 +401,10 @@ struct SocialMessage: Codable, Hashable, Identifiable, Sendable {
     var isLocal: Bool { id.hasPrefix("local-") }
     /// Подпись в списке переписок: фото без текста — «Фото», голосовое — «Голосовое», кружок — «Видеосообщение».
     var preview: String {
-        if voice != nil { return SocialVoice.previewText }
-        if circle != nil { return SocialCircle.previewText }
+        if voice != nil { return L(SocialVoice.previewText) }
+        if circle != nil { return L(SocialCircle.previewText) }
         if let workout { return workout.previewText }
-        return text.isEmpty && image != nil ? "📷 Фото" : text
+        return text.isEmpty && image != nil ? L("📷 Фото") : text
     }
 
     /// Свой текст или подпись к фото можно поправить; голосовое, кружок, приглашение,
@@ -602,9 +602,9 @@ struct SocialMessageQuote: Codable, Hashable, Sendable {
     }
 
     var preview: String {
-        if voice { return SocialVoice.previewText }
-        if circle { return SocialCircle.previewText }
-        return text.isEmpty ? (image != nil ? "📷 Фото" : "Сообщение удалено") : text
+        if voice { return L(SocialVoice.previewText) }
+        if circle { return L(SocialCircle.previewText) }
+        return text.isEmpty ? L(image != nil ? "📷 Фото" : "Сообщение удалено") : text
     }
 }
 

@@ -106,7 +106,7 @@ struct BetaDestination: View {
                 StrainToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
-                    }.accessibilityLabel("Назад")
+                    }.accessibilityLabel(L("Назад"))
                 }
             }
         }.tint(Theme.accent)
@@ -153,24 +153,24 @@ private struct BetaGoalEditor: View {
                 .rotationEffect(.degrees(133))
             VStack(spacing: 4) {
                 Text(verbatim: BetaFormat.number(value)).font(.strain(size: 52, weight: .heavy)).minimumScaleFactor(0.5).lineLimit(1)
-                Text(verbatim: "из \(BetaFormat.number(g.target)) \(g.kind.unit)").foregroundStyle(.secondary)
-                Text("\(Int(progress * 100))% пути").font(.strain(.caption, weight: .bold)).foregroundStyle(Theme.accent)
+                Text(L("из \(BetaFormat.number(g.target)) \(g.kind.unit)")).foregroundStyle(.secondary)
+                Text(L("\(Int(progress * 100))% пути")).font(.strain(.caption, weight: .bold)).foregroundStyle(Theme.accent)
             }.padding(.horizontal, 28)
         }.frame(maxWidth: 240).aspectRatio(1, contentMode: .fit)
         HStack {
-            Text(verbatim: "Старт  " + BetaFormat.number(g.initial))
+            Text(verbatim: L("Старт") + "  " + BetaFormat.number(g.initial))
             Spacer()
-            Text(verbatim: "Цель  " + BetaFormat.number(g.target))
+            Text(verbatim: L("Цель") + "  " + BetaFormat.number(g.target))
         }.font(.strain(.caption, weight: .bold)).foregroundStyle(.secondary)
         HStack(spacing: 5) {
             ForEach(0..<8, id: \.self) { i in
                 Capsule().fill(progress * 8 >= Double(i+1) ? Theme.accent : Color.secondary.opacity(0.22)).frame(height: 7)
             }
         }
-        if progress >= 1 { Label("Цель достигнута", systemImage: "medal.fill").foregroundStyle(Theme.accent) }
+        if progress >= 1 { Label(L("Цель достигнута"), systemImage: "medal.fill").foregroundStyle(Theme.accent) }
         else {
             HStack {
-                Text("Следующий рубеж")
+                Text(L("Следующий рубеж"))
                 Spacer()
                 Text(verbatim: "\(BetaFormat.number(g.milestone(value))) \(g.kind.unit)").bold().foregroundStyle(Theme.accent)
             }
@@ -187,15 +187,15 @@ private struct BetaGoalEditor: View {
                 let progress = g.progress(value)
                 hero(g, value, progress)
                 BetaTrend(values: trend(g, value), unit: g.kind.unit)
-                if let day = g.deadline { Text(verbatim: "Соревнования · " + BetaFormat.date(day)) }
+                if let day = g.deadline { Text(verbatim: L("Соревнования · ") + BetaFormat.date(day)) }
                 if progress < 1 {
                     if let eta = g.forecast(value, at: .now) {
-                        Text(verbatim: "При текущем темпе · " + BetaFormat.date(eta))
-                    } else { Text("Для прогноза нужна хотя бы неделя с прогрессом.").font(.strain(.footnote)).foregroundStyle(.secondary) }
+                        Text(verbatim: L("При текущем темпе · ") + BetaFormat.date(eta))
+                    } else { Text(L("Для прогноза нужна хотя бы неделя с прогрессом.")).font(.strain(.footnote)).foregroundStyle(.secondary) }
                 }
                 if g.kind != .meet {
                     HStack {
-                        TextField("Новый результат", text: $update).keyboardType(.decimalPad).betaField()
+                        TextField(L("Новый результат"), text: $update).keyboardType(.decimalPad).betaField()
                         Button {
                             guard let n = number(update) else { return }
                             var next = g
@@ -209,12 +209,12 @@ private struct BetaGoalEditor: View {
                             store(next)
                         } label: {
                             Image(systemName: "checkmark").bold().frame(width: 50, height: 50).background(Theme.accent, in: Circle()).foregroundStyle(.black)
-                        }.disabled(number(update) == nil).opacity(number(update) == nil ? 0.45 : 1).accessibilityLabel("Записать")
+                        }.disabled(number(update) == nil).opacity(number(update) == nil ? 0.45 : 1).accessibilityLabel(L("Записать"))
                     }
                 }
-                Button("Выбрать другую цель") { editing = true }.foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 46)
+                Button(L("Выбрать другую цель")) { editing = true }.foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 46)
             } else {
-                Text("К чему идём?").font(.strain(.largeTitle, weight: .bold))
+                Text(L("К чему идём?")).font(.strain(.largeTitle, weight: .bold))
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     ForEach(BetaGoal.Kind.allCases, id: \.self) { option in
                         Button {
@@ -232,18 +232,18 @@ private struct BetaGoalEditor: View {
                     }
                 }
                 if kind == .meet {
-                    DatePicker("Соревнования", selection: $date, in: Date.now..., displayedComponents: .date)
+                    DatePicker(L("Соревнования"), selection: $date, in: Date.now..., displayedComponents: .date)
                 } else {
-                    TextField("Сейчас, \(kind.unit)", text: $from).keyboardType(.decimalPad).betaField()
+                    TextField(L("Сейчас, \(kind.unit)"), text: $from).keyboardType(.decimalPad).betaField()
                 }
-                TextField(kind == .meet ? "Сколько тренировок до старта" : "Цель, \(kind.unit)", text: $to).keyboardType(.decimalPad).betaField()
+                TextField(kind == .meet ? L("Сколько тренировок до старта") : L("Цель, \(kind.unit)"), text: $to).keyboardType(.decimalPad).betaField()
                 let initial = kind == .meet ? 0.0 : number(from) ?? -1
                 let target = number(to) ?? 0
                 Button {
                     store(BetaGoal(kind: kind, initial: initial, target: target, start: .now, deadline: kind == .meet ? Calendar.current.startOfDay(for: date) : nil))
-                } label: { Text("Сохранить цель").betaAction() }.disabled(initial < 0 || target <= 0 || target == initial || (kind != .mass && initial > target) || (kind == .mass && initial == 0) || ((kind == .pull || kind == .meet) && (target.rounded() != target || initial.rounded() != initial)))
-                if editing { Button("Отмена") { editing = false } }
-                Text("Результаты обновляются по записям после начала цели. Для веса тела можно задать набор или снижение.").font(.strain(.footnote))
+                } label: { Text(L("Сохранить цель")).betaAction() }.disabled(initial < 0 || target <= 0 || target == initial || (kind != .mass && initial > target) || (kind == .mass && initial == 0) || ((kind == .pull || kind == .meet) && (target.rounded() != target || initial.rounded() != initial)))
+                if editing { Button(L("Отмена")) { editing = false } }
+                Text(L("Результаты обновляются по записям после начала цели. Для веса тела можно задать набор или снижение.")).font(.strain(.footnote))
             }
         }
     }
