@@ -107,7 +107,7 @@ struct ProfileTabView: View {
                     }
                 }
                 if AppSigningStatus.shared.info != nil {
-                    StrainToolbarItem(placement: .topBarTrailing) {
+                    StrainToolbarItem(placement: .topBarLeading) {
                         AppSigningBadgeButton { showingSigningDetails = true }
                     }
                 }
@@ -138,9 +138,11 @@ struct ProfileTabView: View {
                 switch route {
                 case .edit:
                     EditProfileView(profile: profile)
+                        .strainBackButton()
                         .zoomTransition(sourceID: ProfileRoute.edit, in: editZoom)
                 case .achievements:
                     AchievementsView(progress: statsCache.stats(for: profile).progress)
+                        .strainBackButton()
                 }
             }
             .sheet(isPresented: $showingSigningDetails) {
@@ -528,7 +530,9 @@ struct ProfileContent<Action: View>: View {
     /// Нажатие открывает аватар, удержание показывает действие сохранения.
     private var avatar: some View {
         ShowcaseAvatar(poster: user.avatar, motion: user.avatarMotion, username: user.username,
-                       badges: user.featuredBadges.compactMap { id in badges.first { $0.id == id } }, accent: user.profileAccent,
+                       badges: user.featuredBadges.compactMap { id in
+                           user.achievements.first { $0.id == id } ?? badges.first { $0.id == id }
+                       }, accent: user.profileAccent,
                        positions: movedBadges ?? serverBadgePositions, onMove: user.isMe ? moveBadge : nil, onAvatarTap: openAvatar)
             .avatarViewer(isPresented: $viewingAvatar, imageId: user.avatar, username: user.username)
             .fullScreenCover(isPresented: $viewingMotion) { MotionAvatarViewer(poster: user.avatar, motion: user.avatarMotion, username: user.username) }
@@ -921,6 +925,7 @@ struct SignUpView: View {
 // MARK: - Редактирование
 
 struct EditProfileView: View {
+    @State private var chromeToken = UUID()
     @Bindable var profile: ProgramProfile
     @Environment(\.dismiss) private var dismiss
 
@@ -990,12 +995,24 @@ struct EditProfileView: View {
             .toolbar {
                 StrainToolbarItem(placement: .confirmationAction) {
                     Button(action: save) {
-                        if saving { ProgressView() } else { Text(L("Готово")).bold() }
+                        Text(L("Готово")).font(.strain(size: 15, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundStyle(Color.canvas).opacity(saving ? 0 : 1)
+                            .padding(.horizontal, 15).frame(height: 34)
+                            .background(Color.ink, in: Capsule())
+                            .overlay { if saving { ProgressView().tint(Color.canvas) } }
+                            .frame(minHeight: 44).contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .disabled(saving || uploading != nil)
+                    .opacity(uploading == nil ? 1 : 0.5)
                 }
             }
-            .onAppear(perform: fill)
+            .onAppear {
+                AppChrome.shared.setTabBarHidden(true, token: chromeToken)
+                fill()
+            }
+            .onDisappear { AppChrome.shared.setTabBarHidden(false, token: chromeToken) }
             .photosPicker(isPresented: $showingAvatarGallery, selection: $avatarItem, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
             .confirmationDialog(L("Аватарка"), isPresented: $showingAvatarOptions, titleVisibility: .visible) {
                 Button(L("Фото, GIF или видео из галереи")) { showingAvatarGallery = true }

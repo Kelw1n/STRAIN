@@ -610,3 +610,58 @@ private struct ItemNavigationScreen<Item: Identifiable, Destination: View>: View
         }
     }
 }
+
+// Only pushed destinations use this control. Modal roots own their close buttons.
+extension View {
+    @ViewBuilder func strainBackButton() -> some View {
+        if #available(iOS 26.0, *) {
+            modifier(PlainNavigationBack())
+        } else {
+            self
+        }
+    }
+}
+
+private struct PlainNavigationBack: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                StrainToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(Color.ink)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("Назад"))
+                }
+            }
+            .background(PopGestureSupport().allowsHitTesting(false))
+    }
+}
+
+// SwiftUI may disable interactive pop when replacing the back item.
+// Keep UIKit's transition, recognizers and delegates, including zoom dismissal.
+private struct PopGestureSupport: UIViewControllerRepresentable {
+    final class Controller: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let nav = navigationController, nav.viewControllers.count > 1,
+                  let top = nav.topViewController, view.isDescendant(of: top.view) else { return }
+            nav.interactivePopGestureRecognizer?.isEnabled = true
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                nav.interactiveContentPopGestureRecognizer?.isEnabled = true
+            }
+            #endif
+        }
+    }
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+}

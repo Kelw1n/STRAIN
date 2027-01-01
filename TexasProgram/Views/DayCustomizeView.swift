@@ -728,7 +728,7 @@ private struct ExerciseFormView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Color.canvas.ignoresSafeArea())
-        .navigationTitle(newExercise ? L("Новое упражнение") : L("Упражнение"))
+        .navigationTitle(newExercise ? L("Новое упражнение") : L("Упражнение")).strainBackButton()
         .navigationBarTitleDisplayMode(.inline)
     }
 }

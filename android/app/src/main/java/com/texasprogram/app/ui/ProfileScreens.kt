@@ -985,11 +985,11 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
 
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
-            SocialTopBar("Профиль", onBack = { navigator.pop() }) {
+            SocialTopBar("Редактировать", onBack = { navigator.pop() }) {
                 Text(
                     if (saving) "…" else "Готово",
-                    color = Theme.accent,
-                    fontSize = 16.sp,
+                    color = Theme.canvas,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.pressable(enabled = !saving && !uploading) {
                         val name = SocialFormat.normalizedUsername(username)
@@ -1031,7 +1031,9 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                                 saving = false
                             }
                         }
-                    }
+                    }.padding(vertical = 5.dp)
+                        .background(Theme.ink.copy(alpha = if (uploading) 0.5f else 1f), CircleShape)
+                        .padding(horizontal = 15.dp, vertical = 7.dp)
                 )
             }
         }

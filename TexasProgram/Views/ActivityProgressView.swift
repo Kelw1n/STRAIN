@@ -208,8 +208,8 @@ struct ActivityProgressView: View {
             .navigationDestination(for: Route.self) { route in
                 // Низ списка не прячется под плавающей панелью вкладок.
                 switch route {
-                case .history: ExerciseHistoryList(profile: profile).safeAreaPadding(.bottom, 90)
-                case .notes: NotesListView(profile: profile).safeAreaPadding(.bottom, 90)
+                case .history: ExerciseHistoryList(profile: profile).safeAreaPadding(.bottom, 90).strainBackButton()
+                case .notes: NotesListView(profile: profile).safeAreaPadding(.bottom, 90).strainBackButton()
                 }
             }
         }

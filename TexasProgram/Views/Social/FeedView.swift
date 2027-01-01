@@ -421,6 +421,11 @@ enum FeedRoute: Hashable {
 
     @MainActor @ViewBuilder
     func destination(path: Binding<NavigationPath>, onPostChange: @escaping (String, SocialPost?) -> Void) -> some View {
+        pushedContent(path: path, onPostChange: onPostChange).strainBackButton()
+    }
+
+    @MainActor @ViewBuilder
+    private func pushedContent(path: Binding<NavigationPath>, onPostChange: @escaping (String, SocialPost?) -> Void) -> some View {
         switch self {
         case .post(let post):
             PostDetailView(

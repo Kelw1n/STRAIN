@@ -322,7 +322,7 @@ struct SettingsView: View {
             .navigationTitle(L("Настройки"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $page) { selected in
-                SettingsDetail(page: selected, profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile)
+                SettingsDetail(page: selected, profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile).strainBackButton()
             }
             .navigationScreen(isPresented: $showGuide) {
                 InstructionsView(programKind: profile.programKind, onClose: { showGuide = false })

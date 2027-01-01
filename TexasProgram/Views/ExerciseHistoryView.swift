@@ -325,7 +325,7 @@ struct ExerciseHistoryList: View {
         .navigationBarTitleDisplayMode(.inline)
         // Переход по значению: так вкладка может вернуться к началу, сбросив путь.
         .navigationDestination(for: HistoryExercise.self) { item in
-            ExerciseHistoryView(profile: profile, name: item.name)
+            ExerciseHistoryView(profile: profile, name: item.name).strainBackButton()
         }
     }
 

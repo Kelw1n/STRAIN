@@ -1799,9 +1799,9 @@ private struct AccountNavigation: ViewModifier {
                             onSettings: { path.append(AccountRoute.settings) },
                             navigationPath: $path,
                             registerFeedDestination: !handlesFeedRoutes
-                        )
+                        ).strainBackButton()
                     case .settings:
-                        account.settings().environment(\.isPushedScreen, true)
+                        account.settings().environment(\.isPushedScreen, true).strainBackButton()
                     }
                 }
                 .navigationScreen(isPresented: account.benchPresented) { account.bench() }

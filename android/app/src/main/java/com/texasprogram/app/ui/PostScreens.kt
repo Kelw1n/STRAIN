@@ -797,7 +797,7 @@ fun SocialTopBar(title: String, onBack: () -> Unit, trailing: @Composable (() ->
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).pressable(onClick = onBack).clip(CircleShape).background(Theme.ink.copy(alpha = 0.1f)),
+            Modifier.size(48.dp).pressable(onClick = onBack),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Theme.ink, modifier = Modifier.size(20.dp))

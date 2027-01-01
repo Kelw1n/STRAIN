@@ -520,7 +520,7 @@ fun SocialHost(
     val active = LocalTabActive.current
     val topRoute = navigator.stack.lastOrNull()
     SideEffect {
-        if (active) SocialService.hidesTabBar = topRoute is SocialRoute.Chat || topRoute is SocialRoute.Post || topRoute is SocialRoute.PostId
+        if (active) SocialService.hidesTabBar = topRoute == SocialRoute.EditProfile || topRoute is SocialRoute.Chat || topRoute is SocialRoute.Post || topRoute is SocialRoute.PostId
     }
     DisposableEffect(active) {
         onDispose { if (active) SocialService.hidesTabBar = false }
