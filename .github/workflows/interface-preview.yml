@@ -82,6 +82,8 @@ jobs:
                        "TexasProgram/Services/Localization.swift", "TexasProgram-Info.plist"):
               path = Path(name)
               source = path.read_text().replace("com.texasprogram.app", "com.texasprogram.app.preview")
+              if path.name == "TexasProgram-Info.plist":
+                  source = source.replace("<string>strain</string>", "<string>strain-preview</string>")
               if path.suffix == ".pbxproj":
                   source = source.replace("CFBundleDisplayName = STRAIN;", 'CFBundleDisplayName = "STRAIN Preview";')
                   source = source.replace("CFBundleURLSchemes = (strain);", 'CFBundleURLSchemes = ("strain-preview");')
@@ -105,6 +107,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.texasprogram.app.preview
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = "STRAIN Preview"
           test "$(/usr/libexec/PlistBuddy -c 'Print :STRAINPreview' "$app/Info.plist")" = true
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Info.plist")" = strain-preview
+          test "$(/usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers:0' "$app/Info.plist")" = com.texasprogram.app.preview.social.refresh
           mkdir Payload
           cp -R "$app" Payload/
           ditto -c -k --keepParent Payload STRAIN-preview.ipa
