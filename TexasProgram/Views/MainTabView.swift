@@ -424,6 +424,7 @@ struct TodayView: View {
     let onSettings: () -> Void
     var onOpenBench: ((Int) -> Void)?
     let onStartWorkout: (ScheduledWorkout) -> Void
+    @Namespace private var editorZoom
     @State private var customizing: ScheduledWorkout?
     @State private var showingCycleFinish = false
     @State private var entryTarget: SetEntryTarget?
@@ -499,6 +500,7 @@ struct TodayView: View {
                             exercises: exercises,
                             onOpenBench: onOpenBench,
                             onOpenHistory: { historyFor = $0 },
+                            editorZoom: editorZoom,
                             onCustomize: { customizing = focus }
                         )
                         .appearIn(3)
@@ -521,7 +523,7 @@ struct TodayView: View {
                 }
             }
             .navigationScreen(isPresented: $showingCycleFinish) { CycleFinishView(profile: profile) }
-            .edgeBackSheet(item: $customizing) { workout in
+            .dayEditor(item: $customizing, in: editorZoom) { workout in
                 DayCustomizeView(profile: profile, week: workout.week, day: workout.day)
             }
             .edgeBackSheet(item: $entryTarget) { target in
@@ -705,6 +707,7 @@ struct TodayWorkoutPreviewCard: View {
     let exercises: [ExercisePrescription]
     var onOpenBench: ((Int) -> Void)?
     var onOpenHistory: (String) -> Void
+    let editorZoom: Namespace.ID
     var onCustomize: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -756,6 +759,7 @@ struct TodayWorkoutPreviewCard: View {
                         .foregroundStyle(.secondary)
                         .padding(2)
                 }
+                .zoomSource("dayEditor", in: editorZoom, cornerRadius: 12)
                 .disabled(WorkoutSessionManager.shared.owns(workout, profile: profile))
             }
 
@@ -1203,6 +1207,7 @@ struct DayDetailView: View {
     var scheduled: ScheduledWorkout?
     var onOpenBench: ((Int) -> Void)?
     let onStartWorkout: (ScheduledWorkout) -> Void
+    @Namespace private var editorZoom
     @State private var showCustomize = false
     @State private var entryTarget: SetEntryTarget?
     @State private var historyFor: String?
@@ -1364,11 +1369,12 @@ struct DayDetailView: View {
                                          ? AnyShapeStyle(Theme.accent)
                                          : AnyShapeStyle(Theme.warning))
                 }
+                .zoomSource("dayEditor", in: editorZoom, cornerRadius: 12)
                 .accessibilityLabel(L("Свои упражнения"))
                 .disabled(running)
             }
         }
-        .edgeBackSheet(isPresented: $showCustomize) {
+        .dayEditor(isPresented: $showCustomize, in: editorZoom) {
             DayCustomizeView(profile: profile, week: week, day: currentDay)
         }
         .edgeBackSheet(item: $entryTarget) { target in
@@ -1968,5 +1974,34 @@ struct StrainToolbarItem<Content: View>: ToolbarContent {
         #else
         ToolbarItem(placement: placement) { content() }
         #endif
+    }
+}
+
+// DayCustomizeView owns the dismissal lock for unsaved drafts.
+private extension View {
+    @ViewBuilder
+    func dayEditor(item: Binding<ScheduledWorkout?>, in namespace: Namespace.ID,
+                   content: @escaping (ScheduledWorkout) -> DayCustomizeView) -> some View {
+        if #available(iOS 18.0, *) {
+            fullScreenCover(item: item) { workout in
+                content(workout).environment(\.isPushedScreen, false)
+                    .navigationTransition(.zoom(sourceID: "dayEditor", in: namespace))
+            }
+        } else {
+            sheet(item: item) { content($0).environment(\.isPushedScreen, false) }
+        }
+    }
+
+    @ViewBuilder
+    func dayEditor(isPresented: Binding<Bool>, in namespace: Namespace.ID,
+                   content: @escaping () -> DayCustomizeView) -> some View {
+        if #available(iOS 18.0, *) {
+            fullScreenCover(isPresented: isPresented) {
+                content().environment(\.isPushedScreen, false)
+                    .navigationTransition(.zoom(sourceID: "dayEditor", in: namespace))
+            }
+        } else {
+            sheet(isPresented: isPresented) { content().environment(\.isPushedScreen, false) }
+        }
     }
 }

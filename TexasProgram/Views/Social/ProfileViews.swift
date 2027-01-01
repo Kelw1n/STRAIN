@@ -11,6 +11,7 @@ struct ProfileTabView: View {
 
     var navigationPath: Binding<NavigationPath>? = nil
     var registerFeedDestination: Bool = true
+    @Namespace private var editZoom
     @State private var localPath = NavigationPath()
 
     private var pathBinding: Binding<NavigationPath> { navigationPath ?? $localPath }
@@ -63,6 +64,7 @@ struct ProfileTabView: View {
                                         .background(Color.tone(0.13), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 }
                                 .buttonStyle(.pressable)
+                                .zoomSource(ProfileRoute.edit, in: editZoom, cornerRadius: 18)
                             },
                             onAchievements: { path.append(ProfileRoute.achievements) },
                             onLoadMore: { Task { await loadMore(me.username) } },
@@ -130,6 +132,7 @@ struct ProfileTabView: View {
                 switch route {
                 case .edit:
                     EditProfileView(profile: profile)
+                        .zoomTransition(sourceID: ProfileRoute.edit, in: editZoom)
                 case .achievements:
                     AchievementsView(progress: statsCache.stats(for: profile).progress)
                 }

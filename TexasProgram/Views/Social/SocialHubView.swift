@@ -29,6 +29,7 @@ struct SocialHubView: View {
     @Bindable var profile: ProgramProfile
     @State private var scope: SocialService.FeedScope = .all
     @State private var scopeOpen = false
+    private enum BellOrigin: Hashable { case feed, chats }
     @Namespace private var chatsZoom
     @State private var showingChatLeague = false
     @Namespace private var leagueZoom
@@ -78,7 +79,7 @@ struct SocialHubView: View {
                     .toolbar {
                         StrainToolbarItem(placement: .topBarTrailing) {
                             HStack(spacing: 0) {
-                                activityButton
+                                activityButton(.chats)
                                 BetaLink(page: .league, namespace: chatsZoom, opened: $showingChatLeague, iconOnly: true)
                                 Button { path.append(AccountRoute.profile) } label: {
                                     AvatarView(imageId: social.me?.avatar, username: social.me?.username ?? profile.name, size: 31)
@@ -91,6 +92,11 @@ struct SocialHubView: View {
                     .zoomScreen(isPresented: $showingChatLeague, sourceID: BetaPage.league, in: chatsZoom) {
                         BetaDestination(page: .league, profile: profile)
                     }
+                    .communityTransition(part: part, in: leagueZoom)
+            }
+            .navigationDestination(for: BellOrigin.self) { origin in
+                ActivityView(path: $path)
+                    .zoomTransition(sourceID: origin, in: origin == .feed ? leagueZoom : chatsZoom)
             }
             .navigationDestination(for: FeedRoute.self) { route in
                 route.destination(path: $path) { id, value in
@@ -130,16 +136,18 @@ struct SocialHubView: View {
                         }
                     }
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.accessibilityLabel(L("Чаты")).accessibilityValue(String(friendsBadgeCount))
-            activityButton
+            }
+            .zoomSource(CommunityView.Part.messages, in: leagueZoom, cornerRadius: 22)
+            .accessibilityLabel(L("Чаты")).accessibilityValue(String(friendsBadgeCount))
+            activityButton(.feed)
             BetaLink(page: .league, namespace: leagueZoom, opened: $showingBetaLeague, iconOnly: true)
         }
     }
 
     @ViewBuilder
-    private var activityButton: some View {
+    private func activityButton(_ origin: BellOrigin) -> some View {
         if social.isSignedIn {
-            Button { path.append(FeedRoute.activity) } label: {
+            Button { path.append(origin) } label: {
                 Image(systemName: "bell")
                     .overlay(alignment: .topTrailing) {
                         if social.unseenActivity > 0 {
@@ -147,7 +155,20 @@ struct SocialHubView: View {
                         }
                     }
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.accessibilityLabel(social.unseenActivity > 0 ? L("Активность, есть новое") : L("Активность"))
+            }
+            .zoomSource(origin, in: origin == .feed ? leagueZoom : chatsZoom, cornerRadius: 22)
+            .accessibilityLabel(social.unseenActivity > 0 ? L("Активность, есть новое") : L("Активность"))
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func communityTransition(part: CommunityView.Part, in namespace: Namespace.ID) -> some View {
+        if part == .messages {
+            zoomTransition(sourceID: part, in: namespace)
+        } else {
+            self
         }
     }
 }
