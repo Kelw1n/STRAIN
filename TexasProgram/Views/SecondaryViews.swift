@@ -215,7 +215,125 @@ private struct GuideCard: View {
 
 // MARK: - Настройки
 
+private enum SettingsPage: String, Identifiable {
+    var id: String { rawValue }
+    case profiles = "Профили тренировок"
+    case program = "Программа тренировок"
+    case schedule = "Расписание"
+    case load = "Нагрузка и прогрессия"
+    case session = "Во время тренировки"
+    case alerts = "Уведомления"
+    case appearance = "Оформление"
+    case language = "Язык"
+    case health = "Apple Здоровье"
+    case backup = "Данные и копии"
+    case about = "О приложении"
+}
+
 struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var profile: ProgramProfile
+    let onAddProfile: () -> Void
+    let onDeleteProfile: () -> Void
+    @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
+    @State private var page: SettingsPage?
+    @State private var showAISettings = false
+    @State private var showGuide = false
+
+    private func entry(_ target: SettingsPage, _ icon: String, _ detail: String = "") -> some View {
+        Button { page = target } label: { settingsLabel(target.rawValue, icon, detail) }
+    }
+
+    private func settingsLabel(_ title: String, _ icon: String, _ value: String = "") -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Color.ink.opacity(0.7)).frame(width: 24)
+            Text(L(title)).font(.strain(size: 16, weight: .semibold)).foregroundStyle(.ink)
+                .multilineTextAlignment(.leading).layoutPriority(1)
+            Spacer(minLength: 0)
+            if !value.isEmpty {
+                Text(value).font(.strain(size: 14)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func panel<Rows: View>(@ViewBuilder rows: () -> Rows) -> some View {
+        VStack(spacing: 0) { rows() }
+            .buttonStyle(.pressableQuiet)
+            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+    }
+
+    private var line: some View { Divider().padding(.leading, 52) }
+
+    var body: some View {
+        ScreenNavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    panel {
+                        Button { page = .profiles } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "person.fill").foregroundStyle(Theme.accent)
+                                    .frame(width: 46, height: 46).background(Theme.accent.opacity(0.12), in: Circle())
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(profile.name.isEmpty ? L("Профили тренировок") : profile.name)
+                                        .font(.strain(.headline)).foregroundStyle(.ink).lineLimit(2)
+                                    Text(L("Профили тренировок")).font(.strain(.subheadline)).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                            }.padding(16).contentShape(Rectangle())
+                        }
+                    }
+                    panel {
+                        entry(.program, "square.stack.3d.up", L(profile.programKind.rawValue))
+                        line
+                        entry(.schedule, "calendar")
+                        line
+                        entry(.load, "chart.line.uptrend.xyaxis")
+                        line
+                        entry(.session, "timer")
+                    }
+                    panel {
+                        entry(.alerts, "bell")
+                        line
+                        entry(.appearance, "circle.lefthalf.filled", L(appearance.title))
+                        line
+                        entry(.language, "globe", AppLanguage.current.title)
+                    }
+                    panel {
+                        Button { showAISettings = true } label: { settingsLabel("ИИ-тренер", "sparkles") }
+                        line
+                        entry(.health, "heart")
+                        line
+                        entry(.backup, "externaldrive")
+                    }
+                    panel {
+                        Button { showGuide = true } label: { settingsLabel("Помощь", "book.closed") }
+                        line
+                        entry(.about, "info.circle")
+                    }
+                }.padding(16).padding(.bottom, 92)
+            }
+            .background(Color.canvas.ignoresSafeArea())
+            .navigationTitle(L("Настройки"))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $page) { selected in
+                SettingsDetail(page: selected, profile: profile, onAddProfile: onAddProfile, onDeleteProfile: onDeleteProfile)
+            }
+            .navigationScreen(isPresented: $showGuide) {
+                InstructionsView(programKind: profile.programKind, onClose: { showGuide = false })
+            }
+            .sheet(isPresented: $showAISettings) { GeminiKeySheet() }
+        }
+    }
+}
+
+private struct SettingsDetail: View {
+    let page: SettingsPage
     @Environment(\.dismiss) private var dismiss
     @Environment(RestTimer.self) private var restTimer: RestTimer?
     @Query(sort: [SortDescriptor(\ProgramProfile.createdAt)]) private var profiles: [ProgramProfile]
@@ -225,8 +343,6 @@ struct SettingsView: View {
     let onDeleteProfile: () -> Void
     @Environment(\.modelContext) private var modelContext
     @State private var showPeaking = false
-    @State private var showAISettings = false
-    @State private var showGuide = false
     @State private var showNewCycle = false
     @State private var showReset = false
     @State private var resetBench = false
@@ -246,103 +362,25 @@ struct SettingsView: View {
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
     @AppStorage(WarmUp.settingKey) private var warmUpEnabled = true
 
-    private enum Page: String {
-        case profiles = "Профили тренировок"
-        case program = "Программа тренировок"
-        case schedule = "Расписание"
-        case load = "Нагрузка и прогрессия"
-        case session = "Во время тренировки"
-        case alerts = "Уведомления"
-        case appearance = "Оформление"
-        case language = "Язык"
-        case health = "Apple Здоровье"
-        case backup = "Данные и копии"
-        case about = "О приложении"
-    }
-
-    private func entry(_ page: Page, _ icon: String, _ detail: String) -> some View {
-        NavigationLink {
-            preferences(page)
-        } label: {
-            settingsLabel(page.rawValue, icon, detail)
+    // Build only the selected form. Keep the type of the other sections out of the navigation stack.
+    private var selectedSection: AnyView {
+        switch page {
+        case .profiles: return AnyView(profilesOptions)
+        case .program: return AnyView(programOptions)
+        case .schedule: return AnyView(scheduleOptions)
+        case .load: return AnyView(loadOptions)
+        case .session: return AnyView(sessionOptions)
+        case .alerts: return AnyView(alertsOptions)
+        case .appearance: return AnyView(appearanceOptions)
+        case .language: return AnyView(languageOptions)
+        case .health: return AnyView(healthOptions)
+        case .backup: return AnyView(backupOptions)
+        case .about: return AnyView(aboutOptions)
         }
-    }
-
-    private func settingsLabel(_ title: String, _ icon: String, _ value: String = "") -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 24)
-            Text(L(title)).font(.strain(.body, weight: .medium)).foregroundStyle(.primary)
-            Spacer(minLength: 4)
-            if !value.isEmpty {
-                Text(value).font(.strain(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     var body: some View {
-        ScreenNavigationStack {
-            Form {
-                Section {
-                    entry(.profiles, "person.crop.circle", profile.name)
-                }
-                Section {
-                    entry(.program, "square.stack.3d.up", L(profile.programKind.rawValue))
-                    entry(.schedule, "calendar", "")
-                    entry(.load, "chart.line.uptrend.xyaxis", "")
-                    entry(.session, "timer", "")
-                }
-                Section {
-                    entry(.alerts, "bell", "")
-                    entry(.appearance, "circle.lefthalf.filled", L(appearance.title))
-                    entry(.language, "globe", AppLanguage.current.title)
-                }
-                Section {
-                    Button { showAISettings = true } label: { settingsLabel("ИИ-тренер", "sparkles") }
-                    if HealthKitService.shared.deviceSupportsHealth || HealthKitService.shared.isAvailable {
-                        entry(.health, "heart", "")
-                    }
-                    entry(.backup, "externaldrive", "")
-                }
-                Section {
-                    Button { showGuide = true } label: { settingsLabel("Помощь", "book.closed") }
-                    entry(.about, "info.circle", "")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .screenBackground()
-            .listSectionSpacing(16)
-            .environment(\.defaultMinListRowHeight, 48)
-            .navigationTitle(L("Настройки"))
-            .toolbar {
-                StrainToolbarItem(placement: .confirmationAction) {
-                    Button(L("Готово")) { dismiss() }.font(.strain(.body, weight: .semibold))
-                }
-            }
-            .navigationScreen(isPresented: $showGuide) {
-                InstructionsView(programKind: profile.programKind, onClose: { showGuide = false })
-            }
-            .sheet(isPresented: $showAISettings) { GeminiKeySheet() }
-        }
-    }
-
-    private func preferences(_ page: Page) -> some View {
-        Form {
-            switch page {
-            case .profiles: profilesOptions
-            case .program: programOptions
-            case .schedule: scheduleOptions
-            case .load: loadOptions
-            case .session: sessionOptions
-            case .alerts: alertsOptions
-            case .appearance: appearanceOptions
-            case .language: languageOptions
-            case .health: healthOptions
-            case .backup: backupOptions
-            case .about: aboutOptions
-            }
-        }
+        Form { selectedSection }
         .scrollContentBackground(.hidden)
         .screenBackground()
         .listSectionSpacing(16)
@@ -436,15 +474,21 @@ struct SettingsView: View {
 
     @ViewBuilder private var programOptions: some View {
         if profile.flexibleCycle { CyclePlanControl(profile: profile).listRowInsets(EdgeInsets()) }
-        if profile.programKind == .fullBody {
+        if profile.programKind == .fullBody { AnyView(fullBodyOptions) }
+        if profile.programKind == .texas { AnyView(texasOptions) }
+        cycleOptions
+        if profile.programKind.hasBenchWave { AnyView(benchOptions) }
+    }
+
+    @ViewBuilder private var fullBodyOptions: some View {
             Section {
                 Picker(L("Стаж"), selection: $profile.fullBodyLevel) {
-                    ForEach(FullBodyLevel.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(FullBodyLevel.allCases) { Text(L($0.rawValue)).tag($0) }
                 }
             } header: {
                 Text(L("Тренировочный стаж"))
             } footer: {
-                Text(profile.fullBodyLevel.explanation)
+                Text(L(profile.fullBodyLevel.explanation))
             }
             Section {
                 // Слоты зависят от стажа: сменил стаж — список меняется,
@@ -457,12 +501,12 @@ struct SettingsView: View {
             } footer: {
                 Text(L("Эти упражнения идут в каждой тренировке."))
             }
-        }
+    }
 
-        if profile.programKind == .texas {
+    @ViewBuilder private var texasOptions: some View {
             Section(L("Уровень")) {
                 Picker(L("Уровень"), selection: $profile.level) {
-                    ForEach(TrainingLevel.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(TrainingLevel.allCases) { Text(L($0.rawValue)).tag($0) }
                 }
                 .pickerStyle(.segmented)
             }
@@ -482,8 +526,9 @@ struct SettingsView: View {
                      : L("Рассчитано на тех, кто прошёл основную программу: отмечено \(profile.completedDayCount) из 36. Запустить можно и раньше, отметки основного цикла сохранятся отдельно и вернутся после отмены."))
                     .font(.strain(.caption)).foregroundStyle(.secondary)
             }
-        }
+    }
 
+    private var cycleOptions: some View {
         Section {
             Button {
                 showNewCycle = true
@@ -495,8 +540,9 @@ struct SettingsView: View {
         } footer: {
             Text(L("Программа начнётся заново с новыми максимумами. Отметки прошлого цикла спрячутся, история и графики останутся сквозными."))
         }
+    }
 
-        if profile.programKind.hasBenchWave {
+    private var benchOptions: some View {
             Section(L("Жим 14")) {
                 HStack {
                     Label(L("Отмечено тренировок"), systemImage: "waveform.path.ecg")
@@ -514,13 +560,12 @@ struct SettingsView: View {
                     Button(L("Отмена"), role: .cancel) {}
                 } message: { Text(L("Сами тренировки останутся в журнале.")) }
             }
-        }
     }
 
     @ViewBuilder private var scheduleOptions: some View {
         Section {
             Picker(L("Порядок"), selection: $profile.scheduleMode) {
-                ForEach(ScheduleMode.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(ScheduleMode.allCases) { Text(L($0.rawValue)).tag($0) }
             }
             .pickerStyle(.segmented)
         } header: {
@@ -717,7 +762,7 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var healthOptions: some View {
-        if HealthKitService.shared.deviceSupportsHealth && !HealthKitService.shared.isAvailable {
+        if !HealthKitService.shared.isAvailable {
             Section {
                 Label(L("Недоступно в этой сборке"), systemImage: "heart.slash")
                     .foregroundStyle(.secondary)

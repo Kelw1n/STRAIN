@@ -196,7 +196,8 @@ fun DayCustomizeScreen(
 
     val generated = profile.generatedExercises(week, dayNumber)
     val dayEdits = profile.edits(week, dayNumber)
-    val planned = profile.dayPlan(week, dayNumber)?.exercises.orEmpty()
+    val dayPlan = profile.dayPlan(week, dayNumber)
+    val planned = dayPlan?.exercises.orEmpty()
     val added = dayEdits.filter { it.kind == PlanEditKind.ADD }
 
     val current = draft
@@ -258,12 +259,12 @@ fun DayCustomizeScreen(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "title") { ScreenTitle("Настройка упражнений") }
+        item(key = "title") { ScreenTitle("План") }
 
         item(key = "draft") {
             CardView {
-                Text("Неделя $week · День $dayNumber", color = Theme.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Изменения пока в черновике. Перед сохранением покажем результат для следующих тренировок.", color = Theme.textSecondary, fontSize = 14.sp)
+                SectionLabel("Неделя $week")
+                Text(dayPlan?.title ?: "День $dayNumber", color = Theme.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 if (undoHistory.isNotEmpty()) SecondaryButton("Отменить последнюю правку", icon = Icons.Filled.Undo) {
                     profile = undoHistory.last()
                     undoHistory = undoHistory.dropLast(1)
@@ -277,7 +278,7 @@ fun DayCustomizeScreen(
                         savedUndo = null
                     }
                 }
-                GradientButton("Просмотреть изменения", enabled = changed && comparisons.isNotEmpty()) { reviewing = true }
+                if (changed) GradientButton("Просмотреть изменения", enabled = comparisons.isNotEmpty()) { reviewing = true }
             }
         }
         if (sourceProfile.isCompleted(week, dayNumber)) {
@@ -309,11 +310,12 @@ fun DayCustomizeScreen(
 
         item(key = "program") {
             CardView(Modifier.appearIn(1)) {
-                SectionLabel("Упражнения программы (нажми для изменения)")
+                SectionLabel("Упражнения программы")
                 generated.forEach { exercise ->
                     val currentEdit = dayEdits.firstOrNull { it.targetKey == exercise.key }
+                    val replacement = currentEdit?.takeUnless { it.kind == PlanEditKind.HIDE }?.prescription ?: exercise
                     ProgramExerciseRow(
-                        exercise = exercise,
+                        exercise = planned.firstOrNull { it.id == replacement.id } ?: replacement,
                         edit = currentEdit,
                         onClick = {
                             draft = ExerciseDraft(
@@ -328,17 +330,12 @@ fun DayCustomizeScreen(
                         }
                     )
                 }
-                Text(
-                    "Нажми на любое упражнение, чтобы изменить название, число подходов, повторений, вес или удалить его из дня.",
-                    color = Theme.textTertiary,
-                    fontSize = 11.sp
-                )
             }
         }
 
         item(key = "added") {
             CardView(Modifier.appearIn(2)) {
-                SectionLabel("Свои упражнения")
+                if (added.isNotEmpty()) SectionLabel("Свои упражнения")
                 added.forEach { edit ->
                     Row(
                         Modifier
@@ -374,7 +371,7 @@ fun DayCustomizeScreen(
                         }
                     }
                 }
-                SecondaryButton("Добавить новое упражнение", icon = Icons.Filled.Add) {
+                SecondaryButton("Добавить упражнение", icon = Icons.Filled.Add) {
                     choosing = true
                 }
             }
@@ -450,6 +447,8 @@ private fun ProgramExerciseRow(
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        ExerciseThumb(exercise.name, 44.dp)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 edit?.name?.takeIf { it.isNotBlank() } ?: exercise.name,
@@ -460,8 +459,8 @@ private fun ProgramExerciseRow(
                 maxLines = 2
             )
             Text(
-                if (edit != null) edit.summary + " · " + edit.scope.title.lowercase() else subtitle(exercise),
-                color = if (edit != null) Theme.warning else Theme.textSecondary,
+                if (hidden) "Убрано из тренировки" else subtitle(exercise),
+                color = Theme.textSecondary,
                 fontSize = 11.sp,
                 maxLines = 2
             )

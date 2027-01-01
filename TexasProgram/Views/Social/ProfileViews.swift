@@ -21,6 +21,8 @@ struct ProfileTabView: View {
     }
     @State private var posts: [SocialPost] = []
     @State private var next: String?
+    @State private var postOwner: String?
+    @State private var postRequest = UUID()
     @State private var loadingPosts = false
     @State private var postsError: String?
     @State private var showingLocalLevel = false
@@ -38,8 +40,7 @@ struct ProfileTabView: View {
         }
     }
 
-    private var profileContent: some View {
-        Group {
+    @ViewBuilder private var profileBody: some View {
             Group {
                 if let me = social.me {
                     ScrollView {
@@ -89,6 +90,11 @@ struct ProfileTabView: View {
                     SignUpView()
                 }
             }
+    }
+
+    private var profileContent: some View {
+        Group {
+            AnyView(profileBody)
             .navigationScreen(isPresented: $showingLocalLevel) { LevelSheet(profile: profile) }
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
@@ -151,26 +157,38 @@ struct ProfileTabView: View {
 
     private func reloadPosts() async {
         guard let me = social.me else { return }
+        let request = UUID()
+        if postOwner != me.username {
+            postOwner = me.username
+            posts = []
+            next = nil
+            postsError = nil
+        }
+        postRequest = request
         loadingPosts = true
-        defer { loadingPosts = false }
+        defer { if postRequest == request { loadingPosts = false } }
         do {
             let page = try await social.posts(of: me.username)
-            posts = page.posts
+            guard !Task.isCancelled, postRequest == request, social.me?.username == me.username else { return }
+            var seen = Set<String>()
+            posts = page.posts.filter { seen.insert($0.id).inserted }
             next = page.olderCursor
             postsError = nil
         } catch {
-            postsError = error.socialMessage
+            if !Task.isCancelled, postRequest == request { postsError = error.socialMessage }
         }
     }
 
     private func loadMore(_ username: String) async {
-        guard let next, !loadingPosts else { return }
+        guard let next, !loadingPosts, social.me?.username == username else { return }
+        let request = postRequest
         loadingPosts = true
-        defer { loadingPosts = false }
-        if let page = try? await social.posts(of: username, before: next) {
-            let known = Set(posts.map(\.id))
-            posts.append(contentsOf: page.posts.filter { !known.contains($0.id) })
-            self.next = page.olderCursor
+        defer { if postRequest == request { loadingPosts = false } }
+        if let page = try? await social.posts(of: username, before: next),
+           !Task.isCancelled, request == postRequest, social.me?.username == username {
+            var known = Set(posts.map(\.id))
+            posts.append(contentsOf: page.posts.filter { known.insert($0.id).inserted })
+            self.next = page.olderCursor == next ? nil : page.olderCursor
         }
     }
 }
@@ -408,7 +426,7 @@ struct ProfileContent<Action: View>: View {
         let today = Calendar.current.startOfDay(for: Date())
         LazyVStack(spacing: 0) {
             VStack(spacing: 18) {
-                header
+                AnyView(header)
                 if let badgeSaveError { Text(badgeSaveError).font(.strain(.footnote)).foregroundStyle(Theme.warning) }
                 HStack {
                     SocialStat(value: "\(user.workouts)", title: "Опубликовано")
@@ -426,14 +444,14 @@ struct ProfileContent<Action: View>: View {
                     ProfileHeatmapCard(levels: TrainingHeatmap.levels(shown, today: today), today: today,
                                        profile: user.isMe ? levelProfile : nil)
                 }
-                achievementsCard
-                recordsCard
+                AnyView(achievementsCard)
+                AnyView(recordsCard)
                 StrainSegments(options: [0, 1], selection: $tab) {
                     $0 == 0 ? L("Тренировки") : L("Программы")
                 }
             }
             .padding(.bottom, 18)
-            if tab == 0 { postsList } else { programsList }
+            if tab == 0 { AnyView(postsList) } else { AnyView(programsList) }
             Spacer(minLength: 110)
         }
         .padding(.horizontal, 16)

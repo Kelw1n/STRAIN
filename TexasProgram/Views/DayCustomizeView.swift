@@ -100,6 +100,8 @@ struct DayCustomizeView: View {
     @State private var choosingExercise = false
     @State private var pendingName: String?
     @State private var draft: ExerciseDraft?
+    @State private var arranging = false
+    @State private var confirmReset = false
     @State private var ordering: [ExercisePrescription] = []
 
     private var generated: [ExercisePrescription] {
@@ -107,12 +109,6 @@ struct DayCustomizeView: View {
     }
 
     private var dayEdits: [PlanEdit] { profile.edits(week: week, day: day.number) }
-
-    private var addedEdits: [PlanEdit] { dayEdits.filter { $0.kind == .add } }
-
-    private func edit(for target: ExercisePrescription) -> PlanEdit? {
-        dayEdits.first { $0.targetID == target.id }
-    }
 
     /// Итоговый состав дня — то, что реально увидишь на тренировке.
     private var current: [ExercisePrescription] {
@@ -122,50 +118,63 @@ struct DayCustomizeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Text(L("Неделя \(week) · \(day.title)"))
-                    Text(L("Изменения пока в черновике. Перед сохранением покажем результат для следующих тренировок."))
-                        .font(.strain(.footnote)).foregroundStyle(.secondary)
-                    if original.isCompleted(week: week, day: day.number) {
-                        Text(L("Тренировка завершена. Для изменения программы открой следующий незавершённый день."))
-                            .foregroundStyle(Theme.warning)
-                    }
-                    if !undoHistory.isEmpty {
-                        Button(L("Отменить последнюю правку"), systemImage: "arrow.uturn.backward") {
-                            undoHistory.popLast()?.apply(to: profile)
-                        }
-                    }
-                    if savedUndo != nil && !changed {
-                        Button(L("Отменить сохранение"), systemImage: "arrow.uturn.backward") { undoSave() }
-                    }
-                }
-                if changed, !WorkoutSessionManager.shared.isRunning, let target = profile.suggestedCycle() {
-                    Section {
+            List {
+                dayHeader
+                if arranging {
+                    orderSection
+                } else {
+                    if changed, !WorkoutSessionManager.shared.isRunning, let target = profile.suggestedCycle() {
                         CycleExtensionOffer(count: target) {
                             let old = DayChanges(profile)
                             if profile.resizeCycle(to: target) { undoHistory.append(old) }
-                        }
+                        }.editorRow()
                     }
+                    exerciseRows
+                    Button { choosingExercise = true } label: {
+                        Label(L("Добавить упражнение"), systemImage: "plus")
+                            .font(.strain(size: 16, weight: .bold)).foregroundStyle(.ink)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 16))
+                    }.buttonStyle(.pressableQuiet).editorRow()
+                    if !dayEdits.isEmpty { resetSection }
                 }
-                scopeSection
-                programSection
-                addedSection
-                orderSection
-                if !dayEdits.isEmpty { resetSection }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.canvas.ignoresSafeArea())
+            .environment(\.editMode, .constant(arranging ? .active : .inactive))
             .disabled(original.isCompleted(week: week, day: day.number))
-            .navigationTitle(L("Настройка упражнений"))
+            .navigationTitle(L("План"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 StrainToolbarItem(placement: .cancellationAction) {
-                    Button(L("Закрыть")) {
-                        if changed { confirmingExit = true } else { dismiss() }
-                    }
+                    Button {
+                        if arranging { arranging = false }
+                        else if changed { confirmingExit = true }
+                        else { dismiss() }
+                    } label: {
+                        Image(systemName: arranging ? "chevron.left" : "xmark")
+                            .foregroundStyle(.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel(L("Закрыть"))
                 }
                 StrainToolbarItem(placement: .confirmationAction) {
-                    Button(L("Просмотр")) { reviewing = true }
-                        .font(.strain(.body, weight: .semibold)).disabled(!changed || comparisons.isEmpty)
+                    if arranging {
+                        Button(L("Готово")) { arranging = false }.fontWeight(.bold)
+                    } else if !undoHistory.isEmpty {
+                        Button { undoHistory.popLast()?.apply(to: profile) } label: {
+                            Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44)
+                        }.accessibilityLabel(L("Отменить последнюю правку"))
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if changed && !arranging && !original.isCompleted(week: week, day: day.number) {
+                    Button { reviewing = true } label: {
+                        Text(L("Просмотреть изменения")).font(.strain(.headline)).foregroundStyle(.canvas)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Color.ink, in: Capsule())
+                    }.buttonStyle(.pressable).disabled(comparisons.isEmpty)
+                        .padding(.horizontal, 16).padding(.vertical, 8).background(Color.canvas)
                 }
             }
             .onAppear { ordering = current }
@@ -225,173 +234,144 @@ struct DayCustomizeView: View {
 
     // MARK: - Секции
 
-    private var scopeSection: some View {
-        Section {
-            Picker(L("Куда применить"), selection: $scope) {
-                ForEach(PlanEditScope.allCases) { Text($0.rawValue).tag($0) }
+    private var dayHeader: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(L("Неделя \(week)")).foregroundStyle(Theme.accent)
+                Spacer()
+                if changed { Text(L("Черновик")).foregroundStyle(.secondary) }
+            }.font(.strain(size: 14, weight: .bold))
+            Text(L(day.title)).font(.strain(size: 26, weight: .heavy))
+                .fixedSize(horizontal: false, vertical: true)
+            if original.isCompleted(week: week, day: day.number) {
+                Text(L("Тренировка завершена. Для изменения программы открой следующий незавершённый день."))
+                    .font(.strain(.subheadline)).foregroundStyle(.secondary)
+            } else if !arranging {
+                StrainSegments(options: PlanEditScope.allCases, selection: $scope) {
+                    L($0 == .single ? "Эта неделя" : "Каждую неделю")
+                }
+                Text(L(scope == .single ? "Изменения только для этой тренировки." : "С этой недели. Завершённые тренировки сохранятся."))
+                    .font(.strain(size: 13)).foregroundStyle(.secondary)
+                if savedUndo != nil && !changed {
+                    Button(L("Отменить сохранение"), systemImage: "arrow.uturn.backward") { undoSave() }
+                        .buttonStyle(.pressableQuiet)
+                }
             }
-            .pickerStyle(.segmented)
-        } header: {
-            Text(L("Применить изменения"))
-        } footer: {
-            Text(scope.explanation)
-        }
+            HStack {
+                Text(arranging ? L("Порядок выполнения") : L("Упражнения"))
+                    .font(.strain(size: 18, weight: .bold))
+                Text(String(current.count)).foregroundStyle(.secondary)
+                Spacer()
+                if !arranging && current.count > 1 {
+                    Button { arranging = true } label: {
+                        Label(L("Порядок"), systemImage: "arrow.up.arrow.down").font(.strain(size: 14, weight: .semibold))
+                            .foregroundStyle(.secondary).frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.pressableQuiet)
+                }
+            }
+        }.padding(.top, 8).editorRow()
     }
 
-    private var programSection: some View {
-        Section {
-            ForEach(generated) { exercise in
-                let currentEdit = edit(for: exercise)
-                Button {
-                    // НАЖАТИЕ НА ЛЮБОЕ УПРАЖНЕНИЕ ОТКРЫВАЕТ ЕГО РЕДАКТИРОВАНИЕ
-                    draft = ExerciseDraft(
-                        target: exercise,
-                        existingEdit: currentEdit,
-                        name: currentEdit.flatMap { $0.name.isEmpty ? nil : $0.name } ?? exercise.name,
-                        sets: currentEdit?.sets ?? max(exercise.sets, 1),
-                        reps: currentEdit?.reps ?? exercise.reps,
-                        weightText: currentEdit?.kilograms.map(WeightFormat.plain) ?? weightText(of: exercise),
-                        loadText: currentEdit?.loadText ?? ""
-                    )
-                } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L(currentEdit.flatMap { $0.name.isEmpty ? nil : $0.name } ?? exercise.name))
-                                .font(.strain(.body, weight: .medium))
-                                .foregroundStyle(currentEdit?.kind == .hide ? .secondary : .primary)
-                                .strikethrough(currentEdit?.kind == .hide)
+    private struct EditorRow: Identifiable {
+        let target: ExercisePrescription?
+        let edit: PlanEdit?
+        let display: ExercisePrescription
+        var id: String { display.id }
+        var hidden: Bool { edit?.kind == .hide }
+    }
 
-                            if let currentEdit {
-                                Text(currentEdit.summary + " · " + currentEdit.scope.rawValue.lowercased())
-                                    .font(.strain(.caption))
-                                    .foregroundStyle(Theme.warning)
-                            } else {
-                                Text(subtitle(of: exercise)).font(.strain(.caption)).foregroundStyle(.secondary)
-                            }
-                        }
+    // Match replacements by prescription ID so the list follows the saved order and load rules.
+    private var rows: [EditorRow] {
+        let edits = dayEdits
+        let plan = current
+        var rows = generated.map { source in
+            let change = edits.first { $0.targetID == source.id && $0.kind == .hide }
+                ?? edits.first { $0.targetID == source.id && $0.kind == .replace }
+            let display = change?.kind == .replace ? (change?.prescription ?? source) : source
+            return EditorRow(target: source, edit: change, display: display)
+        }
+        rows += edits.filter { $0.kind == .add }.map { EditorRow(target: nil, edit: $0, display: $0.prescription) }
+        let ordered = plan.compactMap { exercise -> EditorRow? in
+            guard let index = rows.firstIndex(where: { !$0.hidden && $0.id == exercise.id }) else { return nil }
+            let row = rows.remove(at: index)
+            return EditorRow(target: row.target, edit: row.edit, display: exercise)
+        }
+        return ordered + rows
+    }
 
-                        Spacer(minLength: 6)
-
-                        Image(systemName: "slider.horizontal.2.square")
-                            .font(.title3)
-                            .foregroundStyle(Theme.accent)
-                    }
-                    .contentShape(Rectangle())
+    private var exerciseRows: some View {
+        ForEach(rows) { row in
+            Button { openExercise(row) } label: {
+                HStack(spacing: 12) {
+                    ExerciseThumb(name: row.display.name, size: 52)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(L(row.display.name)).font(.strain(size: 16, weight: .bold))
+                            .foregroundStyle(.ink).strikethrough(row.hidden)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(row.hidden ? L("Убрано из тренировки") : subtitle(of: row.display))
+                            .font(.strain(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }
-                .buttonStyle(PressableStyle(scale: 0.985))
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .opacity(row.hidden ? 0.6 : 1).contentShape(Rectangle())
+            }
+            .buttonStyle(.pressableQuiet)
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if let source = row.target, !row.hidden {
                     Button(role: .destructive) {
-                        change { profile.hideExercise(exercise, week: week, day: day.number, scope: scope) }
-                    } label: {
-                        Label(L("Убрать"), systemImage: "eye.slash")
-                    }
-
-                    if currentEdit != nil {
-                        Button {
-                            if let currentEdit { change { profile.removeEdit(currentEdit) } }
-                        } label: {
-                            Label(L("Сброс"), systemImage: "arrow.uturn.backward")
-                        }
-                        .tint(.blue)
+                        change { profile.hideExercise(source, week: week, day: day.number, scope: scope) }
+                    } label: { Label(L("Убрать"), systemImage: "eye.slash") }
+                }
+                if let edit = row.edit {
+                    if row.target == nil {
+                        Button(role: .destructive) { change { removeFromDraft(edit) } }
+                            label: { Label(L("Удалить"), systemImage: "trash") }
+                    } else {
+                        Button { change { profile.removeEdit(edit) } }
+                            label: { Label(L("Сброс"), systemImage: "arrow.uturn.backward") }
+                            .tint(Theme.accent)
                     }
                 }
-            }
-        } header: {
-            Text(L("Упражнения программы"))
-        } footer: {
-            Text(L("Нажмите на любое упражнение, чтобы изменить его название, подходы, повторения, вес или убрать из дня."))
+            }.editorRow()
         }
     }
 
-    private var addedSection: some View {
-        Section {
-            ForEach(addedEdits) { item in
-                Button {
-                    // ТЕПЕРЬ НАЖАТИЕ НА ДОБАВЛЕННОЕ УПРАЖНЕНИЕ ТОЖЕ ОТКРЫВАЕТ ЕГО РЕДАКТИРОВАНИЕ
-                    draft = ExerciseDraft(
-                        target: nil,
-                        existingEdit: item,
-                        name: item.name,
-                        sets: max(item.sets, 1),
-                        reps: item.reps,
-                        weightText: item.kilograms.map(WeightFormat.plain) ?? "",
-                        loadText: item.loadText ?? ""
-                    )
-                } label: {
-                    HStack(spacing: 12) {
-                        ExerciseThumb(name: item.name, size: 44)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L(item.name))
-                                .font(.strain(.body, weight: .medium))
-                                .foregroundStyle(.primary)
-                            Text(detail(of: item) + " · " + item.scope.rawValue.lowercased())
-                                .font(.strain(.caption)).foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 6)
-
-                        Image(systemName: "pencil.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(Theme.accent)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableStyle(scale: 0.985))
-                .swipeActions {
-                    Button(role: .destructive) { change { removeFromDraft(item) } } label: {
-                        Label(L("Удалить"), systemImage: "trash")
-                    }
-                }
-            }
-
-            Button {
-                choosingExercise = true
-            } label: {
-                Label(L("Добавить новое упражнение"), systemImage: "plus.circle.fill")
-                    .font(.strain(.body, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-        } header: {
-            Text(L("Свои добавленные упражнения"))
-        } footer: {
-            Text(L("Нажмите на созданное упражнение, чтобы отредактировать его или удалить."))
-        }
+    private func openExercise(_ row: EditorRow) {
+        let edit = row.hidden ? nil : row.edit
+        let source = row.target ?? row.display
+        draft = ExerciseDraft(target: row.target, existingEdit: row.edit,
+            name: edit?.name.isEmpty == false ? (edit?.name ?? source.name) : source.name,
+            sets: max(edit?.sets ?? source.sets, 1), reps: edit?.reps ?? source.reps,
+            weightText: edit?.kilograms.map(WeightFormat.plain) ?? (edit == nil ? weightText(of: source) : ""),
+            loadText: edit?.loadText ?? "")
     }
 
     private var orderSection: some View {
-        Section {
-            ForEach(ordering) { exercise in
-                HStack(spacing: 10) {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.footnote).foregroundStyle(.tertiary)
-                    Text(L(exercise.name)).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .onMove { source, destination in
-                ordering.move(fromOffsets: source, toOffset: destination)
-                change { profile.setOrder(ordering.map(\.id), week: week, day: day.number, scope: scope) }
-            }
-        } header: {
-            HStack {
-                Text(L("Порядок выполнения"))
-                Spacer()
-                EditButton().font(.strain(.footnote))
-            }
-        } footer: {
-            Text(L("Нажмите «Изменить» и перетащите за полоски, чтобы поменять порядок."))
+        ForEach(ordering) { exercise in
+            HStack(spacing: 12) {
+                ExerciseThumb(name: exercise.name, size: 44)
+                Text(L(exercise.name)).font(.strain(.body, weight: .semibold))
+            }.listRowBackground(Theme.surface(.dark))
+        }
+        .onMove { source, destination in
+            ordering.move(fromOffsets: source, toOffset: destination)
+            change { profile.setOrder(ordering.map(\.id), week: week, day: day.number, scope: scope) }
         }
     }
 
     private var resetSection: some View {
-        Section {
-            Button(L("Вернуть стандартную программу дня"), role: .destructive) {
-                change { profile.removeEdits(week: week, day: day.number) }
-            }
-        } footer: {
-            Text(L("Снимет все замены, убранные упражнения и добавленные движения этого дня."))
+        Button { confirmReset = true } label: {
+            Text(L("Вернуть стандартную программу дня")).font(.strain(size: 14))
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
         }
+        .buttonStyle(.pressableQuiet).editorRow()
+        .confirmationDialog(L("Вернуть стандартную программу дня"), isPresented: $confirmReset, titleVisibility: .visible) {
+            Button(L("Сбросить"), role: .destructive) { change { profile.removeEdits(week: week, day: day.number) } }
+            Button(L("Отмена"), role: .cancel) {}
+        } message: { Text(L("Снимет все замены, убранные упражнения и добавленные движения этого дня.")) }
     }
 
     // MARK: - Логика
@@ -679,10 +659,12 @@ private struct ExerciseFormView: View {
     var body: some View {
         Form {
             Section(L("Название и повторения")) {
-                if !draft.trimmedName.isEmpty { ExerciseThumb(name: draft.trimmedName, size: 64) }
-                TextField(L("Название упражнения"), text: $draft.name)
-                    .textInputAutocapitalization(.sentences)
-                    .font(.strain(.body, weight: .semibold))
+                HStack(spacing: 12) {
+                    if !draft.trimmedName.isEmpty { ExerciseThumb(name: draft.trimmedName, size: 56) }
+                    TextField(L("Название упражнения"), text: $draft.name, axis: .vertical)
+                        .textInputAutocapitalization(.sentences)
+                        .font(.strain(.body, weight: .semibold))
+                }
 
                 Stepper(L("Подходов: \(draft.sets)"), value: $draft.sets, in: 1...15)
                 TextField(L("Повторения (например 8–12 или 5)"), text: $draft.reps)
@@ -725,7 +707,7 @@ private struct ExerciseFormView: View {
                 .listRowBackground(draft.trimmedName.isEmpty ? Color.gray.opacity(0.3) : Theme.accent)
                 .disabled(draft.trimmedName.isEmpty || draft.reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!draft.weightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.kilograms == nil))
             } footer: {
-                Text(scope.explanation)
+                Text(L(scope.explanation))
             }
 
             if isReplacing || draft.existingEdit != nil {
@@ -744,7 +726,16 @@ private struct ExerciseFormView: View {
                 }
             }
         }
-        .navigationTitle(draft.name.isEmpty ? L("Новое упражнение") : draft.name)
+        .scrollContentBackground(.hidden)
+        .background(Color.canvas.ignoresSafeArea())
+        .navigationTitle(newExercise ? L("Новое упражнение") : L("Упражнение"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private extension View {
+    func editorRow() -> some View {
+        listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+            .listRowSeparator(.hidden).listRowBackground(Color.clear)
     }
 }
