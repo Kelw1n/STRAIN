@@ -610,21 +610,28 @@ final class SessionAndCalendarTests: XCTestCase {
     func testExerciseArtMatchesNames() {
         let cases: [(String, String)] = [
             ("Тяга", "deadlift"),
-            ("Французский жим лёжа", "pushdown"),
+            ("Французский жим лёжа", "skull_crusher"),
             ("Разгибания ног в тренажёре", "leg_extension"),
             ("Разгибания на верхнем блоке", "pushdown"),
-            ("Сгибания на скамье Скотта", "curl"),
+            ("Сгибания на скамье Скотта", "preacher_curl"),
             ("Разгибание голени сидя", "leg_extension"),
             ("Жим гантелей стоя", "ohp"),
             ("Приседания", "squat"), ("Фронтальный присед", "front_squat"), ("Присед с гирей", "goblet"),
             ("Становая тяга", "deadlift"), ("Румынская тяга", "rdl"), ("Тяга трэп-грифа", "deadlift"),
             ("Жим лёжа", "bench"), ("Жим на наклонной", "incline"), ("Жим штанги стоя", "ohp"),
+            ("Жим гантелей лёжа", "db_bench_press"), ("Жим гантелей на наклонной", "db_incline_press"),
+            ("Жим лёжа узким хватом", "close_grip_bench"), ("Жим штанги на скамье с обратным наклоном", "decline_bench_press"),
             ("Жим гантелей сидя", "seated_press"), ("Жим в тренажере", "bench"),
             ("Тяга штанги в наклоне", "row"), ("Тяга верхнего блока", "pulldown"), ("Тяга сидя в блоке", "cable_row"),
             ("Подтягивания", "pullup"), ("Отжимания на брусьях", "dips"), ("Махи в стороны", "lateral_raise"),
+            ("Разведение гантелей в наклоне", "rear_delt_fly"), ("Разведение гантелей на наклонной", "db_incline_fly"),
+            ("Разведение ног в тренажёре", "hip_abduction"), ("Сведение ног в тренажёре", "hip_adduction"),
             ("бицепс", "curl"), ("Трицепс", "pushdown"), ("Сгибание ног лёжа", "leg_curl"),
-            ("Подъём ног в висе", "hanging_raise"), ("Копенгагенская планка", "plank"), ("Икры", "calf"),
-            ("Обратная гиперэкстензия", "hyperext"), ("Что-то своё", "generic"),
+            ("Нордические сгибания", "nordic_curl"), ("Махи гирей", "kettlebell_swing"),
+            ("Ролик для пресса", "ab_wheel"), ("Бёрпи", "burpee"), ("Скалолаз", "mountain_climber"),
+            ("Подъём ног в висе", "hanging_raise"), ("Копенгагенская планка", "side_plank"), ("Икры", "calf"),
+            ("Обратная гиперэкстензия", "hyperext"), ("Сгибания запястий со штангой", "wrist_curl"),
+            ("Что-то своё", "generic"),
         ]
         for (name, key) in cases {
             XCTAssertEqual(ExerciseArt.key(for: name), key, name)

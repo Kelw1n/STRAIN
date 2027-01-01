@@ -240,6 +240,182 @@
     "highlight": "pectoral chest muscles"
   },
   {
+    "key": "cable_crossover",
+    "name": "Сведение в кроссовере",
+    "pilot": false,
+    "pose": "standing athletic split stance between dual dark matte-steel cable pulley columns pulling D-handles inward across chest",
+    "view": "front three-quarter view",
+    "highlight": "pectoralis major"
+  },
+  {
+    "key": "db_pullover",
+    "name": "Пуловер с гантелью лёжа",
+    "pilot": false,
+    "pose": "lying flat on weight bench holding single dumbbell overhead behind head with both hands",
+    "view": "side three-quarter elevated view",
+    "highlight": "latissimus dorsi and pectoralis major"
+  },
+  {
+    "key": "rear_delt_fly",
+    "name": "Разведение гантелей в наклоне",
+    "pilot": false,
+    "pose": "bent-over dumbbell reverse fly hinged forward raising dumbbells out wide to sides",
+    "view": "rear three-quarter elevated view",
+    "highlight": "posterior deltoids and rhomboids"
+  },
+  {
+    "key": "front_raise",
+    "name": "Подъём гантелей перед собой",
+    "pilot": false,
+    "pose": "standing upright raising two dumbbells straight forward to shoulder height",
+    "view": "front three-quarter side view",
+    "highlight": "anterior deltoids"
+  },
+  {
+    "key": "hip_adduction",
+    "name": "Сведение ног в тренажёре",
+    "pilot": false,
+    "pose": "seated on hip adduction machine squeezing thighs inward against inner pads",
+    "view": "front three-quarter side view",
+    "highlight": "hip adductors and inner thighs"
+  },
+  {
+    "key": "hip_abduction",
+    "name": "Разведение ног в тренажёре",
+    "pilot": false,
+    "pose": "seated on hip abduction machine pushing legs wide apart outward",
+    "view": "front three-quarter side view",
+    "highlight": "gluteus medius and outer glutes"
+  },
+  {
+    "key": "cable_kickback",
+    "name": "Отведение ноги назад на блоке",
+    "pilot": false,
+    "pose": "standing facing single cable column extending one leg straight back with low pulley ankle cuff",
+    "view": "rear three-quarter side view",
+    "highlight": "gluteus maximus and hamstrings"
+  },
+  {
+    "key": "kettlebell_swing",
+    "name": "Махи гирей",
+    "pilot": false,
+    "pose": "standing hip-drive finish swinging cast-iron kettlebell forward to chest height with both hands",
+    "view": "front three-quarter side view",
+    "highlight": "glutes and hamstrings"
+  },
+  {
+    "key": "nordic_curl",
+    "name": "Нордические сгибания",
+    "pilot": false,
+    "pose": "kneeling on pad with ankles anchored under roller bar lowering torso straight forward",
+    "view": "rear three-quarter side view",
+    "highlight": "hamstrings"
+  },
+  {
+    "key": "side_plank",
+    "name": "Боковая планка",
+    "pilot": false,
+    "pose": "forearm side plank with feet stacked and top hand on hip",
+    "view": "front three-quarter elevated view",
+    "highlight": "external obliques"
+  },
+  {
+    "key": "step_up",
+    "name": "Зашагивания на тумбу",
+    "pilot": false,
+    "pose": "stepping up onto matte plyo box holding dumbbells at sides",
+    "view": "front three-quarter side view",
+    "highlight": "quadriceps and gluteus maximus"
+  },
+  {
+    "key": "mountain_climber",
+    "name": "Скалолаз",
+    "pilot": false,
+    "pose": "dynamic plank mountain climber driving one knee toward chest",
+    "view": "front three-quarter side view",
+    "highlight": "core, quadriceps, and shoulders"
+  },
+  {
+    "key": "burpee",
+    "name": "Бёрпи",
+    "pilot": false,
+    "pose": "mid-air explosive vertical burpee jump with arms raised overhead",
+    "view": "front three-quarter side view",
+    "highlight": "quadriceps, core, chest, and glutes"
+  },
+  {
+    "key": "ab_wheel",
+    "name": "Ролик для пресса",
+    "pilot": false,
+    "pose": "kneeling ab wheel rollout extended forward gripping ab roller handles",
+    "view": "front three-quarter low view",
+    "highlight": "rectus abdominis and obliques"
+  },
+  {
+    "key": "preacher_curl",
+    "name": "Сгибания на скамье Скотта",
+    "pilot": false,
+    "pose": "seated on Scott preacher bench curling EZ-barbell upward over arm pad",
+    "view": "front three-quarter side view",
+    "highlight": "biceps brachii"
+  },
+  {
+    "key": "skull_crusher",
+    "name": "Французский жим лёжа",
+    "pilot": false,
+    "pose": "lying flat on bench lowering EZ-barbell toward forehead with vertical upper arms",
+    "view": "side three-quarter elevated view",
+    "highlight": "triceps brachii"
+  },
+  {
+    "key": "wrist_curl",
+    "name": "Сгибания запястий со штангой",
+    "pilot": false,
+    "pose": "seated on bench with forearms resting on thighs curling barbell upward with supinated wrists",
+    "view": "front three-quarter side view",
+    "highlight": "forearm flexors"
+  },
+  {
+    "key": "decline_bench_press",
+    "name": "Жим штанги на скамье с обратным наклоном",
+    "pilot": false,
+    "pose": "lying head-down on decline bench with ankles hooked under rollers pressing barbell upward",
+    "view": "front three-quarter elevated view",
+    "highlight": "lower and mid pectoralis major"
+  },
+  {
+    "key": "close_grip_bench",
+    "name": "Жим лёжа узким хватом",
+    "pilot": false,
+    "pose": "lying flat on bench pressing barbell with narrow close grip and tucked elbows",
+    "view": "side three-quarter elevated view",
+    "highlight": "triceps brachii and inner chest"
+  },
+  {
+    "key": "db_bench_press",
+    "name": "Жим гантелей лёжа",
+    "pilot": false,
+    "pose": "lying flat on weight bench pressing two dumbbells vertically upward over chest",
+    "view": "front three-quarter elevated view",
+    "highlight": "pectoralis major"
+  },
+  {
+    "key": "db_incline_press",
+    "name": "Жим гантелей на наклонной",
+    "pilot": false,
+    "pose": "reclined on incline weight bench pressing two dumbbells overhead",
+    "view": "front three-quarter side view",
+    "highlight": "upper pectoralis major"
+  },
+  {
+    "key": "db_incline_fly",
+    "name": "Разведение гантелей на наклонной",
+    "pilot": false,
+    "pose": "reclined on incline weight bench performing wide-arm dumbbell chest fly",
+    "view": "front three-quarter elevated view",
+    "highlight": "upper and mid pectoralis major"
+  },
+  {
     "key": "generic",
     "name": "Общее упражнение",
     "pilot": false,

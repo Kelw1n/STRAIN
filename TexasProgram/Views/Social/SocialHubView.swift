@@ -29,10 +29,9 @@ struct SocialHubView: View {
     @Bindable var profile: ProgramProfile
     @State private var scope: SocialService.FeedScope = .all
     @State private var scopeOpen = false
-    private enum BellOrigin: Hashable { case feed, chats }
-    @Namespace private var chatsZoom
-    @State private var showingChatLeague = false
     @Namespace private var leagueZoom
+    @State private var showingChats = false
+    @State private var showingFeedActivity = false
     @State private var showingBetaLeague = false
     @State private var path = NavigationPath()
     @State private var feedReselectTick = 0
@@ -66,6 +65,16 @@ struct SocialHubView: View {
             .onChange(of: social.isSignedIn) { _, signedIn in
                 if !signedIn { scopeOpen = false; scope = .all }
             }
+            .zoomScreen(isPresented: $showingChats, sourceID: "chats", in: leagueZoom) {
+                ChatsModalDestination(profile: profile) { id, value in
+                    postUpdate = SocialPostUpdate(id: id, post: value)
+                }
+            }
+            .zoomScreen(isPresented: $showingFeedActivity, sourceID: "activity", in: leagueZoom) {
+                ActivityModalDestination { id, value in
+                    postUpdate = SocialPostUpdate(id: id, post: value)
+                }
+            }
             .zoomScreen(isPresented: $showingBetaLeague, sourceID: BetaPage.league, in: leagueZoom) {
                 BetaDestination(page: .league, profile: profile)
             }
@@ -73,30 +82,9 @@ struct SocialHubView: View {
             .navigationDestination(for: CommunityView.Part.self) { part in
                 CommunityView(onCreateProfile: { path.append(AccountRoute.profile) },
                               navigationPath: $path, embedded: true, initialSection: part)
-                    .navigationTitle(L("Чаты"))
+                    .navigationTitle(L("Люди"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar(.visible, for: .navigationBar)
-                    .toolbar {
-                        StrainToolbarItem(placement: .topBarTrailing) {
-                            HStack(spacing: 0) {
-                                activityButton(.chats)
-                                BetaLink(page: .league, namespace: chatsZoom, opened: $showingChatLeague, iconOnly: true)
-                                Button { path.append(AccountRoute.profile) } label: {
-                                    AvatarView(imageId: social.me?.avatar, username: social.me?.username ?? profile.name, size: 31)
-                                        .overlay(alignment: .topTrailing) { AppSigningAlertDot() }
-                                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                                }.accessibilityLabel(L("Профиль"))
-                            }.buttonStyle(.pressableQuiet)
-                        }
-                    }
-                    .zoomScreen(isPresented: $showingChatLeague, sourceID: BetaPage.league, in: chatsZoom) {
-                        BetaDestination(page: .league, profile: profile)
-                    }
-                    .communityTransition(part: part, in: leagueZoom)
-            }
-            .navigationDestination(for: BellOrigin.self) { origin in
-                ActivityView(path: $path)
-                    .zoomTransition(sourceID: origin, in: origin == .feed ? leagueZoom : chatsZoom)
             }
             .navigationDestination(for: FeedRoute.self) { route in
                 route.destination(path: $path) { id, value in
@@ -105,6 +93,9 @@ struct SocialHubView: View {
             }
         }
         .onTabReselect(.community) {
+            showingChats = false
+            showingFeedActivity = false
+            showingBetaLeague = false
             if !path.isEmpty {
                 path = NavigationPath()
             } else {
@@ -126,7 +117,7 @@ struct SocialHubView: View {
             .disabled(!social.isSignedIn)
             .strainMenuSource()
         } actions: {
-            Button { path.append(CommunityView.Part.messages) } label: {
+            Button { showingChats = true } label: {
                 Image(systemName: "paperplane")
                     .overlay(alignment: .topTrailing) {
                         if friendsBadgeCount > 0 {
@@ -137,17 +128,23 @@ struct SocialHubView: View {
                     }
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .zoomSource(CommunityView.Part.messages, in: leagueZoom, cornerRadius: 22)
+            .zoomSource("chats", in: leagueZoom, cornerRadius: 22)
             .accessibilityLabel(L("Чаты")).accessibilityValue(String(friendsBadgeCount))
-            activityButton(.feed)
+            SocialActivityBellButton(opened: $showingFeedActivity, namespace: leagueZoom)
             BetaLink(page: .league, namespace: leagueZoom, opened: $showingBetaLeague, iconOnly: true)
         }
     }
+}
 
-    @ViewBuilder
-    private func activityButton(_ origin: BellOrigin) -> some View {
+private struct SocialActivityBellButton: View {
+    @Binding var opened: Bool
+    let namespace: Namespace.ID
+
+    private var social: SocialService { .shared }
+
+    var body: some View {
         if social.isSignedIn {
-            Button { path.append(origin) } label: {
+            Button { opened = true } label: {
                 Image(systemName: "bell")
                     .overlay(alignment: .topTrailing) {
                         if social.unseenActivity > 0 {
@@ -156,19 +153,96 @@ struct SocialHubView: View {
                     }
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .zoomSource(origin, in: origin == .feed ? leagueZoom : chatsZoom, cornerRadius: 22)
+            .zoomSource("activity", in: namespace, cornerRadius: 22)
             .accessibilityLabel(social.unseenActivity > 0 ? L("Активность, есть новое") : L("Активность"))
         }
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func communityTransition(part: CommunityView.Part, in namespace: Namespace.ID) -> some View {
-        if part == .messages {
-            zoomTransition(sourceID: part, in: namespace)
-        } else {
-            self
+private struct ChatsModalDestination: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var profile: ProgramProfile
+    let onPostUpdate: (String, SocialPost?) -> Void
+
+    @State private var path = NavigationPath()
+    @Namespace private var chatsZoom
+    @State private var showingActivity = false
+    @State private var showingLeague = false
+
+    private var social: SocialService { .shared }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            CommunityView(
+                onCreateProfile: { path.append(AccountRoute.profile) },
+                navigationPath: $path,
+                embedded: true,
+                initialSection: .messages
+            )
+            .navigationTitle(L("Чаты"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                StrainToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(L("Назад"))
+                }
+                StrainToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 0) {
+                        SocialActivityBellButton(opened: $showingActivity, namespace: chatsZoom)
+                        BetaLink(page: .league, namespace: chatsZoom, opened: $showingLeague, iconOnly: true)
+                        Button { path.append(AccountRoute.profile) } label: {
+                            AvatarView(imageId: social.me?.avatar, username: social.me?.username ?? profile.name, size: 31)
+                                .overlay(alignment: .topTrailing) { AppSigningAlertDot() }
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(L("Профиль"))
+                    }
+                    .buttonStyle(.pressableQuiet)
+                }
+            }
+            .zoomScreen(isPresented: $showingActivity, sourceID: "activity", in: chatsZoom) {
+                ActivityModalDestination(onPostUpdate: onPostUpdate)
+            }
+            .zoomScreen(isPresented: $showingLeague, sourceID: BetaPage.league, in: chatsZoom) {
+                BetaDestination(page: .league, profile: profile)
+            }
+            .accountNavigation(path: $path, handlesFeedRoutes: true, customHeader: true)
+            .navigationDestination(for: FeedRoute.self) { route in
+                route.destination(path: $path, onPostChange: onPostUpdate)
+            }
         }
+        .tint(Color.ink)
+    }
+}
+
+private struct ActivityModalDestination: View {
+    @Environment(\.dismiss) private var dismiss
+    let onPostUpdate: (String, SocialPost?) -> Void
+
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ActivityView(path: $path)
+                .toolbar {
+                    StrainToolbarItem(placement: .cancellationAction) {
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.left")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(L("Назад"))
+                    }
+                }
+                .accountNavigation(path: $path, handlesFeedRoutes: true, customHeader: true)
+                .navigationDestination(for: FeedRoute.self) { route in
+                    route.destination(path: $path, onPostChange: onPostUpdate)
+                }
+        }
+        .tint(Color.ink)
     }
 }
