@@ -563,7 +563,7 @@ fun FeedScreen(
             val currentError = error
             if (currentError != null && !loading) {
                 item(key = "error") {
-                    Box(Modifier.padding(top = 20.dp)) { SocialErrorCard(currentError) { scope.launch { reload() } } }
+                    Box(Modifier.padding(top = 20.dp)) { SocialErrorCard(currentError) { scope.launch { if (!loading) reload() } } }
                 }
             } else if (posts.isEmpty() && !loading) {
                 item(key = "empty") { FeedEmpty(feedScope, onFindPeople) }

@@ -543,7 +543,7 @@ private fun GuideSection(title: String, lines: List<String>) {
 /// на этом телефоне и уходит только в Google.
 @Composable
 fun GeminiKeySheet(
-    title: String = "ИИ и API",
+    title: String = "ИИ-тренер",
     intro: String = "",
     onDismiss: () -> Unit
 ) {
@@ -573,7 +573,7 @@ fun GeminiKeySheet(
             finally { checking = false }
         }
     }
-    NutritionSheet(title = "ИИ и API", onDismiss = onDismiss, leading = null, action = "Готово", onAction = { close -> if (!checking) close() }) {
+    NutritionSheet(title = "ИИ-тренер", onDismiss = onDismiss, leading = null, action = "Готово", onAction = { close -> if (!checking) close() }) {
         NutritionCard {
             NutritionCaption("Источник ИИ")
             choices.forEach { (value, label) ->

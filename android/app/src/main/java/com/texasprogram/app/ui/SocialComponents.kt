@@ -443,6 +443,7 @@ fun SocialErrorCard(message: String, retry: (() -> Unit)? = null) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(Icons.Filled.WifiOff, contentDescription = null, tint = Theme.ink.copy(alpha = 0.5f), modifier = Modifier.size(26.dp))
+        Text("Не удалось загрузить данные", color = Theme.ink, fontWeight = FontWeight.Bold)
         Text(message, color = Theme.ink.copy(alpha = 0.65f), fontSize = 14.sp, textAlign = TextAlign.Center)
         if (retry != null) {
             Text(
@@ -450,7 +451,8 @@ fun SocialErrorCard(message: String, retry: (() -> Unit)? = null) {
                 color = Theme.accent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.pressable(onClick = retry)
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Theme.surfaceSoft).pressable(onClick = retry).padding(vertical = 14.dp)
             )
         }
     }

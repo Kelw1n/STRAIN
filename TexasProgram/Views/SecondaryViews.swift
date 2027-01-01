@@ -245,429 +245,68 @@ struct SettingsView: View {
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
     @AppStorage(WarmUp.settingKey) private var warmUpEnabled = true
 
+    private enum Page: String {
+        case profiles = "Профили тренировок"
+        case program = "Программа тренировок"
+        case schedule = "Расписание"
+        case load = "Нагрузка и прогрессия"
+        case session = "Во время тренировки"
+        case alerts = "Уведомления"
+        case appearance = "Оформление"
+        case language = "Язык"
+        case health = "Apple Здоровье"
+        case backup = "Данные и копии"
+        case about = "О приложении"
+    }
+
+    private func entry(_ page: Page, _ icon: String, _ detail: String) -> some View {
+        NavigationLink {
+            preferences(page)
+        } label: {
+            settingsLabel(page.rawValue, icon, detail)
+        }
+    }
+
+    private func settingsLabel(_ title: String, _ icon: String, _ value: String = "") -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 24)
+            Text(L(title)).font(.strain(.body, weight: .medium)).foregroundStyle(.primary)
+            Spacer(minLength: 4)
+            if !value.isEmpty {
+                Text(value).font(.strain(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
     var body: some View {
         ScreenNavigationStack {
             Form {
                 Section {
-                    ForEach(profiles) { item in
-                        Button {
-                            guard item.profileID != profile.profileID else { return }
-                            closeThen { activeProfileID = item.profileID.uuidString }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: item.profileID == profile.profileID ? "person.fill" : "person")
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 30, height: 30)
-                                    .background(item.profileID == profile.profileID ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.gray.opacity(0.4)),
-                                                in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name).foregroundStyle(.primary)
-                                    Text(item.programKind.rawValue).font(.strain(.caption)).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if item.profileID == profile.profileID {
-                                    Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                                }
-                            }
-                        }
-                    }
-                    Button {
-                        closeThen(onAddProfile)
-                    } label: {
-                        Label(L("Добавить профиль"), systemImage: "person.badge.plus")
-                    }
-                } header: {
-                    Text(L("Профили"))
-                } footer: {
-                    Text(L("У каждого профиля своя программа, максимумы, расписание и отметки."))
+                    entry(.profiles, "person.crop.circle", profile.name)
                 }
-
                 Section {
-                    Button { showAISettings = true } label: { Label(L("ИИ и API"), systemImage: "sparkles") }
+                    entry(.program, "square.stack.3d.up", L(profile.programKind.rawValue))
+                    entry(.schedule, "calendar", "")
+                    entry(.load, "chart.line.uptrend.xyaxis", "")
+                    entry(.session, "timer", "")
                 }
-                .sheet(isPresented: $showAISettings) { GeminiKeySheet() }
-                Section(L("Имя профиля")) {
-                    TextField(L("Твоё имя или псевдоним"), text: $profile.name)
-                        .autocorrectionDisabled()
-                }
-
-                // Инструкция была отдельной вкладкой и пропала вместе со старой панелью.
                 Section {
-                    Button {
-                        showGuide = true
-                    } label: {
-                        Label(L("Гид по STRAIN и программе"), systemImage: "book.closed.fill")
-                    }
-                } footer: {
-                    Text(L("Где карта тела, как считаются веса, пауза при болезни, жесты в чатах и твоя программа."))
+                    entry(.alerts, "bell", "")
+                    entry(.appearance, "circle.lefthalf.filled", L(appearance.title))
+                    entry(.language, "globe", AppLanguage.current.title)
                 }
-
-                if profile.programKind != .euthanasia && profile.programKind != .custom {
-                    Section(L(profile.maximumLabel)) {
-                        TextField(L("Приседания"), value: clampedRM($profile.squat5RM), format: .number).keyboardType(.decimalPad)
-                        TextField(L("Жим лёжа"), value: clampedRM($profile.bench5RM), format: .number).keyboardType(.decimalPad)
-                        TextField(L("Становая тяга"), value: clampedRM($profile.deadlift5RM), format: .number).keyboardType(.decimalPad)
-                    }
-                }
-
-                if profile.programKind == .fullBody {
-                    Section {
-                        Picker(L("Стаж"), selection: $profile.fullBodyLevel) {
-                            ForEach(FullBodyLevel.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                    } header: {
-                        Text(L("Сколько ходишь в зал"))
-                    } footer: {
-                        Text(profile.fullBodyLevel.explanation)
-                    }
-                    Section {
-                        // Слоты зависят от стажа: сменил стаж — список меняется,
-                        // а выбранные названия остаются на своих местах.
-                        ForEach(profile.fullBodyLevel.accessorySlots) { category in
-                            ExercisePicker(category: category, value: binding(for: category))
-                        }
-                    } header: {
-                        Text(L("Подсобка"))
-                    } footer: {
-                        Text(L("Эти упражнения идут в каждой тренировке."))
-                    }
-                }
-
-                if profile.programKind == .texas {
-                    Section(L("Уровень")) {
-                        Picker(L("Уровень"), selection: $profile.level) {
-                            ForEach(TrainingLevel.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    Section(L("Дополнительные упражнения")) {
-                        ForEach(AdditionalExerciseCategory.allCases) { category in
-                            ExercisePicker(category: category, value: binding(for: category))
-                        }
-                    }
-                    Section(L("После 12 недель")) {
-                        Button {
-                            showPeaking = true
-                        } label: {
-                            Label(L("Открыть модуль пикирования"), systemImage: "mountain.2.fill")
-                        }
-                        Text(profile.completedDayCount >= 36
-                             ? L("Основная программа пройдена — можно запускать.")
-                             : L("Рассчитано на тех, кто прошёл основную программу: отмечено \(profile.completedDayCount) из 36. Запустить можно и раньше, отметки основного цикла сохранятся отдельно и вернутся после отмены."))
-                            .font(.strain(.caption)).foregroundStyle(.secondary)
-                    }
-                }
-
                 Section {
-                    Button {
-                        showNewCycle = true
-                    } label: {
-                        Label(L("Начать новый цикл"), systemImage: "arrow.triangle.2.circlepath")
+                    Button { showAISettings = true } label: { settingsLabel("ИИ-тренер", "sparkles") }
+                    if HealthKitService.shared.deviceSupportsHealth || HealthKitService.shared.isAvailable {
+                        entry(.health, "heart", "")
                     }
-                } header: {
-                    Text(L("Цикл \(profile.cycleNumber)"))
-                } footer: {
-                    Text(L("Программа начнётся заново с новыми максимумами. Отметки прошлого цикла спрячутся, история и графики останутся сквозными."))
+                    entry(.backup, "externaldrive", "")
                 }
-
-                if profile.supportsAutoregulation {
-                    Section {
-                        Toggle(L("Подстраивать веса"), isOn: $profile.autoregulationEnabled)
-                    } header: {
-                        Text(L("Авторегуляция"))
-                    } footer: {
-                        Text(L("После тяжёлого дня приложение спросит, как прошёл рабочий подход по каждому движению, и посчитает следующую неделю от ответа. Каждое движение идёт своим темпом. Пока не отвечаешь, прибавка обычная — 2,5 кг."))
-                    }
-                }
-
                 Section {
-                    Toggle(L("Вести вес подсобки"), isOn: $profile.accessoryProgressionEnabled)
-                } header: {
-                    Text(L("Подсобка"))
-                } footer: {
-                    Text(L("У подсобки в плане веса нет — только повторы. Приложение возьмёт вес из прошлой тренировки и подскажет, когда прибавить: сначала добираешь верх диапазона во всех подходах, потом растёт вес на шаг прибавки. Три тренировки подряд без роста — предложит сбросить вес и набрать заново. Выключишь — вернутся просто РПЕ и повторы."))
-                }
-
-                Section {
-                    Picker(L("Шаг прибавки"), selection: $profile.defaultWeightStep) {
-                        ForEach(ProgramProfile.weightStepOptions, id: \.self) { step in
-                            Text(ProgramProfile.weightStepTitle(step)).tag(step)
-                        }
-                    }
-                } header: {
-                    Text(L("Блины в зале"))
-                } footer: {
-                    Text(ProgramProfile.weightStepHint(profile.defaultWeightStep) + L(" Для отдельного упражнения шаг можно поменять в его меню на тренировке или в подсказке под упражнением — например, 2,5 кг на блоке и 5 кг на жиме, если мелких блинов нет."))
-                }
-
-                Section {
-                    Toggle(L("Напоминать о тренировке"), isOn: $profile.reminderEnabled)
-                    if profile.reminderEnabled {
-                        DatePicker(L("Время"), selection: reminderTime, displayedComponents: .hourAndMinute)
-                    }
-                } header: {
-                    Text(L("Напоминания"))
-                } footer: {
-                    Text(profile.reminderEnabled
-                         ? L("Придёт в дни расписания: \(profile.weekdays.map { RuDate.short(weekday: $0) }.joined(separator: ", ")). Меняешь дни ниже — напоминания переезжают за ними.")
-                         : L("Уведомление в дни, которые стоят в расписании. Веса в нём не пишутся: они меняются каждую неделю, а уведомление система повторяет одно и то же."))
-                }
-
-                Section {
-                    Toggle(L("Не гасить экран"), isOn: $profile.keepScreenOn)
-                } header: {
-                    Text(L("В зале"))
-                } footer: {
-                    Text(L("Пока открыта тренировка, экран не уходит в сон. Телефон на лавке между подходами перестанет тухнуть."))
-                }
-
-                if !profile.activeSkips.isEmpty {
-                    Section {
-                        ForEach(profile.activeSkips) { item in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title)
-                                    Text(item.holdsProgression ? L("веса задержаны") : L("без задержки"))
-                                        .font(.strain(.caption)).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button(role: .destructive) {
-                                    profile.removeSkip(item)
-                                    ReminderScheduler.reschedule(for: profile)
-                                    WidgetBridge.publish(profile)
-                                    SocialService.shared.scheduleSync(from: profile)
-                                } label: {
-                                    Image(systemName: "arrow.uturn.backward")
-                                }
-                                .buttonStyle(.borderless)
-                            }
-                        }
-                    } header: {
-                        Text(L("Пропущено"))
-                    } footer: {
-                        Text(L("Пока пропуск с задержкой не закрыт, веса следующих недель стоят на месте. Отметишь тренировку — задержка снимется сама."))
-                    }
-                }
-
-                Section {
-                    Picker(L("Порядок"), selection: $profile.scheduleMode) {
-                        ForEach(ScheduleMode.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                } header: {
-                    Text(L("Порядок тренировок"))
-                } footer: {
-                    Text(profile.scheduleMode.explanation)
-                }
-
-                Section {
-                    ForEach(1...profile.trainingDayCount, id: \.self) { day in
-                        Picker(dayLabel(day), selection: weekdayBinding(for: day)) {
-                            ForEach(RuDate.weekOrder, id: \.self) { weekday in
-                                Text(RuDate.full(weekday: weekday).capitalized).tag(weekday)
-                            }
-                        }
-                    }
-                } header: {
-                    Text(L("Дни недели"))
-                } footer: {
-                    Text(profile.scheduleMode == .queue
-                         ? L("Дни, в которые ты ходишь в зал. Очередь раздаёт тренировки именно по ним.")
-                         : L("День недели задаёт тип тренировки. Поменяешь здесь — поменяется и то, что приложение предложит в этот день."))
-                }
-
-                if profile.programKind.hasBenchWave {
-                    Section(L("Жим 14")) {
-                        HStack {
-                            Label(L("Отмечено тренировок"), systemImage: "waveform.path.ecg")
-                            Spacer()
-                            Text("\(profile.completedBenchCount) / \(profile.cycleBenchCount)")
-                                .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
-                                .foregroundStyle(Theme.recordGradient)
-                        }
-                        Button(L("Сбросить отметки жима"), role: .destructive) {
-                            withAnimation(Motion.card) { profile.completedBenchSessions = [] }
-                        }
-                        .disabled(profile.completedBenchCount == 0)
-                    }
-                }
-
-                Section {
-                    Button {
-                        exportBackup()
-                    } label: {
-                        Label(L("Сохранить копию"), systemImage: "square.and.arrow.up")
-                    }
-                    Button {
-                        showImporter = true
-                    } label: {
-                        Label(L("Загрузить копию"), systemImage: "square.and.arrow.down")
-                    }
-                    Button {
-                        exportCSV()
-                    } label: {
-                        Label(L("Выгрузить таблицу"), systemImage: "tablecells")
-                    }
-                    if let backupMessage {
-                        Text(backupMessage).font(.strain(.caption)).foregroundStyle(Theme.success)
-                    }
-                } header: {
-                    Text(L("Резервная копия"))
-                } footer: {
-                    Text(L("Копия — файл со всеми профилями, максимумами, расписанием и историей; тот же формат читает версия для Android. Таблица — записанные подходы в CSV, открывается в Excel."))
-                }
-
-                if SocialService.shared.isSignedIn {
-                    Section {
-                        Toggle(L("Автосохранение раз в день"), isOn: Binding(
-                            get: { SocialService.shared.autoCloudBackupEnabled },
-                            set: { SocialService.shared.autoCloudBackupEnabled = $0 }
-                        ))
-                        Button {
-                            uploadCloudBackup()
-                        } label: {
-                            Label(cloudBusy ? L("Сохраняю…") : L("Сохранить в облако"), systemImage: "icloud.and.arrow.up")
-                        }
-                        .disabled(cloudBusy)
-                        Button {
-                            confirmCloudRestore = true
-                        } label: {
-                            Label(L("Восстановить из облака"), systemImage: "icloud.and.arrow.down")
-                        }
-                        .disabled(cloudBusy)
-                        if SocialService.shared.lastCloudBackupAt > 0 {
-                            let date = Date(timeIntervalSince1970: SocialService.shared.lastCloudBackupAt / 1000)
-                            Text(L("Последняя копия: \(RuDate.dayMonth(date))"))
-                                .font(.strain(.caption))
-                                .foregroundStyle(.secondary)
-                        }
-                        if SocialService.shared.cloudBackupNeedsReview {
-                            Text(L("Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона."))
-                                .font(.strain(.caption))
-                                .foregroundStyle(Theme.warning)
-                        }
-                    } header: {
-                        Text(L("Облачная копия STRAIN"))
-                    } footer: {
-                        Text(L("История тренировок, программы и замеры сохраняются на сервере в твоём аккаунте STRAIN."))
-                    }
-                    .task {
-                        _ = try? await SocialService.shared.fetchCloudBackupMeta()
-                    }
-
-                    Section {
-                        Toggle(L("Сообщения и приглашения"), isOn: Binding(
-                            get: { SocialNotifier.shared.isEnabled },
-                            set: { SocialNotifier.shared.isEnabled = $0 }
-                        ))
-                    } header: {
-                        Text(L("Уведомления друзей"))
-                    } footer: {
-                        Text(L("Локальные уведомления в фоне о новых сообщениях и приглашениях потренироваться вместе."))
-                    }
-                }
-
-                Section {
-                    Toggle(L("Звуковой сигнал отдыха"), isOn: Binding(
-                        get: {
-                            restTimer?.isSoundEnabled
-                                ?? (UserDefaults.standard.object(forKey: "rest_timer_sound_enabled") as? Bool ?? true)
-                        },
-                        set: { value in
-                            if let restTimer {
-                                restTimer.isSoundEnabled = value
-                            } else {
-                                UserDefaults.standard.set(value, forKey: "rest_timer_sound_enabled")
-                            }
-                        }
-                    ))
-                } header: {
-                    Text(L("Таймер отдыха"))
-                } footer: {
-                    Text(L("Короткий звуковой отсчёт за 3, 2, 1 секунды до окончания отдыха и сигнал завершения."))
-                }
-
-                Section {
-                    Toggle(L("Разминочные подходы"), isOn: $warmUpEnabled)
-                } header: {
-                    Text(L("Разминка"))
-                } footer: {
-                    Text(L("Перед рабочим весом в упражнениях со штангой — разминка: пустой гриф, 40, 60 и 80% от рабочего. В записи тренировки, объём и рекорды она не идёт."))
-                }
-
-                Section {
-                    AppVersionRow()
-                } header: {
-                    Text(L("Приложение"))
-                }
-
-                Section {
-                    Picker(L("Тема"), selection: $appearance) {
-                        ForEach(AppAppearance.allCases) { option in
-                            Text(option.title).tag(option)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    Picker(L("Язык"), selection: Binding(
-                        get: { AppLanguage.current },
-                        set: { AppLanguage.save($0) }
-                    )) {
-                        ForEach(AppLanguage.allCases) { option in
-                            Text(verbatim: option.title).tag(option)
-                        }
-                    }
-                    // Только там, где стекло настоящее: до iOS 26 оно нарисовано и не меняется.
-                    if GlassPreference.isSupported {
-                        Toggle(L("Прозрачное стекло, как в iOS 26"), isOn: $clearGlass)
-                    }
-                } header: {
-                    Text(L("Оформление"))
-                } footer: {
-                    Text(GlassPreference.isSupported
-                         ? L("«Как в системе» — тема меняется вместе с iPhone. Настройка прозрачности меняет оформление нижней панели вкладок.")
-                         : L("«Как в системе» — тема меняется вместе с iPhone: днём светлая, вечером тёмная, если так настроено."))
-                }
-
-                if HealthKitService.shared.deviceSupportsHealth && !HealthKitService.shared.isAvailable {
-                    Section {
-                        Label(L("Недоступно в этой сборке"), systemImage: "heart.slash")
-                            .foregroundStyle(.secondary)
-                    } header: {
-                        Text(L("Apple Здоровье"))
-                    } footer: {
-                        Text(L("Приложение установлено с бесплатным Apple ID, а «Здоровье» Apple открывает только приложениям с платным аккаунтом разработчика. Тренировки, рекорды и вес тела всё равно хранятся в STRAIN."))
-                    }
-                }
-
-                if HealthKitService.shared.isAvailable {
-                    Section {
-                        Toggle(L("Синхронизация с HealthKit"), isOn: Binding(
-                            get: { HealthKitService.shared.isEnabled },
-                            set: { enabled in
-                                HealthKitService.shared.isEnabled = enabled
-                                if enabled {
-                                    Task {
-                                        _ = await HealthKitService.shared.requestAuthorization()
-                                    }
-                                }
-                            }
-                        ))
-                    } header: {
-                        Text(L("Apple Здоровье"))
-                    } footer: {
-                        Text(L("Автоматически сохраняет тренировки в приложении «Здоровье» и позволяет подтягивать вес тела."))
-                    }
-                }
-
-                Section {
-                    Button(profiles.count > 1 ? L("Удалить этот профиль") : L("Сбросить профиль"), role: .destructive) { showReset = true }
-                    Text(profiles.count > 1
-                         ? L("Удалит максимумы, программу и отметки этого профиля. Остальные профили останутся.")
-                         : L("Удалит максимумы, выбранную программу и все отметки, затем вернёт на стартовый выбор."))
-                        .font(.strain(.caption)).foregroundStyle(.secondary)
+                    Button { showGuide = true } label: { settingsLabel("Помощь", "book.closed") }
+                    entry(.about, "info.circle", "")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -680,13 +319,36 @@ struct SettingsView: View {
                     Button(L("Готово")) { dismiss() }.font(.strain(.body, weight: .semibold))
                 }
             }
-            .navigationScreen(isPresented: $showPeaking) { PeakingView(profile: profile) }
             .navigationScreen(isPresented: $showGuide) {
                 InstructionsView(programKind: profile.programKind, onClose: { showGuide = false })
             }
+            .sheet(isPresented: $showAISettings) { GeminiKeySheet() }
         }
+    }
 
-
+    private func preferences(_ page: Page) -> some View {
+        Form {
+            switch page {
+            case .profiles: profilesOptions
+            case .program: programOptions
+            case .schedule: scheduleOptions
+            case .load: loadOptions
+            case .session: sessionOptions
+            case .alerts: alertsOptions
+            case .appearance: appearanceOptions
+            case .language: languageOptions
+            case .health: healthOptions
+            case .backup: backupOptions
+            case .about: aboutOptions
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .listSectionSpacing(16)
+        .environment(\.defaultMinListRowHeight, 48)
+        .navigationTitle(L(page.rawValue))
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationScreen(isPresented: $showPeaking) { PeakingView(profile: profile) }
         .edgeBackSheet(isPresented: $showNewCycle) {
             // У своей программы максимумов нет — новый цикл считается от её весов.
             if profile.programKind == .custom { CycleFinishView(profile: profile) } else { NewCycleView(profile: profile) }
@@ -720,6 +382,443 @@ struct SettingsView: View {
             Button(L("Отмена"), role: .cancel) { pendingCloudUpload = nil }
         } message: {
             Text(L("В облаке есть другая копия. Чтобы сохранить её историю на телефоне, выбери «Восстановить из облака». Замена запишет в облако данные этого телефона."))
+        }
+    }
+
+    @ViewBuilder private var profilesOptions: some View {
+        Section {
+            ForEach(profiles) { item in
+                Button {
+                    guard item.profileID != profile.profileID else { return }
+                    closeThen { activeProfileID = item.profileID.uuidString }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: item.profileID == profile.profileID ? "person.fill" : "person")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(item.profileID == profile.profileID ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.gray.opacity(0.4)),
+                                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name).foregroundStyle(.primary)
+                            Text(L(item.programKind.rawValue)).font(.strain(.caption)).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if item.profileID == profile.profileID {
+                            Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                        }
+                    }
+                }
+            }
+            Button {
+                closeThen(onAddProfile)
+            } label: {
+                Label(L("Добавить профиль"), systemImage: "person.badge.plus")
+            }
+        } header: {
+            Text(L("Профили"))
+        } footer: {
+            Text(L("У каждого профиля своя программа, максимумы, расписание и отметки."))
+        }
+        Section(L("Имя профиля")) {
+            TextField(L("Твоё имя или псевдоним"), text: $profile.name)
+                .autocorrectionDisabled()
+        }
+        Section {
+            Button(profiles.count > 1 ? L("Удалить тренировочный профиль") : L("Сбросить тренировочный профиль"), role: .destructive) { showReset = true }
+            Text(profiles.count > 1
+                 ? L("Удалит максимумы, программу и отметки этого профиля. Остальные профили останутся.")
+                 : L("Удалит максимумы, выбранную программу и все отметки, затем вернёт на стартовый выбор."))
+                .font(.strain(.caption)).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var programOptions: some View {
+        if profile.flexibleCycle { CyclePlanControl(profile: profile).listRowInsets(EdgeInsets()) }
+        if profile.programKind == .fullBody {
+            Section {
+                Picker(L("Стаж"), selection: $profile.fullBodyLevel) {
+                    ForEach(FullBodyLevel.allCases) { Text($0.rawValue).tag($0) }
+                }
+            } header: {
+                Text(L("Тренировочный стаж"))
+            } footer: {
+                Text(profile.fullBodyLevel.explanation)
+            }
+            Section {
+                // Слоты зависят от стажа: сменил стаж — список меняется,
+                // а выбранные названия остаются на своих местах.
+                ForEach(profile.fullBodyLevel.accessorySlots) { category in
+                    ExercisePicker(category: category, value: binding(for: category))
+                }
+            } header: {
+                Text(L("Дополнительные упражнения"))
+            } footer: {
+                Text(L("Эти упражнения идут в каждой тренировке."))
+            }
+        }
+
+        if profile.programKind == .texas {
+            Section(L("Уровень")) {
+                Picker(L("Уровень"), selection: $profile.level) {
+                    ForEach(TrainingLevel.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Section(L("Дополнительные упражнения")) {
+                ForEach(AdditionalExerciseCategory.allCases) { category in
+                    ExercisePicker(category: category, value: binding(for: category))
+                }
+            }
+            Section(L("После 12 недель")) {
+                Button {
+                    showPeaking = true
+                } label: {
+                    Label(L("Открыть модуль пикирования"), systemImage: "mountain.2.fill")
+                }
+                Text(profile.completedDayCount >= 36
+                     ? L("Основная программа пройдена — можно запускать.")
+                     : L("Рассчитано на тех, кто прошёл основную программу: отмечено \(profile.completedDayCount) из 36. Запустить можно и раньше, отметки основного цикла сохранятся отдельно и вернутся после отмены."))
+                    .font(.strain(.caption)).foregroundStyle(.secondary)
+            }
+        }
+
+        Section {
+            Button {
+                showNewCycle = true
+            } label: {
+                Label(L("Начать новый цикл"), systemImage: "arrow.triangle.2.circlepath")
+            }
+        } header: {
+            Text(L("Цикл \(profile.cycleNumber)"))
+        } footer: {
+            Text(L("Программа начнётся заново с новыми максимумами. Отметки прошлого цикла спрячутся, история и графики останутся сквозными."))
+        }
+
+        if profile.programKind.hasBenchWave {
+            Section(L("Жим 14")) {
+                HStack {
+                    Label(L("Отмечено тренировок"), systemImage: "waveform.path.ecg")
+                    Spacer()
+                    Text("\(profile.completedBenchCount) / \(profile.cycleBenchCount)")
+                        .font(.strain(size: 15, weight: .bold, design: Theme.fontDesign))
+                        .foregroundStyle(Theme.recordGradient)
+                }
+                Button(L("Сбросить отметки жима"), role: .destructive) {
+                    withAnimation(Motion.card) { profile.completedBenchSessions = [] }
+                }
+                .disabled(profile.completedBenchCount == 0)
+            }
+        }
+    }
+
+    @ViewBuilder private var scheduleOptions: some View {
+        Section {
+            Picker(L("Порядок"), selection: $profile.scheduleMode) {
+                ForEach(ScheduleMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text(L("Порядок тренировок"))
+        } footer: {
+            Text(profile.scheduleMode.explanation)
+        }
+
+        Section {
+            ForEach(1...profile.trainingDayCount, id: \.self) { day in
+                Picker(dayLabel(day), selection: weekdayBinding(for: day)) {
+                    ForEach(RuDate.weekOrder, id: \.self) { weekday in
+                        Text(RuDate.full(weekday: weekday).capitalized).tag(weekday)
+                    }
+                }
+            }
+        } header: {
+            Text(L("Дни недели"))
+        } footer: {
+            Text(profile.scheduleMode == .queue
+                 ? L("Дни, в которые ты ходишь в зал. Очередь раздаёт тренировки именно по ним.")
+                 : L("День недели задаёт тип тренировки. Поменяешь здесь — поменяется и то, что приложение предложит в этот день."))
+        }
+
+        if !profile.activeSkips.isEmpty {
+            Section {
+                ForEach(profile.activeSkips) { item in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title)
+                            Text(item.holdsProgression ? L("веса задержаны") : L("без задержки"))
+                                .font(.strain(.caption)).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(role: .destructive) {
+                            profile.removeSkip(item)
+                            ReminderScheduler.reschedule(for: profile)
+                            WidgetBridge.publish(profile)
+                            SocialService.shared.scheduleSync(from: profile)
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            } header: {
+                Text(L("Пропущено"))
+            } footer: {
+                Text(L("Пока пропуск с задержкой не закрыт, веса следующих недель стоят на месте. Отметишь тренировку — задержка снимется сама."))
+            }
+        }
+    }
+
+    @ViewBuilder private var loadOptions: some View {
+        if profile.programKind != .euthanasia && profile.programKind != .custom {
+            Section(L(profile.maximumLabel)) {
+                TextField(L("Приседания"), value: clampedRM($profile.squat5RM), format: .number).keyboardType(.decimalPad)
+                TextField(L("Жим лёжа"), value: clampedRM($profile.bench5RM), format: .number).keyboardType(.decimalPad)
+                TextField(L("Становая тяга"), value: clampedRM($profile.deadlift5RM), format: .number).keyboardType(.decimalPad)
+            }
+        }
+
+        if profile.supportsAutoregulation {
+            Section {
+                Toggle(L("Подстраивать веса"), isOn: $profile.autoregulationEnabled)
+            } header: {
+                Text(L("Автоматическая корректировка нагрузки"))
+            } footer: {
+                Text(L("После тяжёлого дня приложение спросит, как прошёл рабочий подход по каждому движению, и посчитает следующую неделю от ответа. Каждое движение идёт своим темпом. Пока не отвечаешь, прибавка обычная — 2,5 кг."))
+            }
+        }
+
+        Section {
+            Toggle(L("Отслеживать рабочий вес"), isOn: $profile.accessoryProgressionEnabled)
+        } header: {
+            Text(L("Дополнительные упражнения"))
+        } footer: {
+            Text(L("После всех подходов с максимальным числом повторов STRAIN предложит увеличить вес. После трёх тренировок без роста предложит снизить его."))
+        }
+
+        Section {
+            Picker(L("Шаг прибавки"), selection: $profile.defaultWeightStep) {
+                ForEach(ProgramProfile.weightStepOptions, id: \.self) { step in
+                    Text(ProgramProfile.weightStepTitle(step)).tag(step)
+                }
+            }
+        } header: {
+            Text(L("Блины в зале"))
+        } footer: {
+            Text(ProgramProfile.weightStepHint(profile.defaultWeightStep) + L(" Для отдельного упражнения шаг можно поменять в его меню на тренировке или в подсказке под упражнением — например, 2,5 кг на блоке и 5 кг на жиме, если мелких блинов нет."))
+        }
+    }
+
+    @ViewBuilder private var sessionOptions: some View {
+        Section {
+            Toggle(L("Не гасить экран"), isOn: $profile.keepScreenOn)
+        } header: {
+            Text(L("В зале"))
+        } footer: {
+            Text(L("Пока открыта тренировка, экран не уходит в сон. Телефон на лавке между подходами перестанет тухнуть."))
+        }
+
+        Section {
+            Toggle(L("Звуковой сигнал отдыха"), isOn: Binding(
+                get: {
+                    restTimer?.isSoundEnabled
+                        ?? (UserDefaults.standard.object(forKey: "rest_timer_sound_enabled") as? Bool ?? true)
+                },
+                set: { value in
+                    if let restTimer {
+                        restTimer.isSoundEnabled = value
+                    } else {
+                        UserDefaults.standard.set(value, forKey: "rest_timer_sound_enabled")
+                    }
+                }
+            ))
+        } header: {
+            Text(L("Таймер отдыха"))
+        } footer: {
+            Text(L("Короткий звуковой отсчёт за 3, 2, 1 секунды до окончания отдыха и сигнал завершения."))
+        }
+
+        Section {
+            Toggle(L("Разминочные подходы"), isOn: $warmUpEnabled)
+        } header: {
+            Text(L("Разминка"))
+        } footer: {
+            Text(L("Перед рабочим весом в упражнениях со штангой — разминка: пустой гриф, 40, 60 и 80% от рабочего. В записи тренировки, объём и рекорды она не идёт."))
+        }
+    }
+
+    @ViewBuilder private var alertsOptions: some View {
+        Section {
+            Toggle(L("Напоминать о тренировке"), isOn: $profile.reminderEnabled)
+            if profile.reminderEnabled {
+                DatePicker(L("Время"), selection: reminderTime, displayedComponents: .hourAndMinute)
+            }
+        } header: {
+            Text(L("Напоминания"))
+        } footer: {
+            Text(profile.reminderEnabled
+                 ? L("Придёт в дни расписания: \(profile.weekdays.map { RuDate.short(weekday: $0) }.joined(separator: ", ")). Дни можно изменить в разделе «Расписание».")
+                 : L("Уведомление в дни, которые стоят в расписании. Веса в нём не пишутся: они меняются каждую неделю, а уведомление система повторяет одно и то же."))
+        }
+
+        if SocialService.shared.isSignedIn {
+            Section {
+                Toggle(L("Сообщения и приглашения"), isOn: Binding(
+                    get: { SocialNotifier.shared.isEnabled },
+                    set: { SocialNotifier.shared.isEnabled = $0 }
+                ))
+            } header: {
+                Text(L("Уведомления друзей"))
+            } footer: {
+                Text(L("Локальные уведомления в фоне о новых сообщениях и приглашениях потренироваться вместе."))
+            }
+        }
+    }
+
+    @ViewBuilder private var appearanceOptions: some View {
+        Section {
+            Picker(L("Тема"), selection: $appearance) {
+                ForEach(AppAppearance.allCases) { option in
+                    Text(L(option.title)).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            // Только там, где стекло настоящее: до iOS 26 оно нарисовано и не меняется.
+            if GlassPreference.isSupported {
+                Toggle(L("Прозрачная нижняя панель"), isOn: $clearGlass)
+            }
+        } header: {
+            Text(L("Оформление"))
+        } footer: {
+            Text(GlassPreference.isSupported
+                 ? L("«Как в системе» — тема меняется вместе с iPhone. Настройка прозрачности меняет оформление нижней панели вкладок.")
+                 : L("«Как в системе» — тема меняется вместе с iPhone: днём светлая, вечером тёмная, если так настроено."))
+        }
+    }
+
+    @ViewBuilder private var languageOptions: some View {
+        Section {
+            Picker(L("Язык"), selection: Binding(
+                get: { AppLanguage.current },
+                set: { AppLanguage.save($0) }
+            )) {
+                ForEach(AppLanguage.allCases) { option in
+                    Text(verbatim: option.title).tag(option)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var healthOptions: some View {
+        if HealthKitService.shared.deviceSupportsHealth && !HealthKitService.shared.isAvailable {
+            Section {
+                Label(L("Недоступно в этой сборке"), systemImage: "heart.slash")
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text(L("Apple Здоровье"))
+            } footer: {
+                Text(L("Приложение установлено с бесплатным Apple ID, а «Здоровье» Apple открывает только приложениям с платным аккаунтом разработчика. Тренировки, рекорды и вес тела всё равно хранятся в STRAIN."))
+            }
+        }
+
+        if HealthKitService.shared.isAvailable {
+            Section {
+                Toggle(L("Синхронизация с HealthKit"), isOn: Binding(
+                    get: { HealthKitService.shared.isEnabled },
+                    set: { enabled in
+                        HealthKitService.shared.isEnabled = enabled
+                        if enabled {
+                            Task {
+                                _ = await HealthKitService.shared.requestAuthorization()
+                            }
+                        }
+                    }
+                ))
+            } header: {
+                Text(L("Apple Здоровье"))
+            } footer: {
+                Text(L("Автоматически сохраняет тренировки в приложении «Здоровье» и позволяет подтягивать вес тела."))
+            }
+        }
+    }
+
+    @ViewBuilder private var backupOptions: some View {
+        Section {
+            Button {
+                exportBackup()
+            } label: {
+                Label(L("Сохранить в файл"), systemImage: "square.and.arrow.up")
+            }
+            Button {
+                showImporter = true
+            } label: {
+                Label(L("Восстановить из файла"), systemImage: "square.and.arrow.down")
+            }
+            Button {
+                exportCSV()
+            } label: {
+                Label(L("Экспорт тренировок (CSV)"), systemImage: "tablecells")
+            }
+            if let backupMessage {
+                Text(L(backupMessage)).font(.strain(.caption)).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(L("Резервная копия"))
+        } footer: {
+            Text(L("Копия — файл со всеми профилями, максимумами, расписанием и историей; тот же формат читает версия для Android. Таблица — записанные подходы в CSV, открывается в Excel."))
+        }
+
+        if SocialService.shared.isSignedIn {
+            Section {
+                Toggle(L("Автосохранение раз в день"), isOn: Binding(
+                    get: { SocialService.shared.autoCloudBackupEnabled },
+                    set: { SocialService.shared.autoCloudBackupEnabled = $0 }
+                ))
+                Button {
+                    uploadCloudBackup()
+                } label: {
+                    Label(cloudBusy ? L("Сохраняю…") : L("Сохранить в облако"), systemImage: "icloud.and.arrow.up")
+                }
+                .disabled(cloudBusy)
+                Button {
+                    confirmCloudRestore = true
+                } label: {
+                    Label(L("Восстановить из облака"), systemImage: "icloud.and.arrow.down")
+                }
+                .disabled(cloudBusy)
+                if SocialService.shared.lastCloudBackupAt > 0 {
+                    let date = Date(timeIntervalSince1970: SocialService.shared.lastCloudBackupAt / 1000)
+                    Text(L("Последняя копия: \(RuDate.dayMonth(date))"))
+                        .font(.strain(.caption))
+                        .foregroundStyle(.secondary)
+                }
+                if SocialService.shared.cloudBackupNeedsReview {
+                    Text(L("Автосохранение приостановлено: в облаке другая копия. Восстанови её или подтверди замену данными этого телефона."))
+                        .font(.strain(.caption))
+                        .foregroundStyle(Theme.warning)
+                }
+            } header: {
+                Text(L("Облачная копия STRAIN"))
+            } footer: {
+                Text(L("История тренировок, программы и замеры сохраняются на сервере в твоём аккаунте STRAIN."))
+            }
+            .task {
+                _ = try? await SocialService.shared.fetchCloudBackupMeta()
+            }
+        }
+    }
+
+    @ViewBuilder private var aboutOptions: some View {
+        Section {
+            AppVersionRow()
+        } header: {
+            Text(L("Приложение"))
+        }
+
+        Section {
+            Link("GitHub", destination: URL(string: "https://github.com/Kelw1n/STRAIN")!)
         }
     }
 

@@ -93,22 +93,7 @@ struct ActivityProgressView: View {
                         case .journal:
                             VStack(spacing: 12) {
                                 HistoryCard(profile: profile, onEditDate: { editingWorkoutDate = $0 }) {
-                                    Button { path.append(Route.history) } label: {
-                                        Label(L("История упражнений"), systemImage: "chart.xyaxis.line")
-                                    }
-                                    Button { path.append(Route.notes) } label: {
-                                        Label(L("Заметки"), systemImage: "note.text")
-                                    }
-                                    if let onOpenBench {
-                                        Button(action: onOpenBench) {
-                                            Label(L("Волна «Жим 14»"), systemImage: "waveform.path.ecg")
-                                        }
-                                    }
-                                    if !profile.undatedWorkouts.isEmpty {
-                                        Button { restoringHistory = true } label: {
-                                            Label(L("Восстановить историю"), systemImage: "calendar.badge.clock")
-                                        }
-                                    }
+                                    periodOpen = true
                                 }
                             }
                             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
@@ -126,7 +111,7 @@ struct ActivityProgressView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refreshReportDate() }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in refreshReportDate() }
             .onChange(of: selectedPeriod) { _, _ in selectedVolumeBar = nil }
-            .onChange(of: section) { _, _ in selectedVolumeBar = nil }
+            .onChange(of: section) { _, _ in periodOpen = false; selectedVolumeBar = nil }
             .sensoryFeedback(.selection, trigger: selectedPeriod)
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
@@ -138,7 +123,30 @@ struct ActivityProgressView: View {
                 }
             }
             .strainMenu($periodOpen) {
-                progressOptions
+                if section == .journal {
+                    StrainMenuRow(title: L("История упражнений"), symbol: "chart.xyaxis.line") {
+                        periodOpen = false
+                        path.append(Route.history)
+                    }
+                    StrainMenuRow(title: L("Заметки"), symbol: "note.text") {
+                        periodOpen = false
+                        path.append(Route.notes)
+                    }
+                    if let onOpenBench {
+                        StrainMenuRow(title: L("Волна «Жим 14»"), symbol: "waveform.path.ecg") {
+                            periodOpen = false
+                            onOpenBench()
+                        }
+                    }
+                    if !profile.undatedWorkouts.isEmpty {
+                        StrainMenuRow(title: L("Указать даты тренировок"), symbol: "calendar.badge.clock") {
+                            periodOpen = false
+                            restoringHistory = true
+                        }
+                    }
+                } else {
+                    progressOptions
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .fullScreenCover(item: $recap) { report in

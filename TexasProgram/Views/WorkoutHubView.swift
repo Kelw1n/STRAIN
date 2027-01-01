@@ -25,6 +25,7 @@ struct WorkoutHubView: View {
     @State private var showingLibrary = false
     @State private var showingCycleFinish = false
     @State private var showingPlateCalculator = false
+    @State private var openPlanAfterRecovery = false
     @State private var recoveryWorkout: ScheduledWorkout? = nil
     @State private var showingResumeConfirm = false
     @State private var pendingStart: ScheduledWorkout?
@@ -84,8 +85,8 @@ struct WorkoutHubView: View {
                 }
             }
         } else {
-            option("План", "calendar") { showingProgramCatalog = true }
-            option("План на сегодня", "list.bullet.rectangle") { showingToday = true }
+            option("Мой план", "calendar") { showingProgramCatalog = true }
+            option("Сегодняшняя тренировка", "list.bullet.rectangle") { showingToday = true }
             option("Свободная тренировка", "plus.circle") { WorkoutSessionManager.shared.startEmpty(profile: profile) }
             option("Калькулятор блинов", "circle.grid.cross") { showingPlateCalculator = true }
             ForEach(WorkoutHubCard.allCases.filter {
@@ -94,7 +95,7 @@ struct WorkoutHubView: View {
                 option(card.title, card.icon) { open(card) }
             }
             Divider()
-            option("Настроить экран", "slider.horizontal.3") { updateLayout { editing = true } }
+            option("Настроить главный экран", "slider.horizontal.3") { updateLayout { editing = true } }
             option("Настройки", "gearshape") { path.append(AccountRoute.settings) }
         }
     }
@@ -215,8 +216,13 @@ struct WorkoutHubView: View {
             .sheet(isPresented: $showingPlateCalculator) {
                 PlateCalculatorSheet(initialWeight: 60)
             }
-            .sheet(item: $recoveryWorkout) { target in
-                WorkoutRecoverySheet(profile: profile, workout: target)
+            .sheet(item: $recoveryWorkout, onDismiss: {
+                if openPlanAfterRecovery {
+                    openPlanAfterRecovery = false
+                    showingProgramCatalog = true
+                }
+            }) { target in
+                WorkoutRecoverySheet(profile: profile, workout: target) { openPlanAfterRecovery = true }
             }
             .zoomScreen(isPresented: $showingSteps, sourceID: WorkoutHubCard.steps, in: hubZoom) {
                 StepsScreen()
@@ -585,8 +591,8 @@ struct WorkoutHubView: View {
                         Text(L("Свободная тренировка"))
                             .font(.strain(size: 12.5, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.65))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
                     .disabled(editing)
@@ -599,11 +605,11 @@ struct WorkoutHubView: View {
                         UISelectionFeedbackGenerator().selectionChanged()
                         recoveryWorkout = workout
                     } label: {
-                        Text(L("Пропуск / Пауза"))
+                        Text(L("Изменить расписание"))
                             .font(.strain(size: 12.5, weight: .semibold))
                             .foregroundStyle(Color.ink.opacity(0.65))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
                     .disabled(editing)

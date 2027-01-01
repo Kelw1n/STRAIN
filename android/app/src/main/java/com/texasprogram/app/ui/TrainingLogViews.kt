@@ -157,7 +157,7 @@ fun SkipCard(
         if (skip != null) {
             SecondaryButton("Вернуть тренировку") { onUpdate(profile.removeSkip(skip)) }
         } else {
-            SecondaryButton("Не смог пойти / Пропущу тренировку", icon = Icons.Filled.EventBusy, tint = Theme.warning) { asking = true }
+            SecondaryButton("Пропустить тренировку", icon = Icons.Filled.EventBusy, tint = Theme.warning) { asking = true }
         }
         if (held > 0) {
             Text(

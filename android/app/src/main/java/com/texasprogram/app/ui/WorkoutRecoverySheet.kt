@@ -53,6 +53,7 @@ fun WorkoutRecoveryDialog(
     profile: ProgramProfile,
     workout: ScheduledWorkout,
     onUpdateProfile: (ProgramProfile) -> Unit,
+    onOpenPlan: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var reason by remember { mutableStateOf(SkipReason.ILLNESS) }
@@ -75,7 +76,7 @@ fun WorkoutRecoveryDialog(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Пропуск или пауза", color = Theme.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    Text("Изменить расписание", color = Theme.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
                     Text(workout.fullTitle, color = Theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 IconButton(onClick = onDismiss) {
@@ -92,9 +93,21 @@ fun WorkoutRecoveryDialog(
                 onUpdateProfile(profile.markSkipped(workout.week, workout.day.number, false))
                 onDismiss()
             }
-            Text("Чтобы пропустить другой день, выбери его в плане тренировок.",
-                color = Theme.textSecondary, fontSize = 13.sp)
-            Text("ДРУГИЕ ВАРИАНТЫ", color = Theme.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            SecondaryButton("Выбрать другой день в плане") {
+                onDismiss()
+                onOpenPlan()
+            }
+            if (workout.date == java.time.LocalDate.now()) {
+                RecoveryActionTile(
+                    icon = Icons.Filled.ArrowForward,
+                    title = "Перенести тренировку",
+                    subtitle = "В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт."
+                ) {
+                    onUpdateProfile(profile.deferTodayWorkout())
+                    onDismiss()
+                }
+            }
+            Text("ПРИЧИНА ПРОПУСКА ИЛИ ПАУЗЫ", color = Theme.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SkipReason.entries.forEach { item ->
                     val selected = reason == item
@@ -133,18 +146,7 @@ fun WorkoutRecoveryDialog(
                 }
             }
 
-            Text("ЧТО СДЕЛАТЬ С ТРЕНИРОВКОЙ", color = Theme.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-
-            if (workout.date == java.time.LocalDate.now()) {
-                RecoveryActionTile(
-                    icon = Icons.Filled.ArrowForward,
-                    title = "Сдвинуть на следующий день",
-                    subtitle = "В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт."
-                ) {
-                    onUpdateProfile(profile.deferTodayWorkout())
-                    onDismiss()
-                }
-            }
+            Text("ПРОПУСК И ПАУЗА", color = Theme.textTertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
 
             Column(
                 Modifier

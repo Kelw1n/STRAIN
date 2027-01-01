@@ -42,6 +42,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AlternateEmail
@@ -948,6 +951,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
     var error by remember { mutableStateOf<String?>(null) }
     var avatarMenu by remember { mutableStateOf(false) }
     var showingCode by remember { mutableStateOf(false) }
+    var accountExpanded by rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -1153,7 +1157,18 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                 EditRow(Icons.Filled.MonitorWeight, "Вес") {
                     Text(profile.latestBodyWeight?.let { "${formatWeight(it)} кг" } ?: "из «Замеров веса»", color = Theme.ink.copy(alpha = 0.55f), fontSize = 16.sp)
                 }
-                EditDivider()
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Theme.tone(0xFF161617))
+                .pressable { accountExpanded = !accountExpanded; showingCode = false }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Аккаунт и приватность", Modifier.weight(1f), color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Icon(if (accountExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Theme.textSecondary)
+            }
+        }
+        if (accountExpanded) item {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Theme.tone(0xFF161617))) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Показывать рост и вес", color = Theme.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -1175,7 +1190,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                 }
             }
         }
-        item {
+        if (accountExpanded) item {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -1222,7 +1237,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
                 )
                 EditDivider()
                 Text(
-                    "Удалить профиль",
+                    "Удалить аккаунт сообщества",
                     color = Theme.record,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1255,7 +1270,7 @@ fun EditProfileScreen(profile: ProgramProfile, contentPadding: PaddingValues, na
             modifier = Modifier.popIn(),
             onDismissRequest = { confirmDelete = false },
             containerColor = Theme.dialog,
-            title = { Text("Удалить профиль навсегда?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text("Удалить аккаунт сообщества навсегда?", color = Theme.textPrimary, fontWeight = FontWeight.Bold) },
             text = { Text("Пропадут все посты, фото, лайки и комментарии. Тренировки в приложении останутся.", color = Theme.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {

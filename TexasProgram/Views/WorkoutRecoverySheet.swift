@@ -7,6 +7,7 @@ struct WorkoutRecoverySheet: View {
 
     @Bindable var profile: ProgramProfile
     let workout: ScheduledWorkout
+    let openPlan: () -> Void
 
     @State private var reason: SkipReason = .illness
     @State private var holdWeights: Bool = true
@@ -31,6 +32,7 @@ struct WorkoutRecoverySheet: View {
                                   subtitle: RuDate.dayMonth(workout.date) + " · " + L("Без паузы и задержки весов. Вернуть можно в плане."))
                     }
                     .buttonStyle(.pressable)
+                    deferAction
                     reasonPickerSection
                     actionsSection
                     deloadSection
@@ -41,7 +43,7 @@ struct WorkoutRecoverySheet: View {
             }
             .scrollIndicators(.hidden)
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle(L("Пропуск или пауза"))
+            .navigationTitle(L("Изменить расписание"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 StrainToolbarItem(placement: .topBarTrailing) {
@@ -59,7 +61,15 @@ struct WorkoutRecoverySheet: View {
             Text(L(workout.fullTitle))
                 .font(.strain(size: 16, weight: .bold))
                 .foregroundStyle(.ink)
-            Text(L("Чтобы пропустить другой день, выбери его в плане тренировок."))
+            Button {
+                openPlan()
+                dismiss()
+            } label: {
+                Label(L("Выбрать другой день в плане"), systemImage: "calendar")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressableQuiet)
                 .font(.strain(size: 13))
                 .foregroundStyle(Color.ink.opacity(0.55))
         }
@@ -68,9 +78,31 @@ struct WorkoutRecoverySheet: View {
         .background(Theme.surface(scheme), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
+    @ViewBuilder private var deferAction: some View {
+            if WorkoutScheduler.trainingCalendar().isDateInToday(workout.date) {
+                // 1. Сдвинуть на следующий день (очередь)
+                Button {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    profile.deferTodayWorkout()
+                    ReminderScheduler.reschedule(for: profile)
+                    WidgetBridge.publish(profile)
+                    SocialService.shared.scheduleSync(from: profile)
+                    dismiss()
+                } label: {
+                    actionRow(
+                        icon: "arrow.right.circle.fill",
+                        title: L("Перенести тренировку"),
+                        subtitle: L("В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт.")
+                    )
+                }
+                .buttonStyle(.pressable)
+            }
+
+    }
+
     private var reasonPickerSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("ДРУГИЕ ВАРИАНТЫ"))
+            Text(L("ПРИЧИНА ПРОПУСКА ИЛИ ПАУЗЫ"))
                 .font(.strain(size: 11, weight: .bold))
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.45))
@@ -105,28 +137,10 @@ struct WorkoutRecoverySheet: View {
 
     private var actionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("ЧТО СДЕЛАТЬ С ТРЕНИРОВКОЙ"))
+            Text(L("ПРОПУСК И ПАУЗА"))
                 .font(.strain(size: 11, weight: .bold))
                 .tracking(1.1)
                 .foregroundStyle(Color.ink.opacity(0.45))
-
-            if WorkoutScheduler.trainingCalendar().isDateInToday(workout.date) {
-                // 1. Сдвинуть на следующий день (очередь)
-                Button {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    profile.deferTodayWorkout()
-                    WidgetBridge.publish(profile)
-                    SocialService.shared.scheduleSync(from: profile)
-                    dismiss()
-                } label: {
-                    actionRow(
-                        icon: "arrow.right.circle.fill",
-                        title: L("Сдвинуть на следующий день"),
-                        subtitle: L("В следующий раз в зале сделаешь именно эту тренировку, ничего из плана не пропадёт.")
-                    )
-                }
-                .buttonStyle(.pressable)
-            }
 
             // 2. Пропустить этот день с причиной
             VStack(alignment: .leading, spacing: 10) {

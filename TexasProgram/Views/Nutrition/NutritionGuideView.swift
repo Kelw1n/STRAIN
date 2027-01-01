@@ -104,7 +104,7 @@ struct NutritionGuideView: View {
 /// ключей телефона и уходит только в Google.
 struct GeminiKeySheet: View {
     @Environment(\.dismiss) private var dismiss
-    var title = "ИИ и API"
+    var title = "ИИ-тренер"
     var intro = ""
     @State private var mode = GeminiKeychain.mode
     @State private var key = ""
@@ -164,7 +164,7 @@ struct GeminiKeySheet: View {
                 }
                 if let message { Text(L(message)).foregroundStyle(success ? Theme.success : Theme.warning) }
             }
-            .navigationTitle(L(title.isEmpty ? L("ИИ и API") : title))
+            .navigationTitle(L(title.isEmpty ? L("ИИ-тренер") : title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { StrainToolbarItem(placement: .topBarTrailing) { Button(L("Готово")) { dismiss() }.disabled(checking) } }
         }

@@ -297,8 +297,15 @@ fun ProgressScreen(
                 val filtered = entries.filter { it.matches(term) }
                 if (filtered.isEmpty()) {
                     item(key = "empty") {
-                        Text(if (entries.isEmpty()) "Появятся после первой тренировки" else "Ничего не найдено",
-                            color = Theme.textSecondary, modifier = Modifier.padding(vertical = 16.dp))
+                        CardView {
+                            Text(if (entries.isEmpty()) "Пока нет тренировок" else "Ничего не найдено",
+                                color = Theme.textPrimary, fontWeight = FontWeight.Bold)
+                            if (entries.isEmpty()) {
+                                Text("Заверши первую тренировку, и она появится в журнале.", color = Theme.textSecondary)
+                            } else {
+                                SecondaryButton("Очистить поиск") { query = "" }
+                            }
+                        }
                     }
                 } else {
                     item(key = "journal-count") {

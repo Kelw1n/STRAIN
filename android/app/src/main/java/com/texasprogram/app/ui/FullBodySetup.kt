@@ -77,7 +77,7 @@ fun FullBodySetup(
 
         item(key = "level") {
             CardView(Modifier.appearIn(0)) {
-                SectionLabel("Сколько ходишь в зал")
+                SectionLabel("Тренировочный стаж")
                 FullBodyLevel.entries.forEach { item ->
                     Row(
                         Modifier
@@ -115,7 +115,7 @@ fun FullBodySetup(
 
         item(key = "accessories") {
             CardView(Modifier.appearIn(2)) {
-                SectionLabel("Подсобка")
+                SectionLabel("Дополнительные упражнения")
                 // Набор слотов задаёт стаж: на меньшем объёме вертикального жима
                 // и дополнительной тяги в плане нет, спрашивать их незачем.
                 level.accessorySlots.forEach { category ->

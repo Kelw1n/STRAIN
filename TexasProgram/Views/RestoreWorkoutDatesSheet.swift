@@ -48,7 +48,7 @@ struct RestoreWorkoutDatesSheet: View {
                     }
                 }
             }
-            .navigationTitle(L("Восстановить историю"))
+            .navigationTitle(L("Указать даты тренировок"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 StrainToolbarItem(placement: .cancellationAction) { Button(L("Отмена")) { dismiss() } }

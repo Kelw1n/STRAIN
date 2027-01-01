@@ -425,6 +425,7 @@ struct TodayView: View {
     var onOpenBench: ((Int) -> Void)?
     let onStartWorkout: (ScheduledWorkout) -> Void
     @Namespace private var editorZoom
+    @State private var optionsOpen = false
     @State private var customizing: ScheduledWorkout?
     @State private var showingCycleFinish = false
     @State private var entryTarget: SetEntryTarget?
@@ -501,7 +502,7 @@ struct TodayView: View {
                             onOpenBench: onOpenBench,
                             onOpenHistory: { historyFor = $0 },
                             editorZoom: editorZoom,
-                            onCustomize: { customizing = focus }
+                            onCustomize: { optionsOpen = true }
                         )
                         .appearIn(3)
                     } else {
@@ -523,6 +524,28 @@ struct TodayView: View {
                 }
             }
             .navigationScreen(isPresented: $showingCycleFinish) { CycleFinishView(profile: profile) }
+            .strainMenu($optionsOpen) {
+                if let focus, !WorkoutSessionManager.shared.owns(focus, profile: profile) {
+                    StrainMenuRow(title: L("Настроить упражнения"), symbol: "pencil.line") {
+                        optionsOpen = false
+                        customizing = focus
+                    }
+                    StrainMenuRow(title: L(focus.isCompleted ? "Снять отметку" : "Отметить выполненной вручную"),
+                                  symbol: focus.isCompleted ? "arrow.uturn.backward" : "checkmark.circle") {
+                        optionsOpen = false
+                        profile.toggleCompleted(week: focus.week, day: focus.day.number, scheduledBench: focus.benchSession)
+                    }
+                    Divider()
+                    StrainMenuRow(title: L("Пропустить тренировку"), symbol: "forward.end", destructive: true) {
+                        optionsOpen = false
+                        profile.markSkipped(week: focus.week, day: focus.day.number, holdsProgression: false)
+                        ReminderScheduler.reschedule(for: profile)
+                        WidgetBridge.publish(profile)
+                        SocialService.shared.scheduleSync(from: profile)
+                    }
+                }
+            }
+            .onChange(of: focus?.id) { _, _ in optionsOpen = false }
             .dayEditor(item: $customizing, in: editorZoom) { workout in
                 DayCustomizeView(profile: profile, week: workout.week, day: workout.day)
             }
@@ -732,33 +755,15 @@ struct TodayWorkoutPreviewCard: View {
                     .padding(.vertical, 4)
                     .background(Color.ink.opacity(0.06), in: Capsule())
 
-                Menu {
-                    Button {
-                        onCustomize()
-                    } label: {
-                        Label(L("Настроить упражнения"), systemImage: "pencil.line")
-                    }
-                    Button {
-                        withAnimation(Motion.maybe(Motion.bouncy, reduce: reduceMotion)) {
-                            profile.toggleCompleted(week: workout.week, day: workout.day.number, scheduledBench: workout.benchSession)
-                        }
-                    } label: {
-                        Label(workout.isCompleted ? L("Снять отметку") : L("Отметить выполненной вручную"),
-                              systemImage: workout.isCompleted ? "arrow.uturn.backward" : "checkmark.circle")
-                    }
-                    Button(role: .destructive) {
-                        withAnimation(Motion.maybe(Motion.snappy, reduce: reduceMotion)) {
-                            profile.markSkipped(week: workout.week, day: workout.day.number, holdsProgression: false)
-                        }
-                    } label: {
-                        Label(L("Пропустить тренировку"), systemImage: "forward.end")
-                    }
-                } label: {
+                Button(action: onCustomize) {
                     Image(systemName: "ellipsis.circle")
                         .font(.system(size: 20))
                         .foregroundStyle(.secondary)
-                        .padding(2)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(.pressableQuiet)
+                .accessibilityLabel(L("Действия тренировки"))
+                .strainMenuSource()
                 .zoomSource("dayEditor", in: editorZoom, cornerRadius: 12)
                 .disabled(WorkoutSessionManager.shared.owns(workout, profile: profile))
             }
@@ -1704,7 +1709,7 @@ struct SkipButton: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "calendar.badge.minus")
-                        Text(L("Не смог пойти / Пропущу тренировку"))
+                        Text(L("Пропустить тренировку"))
                     }
                     .font(.strain(.subheadline, weight: .semibold))
                     .foregroundStyle(Theme.warning)

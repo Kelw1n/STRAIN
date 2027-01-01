@@ -93,7 +93,7 @@ struct FeedView: View {
         // Кто в зале — раз в минуту, пока лента на экране.
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
                 await social.refreshLive()
             }
         }
@@ -129,7 +129,7 @@ struct FeedView: View {
                             .padding(.vertical, 8)
                     }
                     if let error, !loading {
-                        SocialErrorCard(message: error) { Task { await reload() } }
+                        SocialErrorCard(message: error) { Task { if !loading { await reload() } } }
                             .padding(.top, 20)
                     } else if posts.isEmpty && !loading {
                         empty.padding(.top, 30)
@@ -160,7 +160,7 @@ struct FeedView: View {
                 .padding(.horizontal, 16)
             }
             .scrollIndicators(.hidden)
-            .refreshable { await reload() }
+            .refreshable { if !loading { await reload() } }
             .background(Color.canvas.ignoresSafeArea())
             .onChange(of: reselectTick) { _, _ in
                 withAnimation(Motion.snappy) { proxy.scrollTo("feed-top", anchor: .top) }

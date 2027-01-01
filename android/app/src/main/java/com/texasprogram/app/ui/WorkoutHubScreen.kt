@@ -416,8 +416,8 @@ fun WorkoutHubScreen(
                             }
                             DropdownMenu(containerColor = Theme.surface, expanded = showingMenu, onDismissRequest = { showingMenu = false }) {
                                 val items = listOf(
-                                    "План" to onOpenPlan,
-                                    "План на сегодня" to onOpenToday,
+                                    "Мой план" to onOpenPlan,
+                                    "Сегодняшняя тренировка" to onOpenToday,
                                     "Свободная тренировка" to {
                                         WorkoutSessionManager.startTemplate(
                                             com.texasprogram.app.model.WorkoutTemplate(name = "Тренировка"),
@@ -433,6 +433,15 @@ fun WorkoutHubScreen(
                                 items.forEach { (label, action) ->
                                     DropdownMenuItem(
                                         text = { Text(label) },
+                                        leadingIcon = {
+                                            val icon = when (label) {
+                                                "Мой план" -> Icons.Filled.CalendarToday
+                                                "Сегодняшняя тренировка" -> Icons.Filled.ViewAgenda
+                                                "Свободная тренировка" -> Icons.Filled.Add
+                                                else -> WorkoutHubCard.entries.firstOrNull { it.title == label }?.icon ?: Icons.Filled.FitnessCenter
+                                            }
+                                            Icon(icon, null, tint = Theme.textSecondary)
+                                        },
                                         onClick = {
                                             showingMenu = false
                                             action()
@@ -441,7 +450,7 @@ fun WorkoutHubScreen(
                                 }
                                 HorizontalDivider(color = Theme.hairline)
                                 DropdownMenuItem(
-                                    text = { Text("Настроить экран") },
+                                    text = { Text("Настроить главный экран") },
                                     leadingIcon = { Icon(Icons.Filled.Tune, null) },
                                     onClick = {
                                         showingMenu = false
@@ -585,6 +594,7 @@ fun WorkoutHubScreen(
             profile = profile,
             workout = target,
             onUpdateProfile = onUpdateProfile,
+            onOpenPlan = onOpenPlan,
             onDismiss = { recoveryWorkout = null }
         )
     }
@@ -1016,7 +1026,7 @@ private fun TodaysWorkoutPreviewCard(
                                 .weight(1f)
                                 .clip(CircleShape)
                                 .clickable(enabled = canStart, onClick = onStartFree)
-                                .padding(vertical = 5.dp),
+                                .heightIn(min = 48.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -1038,11 +1048,11 @@ private fun TodaysWorkoutPreviewCard(
                                 .weight(1f)
                                 .clip(CircleShape)
                                 .clickable(enabled = canStart, onClick = onRecovery)
-                                .padding(vertical = 5.dp),
+                                .heightIn(min = 48.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Пропуск / Пауза",
+                                "Изменить расписание",
                                 color = Theme.ink.copy(alpha = 0.65f),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,

@@ -38,17 +38,17 @@ struct JournalEntry: Identifiable {
     }
 }
 
-struct HistoryCard<Actions: View>: View {
+struct HistoryCard: View {
     private let entries: [JournalEntry]
     private let onEditDate: (CompletionRecord) -> Void
-    private let actions: Actions
+    private let actions: () -> Void
     @State private var query = ""
     @State private var limit = 8
 
-    init(profile: ProgramProfile, onEditDate: @escaping (CompletionRecord) -> Void, @ViewBuilder actions: () -> Actions) {
+    init(profile: ProgramProfile, onEditDate: @escaping (CompletionRecord) -> Void, actions: @escaping () -> Void) {
         entries = JournalEntry.entries(for: profile)
         self.onEditDate = onEditDate
-        self.actions = actions()
+        self.actions = actions
     }
 
     var body: some View {
@@ -72,14 +72,24 @@ struct HistoryCard<Actions: View>: View {
                 }
                 .padding(.horizontal, 12).frame(minHeight: 46)
                 .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 15))
-                Menu { actions } label: {
+                Button(action: actions) {
                     Image(systemName: "ellipsis").foregroundStyle(Color.ink)
                         .frame(width: 46, height: 46).background(Theme.surface(.dark), in: Circle())
                 }
+                .buttonStyle(.pressableQuiet)
+                .strainMenuSource()
                 .accessibilityLabel(L("Действия журнала"))
             }
             if results.isEmpty {
-                Text(L(entries.isEmpty ? L("Появятся после первой тренировки") : L("Ничего не найдено")))
+                VStack(spacing: 10) {
+                    Image(systemName: entries.isEmpty ? "book.closed" : "magnifyingglass").font(.title2)
+                    Text(L(entries.isEmpty ? "Пока нет тренировок" : "Ничего не найдено")).font(.strain(.headline))
+                    if entries.isEmpty {
+                        Text(L("Заверши первую тренировку, и она появится в журнале.")).multilineTextAlignment(.center)
+                    } else {
+                        Button(L("Очистить поиск")) { query = "" }.frame(minHeight: 44)
+                    }
+                }
                     .foregroundStyle(.secondary).padding(.vertical, 24)
             } else {
                 LazyVStack(spacing: 0) {

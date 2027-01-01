@@ -40,7 +40,7 @@ fun RestoreWorkoutDatesSheet(
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(com.texasprogram.app.service.L10n.locale)
 
     NutritionSheet(
-        title = "Восстановить историю",
+        title = "Указать даты тренировок",
         onDismiss = onDismiss,
         action = "Сохранить",
         actionEnabled = dates.keys.any { it !in excluded },

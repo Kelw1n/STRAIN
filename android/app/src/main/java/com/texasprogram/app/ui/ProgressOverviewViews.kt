@@ -171,7 +171,7 @@ internal fun JournalSearch(query: String, onChange: (String) -> Unit, history: (
                 DropdownMenuItem(text = { Text("История упражнений", color = Theme.ink) }, onClick = { menu = false; history() })
                 DropdownMenuItem(text = { Text("Заметки", color = Theme.ink) }, onClick = { menu = false; notes() })
                 if (restore != null) {
-                    DropdownMenuItem(text = { Text("Восстановить историю", color = Theme.ink) }, onClick = { menu = false; restore() })
+                    DropdownMenuItem(text = { Text("Указать даты тренировок", color = Theme.ink) }, onClick = { menu = false; restore() })
                 }
             }
         }

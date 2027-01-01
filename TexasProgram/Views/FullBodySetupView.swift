@@ -48,7 +48,7 @@ struct FullBodySetupView: View {
                         }
                     }
                 } header: {
-                    Text(L("Сколько ходишь в зал"))
+                    Text(L("Тренировочный стаж"))
                 } footer: {
                     Text(level.explanation)
                 }
@@ -70,7 +70,7 @@ struct FullBodySetupView: View {
                         ExercisePicker(category: category, value: binding(for: category))
                     }
                 } header: {
-                    Text(L("Подсобка"))
+                    Text(L("Дополнительные упражнения"))
                 } footer: {
                     Text(L("Идёт в каждой тренировке. Не выберешь — подставятся стандартные. На другом стаже набор слотов другой."))
                 }

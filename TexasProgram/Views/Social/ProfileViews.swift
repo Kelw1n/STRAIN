@@ -914,6 +914,7 @@ struct EditProfileView: View {
     @State private var profileAccent = "orange"
     @State private var coverPreset: String? = nil
     @State private var clearedCover = false
+    @State private var accountExpanded = false
     @State private var filled = false
     @State private var badgePositions: [String: ShowcaseBadgePosition] = [:]
     @State private var showingAvatarOptions = false
@@ -941,7 +942,21 @@ struct EditProfileView: View {
                         Button(L("Убрать обложку"), role: .destructive) { clearCover() }.disabled(saving || uploading != nil)
                     }
                     fields
-                    account
+                    DisclosureGroup(isExpanded: $accountExpanded) {
+                        privacy
+                        account
+                    } label: {
+                        Label(L("Аккаунт и приватность"), systemImage: "lock")
+                            .font(.strain(.headline))
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .tint(Color.secondary)
+                    .padding(.horizontal, 12)
+                    .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22))
+                    .onChange(of: accountExpanded) { _, open in
+                        if !open { showingCode = false }
+                    }
                     if let error {
                         Text(error).font(.strain(size: 14)).foregroundStyle(Theme.warning)
                     }
@@ -980,7 +995,7 @@ struct EditProfileView: View {
             } message: {
                 Text(L("Профиль останется на сервере. Вернуться можно по коду входа — сохрани его перед выходом."))
             }
-            .confirmationDialog(L("Удалить профиль навсегда?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+            .confirmationDialog(L("Удалить аккаунт сообщества навсегда?"), isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button(L("Удалить профиль и все посты"), role: .destructive) {
                     guard !saving else { return }
                     saving = true
@@ -1072,7 +1087,12 @@ struct EditProfileView: View {
                 Text(profile.latestBodyWeight.map { WeightFormat.kilogramsPrecise($0) } ?? L("из «Замеров веса»"))
                     .foregroundStyle(Color.ink.opacity(0.55))
             }
-            divider
+        }
+        .background(Theme.surface(.dark), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var privacy: some View {
+        VStack(spacing: 0) {
             Toggle(isOn: $showBody) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Показывать рост и вес"))
@@ -1146,7 +1166,7 @@ struct EditProfileView: View {
             .buttonStyle(PressableStyle(scale: 0.985))
             divider
             Button { confirmDelete = true } label: {
-                Text(L("Удалить профиль")).font(.strain(size: 16, weight: .semibold)).foregroundStyle(Theme.record)
+                Text(L("Удалить аккаунт сообщества")).font(.strain(size: 16, weight: .semibold)).foregroundStyle(Theme.record)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
             .buttonStyle(PressableStyle(scale: 0.985))

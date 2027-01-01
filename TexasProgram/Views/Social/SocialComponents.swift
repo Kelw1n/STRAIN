@@ -623,13 +623,19 @@ struct SocialErrorCard: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Color.ink.opacity(0.5))
-            Text(message)
+            Text(L("Не удалось загрузить данные")).font(.strain(.headline))
+            Text(L(message))
                 .font(.strain(size: 14))
                 .foregroundStyle(Color.ink.opacity(0.65))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let retry {
-                Button(L("Повторить"), action: retry)
+                Button(action: retry) {
+                    Text(L("Повторить")).frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                }
+                    .buttonStyle(.pressableQuiet)
                     .font(.strain(size: 15, weight: .bold))
                     .foregroundStyle(Theme.accent)
             }
